@@ -28,6 +28,9 @@ export async function fetchLibraryPage(
   totalNumberOfItems: number;
   cursor: string | null;
   apiTotal: number;
+  /** Where the next page starts. Offset endpoints count positions the server
+   *  leaves out of `items`, so they advance by the window requested. */
+  nextOffset: number;
 }> {
   const { userId, sort, offset, limit } = o;
   const plain = (p: { items: LibraryItem[]; totalNumberOfItems: number }) => ({
@@ -35,9 +38,11 @@ export async function fetchLibraryPage(
     totalNumberOfItems: p.totalNumberOfItems,
     cursor: null,
     apiTotal: p.totalNumberOfItems,
+    nextOffset: offset + limit,
   });
   switch (type) {
     case "playlists": {
+      const sent = offset === 0 ? undefined : (o.cursor ?? undefined);
       const response = await getPlaylistFolders(
         o.folderId ?? "root",
         offset,
@@ -45,18 +50,21 @@ export async function fetchLibraryPage(
         sort?.order ?? "DATE_UPDATED",
         sort?.direction ?? "DESC",
         undefined,
-        offset === 0 ? undefined : (o.cursor ?? undefined),
+        sent,
       );
       const normalized = normalizePlaylistFolders(response);
-      const total =
-        normalized.cursor && normalized.items.length > 0
-          ? offset + normalized.items.length + 1
-          : offset + normalized.items.length;
+      // Cursor-paged: advance by what came back, stop once the cursor stops moving.
+      const nextOffset = offset + normalized.items.length;
+      const more =
+        !!normalized.cursor &&
+        normalized.cursor !== sent &&
+        normalized.items.length > 0;
       return {
         items: normalized.items,
-        totalNumberOfItems: total,
+        totalNumberOfItems: more ? nextOffset + 1 : nextOffset,
         cursor: normalized.cursor,
         apiTotal: normalized.totalNumberOfItems,
+        nextOffset,
       };
     }
     case "albums":
