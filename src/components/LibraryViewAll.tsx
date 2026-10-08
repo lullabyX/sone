@@ -134,6 +134,7 @@ export default function LibraryViewAll({
 
   const offsetRef = useRef(0);
   const hasMoreRef = useRef(true);
+  const [hasMoreItems, setHasMoreItems] = useState(false);
   const bgFetchingRef = useRef(false);
   const cancelledRef = useRef(false);
 
@@ -150,7 +151,11 @@ export default function LibraryViewAll({
     async (
       offset: number,
       limit: number,
-    ): Promise<{ items: any[]; totalNumberOfItems: number }> => {
+    ): Promise<{
+      items: any[];
+      totalNumberOfItems: number;
+      nextOffset: number;
+    }> => {
       if (libraryType === "playlists" && offset === 0)
         playlistCursorRef.current = null;
       const page = await fetchLibraryPage(libraryType, {
@@ -165,7 +170,11 @@ export default function LibraryViewAll({
         playlistCursorRef.current = page.cursor;
         playlistApiTotalRef.current = page.apiTotal;
       }
-      return { items: page.items, totalNumberOfItems: page.totalNumberOfItems };
+      return {
+        items: page.items,
+        totalNumberOfItems: page.totalNumberOfItems,
+        nextOffset: page.nextOffset,
+      };
     },
     [libraryType, userId, currentSort?.order, currentSort?.direction, folderId],
   );
@@ -177,6 +186,7 @@ export default function LibraryViewAll({
     playlistCursorRef.current = null;
     setItems([]);
     setTotalCount(0);
+    setHasMoreItems(false);
     setLoading(true);
     offsetRef.current = 0;
     hasMoreRef.current = true;
@@ -187,8 +197,9 @@ export default function LibraryViewAll({
         if (cancelledRef.current) return;
         setItems(page.items);
         setTotalCount(page.totalNumberOfItems);
-        offsetRef.current = page.items.length;
-        hasMoreRef.current = page.items.length < page.totalNumberOfItems;
+        offsetRef.current = page.nextOffset;
+        hasMoreRef.current = page.nextOffset < page.totalNumberOfItems;
+        setHasMoreItems(hasMoreRef.current);
       } catch (err) {
         console.error("Failed to load library items:", err);
       } finally {
@@ -209,6 +220,9 @@ export default function LibraryViewAll({
       while (hasMoreRef.current && !cancelledRef.current) {
         const page = await fetchPage(offsetRef.current, PAGE_SIZE);
         if (cancelledRef.current) return;
+        offsetRef.current = page.nextOffset;
+        hasMoreRef.current = page.nextOffset < page.totalNumberOfItems;
+        const more = hasMoreRef.current;
         startTransition(() => {
           setItems((prev) => {
             if (libraryType === "playlists") {
@@ -230,9 +244,8 @@ export default function LibraryViewAll({
             }
           });
           setTotalCount(page.totalNumberOfItems);
+          setHasMoreItems(more);
         });
-        offsetRef.current += page.items.length;
-        hasMoreRef.current = offsetRef.current < page.totalNumberOfItems;
       }
     } catch (err) {
       console.error("Failed to background-fetch library items:", err);
@@ -266,8 +279,9 @@ export default function LibraryViewAll({
         }
       });
       setTotalCount(page.totalNumberOfItems);
-      offsetRef.current += page.items.length;
-      hasMoreRef.current = offsetRef.current < page.totalNumberOfItems;
+      offsetRef.current = page.nextOffset;
+      hasMoreRef.current = page.nextOffset < page.totalNumberOfItems;
+      setHasMoreItems(hasMoreRef.current);
     } catch (err) {
       console.error("Failed to load more:", err);
     } finally {
@@ -525,7 +539,7 @@ export default function LibraryViewAll({
 
   // ==================== Render ====================
 
-  const hasMore = !isFiltering && items.length < totalCount;
+  const hasMore = !isFiltering && hasMoreItems;
 
   // Lets an in-flight scroll restore pull the pages it needs directly, rather
   // than the viewport tripping the pagination sentinel page by page.

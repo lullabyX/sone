@@ -141,6 +141,7 @@ describe("fetchLibraryPage", () => {
         totalNumberOfItems: 0,
         cursor: null,
         apiTotal: 0,
+        nextOffset: 50,
       });
     }
     expect(api.getFavoriteAlbums).not.toHaveBeenCalled();
@@ -164,6 +165,7 @@ describe("fetchLibraryPage", () => {
       totalNumberOfItems: 7,
       cursor: null,
       apiTotal: 7,
+      nextOffset: 100,
     };
     expect(await fetchLibraryPage("albums", o)).toEqual(expected);
     expect(await fetchLibraryPage("artists", o)).toEqual(expected);
