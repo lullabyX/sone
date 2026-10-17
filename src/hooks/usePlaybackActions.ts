@@ -34,6 +34,7 @@ import {
   queueEpochAtom,
   isVolumeLocked,
 } from "../atoms/playback";
+import { activeDeviceAtom } from "../atoms/tidalConnect";
 import {
   currentVideoAtom,
   videoStreamAtom,
@@ -694,14 +695,20 @@ export function usePlaybackActions() {
 
   const setVolume = useCallback(
     async (level: number) => {
-      if (isVolumeLocked(store)) {
+      const activeDevice = store.get(activeDeviceAtom);
+      const isRemote = !!activeDevice && !activeDevice.isLocal;
+      // Remote casting receivers (e.g. WiiM Amp DAC) perform hardware
+      // attenuation and stay fully controllable (PR #282): the volume lock
+      // only covers the local DAC path.
+      if (isVolumeLocked(store) && !isRemote) {
         store.set(tvVolumeLockedPingAtom, (n) => n + 1);
         return;
       }
       store.set(volumeAtom, level); // the <video> element reads this atom
       // Never push a non-unity level to the GStreamer pipeline while bit-perfect
-      // is on — that would attenuate (and un-bit-perfect) audio playback.
-      if (store.get(bitPerfectAtom)) return;
+      // is on, UNLESS we are casting to a remote device (set_volume routes to
+      // the remote DAC).
+      if (store.get(bitPerfectAtom) && !isRemote) return;
       try {
         await invoke("set_volume", { level });
       } catch (error) {
