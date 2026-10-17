@@ -35,6 +35,7 @@ pub mod render_mode;
 pub mod gst_selfcheck;
 pub mod updater;
 mod proxy_http;
+pub mod tidal_connect;
 
 pub use error::SoneError;
 pub use signal_path::{SignalPath, SignalPathTracker};
@@ -288,6 +289,7 @@ pub struct AppState {
     /// Off-the-record mode for the current app session, nothing is persisted
     /// no scrobbling and no TIDAL play reports while it's on
     pub private_session: AtomicBool,
+    pub tidal_connect: crate::tidal_connect::TidalConnectStateRef,
 }
 
 /// The config directory, resolvable before `AppState` exists — `main.rs` needs
@@ -523,7 +525,7 @@ impl AppState {
             last_replay_gain: AtomicU64::new(f64::NAN.to_bits()),
             last_peak_amplitude: AtomicU64::new(f64::NAN.to_bits()),
             #[cfg(target_os = "linux")]
-            mpris: mpris::MprisHandle::new(app_handle),
+            mpris: mpris::MprisHandle::new(app_handle.clone()),
             scrobble_manager,
             tidal_reporter,
             discord: discord_handle,
@@ -538,6 +540,13 @@ impl AppState {
             signal_path,
             render_trial: std::sync::Mutex::new(None),
             private_session: AtomicBool::new(false),
+            tidal_connect: {
+                let device_http = crate::proxy_http::build_local_device_client()
+                    .expect("local device HTTP client could not be built; TIDAL Connect casting cannot start");
+                let tc = crate::tidal_connect::new_state(device_http);
+                tc.client.set_app_handle(app_handle);
+                tc
+            },
         }
     }
 
@@ -1282,6 +1291,13 @@ pub fn run() {
             commands::render::confirm_render_mode,
             commands::render::revert_render_mode,
             commands::render::get_render_reverted,
+            // tidal connect
+            commands::tidal_connect::tidal_connect_start_discovery,
+            commands::tidal_connect::tidal_connect_stop_discovery,
+            commands::tidal_connect::tidal_connect_get_available_devices,
+            commands::tidal_connect::tidal_connect_select_device,
+            commands::tidal_connect::tidal_connect_get_active_device,
+            commands::tidal_connect::tidal_connect_send_command,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
