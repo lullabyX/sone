@@ -1095,6 +1095,10 @@ pub struct StreamInfo {
     /// `None` for BTS (single-URL) streams.
     #[serde(default)]
     pub manifest: Option<String>,
+    /// Base64-encoded MPD/DASH manifest when returned by TIDAL API.
+    /// Preserved so playback dispatch can construct data URIs without re-encoding.
+    #[serde(default)]
+    pub manifest_b64: Option<String>,
     /// "application/dash+xml" | "application/vnd.tidal.bts"
     #[serde(default)]
     pub manifest_mime_type: Option<String>,
@@ -4483,6 +4487,7 @@ impl TidalClient {
                 asset_presentation: data.asset_presentation.clone(),
                 preview_reason: data.preview_reason.clone(),
                 manifest: Some(manifest_str),
+                manifest_b64: Some(data.manifest),
                 manifest_mime_type: None,
                 manifest_hash: None,
                 track_id: None,
@@ -4528,6 +4533,7 @@ impl TidalClient {
             asset_presentation: data.asset_presentation,
             preview_reason: data.preview_reason,
             manifest: None,
+            manifest_b64: None,
             manifest_mime_type: None,
             manifest_hash: None,
             track_id: None,
