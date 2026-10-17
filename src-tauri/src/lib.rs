@@ -287,6 +287,7 @@ pub struct AppState {
     pub signal_path: Arc<SignalPathTracker>,
     pub render_trial: std::sync::Mutex<Option<render_mode::ActiveTrial>>,
     pub tidal_connect: crate::tidal_connect::TidalConnectStateRef,
+    pub cached_settings: Arc<std::sync::RwLock<Option<Settings>>>,
 }
 
 /// The config directory, resolvable before `AppState` exists — `main.rs` needs
@@ -491,6 +492,9 @@ impl AppState {
             Arc::clone(&audio_player),
         ));
 
+        let cached_settings = Arc::new(std::sync::RwLock::new(saved.clone()));
+        let cached_for_persist = Arc::clone(&cached_settings);
+
         let mut tidal_client = TidalClient::new(proxied_http.clone());
         tidal_client.set_token_persist({
             let settings_store = Arc::clone(&settings_store);
@@ -543,6 +547,7 @@ impl AppState {
                 tc.client.set_app_handle(app_handle);
                 tc
             },
+            cached_settings,
         }
     }
 
@@ -985,24 +990,63 @@ pub fn run() {
                     let _ = window.set_icon(icon);
                 }
 
-                // WebKitGTK rendering settings for Linux
+                // WebKitGTK rendering settings for Linux.
+                //
+                // A/B switches for the performance investigation (2026-10-17):
+                //   SONE_HWACCEL       = always | demand | never
+                //       always -> HardwareAccelerationPolicy::Always  (full-time
+                //                  compositing; the OnDemand default keeps a GPU
+                //                  process boot on every frame batch, which shows
+                //                  up as scroll/animation stutter on some nodes)
+                //       demand -> OnDemand (Tauri default, behaves as "auto")
+                //       never  -> Never (pure software: baseline for CPU-bound
+                //                  measurement; do not ship)
+                //   SONE_SMOOTH_SCROLL = 0/1 (WebKit smooth-scroll animation;
+                //       on a raster-capped pipeline it can feel like input lag)
+                // Unset values keep the historical behavior exactly.
                 #[cfg(target_os = "linux")]
                 {
                     use webkit2gtk::{SettingsExt, WebViewExt};
-                    window
-                        .with_webview(|webview| {
-                            let wv = webview.inner();
-                            if let Some(settings) = wv.settings() {
-                                // Use OnDemand (default) — Always can cause severe lag
-                                // on dual-GPU systems (NVIDIA + iGPU) with WebKitGTK
-                                settings.set_hardware_acceleration_policy(
-                                    webkit2gtk::HardwareAccelerationPolicy::OnDemand,
-                                );
-                                settings.set_enable_webgl(true);
-                                settings.set_enable_smooth_scrolling(true);
-                            }
-                        })
-                        .ok();
+                    let hw_choice = std::env::var("SONE_HWACCEL")
+                        .ok()
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .unwrap_or_else(|| "demand".to_string());
+                    let smooth_choice = std::env::var("SONE_SMOOTH_SCROLL")
+                        .ok()
+                        .map(|s| s.trim().to_ascii_lowercase());
+
+                window
+                    .with_webview(move |webview| {
+                        let wv = webview.inner();
+                        if let Some(settings) = wv.settings() {
+                            // Use OnDemand (default) — Always can cause severe lag
+                            // on dual-GPU systems (NVIDIA + iGPU) with WebKitGTK
+                            let policy = match hw_choice.as_str() {
+                                "always" | "1" | "on" => {
+                                    webkit2gtk::HardwareAccelerationPolicy::Always
+                                }
+                                "never" | "0" | "off" => {
+                                    webkit2gtk::HardwareAccelerationPolicy::Never
+                                }
+                                _ => webkit2gtk::HardwareAccelerationPolicy::OnDemand,
+                            };
+                            settings.set_hardware_acceleration_policy(policy);
+                            settings.set_enable_webgl(true);
+                            let smooth = !matches!(
+                                smooth_choice.as_deref(),
+                                Some("0") | Some("off") | Some("false") | Some("no")
+                            );
+                            settings.set_enable_smooth_scrolling(smooth);
+                            log::info!(
+                                "[perf-flags] WebKit hardware-acceleration policy={} \
+                                 smooth-scrolling={} (override via SONE_HWACCEL / \
+                                 SONE_SMOOTH_SCROLL)",
+                                hw_choice,
+                                if smooth { "on" } else { "off" }
+                            );
+                        }
+                    })
+                    .ok();
                 }
 
                 // tauri.conf.json sets decorations: false, so the window is
@@ -1256,6 +1300,8 @@ pub fn run() {
             commands::utility::get_image_bytes,
             commands::utility::get_video_cover_bytes,
             commands::diagnostics::log_frontend_error,
+            commands::diagnostics::get_perf_flags,
+            commands::diagnostics::log_perf_sample,
             commands::utility::get_cache_stats,
             commands::utility::clear_disk_cache,
             commands::utility::quit_app,
