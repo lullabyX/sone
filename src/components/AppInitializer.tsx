@@ -1021,8 +1021,8 @@ export function AppInitializer() {
 
   // ================================================================
   //  AUTO-PLAY next track when current finishes
-  //  Listens for the "track-finished" Tauri event emitted by the GStreamer
-  //  bus thread on EOS only (errors emit "audio-error" instead).
+  //  Listens for the "track-finished" Tauri event the audio thread emits on
+  //  the pipeline's end of stream (errors emit "audio-error" instead).
   // ================================================================
   useEffect(() => {
     const unlisten = listen("track-finished", () => {

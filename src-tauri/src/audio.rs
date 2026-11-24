@@ -3,6 +3,7 @@ use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
@@ -280,6 +281,8 @@ struct PcmFormat {
 /// (dedup/replace/gating), the executor (attach/detach), and the notify
 /// handler (2b-A3 advance) all read.
 struct NextBinState {
+    /// The branch id stamped into both element names (`branch_element_name`).
+    id: u64,
     /// The legacy `uridecodebin` for the next track. Linked through
     /// `branch_queue` → `concat sink_1`. Owned here so detach can null + remove it.
     bin: gst::Element,
@@ -296,6 +299,76 @@ struct NextBinState {
     norm_gain: f64,
     replay_gain: f64,
     peak_amplitude: f64,
+}
+
+/// Every decoder branch gets a process-unique id, stamped into the names of its
+/// `uridecodebin` and branch queue so an error can be traced to its branch.
+fn new_branch_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn branch_element_name(id: u64, part: &str) -> String {
+    format!("sone-branch-{id}-{part}")
+}
+
+fn branch_id_of(element: &gst::Element) -> Option<u64> {
+    element
+        .name()
+        .strip_prefix("sone-branch-")?
+        .split('-')
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// Where an error was posted from, resolved in the posting thread while the
+/// element is still in the tree (uridecodebin drops its old source on re-setup).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ErrorOrigin {
+    /// Inside one decoder branch.
+    Branch(u64),
+    /// The pipeline itself, the shared chain, or an unnamed source.
+    Shared,
+    /// An element already removed from the pipeline.
+    Detached,
+}
+
+fn error_origin(pipeline: &gst::Pipeline, src: Option<&gst::Object>) -> ErrorOrigin {
+    let pipeline = pipeline.upcast_ref::<gst::Object>();
+    let Some(mut cur) = src.cloned() else {
+        return ErrorOrigin::Shared;
+    };
+    loop {
+        if &cur == pipeline {
+            return ErrorOrigin::Shared;
+        }
+        match cur.parent() {
+            None => return ErrorOrigin::Detached,
+            Some(parent) if &parent == pipeline => {
+                return match cur.downcast_ref::<gst::Element>().and_then(branch_id_of) {
+                    Some(id) => ErrorOrigin::Branch(id),
+                    None => ErrorOrigin::Shared,
+                };
+            }
+            Some(parent) => cur = parent,
+        }
+    }
+}
+
+/// Re-applies what the user last asked for. Any child ERROR latches a failed
+/// state return on the bin, after which a flushing seek never completes; a new
+/// `set_state` clears it. The reported state can't stand in for the wanted
+/// one: while a next branch prerolls the pipeline reads PAUSED as it plays.
+fn reapply_wanted_state(pipeline: &gst::Pipeline, playing: bool) {
+    let target = if playing {
+        gst::State::Playing
+    } else {
+        gst::State::Paused
+    };
+    if let Err(e) = pipeline.set_state(target) {
+        log::warn!("[audio] re-applying {target:?} failed: {e}");
+    }
 }
 
 /// Jobs for the serialized attach/detach executor thread (C3). Pad-slot
@@ -316,6 +389,8 @@ enum AttachJob {
         /// so a pipeline older than the route would fetch the next track on
         /// the route the user just replaced.
         build_generation: u64,
+        /// The branch id; stored only while it is still the wanted next branch.
+        id: u64,
         uri: String,
         is_dash: bool,
         track_id: u64,
@@ -506,7 +581,6 @@ impl PlaybackBackend {
     }
 
     /// The backend's GStreamer pipeline. Both variants own a `gst::Pipeline`.
-    #[allow(dead_code)]
     fn pipeline(&self) -> &gst::Pipeline {
         match self {
             PlaybackBackend::Normal { pipeline, .. }
@@ -618,12 +692,16 @@ const STREAM_BUFFER_DURATION_NS: i64 = 30_000_000_000;
 /// duration, not this, is what binds.
 const STREAM_BUFFER_SIZE_BYTES: i32 = 40 * 1024 * 1024;
 
-fn make_stream_decodebin(uri: &str) -> Result<gst::Element, String> {
-    gst::ElementFactory::make("uridecodebin")
+fn make_stream_decodebin(uri: &str, name: Option<&str>) -> Result<gst::Element, String> {
+    let mut builder = gst::ElementFactory::make("uridecodebin")
         .property("uri", uri)
         .property("buffer-duration", STREAM_BUFFER_DURATION_NS)
         .property("buffer-size", STREAM_BUFFER_SIZE_BYTES)
-        .property("use-buffering", true)
+        .property("use-buffering", true);
+    if let Some(name) = name {
+        builder = builder.name(name);
+    }
+    builder
         .build()
         .map_err(|e| format!("Failed to create uridecodebin: {e}"))
 }
@@ -641,21 +719,28 @@ fn make_stream_decodebin(uri: &str) -> Result<gst::Element, String> {
 fn attach_next_bin(
     pipeline: &gst::Pipeline,
     concat: &gst::Element,
+    id: u64,
     uri: &str,
     is_dash: bool,
 ) -> Result<(gst::Element, gst::Element), String> {
-    let udb = make_stream_decodebin(uri)?;
+    let udb = make_stream_decodebin(uri, Some(&branch_element_name(id, "udb")))?;
     // No route here: this bin joins a pipeline whose `watch_pipeline_sources`
     // hook already configures every HTTP source that appears under it.
     // Same props as the first branch's queue: 15s of decoded reservoir ahead of
     // concat — comfortable cushion against slow-internet rebuffering.
     let branch_queue = gst::ElementFactory::make("queue")
+        .name(branch_element_name(id, "queue"))
         .property("max-size-time", 15_000_000_000u64)
         .property("max-size-buffers", 0u32)
         .property("max-size-bytes", 0u32)
         .build()
         .map_err(|e| format!("Failed to create next branch queue: {e}"))?;
 
+    // Locked until it is linked and prerolled: the worker re-applies the
+    // pipeline's state at any time, and that would otherwise bring this branch
+    // straight to PLAYING (the not-linked race the preroll below avoids).
+    udb.set_locked_state(true);
+    branch_queue.set_locked_state(true);
     if let Err(e) = pipeline.add_many([&udb, &branch_queue]) {
         return Err(format!("Failed to add next bin elements: {e}"));
     }
@@ -734,8 +819,20 @@ fn attach_next_bin(
     log::debug!(
         "[audio] gapless: next bin preroll state ret={ret:?} cur={cur:?} pend={pend:?}"
     );
+    // A failed or still-pending preroll is a dead branch. Stored, concat would
+    // switch to it at the boundary and play silence under the next title.
+    // Bringing it up anyway would also restart its source for a second try.
+    if !matches!(
+        ret,
+        Ok(gst::StateChangeSuccess::Success | gst::StateChangeSuccess::NoPreroll)
+    ) {
+        detach_bin(pipeline, concat, &udb, &branch_queue);
+        return Err(format!("next track preroll did not complete ({ret:?})"));
+    }
 
     // Preroll done + pad linked: now safe to promote to PLAYING.
+    udb.set_locked_state(false);
+    branch_queue.set_locked_state(false);
     if let Err(e) = branch_queue.sync_state_with_parent() {
         log::error!("next branch queue sync_state failed: {e}");
     }
@@ -759,6 +856,12 @@ fn detach_bin(
     bin: &gst::Element,
     branch_queue: &gst::Element,
 ) {
+    // Out of the pipeline's state changes first: unlinking makes the branch
+    // post not-linked errors, the worker answers those by re-applying the
+    // pipeline's state, and an unlocked branch would be brought back up between
+    // its NULL and its removal, then left running outside the pipeline.
+    bin.set_locked_state(true);
+    branch_queue.set_locked_state(true);
     // Order matters. Unlink + release the concat request pad FIRST, BEFORE
     // nulling the bin. The branch queue's src is linked to concat's INACTIVE sink
     // pad, which concat hard-blocks (it only pulls from the active pad). If we
@@ -804,18 +907,42 @@ fn detach_bin(
 /// owns this so pad-slot operations on `concat` are strictly ordered and never
 /// block the worker command thread. `next_bin` is the shared slot the worker /
 /// executor / notify handler (2b-A3) all read.
-fn run_attach_executor(
-    job_rx: mpsc::Receiver<AttachJob>,
+///
+/// `next_wanted` names the branch the worker still wants in the slot. The
+/// worker changes it only under the `next_bin` mutex, and this thread stores
+/// only under that mutex after checking it, so a branch the worker replaced,
+/// cleared or tore down while it prerolled is detached instead of armed.
+/// Every detach is reported back so the worker can re-apply the wanted state.
+struct ExecutorShared {
     next_bin: Arc<Mutex<Option<NextBinState>>>,
+    next_wanted: Arc<AtomicU64>,
+    errored_branches: Arc<Mutex<HashSet<u64>>>,
     audio_proxy: Arc<Mutex<AudioProxy>>,
     route_generation: Arc<AtomicU64>,
-) {
+    worker: mpsc::Sender<AudioCommand>,
+}
+
+fn run_attach_executor(job_rx: mpsc::Receiver<AttachJob>, shared: ExecutorShared) {
+    let ExecutorShared {
+        next_bin,
+        next_wanted,
+        errored_branches,
+        audio_proxy,
+        route_generation,
+        worker,
+    } = shared;
+    let detached = |pipeline: &gst::Pipeline| {
+        let _ = worker.send(AudioCommand::BranchDetached {
+            pipeline: pipeline.downgrade(),
+        });
+    };
     for job in job_rx {
         match job {
             AttachJob::Attach {
                 pipeline,
                 concat,
                 build_generation,
+                id,
                 uri,
                 is_dash,
                 track_id,
@@ -824,6 +951,10 @@ fn run_attach_executor(
                 replay_gain,
                 peak_amplitude,
             } => {
+                if next_wanted.load(Ordering::Acquire) != id {
+                    log::debug!("[audio] gapless: next branch {id} cancelled before preroll");
+                    continue;
+                }
                 // Snapshot before the route is even read: if a settings change
                 // lands from here on, this branch is built under a route that is
                 // no longer current and must not be armed.
@@ -833,12 +964,6 @@ fn run_attach_executor(
                 // hook is, and that hook holds the route of `build_generation`.
                 // Refuse before `attach_next_bin`, because that call prerolls —
                 // up to fifteen seconds of the next track on the old route.
-                //
-                // Nothing to detach here: this job built nothing, and the slot
-                // it would otherwise clear belongs to the pipeline that is now
-                // current (`SetProxySettings` already detached anything left on
-                // the stale one), so dropping that reference without detaching
-                // would strand a branch already linked to concat.
                 if build_generation != generation_at_start {
                     log::warn!(
                         "[proxy] refusing to preroll onto a pipeline built under the previous route"
@@ -852,37 +977,51 @@ fn run_attach_executor(
                 if let Err(blocked) = route {
                     // A branch we may not proxy is a branch we must not preroll.
                     log::warn!("[proxy] refusing to preroll next track: {}", blocked.cause);
-                    if let Ok(mut guard) = next_bin.lock() {
-                        *guard = None;
-                    }
                     continue;
                 }
 
-                match attach_next_bin(&pipeline, &concat, &uri, is_dash) {
+                match attach_next_bin(&pipeline, &concat, id, &uri, is_dash) {
                     Ok((bin, branch_queue)) => {
-                        // Re-read the generation and store under ONE hold of the
-                        // `next_bin` mutex, the same one `SetProxySettings` bumps
-                        // and takes under. Two independent synchronisation points
-                        // leave this legal interleaving: the settings change takes
-                        // an empty slot (detaching nothing) and this thread then
-                        // stores a branch built under the route it just replaced.
-                        let mut guard = match next_bin.lock() {
-                            Ok(g) => g,
-                            Err(poisoned) => poisoned.into_inner(),
+                        // Every check and the store happen under ONE hold of the
+                        // `next_bin` mutex, the one `SetProxySettings` bumps the
+                        // generation under and the worker moves `next_wanted`
+                        // under. Split apart, a branch the worker just let go of
+                        // could be armed as the next playing track.
+                        let mut guard = next_bin.lock().unwrap_or_else(|p| p.into_inner());
+                        let errored = errored_branches
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .remove(&id);
+                        let refusal = if route_generation.load(Ordering::Acquire)
+                            != generation_at_start
+                        {
+                            Some("prerolled under the previous route")
+                        } else if next_wanted.load(Ordering::Acquire) != id {
+                            Some("no longer the wanted next track")
+                        } else if errored {
+                            Some("its stream failed after preroll")
+                        } else {
+                            None
                         };
-                        if route_generation.load(Ordering::Acquire) != generation_at_start {
-                            // The branch is already in the pipeline and linked to
-                            // concat's sink_1, so concat would switch to it at the
-                            // boundary whether or not this slot names it. Dropping
-                            // the reference is not enough — it has to be detached.
-                            drop(guard);
-                            log::warn!(
-                                "[proxy] discarding a next branch prerolled under the previous route"
+                        if let Some(why) = refusal {
+                            // A dead branch frees the wanted slot so the same
+                            // track can be asked for again.
+                            let _ = next_wanted.compare_exchange(
+                                id,
+                                0,
+                                Ordering::AcqRel,
+                                Ordering::Acquire,
                             );
+                            // Already linked to concat, which would switch to it
+                            // at the boundary whether or not the slot names it.
+                            drop(guard);
+                            log::warn!("[audio] gapless: discarding next branch {id}: {why}");
                             detach_bin(&pipeline, &concat, &bin, &branch_queue);
+                            detached(&pipeline);
                             continue;
                         }
-                        *guard = Some(NextBinState {
+                        let replaced = guard.replace(NextBinState {
+                            id,
                             bin,
                             branch_queue,
                             uri,
@@ -892,14 +1031,31 @@ fn run_attach_executor(
                             replay_gain,
                             peak_amplitude,
                         });
+                        drop(guard);
+                        if let Some(old) = replaced {
+                            detach_bin(&pipeline, &concat, &old.bin, &old.branch_queue);
+                            detached(&pipeline);
+                        }
                     }
                     Err(e) => {
-                        // Preload failure is non-fatal: leave the slot empty so
-                        // the natural track boundary falls back to playNext.
+                        // Non-fatal: the slot stays empty, so the natural track
+                        // boundary falls back to playNext. `attach_next_bin`
+                        // already took the branch back out.
                         log::warn!("[audio] gapless: attach_next_bin failed: {e}");
-                        if let Ok(mut guard) = next_bin.lock() {
-                            *guard = None;
+                        {
+                            let _guard = next_bin.lock().unwrap_or_else(|p| p.into_inner());
+                            let _ = next_wanted.compare_exchange(
+                                id,
+                                0,
+                                Ordering::AcqRel,
+                                Ordering::Acquire,
+                            );
                         }
+                        errored_branches
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .remove(&id);
+                        detached(&pipeline);
                     }
                 }
             }
@@ -910,6 +1066,7 @@ fn run_attach_executor(
                 branch_queue,
             } => {
                 detach_bin(&pipeline, &concat, &bin, &branch_queue);
+                detached(&pipeline);
             }
         }
     }
@@ -1868,6 +2025,9 @@ enum AudioCommand {
         /// `Some` is a rebuild that has to resume where the torn-down pipeline
         /// was, which is how a mid-track route change stays inaudible.
         start_secs: Option<f32>,
+        /// A rebuild names the pipeline it replaces and is skipped once that
+        /// pipeline is gone: whatever replaced it is the user's newer choice.
+        replaces: Option<gst::glib::WeakRef<gst::Pipeline>>,
         reply: Reply<Result<(), String>>,
     },
     Pause {
@@ -1877,6 +2037,8 @@ enum AudioCommand {
         reply: Reply<Result<(), String>>,
     },
     Stop {
+        /// Set when the worker queues a Stop for itself: only that pipeline.
+        only: Option<gst::glib::WeakRef<gst::Pipeline>>,
         reply: Reply<Result<(), String>>,
     },
     SetVolume {
@@ -1939,10 +2101,23 @@ enum AudioCommand {
     /// (by pad identity) that concat switched to the prerolled next branch.
     /// Fieldless (C6) — the handler reads everything from the `next_bin` slot.
     HandleGaplessAdvance,
-    /// 2b-A3: forwarded by the Normal bus watcher when an Error originates inside
-    /// the prerolled next bin. The worker detaches that bin (gated on
-    /// !next_active) without disturbing the currently-playing track.
-    HandleNextBinError,
+    /// An ERROR posted on a pipeline's bus, with where it came from. The worker
+    /// decides whether it ends playback, since only it knows which branch is
+    /// playing, which is next, and whether that pipeline is still current.
+    PipelineError {
+        pipeline: gst::glib::WeakRef<gst::Pipeline>,
+        origin: ErrorOrigin,
+        message: String,
+        debug: String,
+    },
+    /// The Normal pipeline's terminal EOS.
+    PipelineEos {
+        pipeline: gst::glib::WeakRef<gst::Pipeline>,
+    },
+    /// The executor finished taking a branch out of this pipeline.
+    BranchDetached {
+        pipeline: gst::glib::WeakRef<gst::Pipeline>,
+    },
     ListDevices {
         reply: Reply<Result<Vec<AudioDevice>, String>>,
     },
@@ -2074,7 +2249,18 @@ impl AudioPlayer {
             // track's branch (concat sink_0 at build time). On a gapless advance
             // this finished branch is detached and replaced by the promoted next
             // branch. None when no Normal pipeline is live (or DirectAlsa).
-            let mut current_branch: Option<(gst::Element, gst::Element)> = None;
+            let mut current_branch: Option<(u64, gst::Element, gst::Element)> = None;
+            // The branch id the worker still wants armed as next (0 = none).
+            // Changed only under the `next_bin` mutex; see `ExecutorShared`.
+            let next_wanted = Arc::new(AtomicU64::new(0));
+            // Branch ids that posted an ERROR, filled by the bus sync handler
+            // so the executor can refuse to arm a branch that died while it
+            // was prerolling.
+            let errored_branches: Arc<Mutex<HashSet<u64>>> =
+                Arc::new(Mutex::new(HashSet::new()));
+            // Whether the user last asked for playing (PlayUrl/Resume) or
+            // paused (Pause). Re-applied after branch errors and detaches.
+            let mut want_playing = false;
             // The URI of whatever is playing now. The worker otherwise retains
             // none: `uri` is local to the `PlayUrl` arm, and the only surviving
             // state is `has_uri`. Without it a route change mid-track has nothing
@@ -2097,17 +2283,155 @@ impl AudioPlayer {
             // jobs here and returns immediately — it never blocks on pad-slot ops.
             let (attach_tx, attach_rx) = mpsc::channel::<AttachJob>();
             {
-                let next_bin_exec = Arc::clone(&next_bin);
-                let audio_proxy_exec = Arc::clone(&audio_proxy);
-                let route_generation_exec = Arc::clone(&route_generation);
-                std::thread::spawn(move || {
-                    run_attach_executor(
-                        attach_rx,
-                        next_bin_exec,
-                        audio_proxy_exec,
-                        route_generation_exec,
-                    )
-                });
+                let shared = ExecutorShared {
+                    next_bin: Arc::clone(&next_bin),
+                    next_wanted: Arc::clone(&next_wanted),
+                    errored_branches: Arc::clone(&errored_branches),
+                    audio_proxy: Arc::clone(&audio_proxy),
+                    route_generation: Arc::clone(&route_generation),
+                    worker: cmd_tx_worker.clone(),
+                };
+                std::thread::spawn(move || run_attach_executor(attach_rx, shared));
+            }
+
+            // Takes the prerolled next branch out of the slot and cancels any
+            // preroll still in flight, as one step under the slot's mutex.
+            // Unless `force`, leaves it alone once concat is switching to it:
+            // `next_active` is set under this mutex, so checking it here closes
+            // the window a check before locking leaves open.
+            let release_next = |next_bin: &Arc<Mutex<Option<NextBinState>>>, force: bool| {
+                let mut guard = next_bin.lock().unwrap_or_else(|p| p.into_inner());
+                if !force && next_active.load(Ordering::Acquire) {
+                    return None;
+                }
+                next_wanted.store(0, Ordering::Release);
+                guard.take()
+            };
+            // Whether a weak pipeline reference names the live backend's
+            // pipeline. Both sides gone is not a match: nothing is playing.
+            let is_live = |weak: &gst::glib::WeakRef<gst::Pipeline>,
+                           backend: &Option<PlaybackBackend>| {
+                matches!(
+                    (weak.upgrade(), backend.as_ref()),
+                    (Some(p), Some(b)) if &p == b.pipeline()
+                )
+            };
+            // The next track the worker last dispatched for preroll, so a
+            // repeat request while it prerolls is not prerolled twice.
+            let mut wanted_next: Option<(u64, u64, String)> = None;
+
+            // Ends playback and releases the pipeline (and, in exclusive mode,
+            // the writer and the device). Shared by `Stop` and a fatal
+            // `PipelineError`.
+            macro_rules! stop_playback {
+                () => {{
+                    // 2b-A3 (detach matrix): the whole pipeline goes, so the
+                    // next-bin + current-branch elements die with it. Just null
+                    // the gapless slots (no executor detach — moot, and it would
+                    // race the impending set_state(Null)).
+                    drop(release_next(&next_bin, true));
+                    next_active.store(false, Ordering::Release);
+                    current_branch = None;
+                    want_playing = false;
+                    // Cleared with `has_uri` below: nothing is playing, so a
+                    // later route change has nothing to resume.
+                    current_uri = None;
+                    match backend.take() {
+                        Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                            if let Some(bus) = pipeline.bus() {
+                                bus.set_flushing(true);
+                            }
+                            eos.store(false, Ordering::SeqCst);
+                            has_uri.store(false, Ordering::SeqCst);
+                            std::thread::spawn(move || {
+                                pipeline.set_state(gst::State::Null).ok();
+                            });
+                            *decoded_cell_thread.lock().unwrap() = None;
+                            *output_cell_thread.lock().unwrap() = None;
+                            Ok(())
+                        }
+                        Some(PlaybackBackend::DirectAlsa { pipeline, sink_closing, .. }) => {
+                            // Bump generation so writer discards stale data,
+                            // then unblock and shut down
+                            paused.store(false, Ordering::Release);
+                            track_generation += 1;
+                            writer_gen.store(track_generation, Ordering::Release);
+                            if let Some(bus) = pipeline.bus() {
+                                bus.set_flushing(true);
+                            }
+                            // Lets a blocked appsink callback give up, so the
+                            // pipeline reaches Null even while the writer is
+                            // not reading.
+                            sink_closing.store(true, Ordering::Release);
+                            pipeline.set_state(gst::State::Null).ok();
+                            let _ = pipeline.state(gst::ClockTime::from_mseconds(500));
+                            drop(pipeline);
+                            lingering_writers.extend(shutdown_writer(
+                                writer_tx.take(),
+                                writer_thread.take(),
+                                writer_stop.take(),
+                                &paused,
+                                WRITER_SHUTDOWN_TIMEOUT,
+                            ));
+                            eos.store(false, Ordering::SeqCst);
+                            has_uri.store(false, Ordering::SeqCst);
+                            *decoded_cell_thread.lock().unwrap() = None;
+                            *output_cell_thread.lock().unwrap() = None;
+                            Ok::<(), String>(())
+                        }
+                        None => {
+                            // Clean up orphaned writer (e.g. pipeline build failed after spawn)
+                            lingering_writers.extend(shutdown_writer(
+                                writer_tx.take(),
+                                writer_thread.take(),
+                                writer_stop.take(),
+                                &paused,
+                                WRITER_SHUTDOWN_TIMEOUT,
+                            ));
+                            Ok(())
+                        }
+                    }
+                }};
+            }
+
+            macro_rules! pause_playback {
+                () => {{
+                    let result: Result<(), String> = match backend.as_ref() {
+                        Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
+                            .set_state(gst::State::Paused)
+                            .map(|_| ())
+                            .map_err(|e| format!("Failed to pause: {e}")),
+                        Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
+                            // The writer must keep draining until the pipeline
+                            // is paused: the appsink callback blocks in `send`
+                            // while holding the sink's preroll lock, which the
+                            // PLAYING→PAUSED transition needs. Freezing the
+                            // writer first deadlocks this thread (#233).
+                            let (_, cur, pending) = pipeline.state(gst::ClockTime::ZERO);
+                            let target =
+                                if pending == gst::State::VoidPending { cur } else { pending };
+                            if target != gst::State::Paused {
+                                paused.store(false, Ordering::Release);
+                            }
+                            let result = pipeline
+                                .set_state(gst::State::Paused)
+                                .map(|_| ())
+                                .map_err(|e| format!("Failed to pause decode: {e}"));
+                            if result.is_ok() {
+                                paused.store(true, Ordering::Release);
+                            }
+                            result
+                        }
+                        // Nothing is playing (stopped, or torn down after an
+                        // error), so paused is already true. An error here
+                        // left the play button stuck on "playing".
+                        None => Ok(()),
+                    };
+                    if result.is_ok() {
+                        want_playing = false;
+                    }
+                    result
+                }};
             }
 
             for cmd in cmd_rx {
@@ -2115,8 +2439,23 @@ impl AudioPlayer {
                     AudioCommand::PlayUrl {
                         uri,
                         start_secs,
+                        replaces,
                         reply,
                     } => {
+                        // A rebuild of a paused track comes back paused. Read
+                        // here, not when the rebuild was queued: a Pause or
+                        // Resume handled in between is the newer intent.
+                        let start_paused = replaces.is_some() && !want_playing;
+                        if let Some(replaces) = replaces {
+                            if !is_live(&replaces, &backend) {
+                                // Rebuilding a pipeline that has since been stopped
+                                // or replaced would restart playback nobody asked
+                                // for. Ok, so the rebuild watcher stays silent.
+                                log::debug!("[proxy] rebuild skipped: its pipeline is gone");
+                                reply.send(Ok(())).ok();
+                                continue;
+                            }
+                        }
                         let result = (|| -> Result<(), String> {
                             // ── Teardown old backend (GStreamer pipeline only) ──
                             if let Some(old_backend) = backend.take() {
@@ -2174,11 +2513,13 @@ impl AudioPlayer {
                             // executor detach would be moot (and could race the new
                             // pipeline). Clearing `next_active` releases any in-flight
                             // advance gate, which is correct on a hard re-play.
-                            if let Ok(mut g) = next_bin.lock() {
-                                *g = None;
-                            }
+                            drop(release_next(&next_bin, true));
                             next_active.store(false, Ordering::Release);
                             current_branch = None;
+                            errored_branches
+                                .lock()
+                                .unwrap_or_else(|p| p.into_inner())
+                                .clear();
 
                             tearing_down.store(false, Ordering::SeqCst);
                             eos.store(false, Ordering::SeqCst);
@@ -2326,15 +2667,25 @@ impl AudioPlayer {
                                     pipe.set_state(gst::State::Playing)
                                         .map_err(|e| format!("Failed to start playback: {e}"))?;
 
-                                    // Bus watcher: decode errors + EOS → forward to writer
+                                    // Bus watcher: EOS → writer, errors → worker. Polls
+                                    // so it can leave once the pipeline is gone: a
+                                    // flushing bus never wakes an unbounded pop.
                                     let eos_flag = Arc::clone(&eos);
-                                    let app_handle_clone = app_handle.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
-                                    let tearing_down_bus = Arc::clone(&tearing_down);
+                                    let cmd_tx_bus = cmd_tx_worker.clone();
+                                    let pipe_weak = pipe.downgrade();
                                     if let Some(bus) = pipe.bus() {
                                         std::thread::spawn(move || {
-                                            for msg in bus.iter_timed(gst::ClockTime::NONE) {
+                                            loop {
+                                                let Some(msg) = bus.timed_pop(
+                                                    gst::ClockTime::from_mseconds(250),
+                                                ) else {
+                                                    if pipe_weak.upgrade().is_none() {
+                                                        break;
+                                                    }
+                                                    continue;
+                                                };
                                                 match msg.view() {
                                                     gst::MessageView::Eos(..) => {
                                                         eos_flag.store(true, Ordering::SeqCst);
@@ -2358,26 +2709,16 @@ impl AudioPlayer {
                                                             err_msg,
                                                             debug_str
                                                         );
-                                                        eos_flag.store(true, Ordering::SeqCst);
-                                                        if !tearing_down_bus.load(Ordering::SeqCst)
-                                                        {
-                                                            app_handle_clone
-                                                                .emit(
-                                                                    "audio-error",
-                                                                    serde_json::json!({
-                                                                        "kind": "playback_error",
-                                                                        "message": err_msg
-                                                                    }),
-                                                                )
-                                                                .ok();
-                                                        }
-                                                        writer_tx_bus
-                                                            .send(WriterCommand::EndOfTrack {
-                                                                emit_finished: false,
-                                                                generation: bus_gen
-                                                                    .load(Ordering::Acquire),
-                                                            })
-                                                            .ok();
+                                                        // The worker reports it and tears the
+                                                        // pipeline, writer and device down.
+                                                        let _ = cmd_tx_bus.send(
+                                                            AudioCommand::PipelineError {
+                                                                pipeline: pipe_weak.clone(),
+                                                                origin: ErrorOrigin::Shared,
+                                                                message: err_msg,
+                                                                debug: debug_str,
+                                                                        },
+                                                        );
                                                         break;
                                                     }
                                                     gst::MessageView::Buffering(b) => {
@@ -2419,12 +2760,17 @@ impl AudioPlayer {
                                 // about-to-finish. Legacy uridecodebin handles Tidal
                                 // `data:application/dash+xml` URIs and works on GStreamer
                                 // < 1.24.
-                                let uridecodebin = make_stream_decodebin(&uri)?;
+                                let branch_id = new_branch_id();
+                                let uridecodebin = make_stream_decodebin(
+                                    &uri,
+                                    Some(&branch_element_name(branch_id, "udb")),
+                                )?;
                                 // Per-branch upstream queue (C1): decouples the decoder from
                                 // concat's gate so the next branch can pre-buffer ahead while
                                 // the current track plays. With one branch it's a passthrough.
                                 // 15s of decoded reservoir for slow-internet cushion.
                                 let branch_queue = gst::ElementFactory::make("queue")
+                                    .name(branch_element_name(branch_id, "queue"))
                                     .property("max-size-time", 15_000_000_000u64)
                                     .property("max-size-buffers", 0u32)
                                     .property("max-size-bytes", 0u32)
@@ -2529,13 +2875,22 @@ impl AudioPlayer {
                                     // transition we treat as a gapless advance.
                                     let peer_parent =
                                         active_pad.peer().and_then(|p| p.parent_element());
+                                    // `next_active` is set under the slot's mutex, so
+                                    // the worker never takes this branch out of the
+                                    // slot after concat has switched to it.
                                     let is_next = {
                                         match next_bin_notify.lock() {
-                                            Ok(guard) => guard.as_ref().is_some_and(|nb| {
-                                                peer_parent
-                                                    .as_ref()
-                                                    .is_some_and(|parent| parent == &nb.branch_queue)
-                                            }),
+                                            Ok(guard) => {
+                                                let is_next = guard.as_ref().is_some_and(|nb| {
+                                                    peer_parent
+                                                        .as_ref()
+                                                        .is_some_and(|parent| parent == &nb.branch_queue)
+                                                });
+                                                if is_next {
+                                                    next_active_notify.store(true, Ordering::Release);
+                                                }
+                                                is_next
+                                            }
                                             Err(_) => false,
                                         }
                                     };
@@ -2545,10 +2900,8 @@ impl AudioPlayer {
                                         return;
                                     }
                                     log::debug!("[gapless-diag] notify active-pad: MATCH next bin → dispatching HandleGaplessAdvance");
-                                    // Mark the advance in-flight (gates detach/replace, C5)
-                                    // and hand off to the worker. Keep this minimal — we're
-                                    // on the streaming thread.
-                                    next_active_notify.store(true, Ordering::Release);
+                                    // Hand off to the worker. Keep this minimal — we're on
+                                    // the streaming thread.
                                     let _ = cmd_tx_notify.send(AudioCommand::HandleGaplessAdvance);
                                 });
 
@@ -2647,130 +3000,69 @@ impl AudioPlayer {
                                     }
                                 });
 
-                                pipe.set_state(gst::State::Playing)
-                                    .map_err(|e| format!("Failed to start playback: {e}"))?;
-
-                                // Bus watcher (normal mode). 2b: the StreamStart arm
-                                // (2a gapless trigger) is gone; advance is driven by
-                                // concat's notify::active-pad (2b-A3). The bus keeps
-                                // Eos / Error / Buffering.
-                                let eos_flag = Arc::clone(&eos);
-                                let tearing_down_flag = Arc::clone(&tearing_down);
-                                let app_handle_clone = app_handle.clone();
-                                // 2b-A3: next-bin error isolation. The bus thread reads
-                                // the shared next_bin to decide whether an Error message
-                                // originated inside the prerolled next branch (parent
-                                // walk). If so it forwards HandleNextBinError to the
-                                // worker (which detaches it) and keeps the current track
-                                // playing — NO audio-error, no teardown.
-                                let next_bin_bus = Arc::clone(&next_bin);
-                                let cmd_tx_bus = cmd_tx_worker.clone();
+                                // Bus messages are handled in the posting thread: an
+                                // ERROR's source is resolved to its branch while it is
+                                // still in the tree, and the worker gets ERROR / EOS as
+                                // commands, in order with everything else it does. No
+                                // watcher thread, so none is left behind per pipeline.
+                                // Installed before PLAYING so start-up errors are seen.
+                                // Holds the pipeline weakly: the bus lives inside it.
                                 if let Some(bus) = pipe.bus() {
-                                    std::thread::spawn(move || {
-                                        for msg in bus.iter_timed(gst::ClockTime::NONE) {
-                                            match msg.view() {
-                                                gst::MessageView::Eos(..) => {
-                                                    log::debug!("[gapless-diag] bus EOS (terminal) → emitting track-finished (concat did NOT switch to a next branch)");
-                                                    eos_flag.store(true, Ordering::SeqCst);
-                                                    if !tearing_down_flag.load(Ordering::SeqCst) {
-                                                        app_handle_clone
-                                                            .emit("track-finished", ())
-                                                            .ok();
-                                                    }
-                                                    break;
-                                                }
-                                                gst::MessageView::Error(err) => {
-                                                    let err_msg = err.error().to_string();
-                                                    let debug_str = err
-                                                        .debug()
-                                                        .map(|s| s.to_string())
-                                                        .unwrap_or_default();
-                                                    log::error!(
-                                                        "GStreamer error: {} (debug: {})",
-                                                        err_msg,
-                                                        debug_str
-                                                    );
-
-                                                    // Did this error originate inside the
-                                                    // prerolled next bin? Walk the src's
-                                                    // parent chain and compare against the
-                                                    // next bin's element.
-                                                    let is_next_bin_error = {
-                                                        let next_el = next_bin_bus
-                                                            .lock()
-                                                            .ok()
-                                                            .and_then(|g| {
-                                                                g.as_ref().map(|nb| nb.bin.clone())
-                                                            });
-                                                        match (err.src(), next_el) {
-                                                            (Some(src), Some(next_el)) => {
-                                                                let mut cur: Option<gst::Object> =
-                                                                    Some(src.clone());
-                                                                let mut found = false;
-                                                                while let Some(obj) = cur.take() {
-                                                                    if let Ok(el) = obj
-                                                                        .clone()
-                                                                        .downcast::<gst::Element>(
-                                                                        )
-                                                                    {
-                                                                        if el == next_el {
-                                                                            found = true;
-                                                                            break;
-                                                                        }
-                                                                        cur = el.parent();
-                                                                    } else {
-                                                                        cur = obj.parent();
-                                                                    }
-                                                                }
-                                                                found
-                                                            }
-                                                            _ => false,
-                                                        }
-                                                    };
-
-                                                    if is_next_bin_error {
-                                                        // Isolate: detach the bad next bin,
-                                                        // keep the current track playing. The
-                                                        // natural EOS will fall back to
-                                                        // track-finished → playNext fresh.
-                                                        log::warn!(
-                                                            "[audio] gapless: next-bin bus error, isolating: {err_msg}"
-                                                        );
-                                                        let _ = cmd_tx_bus.send(
-                                                            AudioCommand::HandleNextBinError,
-                                                        );
-                                                        // Do NOT set eos / emit audio-error /
-                                                        // break — current track is unaffected.
-                                                        continue;
-                                                    }
-
-                                                    eos_flag.store(true, Ordering::SeqCst);
-                                                    if !tearing_down_flag.load(Ordering::SeqCst) {
-                                                        let is_busy = err_msg.contains("busy")
-                                                            || debug_str.contains("busy")
-                                                            || err_msg.contains("EBUSY")
-                                                            || debug_str.contains("EBUSY");
-                                                        let kind = if is_busy {
-                                                            "device_busy"
-                                                        } else {
-                                                            "playback_error"
-                                                        };
-                                                        app_handle_clone.emit("audio-error",
-                                                            serde_json::json!({ "kind": kind, "message": err_msg })
-                                                        ).ok();
-                                                    }
-                                                    break;
-                                                }
-                                                gst::MessageView::Buffering(b) => {
-                                                    log::debug!(
-                                                        "[audio] normal: buffering {}%",
-                                                        b.percent()
-                                                    );
-                                                }
-                                                _ => {}
+                                    let pipe_weak = pipe.downgrade();
+                                    let errored = Arc::clone(&errored_branches);
+                                    let cmd_tx_bus = cmd_tx_worker.clone();
+                                    bus.set_sync_handler(move |_bus, msg| {
+                                        let Some(pipeline) = pipe_weak.upgrade() else {
+                                            return gst::BusSyncReply::Drop;
+                                        };
+                                        let send = |cmd| {
+                                            let _ = cmd_tx_bus.send(cmd);
+                                        };
+                                        match msg.view() {
+                                            gst::MessageView::Eos(..) => {
+                                                log::debug!("[gapless-diag] bus EOS (terminal): concat did NOT switch to a next branch");
+                                                send(AudioCommand::PipelineEos {
+                                                    pipeline: pipe_weak.clone(),
+                                                });
                                             }
+                                            gst::MessageView::Error(err) => {
+                                                let origin = error_origin(&pipeline, err.src());
+                                                let message = err.error().to_string();
+                                                let debug = err
+                                                    .debug()
+                                                    .map(|s| s.to_string())
+                                                    .unwrap_or_default();
+                                                log::error!(
+                                                    "GStreamer error ({origin:?}): {message} (debug: {debug})"
+                                                );
+                                                if let ErrorOrigin::Branch(id) = origin {
+                                                    errored
+                                                        .lock()
+                                                        .unwrap_or_else(|p| p.into_inner())
+                                                        .insert(id);
+                                                }
+                                                send(AudioCommand::PipelineError {
+                                                    pipeline: pipe_weak.clone(),
+                                                    origin,
+                                                    message,
+                                                    debug,
+                                                });
+                                            }
+                                            gst::MessageView::Buffering(b) => {
+                                                log::debug!(
+                                                    "[audio] normal: buffering {}%",
+                                                    b.percent()
+                                                );
+                                            }
+                                            _ => {}
                                         }
+                                        gst::BusSyncReply::Drop
                                     });
+                                }
+
+                                if let Err(e) = pipe.set_state(gst::State::Playing) {
+                                    pipe.set_state(gst::State::Null).ok();
+                                    return Err(format!("Failed to start playback: {e}"));
                                 }
 
                                 backend = Some(PlaybackBackend::Normal {
@@ -2783,7 +3075,7 @@ impl AudioPlayer {
                                 // 2b-A3: this is the sink_0 branch — the currently
                                 // playing track. On a gapless advance it gets detached
                                 // and replaced by the promoted next branch.
-                                current_branch = Some((uridecodebin, branch_queue));
+                                current_branch = Some((branch_id, uridecodebin, branch_queue));
                             }
 
                             // Resume where the torn-down pipeline was. Only a
@@ -2882,39 +3174,18 @@ impl AudioPlayer {
                         // resume something that was never torn down.
                         if result.is_ok() {
                             current_uri = Some(uri);
+                            want_playing = true;
+                            if start_paused {
+                                if let Err(e) = pause_playback!() {
+                                    log::warn!("[proxy] rebuilt track did not pause: {e}");
+                                }
+                            }
                         }
                         reply.send(result).ok();
                     }
 
                     AudioCommand::Pause { reply } => {
-                        let result = match backend.as_ref() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                .set_state(gst::State::Paused)
-                                .map(|_| ())
-                                .map_err(|e| format!("Failed to pause: {e}")),
-                            Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
-                                // The writer must keep draining until the pipeline
-                                // is paused: the appsink callback blocks in `send`
-                                // while holding the sink's preroll lock, which the
-                                // PLAYING→PAUSED transition needs. Freezing the
-                                // writer first deadlocks this thread (#233).
-                                let (_, cur, pending) = pipeline.state(gst::ClockTime::ZERO);
-                                let target =
-                                    if pending == gst::State::VoidPending { cur } else { pending };
-                                if target != gst::State::Paused {
-                                    paused.store(false, Ordering::Release);
-                                }
-                                let result = pipeline
-                                    .set_state(gst::State::Paused)
-                                    .map(|_| ())
-                                    .map_err(|e| format!("Failed to pause decode: {e}"));
-                                if result.is_ok() {
-                                    paused.store(true, Ordering::Release);
-                                }
-                                result
-                            }
-                            None => Err("No active pipeline".into()),
-                        };
+                        let result = pause_playback!();
                         reply.send(result).ok();
                     }
 
@@ -2933,77 +3204,17 @@ impl AudioPlayer {
                             }
                             None => Err("No active pipeline".into()),
                         };
+                        if result.is_ok() {
+                            want_playing = true;
+                        }
                         reply.send(result).ok();
                     }
 
-                    AudioCommand::Stop { reply } => {
-                        // 2b-A3 (detach matrix): Stop tears down the whole pipeline,
-                        // so the next-bin + current-branch elements die with it. Just
-                        // null the gapless slots (no executor detach — moot, and it
-                        // would race the impending set_state(Null)).
-                        if let Ok(mut g) = next_bin.lock() {
-                            *g = None;
-                        }
-                        next_active.store(false, Ordering::Release);
-                        current_branch = None;
-                        // Cleared with `has_uri` below: nothing is playing, so a
-                        // later route change has nothing to resume.
-                        current_uri = None;
-                        let result = match backend.take() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => {
-                                if let Some(bus) = pipeline.bus() {
-                                    bus.set_flushing(true);
-                                }
-                                eos.store(false, Ordering::SeqCst);
-                                has_uri.store(false, Ordering::SeqCst);
-                                std::thread::spawn(move || {
-                                    pipeline.set_state(gst::State::Null).ok();
-                                });
-                                *decoded_cell_thread.lock().unwrap() = None;
-                                *output_cell_thread.lock().unwrap() = None;
-                                Ok(())
-                            }
-                            Some(PlaybackBackend::DirectAlsa { pipeline, sink_closing, .. }) => {
-                                // Bump generation so writer discards stale data,
-                                // then unblock and shut down
-                                paused.store(false, Ordering::Release);
-                                track_generation += 1;
-                                writer_gen.store(track_generation, Ordering::Release);
-                                if let Some(bus) = pipeline.bus() {
-                                    bus.set_flushing(true);
-                                }
-                                // Lets a blocked appsink callback give up, so the
-                                // pipeline reaches Null even while the writer is
-                                // not reading.
-                                sink_closing.store(true, Ordering::Release);
-                                pipeline.set_state(gst::State::Null).ok();
-                                let _ = pipeline.state(gst::ClockTime::from_mseconds(500));
-                                drop(pipeline);
-                                lingering_writers.extend(shutdown_writer(
-                                    writer_tx.take(),
-                                    writer_thread.take(),
-                                    writer_stop.take(),
-                                    &paused,
-                                    WRITER_SHUTDOWN_TIMEOUT,
-                                ));
-                                eos.store(false, Ordering::SeqCst);
-                                has_uri.store(false, Ordering::SeqCst);
-                                *decoded_cell_thread.lock().unwrap() = None;
-                                *output_cell_thread.lock().unwrap() = None;
-                                Ok(())
-                            }
-                            None => {
-                                // Clean up orphaned writer (e.g. pipeline build failed after spawn)
-                                lingering_writers.extend(shutdown_writer(
-                                    writer_tx.take(),
-                                    writer_thread.take(),
-                                    writer_stop.take(),
-                                    &paused,
-                                    WRITER_SHUTDOWN_TIMEOUT,
-                                ));
-                                Ok(())
-                            }
-                        };
+                    AudioCommand::Stop { only, reply } => {
+                        // A Stop the worker queued for itself is meant for one
+                        // pipeline; a track the user started since then stays.
+                        let stale = only.is_some_and(|only| !is_live(&only, &backend));
+                        let result = if stale { Ok(()) } else { stop_playback!() };
                         reply.send(result).ok();
                     }
 
@@ -3055,6 +3266,10 @@ impl AudioPlayer {
                                 let pos = gst::ClockTime::from_nseconds(
                                     (position_secs as f64 * 1_000_000_000.0) as u64,
                                 );
+                                // A branch error or detach since the last state
+                                // change leaves a failed state latched, and a
+                                // flushing seek then never completes.
+                                reapply_wanted_state(pipeline, want_playing);
                                 // ACCURATE, not KEY_UNIT: on DASH a key-unit seek
                                 // snaps back to the segment start (seconds early).
                                 pipeline
@@ -3159,7 +3374,7 @@ impl AudioPlayer {
                                 concat,
                                 ..
                             })) = (
-                                next_bin.lock().ok().and_then(|mut g| g.take()),
+                                release_next(&next_bin, false),
                                 backend.as_ref(),
                             ) {
                                 let _ = attach_tx.send(AttachJob::Detach {
@@ -3186,7 +3401,7 @@ impl AudioPlayer {
                                 concat,
                                 ..
                             })) = (
-                                next_bin.lock().ok().and_then(|mut g| g.take()),
+                                release_next(&next_bin, false),
                                 backend.as_ref(),
                             ) {
                                 let _ = attach_tx.send(AttachJob::Detach {
@@ -3257,6 +3472,7 @@ impl AudioPlayer {
                             if next_active.load(Ordering::Acquire) {
                                 None
                             } else {
+                                next_wanted.store(0, Ordering::Release);
                                 guard.take()
                             }
                         };
@@ -3283,37 +3499,18 @@ impl AudioPlayer {
                         // Gated on `backend.is_some()`, not on a play/pause flag: a
                         // paused pipeline still holds an open source.
                         //
-                        // `eos` is the one exception, and it is not a play/pause
-                        // flag. FOUR bus handlers set it — the terminal EOS arm and
-                        // the Error arm of each mode's watcher — and it is cleared
-                        // only where a track starts or playback is torn down:
-                        // `PlayUrl`, `HandleGaplessAdvance`, and both backend arms
-                        // of `Stop`. So it means playback ended, by completion or by
-                        // failure; it does NOT mean the source drained.
-                        //
-                        // The failure shape is the one that reaches here, and it is
-                        // the containment hole. An Error arm sets `eos`, emits
-                        // `audio-error` and breaks WITHOUT tearing anything down, so
-                        // the pipeline is left standing in PLAYING with
-                        // `backend = Some` and a source still open on the route it
-                        // was built with; the user gets a toast and nothing else
-                        // moves. Change the route now and that source keeps its old
-                        // one for as long as the backend lives.
-                        //
-                        // The clean-EOS shape barely exists by comparison: the bus
-                        // emits `track-finished`, the frontend's listener calls
-                        // `playNext`, and `playNext` invokes `stop_track` before it
-                        // inspects the queue at all, so that backend is gone within
-                        // milliseconds. (Repeat-one returns above that call, and it
-                        // re-plays immediately, which clears `eos`.)
-                        //
-                        // Rebuilding is the wrong answer in either shape: it would
+                        // `eos` is the one exception: only the terminal EOS sets it
+                        // (an error tears the pipeline down instead), so it means the
+                        // track played to its end. The frontend's `track-finished`
+                        // listener stops it within milliseconds; rebuilding it would
                         // re-open the stream, seek to the duration, EOS again and
-                        // emit a second `track-finished` — which the frontend turns
-                        // into `playNext`, i.e. autoplay radio starting while the UI
-                        // reads stopped. Driving the pipeline to NULL is what
-                        // actually releases the stale-route source, and it resumes
-                        // nothing.
+                        // emit a second `track-finished` — autoplay starting while
+                        // the UI reads stopped. Driving it to NULL releases the
+                        // stale-route source and resumes nothing.
+                        //
+                        // Both the Stop and the rebuild land at the BACK of the
+                        // worker queue, so each names the pipeline it is for and is
+                        // skipped if a track the user started got there first.
                         let current = audio_proxy
                             .lock()
                             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -3327,22 +3524,14 @@ impl AudioPlayer {
                             // refuse every later preroll on the playing track.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
                         }
-                        if route_changed && backend.is_some() {
+                        let live = backend.as_ref().map(|b| b.pipeline().downgrade());
+                        if let (true, Some(live)) = (route_changed, live) {
                             if eos.load(Ordering::SeqCst) {
-                                // Queued on the self-sender for the same reason the
-                                // rebuild below is re-issued that way: this arm is
-                                // an inline closure, and `Stop` is another arm of
-                                // the same match rather than a function.
-                                //
-                                // It lands at the BACK of the worker queue, so a
-                                // user-initiated `PlayUrl` enqueued while this arm
-                                // was running is processed first and this `Stop`
-                                // then tears down the track it just started, with
-                                // the UI reading playing. Milliseconds wide, and
-                                // the same class of window the rebuild path below
-                                // already carries — named here, not guarded.
                                 let (stop_tx, _stop_rx) = mpsc::channel();
-                                let _ = cmd_tx_worker.send(AudioCommand::Stop { reply: stop_tx });
+                                let _ = cmd_tx_worker.send(AudioCommand::Stop {
+                                    only: Some(live),
+                                    reply: stop_tx,
+                                });
                             } else if let Some(uri) = current_uri.clone() {
                                 // `get_position` cannot be called here — it is an
                                 // `AudioPlayer` method, and this thread is the one
@@ -3392,33 +3581,13 @@ impl AudioPlayer {
                                 // A paused track is torn down like any other (it
                                 // holds an open source), but it must not come back
                                 // playing: the frontend still says paused, and the
-                                // two would disagree out loud. Queued behind the
-                                // rebuild, so it pauses the pipeline that replaces
-                                // this one.
-                                let resume_paused = match backend.as_ref() {
-                                    Some(PlaybackBackend::Normal { pipeline, .. }) => {
-                                        // `current_state` alone would read a pipeline
-                                        // still prerolling toward PLAYING as paused.
-                                        let (_, cur, pending) =
-                                            pipeline.state(gst::ClockTime::ZERO);
-                                        cur == gst::State::Paused
-                                            && pending == gst::State::VoidPending
-                                    }
-                                    Some(PlaybackBackend::DirectAlsa { .. }) => {
-                                        paused.load(Ordering::Acquire)
-                                    }
-                                    None => false,
-                                };
+                                // two would disagree out loud.
                                 let _ = cmd_tx_worker.send(AudioCommand::PlayUrl {
                                     uri,
                                     start_secs: Some(position_secs),
+                                    replaces: Some(live),
                                     reply: rebuilt_tx,
                                 });
-                                if resume_paused {
-                                    let (paused_tx, _paused_rx) = mpsc::channel();
-                                    let _ = cmd_tx_worker
-                                        .send(AudioCommand::Pause { reply: paused_tx });
-                                }
                             }
                         }
 
@@ -3436,7 +3605,7 @@ impl AudioPlayer {
                                 concat,
                                 ..
                             })) = (
-                                next_bin.lock().ok().and_then(|mut g| g.take()),
+                                release_next(&next_bin, false),
                                 backend.as_ref(),
                             ) {
                                 let _ = attach_tx.send(AttachJob::Detach {
@@ -3484,7 +3653,7 @@ impl AudioPlayer {
                             // Gapless off / wrong mode: detach any existing next_bin
                             // (gated on !next_active per C5) and do nothing else.
                             if !next_active.load(Ordering::Acquire) {
-                                if let Some(stale) = next_bin.lock().ok().and_then(|mut g| g.take()) {
+                                if let Some(stale) = release_next(&next_bin, false) {
                                     if let Some(PlaybackBackend::Normal {
                                         pipeline, concat, ..
                                     }) = backend.as_ref()
@@ -3519,6 +3688,16 @@ impl AudioPlayer {
                                     let _ = reply.send(Ok(()));
                                     continue;
                                 }
+                            } else if wanted_next.as_ref().is_some_and(|(id, t, q)| {
+                                *id == next_wanted.load(Ordering::Acquire)
+                                    && *t == track_id
+                                    && *q == qid
+                            }) {
+                                // Already prerolling; a second preroll would be
+                                // refused at the store and fetched all over again.
+                                drop(guard);
+                                let _ = reply.send(Ok(()));
+                                continue;
                             }
                         }
 
@@ -3532,8 +3711,22 @@ impl AudioPlayer {
 
                         // Detach the stale (different) bin, then attach the new one.
                         // Both jobs are serialized on the executor, so detach-then-
-                        // attach is ordered correctly.
-                        if let Some(stale) = next_bin.lock().ok().and_then(|mut g| g.take()) {
+                        // attach is ordered correctly. Naming the new branch as the
+                        // wanted one, in the same step, cancels any preroll still in
+                        // flight: the executor detaches it instead of arming it.
+                        let id = new_branch_id();
+                        let stale = {
+                            let mut guard = next_bin.lock().unwrap_or_else(|p| p.into_inner());
+                            if next_active.load(Ordering::Acquire) {
+                                drop(guard);
+                                let _ = reply.send(Ok(()));
+                                continue;
+                            }
+                            next_wanted.store(id, Ordering::Release);
+                            guard.take()
+                        };
+                        wanted_next = Some((id, track_id, qid.clone()));
+                        if let Some(stale) = stale {
                             let _ = attach_tx.send(AttachJob::Detach {
                                 pipeline: pipeline.clone(),
                                 concat: concat.clone(),
@@ -3547,6 +3740,7 @@ impl AudioPlayer {
                             pipeline,
                             concat,
                             build_generation: pipeline_route_generation,
+                            id,
                             uri,
                             is_dash,
                             track_id,
@@ -3562,7 +3756,7 @@ impl AudioPlayer {
                     // C5 — if concat is already switching, leave it for 2b-A3).
                     AudioCommand::ClearNextTrack { reply } => {
                         if !next_active.load(Ordering::Acquire) {
-                            if let Some(stale) = next_bin.lock().ok().and_then(|mut g| g.take()) {
+                            if let Some(stale) = release_next(&next_bin, false) {
                                 if let Some(PlaybackBackend::Normal {
                                     pipeline, concat, ..
                                 }) = backend.as_ref()
@@ -3605,7 +3799,7 @@ impl AudioPlayer {
                         // detach now that concat has switched away from it. Gated to
                         // Normal (C5) — the worker never reaches here on DirectAlsa
                         // (gapless is mode-gated off), but be defensive.
-                        if let (Some((old_bin, old_queue)), Some(PlaybackBackend::Normal {
+                        if let (Some((_, old_bin, old_queue)), Some(PlaybackBackend::Normal {
                             pipeline,
                             concat,
                             ..
@@ -3622,7 +3816,7 @@ impl AudioPlayer {
                         // Promote the next branch to current. The URI moves with
                         // it: this branch is the playing track now, and a route
                         // change from here must rebuild *this* one.
-                        current_branch = Some((promoted.bin, promoted.branch_queue));
+                        current_branch = Some((promoted.id, promoted.bin, promoted.branch_queue));
                         current_uri = Some(promoted.uri);
 
                         // Apply the promoted track's normalization gain across the
@@ -3658,25 +3852,126 @@ impl AudioPlayer {
                         next_active.store(false, Ordering::Release);
                     }
 
-                    // 2b-A3: a prerolled next bin reported a decode error on the bus.
-                    // Detach it (gated on !next_active per C5) without touching the
-                    // current track — the natural boundary falls back to playNext.
-                    AudioCommand::HandleNextBinError => {
-                        if !next_active.load(Ordering::Acquire) {
-                            if let (Some(stale), Some(PlaybackBackend::Normal {
-                                pipeline,
-                                concat,
-                                ..
-                            })) = (
-                                next_bin.lock().ok().and_then(|mut g| g.take()),
-                                backend.as_ref(),
-                            ) {
-                                let _ = attach_tx.send(AttachJob::Detach {
-                                    pipeline: pipeline.clone(),
-                                    concat: concat.clone(),
-                                    bin: stale.bin,
-                                    branch_queue: stale.branch_queue,
-                                });
+                    // An ERROR from the bus. Only the playing path ends playback:
+                    // the current branch (until concat leaves it), the next branch
+                    // once concat is switching to it, and the shared chain. A
+                    // queued, prerolling or detached branch erroring is routine —
+                    // detaching a healthy next branch posts "not-linked" — and the
+                    // track keeps playing.
+                    AudioCommand::PipelineError {
+                        pipeline: errored,
+                        origin,
+                        message,
+                        debug,
+                    } => {
+                        let Some(errored) = errored.upgrade() else {
+                            continue;
+                        };
+                        if backend.as_ref().map(|b| b.pipeline()) != Some(&errored) {
+                            log::debug!("[audio] error from a pipeline no longer playing: {message}");
+                            continue;
+                        }
+                        let fatal = match (backend.as_ref(), origin) {
+                            (Some(PlaybackBackend::DirectAlsa { .. }), _) => true,
+                            (_, ErrorOrigin::Shared) => true,
+                            (_, ErrorOrigin::Detached) => false,
+                            (_, ErrorOrigin::Branch(id))
+                                if current_branch.as_ref().is_some_and(|(cur, ..)| *cur == id) =>
+                            {
+                                // Once concat has switched to the next branch, the
+                                // finished one's error changes nothing.
+                                !next_active.load(Ordering::Acquire)
+                            }
+                            (_, ErrorOrigin::Branch(id)) => {
+                                let mut guard = next_bin.lock().unwrap_or_else(|p| p.into_inner());
+                                let slotted = guard.as_ref().is_some_and(|nb| nb.id == id);
+                                if slotted && next_active.load(Ordering::Acquire) {
+                                    // concat is switching to this very branch. Let the
+                                    // queued advance promote it first, so the error and
+                                    // a later Play land on the track that failed.
+                                    // Ends: the notify handler sends the advance
+                                    // right after setting `next_active`, and the
+                                    // advance clears both it and the slot.
+                                    drop(guard);
+                                    let _ = cmd_tx_worker.send(AudioCommand::PipelineError {
+                                        pipeline: errored.downgrade(),
+                                        origin,
+                                        message,
+                                        debug,
+                                    });
+                                    continue;
+                                } else if slotted {
+                                    next_wanted.store(0, Ordering::Release);
+                                    let stale = guard.take();
+                                    drop(guard);
+                                    if let (
+                                        Some(stale),
+                                        Some(PlaybackBackend::Normal { pipeline, concat, .. }),
+                                    ) = (stale, backend.as_ref())
+                                    {
+                                        let _ = attach_tx.send(AttachJob::Detach {
+                                            pipeline: pipeline.clone(),
+                                            concat: concat.clone(),
+                                            bin: stale.bin,
+                                            branch_queue: stale.branch_queue,
+                                        });
+                                    }
+                                    false
+                                } else {
+                                    // Prerolling (the executor refuses to arm it),
+                                    // being detached, or already finished.
+                                    false
+                                }
+                            }
+                        };
+                        if fatal {
+                            if !tearing_down.load(Ordering::SeqCst) {
+                                let is_busy = message.contains("busy")
+                                    || debug.contains("busy")
+                                    || message.contains("EBUSY")
+                                    || debug.contains("EBUSY");
+                                let kind = if is_busy { "device_busy" } else { "playback_error" };
+                                app_handle
+                                    .emit(
+                                        "audio-error",
+                                        serde_json::json!({ "kind": kind, "message": message }),
+                                    )
+                                    .ok();
+                            }
+                            // Left standing, the pipeline keeps playing what it has
+                            // buffered and holds the device, and Play/Pause no
+                            // longer reach it (#295).
+                            if let Err(e) = stop_playback!() {
+                                log::warn!("[audio] teardown after error: {e}");
+                            }
+                        } else {
+                            log::warn!("[audio] non-fatal error ({origin:?}), playback continues: {message}");
+                            if let Some(PlaybackBackend::Normal { pipeline, .. }) = backend.as_ref() {
+                                reapply_wanted_state(pipeline, want_playing);
+                            }
+                        }
+                    }
+
+                    AudioCommand::PipelineEos { pipeline } => {
+                        let current = pipeline
+                            .upgrade()
+                            .is_some_and(|p| backend.as_ref().map(|b| b.pipeline()) == Some(&p));
+                        // Once per track: a pause/resume or seek after the end
+                        // posts EOS again, and each would skip a track.
+                        if current
+                            && !eos.swap(true, Ordering::SeqCst)
+                            && !tearing_down.load(Ordering::SeqCst)
+                        {
+                            app_handle.emit("track-finished", ()).ok();
+                        }
+                    }
+
+                    AudioCommand::BranchDetached { pipeline } => {
+                        if let (Some(detached), Some(PlaybackBackend::Normal { pipeline: live, .. })) =
+                            (pipeline.upgrade(), backend.as_ref())
+                        {
+                            if &detached == live {
+                                reapply_wanted_state(live, want_playing);
                             }
                         }
                     }
@@ -3736,6 +4031,7 @@ impl AudioPlayer {
 
     pub fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String> {
         self.send_cmd(|reply| AudioCommand::PlayUrl {
+            replaces: None,
             uri: uri.to_string(),
             start_secs,
             reply,
@@ -3748,7 +4044,7 @@ impl AudioPlayer {
         self.send_cmd(|reply| AudioCommand::Resume { reply })
     }
     pub fn stop(&self) -> Result<(), String> {
-        self.send_cmd(|reply| AudioCommand::Stop { reply })
+        self.send_cmd(|reply| AudioCommand::Stop { only: None, reply })
     }
     pub fn set_volume(&self, level: f32) -> Result<(), String> {
         self.post_cmd(|reply| AudioCommand::SetVolume { level, reply })
@@ -3875,7 +4171,7 @@ fn build_appsink_pipeline(
 
     let pipe = gst::Pipeline::new();
     watch_pipeline_sources(&pipe, route);
-    let uridecodebin = make_stream_decodebin(uri)?;
+    let uridecodebin = make_stream_decodebin(uri, None)?;
     let device_channels = negotiated_fmt.channels;
     let audioconvert = gst::ElementFactory::make("audioconvert")
         .build()
@@ -4611,79 +4907,231 @@ mod proxy_source_tests {
         );
     }
 
+    /// A one-second silent WAV the decoder can preroll, removed on drop.
+    struct SilentWav(std::path::PathBuf);
+
+    impl SilentWav {
+        fn new(tag: &str) -> Self {
+            let rate: u32 = 8000;
+            let data = vec![0u8; rate as usize * 2];
+            let mut wav = Vec::with_capacity(44 + data.len());
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(b"WAVEfmt ");
+            wav.extend_from_slice(&16u32.to_le_bytes());
+            wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+            wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+            wav.extend_from_slice(&rate.to_le_bytes());
+            wav.extend_from_slice(&(rate * 2).to_le_bytes());
+            wav.extend_from_slice(&2u16.to_le_bytes());
+            wav.extend_from_slice(&16u16.to_le_bytes());
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(&data);
+            let path = std::env::temp_dir()
+                .join(format!("sone-{tag}-{}.wav", std::process::id()));
+            std::fs::write(&path, wav).expect("temp dir is writable");
+            SilentWav(path)
+        }
+
+        fn uri(&self) -> String {
+            format!("file://{}", self.0.display())
+        }
+    }
+
+    impl Drop for SilentWav {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    struct ExecutorHarness {
+        pipeline: gst::Pipeline,
+        concat: gst::Element,
+        next_bin: Arc<Mutex<Option<NextBinState>>>,
+        next_wanted: Arc<AtomicU64>,
+        jobs: Option<mpsc::Sender<AttachJob>>,
+        executor: Option<JoinHandle<()>>,
+        reports: mpsc::Receiver<AudioCommand>,
+    }
+
+    impl ExecutorHarness {
+        fn new(generation: u64) -> Self {
+            let _ = gst::init();
+            let Some(concat) = make("concat") else {
+                panic!("concat ships in coreelements, and gapless is gated on it");
+            };
+            let pipeline = gst::Pipeline::new();
+            pipeline.add(&concat).expect("pipeline accepts concat");
+            let next_bin: Arc<Mutex<Option<NextBinState>>> = Arc::new(Mutex::new(None));
+            let next_wanted = Arc::new(AtomicU64::new(0));
+            let (worker, reports) = mpsc::channel();
+            let shared = ExecutorShared {
+                next_bin: Arc::clone(&next_bin),
+                next_wanted: Arc::clone(&next_wanted),
+                errored_branches: Arc::new(Mutex::new(HashSet::new())),
+                audio_proxy: Arc::new(Mutex::new(AudioProxy::new(
+                    crate::ProxySettings::default(),
+                    HostCaps::assume_all_present(),
+                ))),
+                route_generation: Arc::new(AtomicU64::new(generation)),
+                worker,
+            };
+            let (tx, rx) = mpsc::channel::<AttachJob>();
+            let executor = std::thread::spawn(move || run_attach_executor(rx, shared));
+            ExecutorHarness {
+                pipeline,
+                concat,
+                next_bin,
+                next_wanted,
+                jobs: Some(tx),
+                executor: Some(executor),
+                reports,
+            }
+        }
+
+        fn attach(&self, build_generation: u64, id: u64, uri: &str) {
+            self.jobs
+                .as_ref()
+                .expect("jobs open")
+                .send(AttachJob::Attach {
+                    pipeline: self.pipeline.clone(),
+                    concat: self.concat.clone(),
+                    build_generation,
+                    id,
+                    uri: uri.to_string(),
+                    is_dash: false,
+                    track_id: id,
+                    qid: id.to_string(),
+                    norm_gain: 1.0,
+                    replay_gain: f64::NAN,
+                    peak_amplitude: f64::NAN,
+                })
+                .expect("the executor is running");
+        }
+
+        fn finish(&mut self) -> Option<NextBinState> {
+            drop(self.jobs.take());
+            self.executor
+                .take()
+                .expect("not finished twice")
+                .join()
+                .expect("the executor thread finishes with the sender");
+            self.next_bin.lock().unwrap_or_else(|p| p.into_inner()).take()
+        }
+
+        fn detach_reports(&self) -> usize {
+            self.reports
+                .try_iter()
+                .filter(|c| matches!(c, AudioCommand::BranchDetached { .. }))
+                .count()
+        }
+    }
+
     #[test]
     fn a_stale_pipeline_is_refused_before_the_next_branch_is_prerolled() {
-        let _ = gst::init();
         // `SetProxySettings` bumps the generation and only then queues the
         // rebuild on the self-sender, so a `SetNextTrack` landing in that gap is
         // served by the pipeline that is about to be replaced — whose hook still
         // applies the route the user just left. The refusal therefore has to
         // come before `attach_next_bin`, which prerolls up to fifteen seconds of
         // the next track.
-        let Some(concat) = make("concat") else {
-            panic!("concat ships in coreelements, and gapless is gated on it");
-        };
-        let pipeline = gst::Pipeline::new();
-        pipeline.add(&concat).expect("pipeline accepts concat");
-
-        let next_bin: Arc<Mutex<Option<NextBinState>>> = Arc::new(Mutex::new(None));
-        let audio_proxy = Arc::new(Mutex::new(AudioProxy::new(
-            crate::ProxySettings::default(),
-            HostCaps::assume_all_present(),
-        )));
-        let route_generation = Arc::new(AtomicU64::new(7));
-        let (tx, rx) = mpsc::channel::<AttachJob>();
-        let executor = {
-            let next_bin = Arc::clone(&next_bin);
-            let route_generation = Arc::clone(&route_generation);
-            std::thread::spawn(move || {
-                run_attach_executor(rx, next_bin, audio_proxy, route_generation)
-            })
-        };
-
-        // A file that does not exist: nothing is fetched, and the preroll
-        // failing changes nothing here — `attach_next_bin` reports Ok once the
-        // branch is linked into the pipeline.
-        let job = |build_generation: u64, track_id: u64| AttachJob::Attach {
-            pipeline: pipeline.clone(),
-            concat: concat.clone(),
-            build_generation,
-            uri: "file:///nonexistent/sone-gapless-guard.flac".into(),
-            is_dash: false,
-            track_id,
-            qid: track_id.to_string(),
-            norm_gain: 1.0,
-            replay_gain: f64::NAN,
-            peak_amplitude: f64::NAN,
-        };
+        let wav = SilentWav::new("stale-route");
+        let mut h = ExecutorHarness::new(7);
 
         // The first job carries the current generation and must attach. Without
         // it a refusal proves nothing: a branch that could not be built here at
         // all would leave the same empty pipeline behind.
-        tx.send(job(7, 1)).expect("the executor is running");
-        tx.send(job(6, 2)).expect("the executor is running");
-        drop(tx);
-        executor
-            .join()
-            .expect("the executor thread finishes with the sender");
-
-        let armed = next_bin
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .take()
+        h.next_wanted.store(1, Ordering::Release);
+        h.attach(7, 1, &wav.uri());
+        h.attach(6, 1, &wav.uri());
+        let armed = h
+            .finish()
             .expect("the current-generation job must arm the slot");
+        assert_eq!(armed.id, 1);
         assert_eq!(
-            armed.track_id, 1,
-            "a job stamped with an older pipeline must not take the slot"
-        );
-        assert_eq!(
-            pipeline.children().len(),
+            h.pipeline.children().len(),
             3,
             "the stale job must add nothing: concat plus one branch (a \
              uridecodebin and its queue) is everything that may be here"
         );
 
-        detach_bin(&pipeline, &concat, &armed.bin, &armed.branch_queue);
+        detach_bin(&h.pipeline, &h.concat, &armed.bin, &armed.branch_queue);
+    }
+
+    #[test]
+    fn a_branch_that_cannot_preroll_is_taken_back_out() {
+        // Stored, a dead branch is what concat switches to at the boundary:
+        // silence under the next track's title.
+        let mut h = ExecutorHarness::new(0);
+        h.next_wanted.store(4, Ordering::Release);
+        h.attach(0, 4, "file:///nonexistent/sone-gapless-guard.flac");
+        assert!(h.finish().is_none(), "a failed preroll must not be armed");
+        assert_eq!(
+            h.pipeline.children().len(),
+            1,
+            "only concat may remain once the failed branch is detached"
+        );
+        assert_eq!(h.detach_reports(), 1, "the worker is told to re-apply its state");
+    }
+
+    #[test]
+    fn a_branch_no_longer_wanted_when_its_preroll_ends_is_not_armed() {
+        // The worker moved on (cleared or replaced the next track, or tore the
+        // pipeline down) while this branch prerolled; the slot was empty then,
+        // so only the executor can take it back out.
+        let wav = SilentWav::new("unwanted");
+
+        // Cancelled before it starts: nothing is built.
+        let mut h = ExecutorHarness::new(0);
+        h.next_wanted.store(9, Ordering::Release);
+        h.attach(0, 8, &wav.uri());
+        assert!(h.finish().is_none());
+        assert_eq!(h.pipeline.children().len(), 1);
+
+        // Cancelled while it prerolls: built, then detached at the store.
+        let mut h = ExecutorHarness::new(0);
+        h.next_wanted.store(3, Ordering::Release);
+        {
+            // Hold the slot's mutex so the store waits, then move on.
+            let guard = h.next_bin.lock().unwrap();
+            h.attach(0, 3, &wav.uri());
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            h.next_wanted.store(0, Ordering::Release);
+            drop(guard);
+        }
+        assert!(h.finish().is_none(), "an unwanted branch must not be armed");
+        assert_eq!(h.pipeline.children().len(), 1, "and must be detached");
+        assert_eq!(h.detach_reports(), 1);
+    }
+
+    #[test]
+    fn an_error_is_traced_to_the_branch_it_came_from() {
+        let _ = gst::init();
+        let pipeline = gst::Pipeline::new();
+        let branch = gst::Bin::with_name(&branch_element_name(12, "udb"));
+        let inner = make("identity").expect("identity is in coreelements");
+        branch.add(&inner).unwrap();
+        let queue = gst::ElementFactory::make("queue")
+            .name(branch_element_name(12, "queue"))
+            .build()
+            .unwrap();
+        let shared = make("identity").unwrap();
+        let removed = make("identity").unwrap();
+        pipeline
+            .add_many([branch.upcast_ref::<gst::Element>(), &queue, &shared])
+            .unwrap();
+
+        let origin = |el: &gst::Element| error_origin(&pipeline, Some(el.upcast_ref()));
+        assert_eq!(origin(&inner), ErrorOrigin::Branch(12));
+        assert_eq!(origin(&queue), ErrorOrigin::Branch(12));
+        assert_eq!(origin(&shared), ErrorOrigin::Shared);
+        assert_eq!(origin(&removed), ErrorOrigin::Detached);
+        assert_eq!(
+            error_origin(&pipeline, Some(pipeline.upcast_ref())),
+            ErrorOrigin::Shared
+        );
+        assert_eq!(error_origin(&pipeline, None), ErrorOrigin::Shared);
     }
 
     #[test]
@@ -4854,7 +5302,7 @@ mod proxy_source_tests {
 
         let port = serve_once_per_connection(std::fs::read(&path).expect("read flac"));
         let pipeline = gst::Pipeline::new();
-        let udb = make_stream_decodebin(&format!("http://127.0.0.1:{port}/noise.flac"))
+        let udb = make_stream_decodebin(&format!("http://127.0.0.1:{port}/noise.flac"), None)
             .expect("stream decodebin");
         let sink = gst::ElementFactory::make("fakesink")
             .property("sync", true)

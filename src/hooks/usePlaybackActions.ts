@@ -1342,7 +1342,13 @@ export function usePlaybackActions() {
     try {
       const pos = getInterpolatedPosition();
       if (pos > 3) {
-        await seekTo(0);
+        try {
+          await invoke("seek_track", { positionSecs: 0 });
+        } catch {
+          // No pipeline (stopped, or torn down after an error): there is
+          // nothing to rewind, and Play restarts the track from the top.
+        }
+        notifySeek(0);
         return;
       }
 
