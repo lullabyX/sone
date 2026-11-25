@@ -85,6 +85,25 @@ pub async fn get_image_bytes(
     }
 }
 
+/// Animated-cover MP4 bytes for in-memory playback. Not disk-cached.
+#[tauri::command]
+pub async fn get_video_cover_bytes(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<tauri::ipc::Response, SoneError> {
+    if !url.starts_with("https://resources.tidal.com/videos/") {
+        return Err(SoneError::Parse(format!("not a video cover url: {url}")));
+    }
+    let http_client = state
+        .proxied_http
+        .client()
+        .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
+    let res = http_client.get(&url).send().await?.error_for_status()?;
+    let bytes = res.bytes().await?.to_vec();
+    log::debug!("[get_video_cover_bytes]: fetched {} bytes", bytes.len());
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 pub async fn get_cache_stats(
     state: State<'_, AppState>,
@@ -644,29 +663,22 @@ pub async fn set_proxy_settings(
     outcome
 }
 
+/// Applies what the frontend wants held: `sleep` keeps the computer awake,
+/// `screen` keeps the display on. `seq` orders calls that land out of order.
 #[tauri::command]
-pub async fn inhibit_idle(
+pub async fn set_idle_inhibit(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
-    holder: Option<String>,
+    sleep: bool,
+    screen: bool,
+    seq: u64,
 ) -> Result<(), SoneError> {
-    let holder = holder.as_deref().unwrap_or("default");
     state
         .idle_inhibitor
         .lock()
         .await
-        .acquire(holder, &window)
+        .set(seq, sleep, screen, &window)
         .await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn uninhibit_idle(
-    state: State<'_, AppState>,
-    holder: Option<String>,
-) -> Result<(), SoneError> {
-    let holder = holder.as_deref().unwrap_or("default");
-    state.idle_inhibitor.lock().await.release(holder).await;
     Ok(())
 }
 
