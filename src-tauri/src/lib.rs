@@ -705,6 +705,14 @@ pub fn run() {
                 }
             }
 
+            if updater::is_rehearsal_build()
+                && std::env::args_os().any(|a| a == "--self-update-now")
+            {
+                tauri::async_runtime::spawn(commands::appimage_update::self_update_now(
+                    app.handle().clone(),
+                ));
+            }
+
             if let Some(trial) = render_mode::launch_info().and_then(|i| i.trial) {
                 let deadline_ms = now_ms() + 40_000;
                 *app.state::<AppState>()
