@@ -148,6 +148,18 @@ else
 fi
 result webkit_paths "$wk"
 
+fc=1
+fonts_conf="$ROOT/etc/fonts/sone-fonts.conf"
+if [[ -f "$fonts_conf" ]]; then
+    cachedirs=$(grep -oE "<cachedir[^>]*>[^<]*</cachedir>|<cachedir[^>]*/>" "$fonts_conf")
+    echo "font cachedirs:" $cachedirs
+    [[ "$cachedirs" == "<cachedir prefix=\"xdg\">sone/fontconfig</cachedir>" ]] \
+        && [[ $(grep -o "<cachedir" "$fonts_conf" | wc -l) == 1 ]] && fc=0
+else
+    echo "missing etc/fonts/sone-fonts.conf"
+fi
+result fontconfig_private "$fc"
+
 selfcheck=$(APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp/home ./app.AppImage --gst-selfcheck 2>&1)
 status=$?
 echo "$selfcheck"

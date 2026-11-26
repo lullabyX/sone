@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: ./build-scripts/test/appimage.sh [path/to/SONE_*_x86_64.AppImage]
-# Auto-finds in dist/appimage/. Containers get only Xvfb, dbus and xdotool:
-# no GStreamer, WebKitGTK or FUSE, so the bundle and the no-FUSE fallback are tested.
+# Auto-finds in dist/appimage/. Containers get only Xvfb, dbus, xdotool and a font
+# with fontconfig: no GStreamer, WebKitGTK or FUSE, so the bundle and the no-FUSE
+# fallback are tested.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -22,19 +23,19 @@ APPIMAGE=$(realpath "$APPIMAGE")
 
 # ── Distro definitions ────────────────────────────────────────────────────────
 # label|image|install_cmd|info (info = informational, counted as SKIP)
-APT="apt-get update && apt-get install -y --no-install-recommends xvfb dbus-x11 xdotool"
-DNF="dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb dbus-x11 xdotool"
+APT="apt-get update && apt-get install -y --no-install-recommends xvfb dbus-x11 xdotool fontconfig fonts-dejavu-core"
+DNF="dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb dbus-x11 xdotool fontconfig dejavu-sans-fonts"
 DISTROS=(
     "Fedora 44|fedora:44|$DNF|"
     "Fedora 45|fedora:45|$DNF|"
-    "Arch Linux|archlinux:latest|pacman -Syu --noconfirm xorg-server-xvfb dbus xdotool|"
-    "openSUSE TW|opensuse/tumbleweed|zypper --non-interactive install --no-recommends xorg-x11-server-Xvfb dbus-1-daemon dbus-1-tools xdotool|"
+    "Arch Linux|archlinux:latest|pacman -Syu --noconfirm xorg-server-xvfb dbus xdotool fontconfig ttf-dejavu|"
+    "openSUSE TW|opensuse/tumbleweed|zypper --non-interactive install --no-recommends xorg-x11-server-Xvfb dbus-1-daemon dbus-1-tools xdotool fontconfig dejavu-fonts|"
     "Debian 12|debian:12|$APT|"
     "Debian 13|debian:13|$APT|"
     "Ubuntu 22.04|ubuntu:22.04|$APT|"
     "Ubuntu 24.04|ubuntu:24.04|$APT|"
     "Ubuntu 26.04|ubuntu:26.04|$APT|"
-    "Alpine (musl)|alpine:latest|apk add --no-cache bash xvfb dbus dbus-x11 xdotool|info"
+    "Alpine (musl)|alpine:latest|apk add --no-cache bash xvfb dbus dbus-x11 xdotool fontconfig font-dejavu|info"
 )
 
 echo "=== SONE AppImage Multi-Distro Test ==="
