@@ -33,7 +33,7 @@ fn main() {
         }
 
         if let Some(registry) = tauri_app_lib::gst_selfcheck::private_registry_path(
-            std::env::var_os("APPIMAGE").as_deref(),
+            tauri_app_lib::updater::active_appimage().as_deref(),
             dirs::cache_dir().as_deref(),
         ) {
             if std::env::var_os("GST_REGISTRY_1_0").is_none() {
