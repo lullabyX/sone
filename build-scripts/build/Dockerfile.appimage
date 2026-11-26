@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1
+ARG ARCH_IMAGE_DIGEST
+FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST}
+
+ARG ARCH_ARCHIVE_DATE
+ARG QUICK_SHARUN_COMMIT
+ARG QUICK_SHARUN_SHA256
+ARG URUNTIME_VERSION
+ARG URUNTIME_SHA256
+
+# ── Layer 1: System deps from a dated Arch archive snapshot ─────────────────
+# Full webkit2gtk-4.1 kept: the debloated -mini (2026-11-26) gave 228.6 MB vs
+# 236.3 MB, and is untested manually. libheif backs the bundled glycin-heif.
+RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syyu --noconfirm && pacman -S --noconfirm --needed \
+    base-devel pkgconf curl wget file patchelf \
+    xorg-server-xvfb dbus squashfs-tools zsync \
+    webkit2gtk-4.1 \
+    gtk3 \
+    libayatana-appindicator \
+    librsvg \
+    libheif \
+    openssl \
+    libsecret \
+    alsa-lib \
+    libpulse \
+    gstreamer \
+    gst-plugins-base gst-plugins-base-libs \
+    gst-plugins-good \
+    gst-plugins-bad gst-plugins-bad-libs \
+    gst-libav \
+    gst-plugin-pipewire \
+    xdg-utils \
+    nodejs npm \
+    rustup \
+    && pacman -Scc --noconfirm
+
+# ── Layer 2: Rust stable ─────────────────────────────────────────────────────
+RUN rustup set profile minimal && rustup default stable
+
+# ── Layer 3: Pinned quick-sharun and uruntime ────────────────────────────────
+RUN curl -fsSL -o /usr/local/bin/quick-sharun \
+        "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/${QUICK_SHARUN_COMMIT}/useful-tools/quick-sharun.sh" \
+    && echo "${QUICK_SHARUN_SHA256}  /usr/local/bin/quick-sharun" | sha256sum -c - \
+    && curl -fsSL -o /usr/local/bin/uruntime \
+        "https://github.com/VHSgunzo/uruntime/releases/download/${URUNTIME_VERSION}/uruntime-appimage-squashfs-lite-x86_64" \
+    && echo "${URUNTIME_SHA256}  /usr/local/bin/uruntime" | sha256sum -c - \
+    && chmod +x /usr/local/bin/quick-sharun /usr/local/bin/uruntime
+
+WORKDIR /app
+
+# ── Layer 4: pnpm install (only re-runs when package*.json or lockfile changes)
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm@11.1.3 && pnpm install --frozen-lockfile
+
+# ── Layer 5: Build the binary ────────────────────────────────────────────────
+COPY . .
+RUN --mount=type=cache,id=sone-appimage-registry,target=/root/.cargo/registry \
+    --mount=type=cache,id=sone-appimage-git,target=/root/.cargo/git \
+    --mount=type=cache,id=sone-appimage-target,target=/app/src-tauri/target \
+    pnpm tauri build --no-bundle \
+    && install -Dm755 src-tauri/target/release/sone /usr/bin/sone
+
+# ── Layer 6: Deploy the AppDir ───────────────────────────────────────────────
+# I_WANT_FAT_APPIMAGE: Arch's mesa links libLLVM; quick-sharun's debloated
+# mesa comes from an unpinnable rolling release.
+WORKDIR /appimage
+RUN sed 's/^Exec=.*/Exec=sone %u/' /app/data/io.github.lullabyX.sone.desktop > io.github.lullabyX.sone.desktop \
+    && cp /app/src-tauri/icons/128x128.png io.github.lullabyX.sone.png \
+    && CI=1 DEPLOY_GSTREAMER=1 DEPLOY_PIPEWIRE=1 I_WANT_FAT_APPIMAGE=1 \
+       DESKTOP=$PWD/io.github.lullabyX.sone.desktop ICON=$PWD/io.github.lullabyX.sone.png \
+       quick-sharun /usr/bin/sone \
+    && install -Dm644 /app/data/io.github.lullabyX.sone.metainfo.xml \
+        AppDir/usr/share/metainfo/io.github.lullabyX.sone.metainfo.xml
+
+# ── Layer 7: SquashFS AppImage + zsync ───────────────────────────────────────
+RUN VERSION=$(node -p "require('/app/src-tauri/tauri.conf.json').version") \
+    && OUT=SONE_${VERSION}_x86_64.AppImage \
+    && mkdir -p /output \
+    && { [ ! -f AppDir/.env ] || { awk '!seen[$0]++' AppDir/.env > .env.tmp && mv .env.tmp AppDir/.env; }; } \
+    && mksquashfs AppDir sone.squashfs -root-owned -noappend -no-xattrs -comp zstd -Xcompression-level 22 -b 1M \
+    && cat /usr/local/bin/uruntime sone.squashfs > /output/$OUT \
+    && chmod +x /output/$OUT \
+    && /output/$OUT --appimage-addupdinfo 'gh-releases-zsync|lullabyX|sone|latest|SONE_*_x86_64.AppImage.zsync' \
+    && cd /output && zsyncmake -o $OUT.zsync $OUT

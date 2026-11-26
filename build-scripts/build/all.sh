@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ./build-scripts/build/all.sh [--omit deb,rpm] [--no-cache]
-# Builds all package formats in parallel (deb, rpm, pacman)
+# Builds all package formats in parallel (deb, rpm, pacman, appimage)
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -36,6 +36,7 @@ echo ""
 should_run deb      && run "deb"      "build-scripts/build/deb.sh"
 should_run rpm      && run "rpm"      "build-scripts/build/rpm.sh"
 should_run pacman   && run "pacman"   "build-scripts/build/pacman.sh"
+should_run appimage && run "appimage" "build-scripts/build/appimage.sh"
 
 FAILED=0
 for i in "${!PIDS[@]}"; do
