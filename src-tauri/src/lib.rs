@@ -699,6 +699,12 @@ pub fn run() {
 
             app.manage(AppState::new(app.handle().clone()));
 
+            if let Some(appimage) = updater::active_appimage() {
+                if let Some(dir) = app.state::<AppState>().settings_path.parent() {
+                    updater::cleanup_previous(dir, &appimage, env!("CARGO_PKG_VERSION"));
+                }
+            }
+
             if let Some(trial) = render_mode::launch_info().and_then(|i| i.trial) {
                 let deadline_ms = now_ms() + 40_000;
                 *app.state::<AppState>()
@@ -1233,6 +1239,7 @@ pub fn run() {
             commands::updates::set_update_check_on_launch,
             commands::updates::get_appimage_updater_active,
             commands::appimage_update::install_appimage_update,
+            commands::appimage_update::restart_after_update,
             // rendering
             commands::render::get_render_status,
             commands::render::set_render_mode,
