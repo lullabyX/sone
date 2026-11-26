@@ -75,7 +75,7 @@ pub fn play_description(uri: &str) -> String {
 pub fn concat_description(uri: &str) -> String {
     format!(
         "concat name=c ! audioconvert ! fakesink sync=false \
-         uridecodebin uri=\"{uri}\" ! c. uridecodebin uri=\"{uri}\" ! c."
+         uridecodebin uri=\"{uri}\" ! queue ! c. uridecodebin uri=\"{uri}\" ! queue ! c."
     )
 }
 
@@ -275,7 +275,7 @@ mod tests {
         assert!(concat.starts_with("concat name=c ! audioconvert ! fakesink sync=false"));
         assert_eq!(
             concat
-                .matches("uridecodebin uri=\"file:///tmp/a%20b.flac\" ! c.")
+                .matches("uridecodebin uri=\"file:///tmp/a%20b.flac\" ! queue ! c.")
                 .count(),
             2
         );
