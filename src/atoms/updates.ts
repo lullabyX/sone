@@ -16,6 +16,9 @@ export const updateToastSeenAtom = atomWithStorage<SeenUpdate>(
 // The launch update check's answer, shown in TV Settings → About.
 export const updateInfoAtom = atom<UpdateInfo | null>(null);
 
+// When the last successful update check finished (ms since epoch); not persisted.
+export const lastUpdateCheckAtom = atom<number | null>(null);
+
 export const appimageUpdateStateAtom = atom<AppImageUpdateState>({
   phase: "idle",
 });

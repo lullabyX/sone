@@ -22,7 +22,10 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import UpdatesSection from "./UpdatesSection";
 import { ToastProvider } from "../../contexts/ToastContext";
-import { appimageUpdateStateAtom } from "../../atoms/updates";
+import {
+  appimageUpdateStateAtom,
+  lastUpdateCheckAtom,
+} from "../../atoms/updates";
 
 let active = true;
 let onLaunch = true;
@@ -121,5 +124,52 @@ describe("UpdatesSection", () => {
     });
     renderSection(store);
     expect(await screen.findByText("Downloading… 25%")).toBeTruthy();
+  });
+
+  it("offers Restart now once an update is installed", async () => {
+    const store = createStore();
+    store.set(appimageUpdateStateAtom, {
+      phase: "installed",
+      version: "0.24.0",
+    });
+    renderSection(store);
+    expect(await screen.findByText("SONE v0.24.0 is installed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restart now" }));
+    expect(invoke).toHaveBeenCalledWith("restart_after_update");
+  });
+
+  it("shows when the launch check ran", async () => {
+    const at = Date.UTC(2026, 10, 26, 12, 30);
+    const store = createStore();
+    store.set(lastUpdateCheckAtom, at);
+    renderSection(store);
+    expect(
+      await screen.findByText(`Last checked: ${new Date(at).toLocaleString()}`),
+    ).toBeTruthy();
+    expect(screen.getByText("Installed: v0.23.0")).toBeTruthy();
+  });
+
+  it("Check now records the time of a successful check only", async () => {
+    const at = Date.UTC(2026, 10, 26, 13, 0);
+    const now = vi.spyOn(Date, "now").mockReturnValue(at);
+    check = async () => {
+      throw { kind: "Network", message: "offline" };
+    };
+    renderSection();
+    fireEvent.click(await screen.findByText("Check now"));
+    await screen.findByText("offline");
+    expect(screen.queryByText(/Last checked/)).toBeNull();
+    check = async () => ({
+      available: false,
+      appimageUpdatable: true,
+      current: "0.23.0",
+      latest: "0.23.0",
+      url: "u",
+    });
+    fireEvent.click(screen.getByText("Check now"));
+    expect(
+      await screen.findByText(`Last checked: ${new Date(at).toLocaleString()}`),
+    ).toBeTruthy();
+    now.mockRestore();
   });
 });

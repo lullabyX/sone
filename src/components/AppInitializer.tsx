@@ -15,9 +15,9 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { parseTidalUrl } from "../lib/tidalUrl";
-import { updateInfoAtom, updateToastSeenAtom } from "../atoms/updates";
+import { updateToastSeenAtom } from "../atoms/updates";
 import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
-import { showUpdateToast } from "../lib/appimageUpdate";
+import { recordUpdateCheck, showUpdateToast } from "../lib/appimageUpdate";
 import { refreshApp } from "../lib/refreshApp";
 
 // Atoms — write-only setters (no re-render from reading)
@@ -278,7 +278,7 @@ export function AppInitializer() {
       .then((enabled) => {
         if (enabled === false) return;
         return invoke<UpdateInfo>("check_for_update").then((info) => {
-          store.set(updateInfoAtom, info);
+          recordUpdateCheck(store, info);
           const { show, next } = shouldShowUpdateToast(
             info,
             store.get(updateToastSeenAtom),

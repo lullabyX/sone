@@ -2,7 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { createStore } from "jotai";
-import { appimageUpdateStateAtom } from "../atoms/updates";
+import {
+  appimageUpdateStateAtom,
+  lastUpdateCheckAtom,
+  updateInfoAtom,
+} from "../atoms/updates";
 import type { useToast } from "../contexts/ToastContext";
 import { safeErrorMessage } from "./errorUtils";
 import type { UpdateInfo } from "./updateToast";
@@ -61,10 +65,24 @@ function showInstalledToast(showToast: ShowToast, version: string): void {
   });
 }
 
+export function recordUpdateCheck(store: Store, info: UpdateInfo): void {
+  store.set(updateInfoAtom, info);
+  store.set(lastUpdateCheckAtom, Date.now());
+}
+
+function viewRelease(url: string) {
+  return {
+    label: "View release",
+    onClick: () => {
+      openUrl(url).catch(() => {});
+    },
+  };
+}
+
 export async function installUpdate(
   store: Store,
   showToast: ShowToast,
-  latest: string,
+  info: UpdateInfo,
 ): Promise<void> {
   const current = store.get(appimageUpdateStateAtom);
   if (current.phase === "downloading") return;
@@ -72,11 +90,12 @@ export async function installUpdate(
     showInstalledToast(showToast, current.version);
     return;
   }
-  showToast(`Downloading SONE v${latest}…`, "info");
+  showToast(`Downloading SONE v${info.latest}…`, "info");
   await runAppImageUpdate((s) => store.set(appimageUpdateStateAtom, s));
   const done = store.get(appimageUpdateStateAtom);
   if (done.phase === "installed") showInstalledToast(showToast, done.version);
-  else if (done.phase === "error") showToast(done.message, "error");
+  else if (done.phase === "error")
+    showToast(done.message, "error", 30000, viewRelease(info.url));
 }
 
 export function showUpdateToast(
@@ -88,14 +107,9 @@ export function showUpdateToast(
   if (updateToastAction(info) === "update") {
     showToast(message, "info", 30000, {
       label: "Update",
-      onClick: () => void installUpdate(store, showToast, info.latest),
+      onClick: () => void installUpdate(store, showToast, info),
     });
   } else {
-    showToast(message, "info", 30000, {
-      label: "View release",
-      onClick: () => {
-        openUrl(info.url).catch(() => {});
-      },
-    });
+    showToast(message, "info", 30000, viewRelease(info.url));
   }
 }
