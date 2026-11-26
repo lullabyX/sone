@@ -55,6 +55,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install -g pnpm@11.1.3 && pnpm install --frozen-lockfile
 
 # ── Layer 5: Build the binary ────────────────────────────────────────────────
+# Set only by the update rehearsal (build-scripts/test/appimage-update.sh).
+ARG SONE_TEST_RELEASE_URL
+ARG SONE_TEST_RELEASE_PUBKEY
 COPY . .
 RUN --mount=type=cache,id=sone-appimage-registry,target=/root/.cargo/registry \
     --mount=type=cache,id=sone-appimage-git,target=/root/.cargo/git \
