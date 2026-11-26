@@ -126,10 +126,37 @@ for h in WebKitWebProcess WebKitNetworkProcess; do
 done
 result webkit_helpers "$helpers"
 
+wk=0
+hook="$ROOT/bin/01-path-mapping-hardcoded.hook"
+tmp_lib=$(sed -n "s/^_tmp_lib=//p" "$hook" 2>/dev/null)
+wklib=$(find "$ROOT" -name "libwebkit2gtk-4.1.so.*" -type f -print -quit)
+if [[ -z "$wklib" ]]; then
+    echo "libwebkit2gtk-4.1 missing"
+    wk=1
+else
+    wkpaths=$(grep -aoE "/(usr/(local/)?lib(exec|64)?|tmp/[A-Za-z0-9_]+)/webkit2gtk-4\.1" "$wklib" | sort -u)
+    echo "webkit helper dirs:" $wkpaths
+    host=$(grep -v "^/tmp/" <<< "$wkpaths")
+    [[ -z "$host" ]] || { echo "unpatched host path: $host"; wk=1; }
+    if [[ -z "$tmp_lib" ]] || ! grep -qxF "/tmp/$tmp_lib/webkit2gtk-4.1" <<< "$wkpaths"; then
+        echo "helper dir is not the one the path-mapping hook links (_tmp_lib=${tmp_lib:-unset})"
+        wk=1
+    fi
+    for h in WebKitWebProcess WebKitNetworkProcess; do
+        [[ -x "$ROOT/lib/webkit2gtk-4.1/$h" ]] || { echo "missing lib/webkit2gtk-4.1/$h"; wk=1; }
+    done
+fi
+result webkit_paths "$wk"
+
 selfcheck=$(APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp/home ./app.AppImage --gst-selfcheck 2>&1)
 status=$?
 echo "$selfcheck"
 result gst_selfcheck "$status"
+
+playcheck=$(APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp/home ./app.AppImage --gst-playcheck 2>&1)
+status=$?
+echo "$playcheck"
+result gst_playcheck "$status"
 
 expected="gh-releases-zsync|lullabyX|sone|latest|SONE_*_x86_64.AppImage.zsync"
 upinfo=$(./app.AppImage --appimage-updateinformation 2>&1)

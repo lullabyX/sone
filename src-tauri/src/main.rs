@@ -53,6 +53,9 @@ fn main() {
         if std::env::args_os().any(|a| a == "--gst-selfcheck") {
             std::process::exit(tauri_app_lib::gst_selfcheck::run());
         }
+        if std::env::args_os().any(|a| a == "--gst-playcheck") {
+            std::process::exit(tauri_app_lib::gst_selfcheck::playcheck());
+        }
 
         let preset = render_mode::env_preset(&launch_env);
         let sandboxed = launch_env
