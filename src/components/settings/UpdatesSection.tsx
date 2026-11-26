@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { appimageUpdateStateAtom, updateInfoAtom } from "../../atoms/updates";
+import {
+  appimageUpdateStateAtom,
+  lastUpdateCheckAtom,
+} from "../../atoms/updates";
 import { useToast } from "../../contexts/ToastContext";
-import { downloadPercent, showUpdateToast } from "../../lib/appimageUpdate";
+import {
+  downloadPercent,
+  recordUpdateCheck,
+  restartAfterUpdate,
+  showUpdateToast,
+} from "../../lib/appimageUpdate";
 import { safeErrorMessage } from "../../lib/errorUtils";
 import type { UpdateInfo } from "../../lib/updateToast";
 import Toggle from "../Toggle";
@@ -16,7 +24,7 @@ export default function UpdatesSection() {
   const [version, setVersion] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const state = useAtomValue(appimageUpdateStateAtom);
-  const setUpdateInfo = useSetAtom(updateInfoAtom);
+  const lastChecked = useAtomValue(lastUpdateCheckAtom);
   const store = useStore();
   const { showToast } = useToast();
 
@@ -46,7 +54,7 @@ export default function UpdatesSection() {
     setChecking(true);
     invoke<UpdateInfo>("check_for_update")
       .then((info) => {
-        setUpdateInfo(info);
+        recordUpdateCheck(store, info);
         if (info.available) showUpdateToast(info, store, showToast);
         else showToast("SONE is up to date", "info");
       })
@@ -62,6 +70,18 @@ export default function UpdatesSection() {
       : version
         ? `Installed: v${version}`
         : undefined;
+  const subtitle = (status || lastChecked !== null) && (
+    <>
+      {status && <span className="block">{status}</span>}
+      {lastChecked !== null && (
+        <span className="block">
+          Last checked: {new Date(lastChecked).toLocaleString()}
+        </span>
+      )}
+    </>
+  );
+  const buttonClass =
+    "px-3 py-1 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors shrink-0 disabled:opacity-45";
 
   return (
     <>
@@ -79,15 +99,25 @@ export default function UpdatesSection() {
             <Toggle on={checkOnLaunch} />
           </button>
         </SettingRow>
-        <SettingRow title="Check for updates" subtitle={status}>
+        <SettingRow title="Check for updates" subtitle={subtitle}>
           <button
             onClick={checkNow}
             disabled={checking || state.phase === "downloading"}
-            className="px-3 py-1 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors shrink-0 disabled:opacity-45"
+            className={buttonClass}
           >
             Check now
           </button>
         </SettingRow>
+        {state.phase === "installed" && (
+          <SettingRow title={`SONE v${state.version} is installed`}>
+            <button
+              onClick={() => restartAfterUpdate(showToast)}
+              className={buttonClass}
+            >
+              Restart now
+            </button>
+          </SettingRow>
+        )}
       </div>
     </>
   );

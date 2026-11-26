@@ -78,7 +78,7 @@ export function TvAboutSection() {
                   : undefined
             }
             value={<UpdateChip label="Update" />}
-            onSelect={() => void installUpdate(store, showToast, info.latest)}
+            onSelect={() => void installUpdate(store, showToast, info)}
           />
         )
       ) : (

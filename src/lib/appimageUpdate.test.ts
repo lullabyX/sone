@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { createStore } from "jotai";
+import { lastUpdateCheckAtom, updateInfoAtom } from "../atoms/updates";
 
 const unlisten = vi.hoisted(() => vi.fn());
 const handlers = vi.hoisted(
   () => ({}) as Record<string, (e: { payload: unknown }) => void>,
 );
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, cb: (e: { payload: unknown }) => void) => {
     handlers[name] = cb;
@@ -15,6 +21,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  installUpdate,
+  recordUpdateCheck,
   runAppImageUpdate,
   updateToastAction,
   type AppImageUpdateState,
@@ -95,5 +103,34 @@ describe("runAppImageUpdate", () => {
       phase: "error",
       message: "Can't update here",
     });
+  });
+});
+
+describe("installUpdate", () => {
+  it("offers the release page on any install failure", async () => {
+    vi.mocked(invoke).mockRejectedValue({
+      kind: "Update",
+      message: "Can't update here: /opt isn't writable.",
+    });
+    const showToast = vi.fn();
+    await installUpdate(createStore(), showToast, info(true, true));
+    const [message, type, , action] =
+      showToast.mock.calls[showToast.mock.calls.length - 1];
+    expect(message).toBe("Can't update here: /opt isn't writable.");
+    expect(type).toBe("error");
+    expect(action.label).toBe("View release");
+    action.onClick();
+    expect(openUrl).toHaveBeenCalledWith("u");
+  });
+});
+
+describe("recordUpdateCheck", () => {
+  it("stores the answer and the time of the check", () => {
+    const store = createStore();
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    recordUpdateCheck(store, info(false, false));
+    expect(store.get(updateInfoAtom)).toEqual(info(false, false));
+    expect(store.get(lastUpdateCheckAtom)).toBe(1_700_000_000_000);
+    vi.mocked(Date.now).mockRestore();
   });
 });
