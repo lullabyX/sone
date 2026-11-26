@@ -44,6 +44,9 @@ pub enum SoneError {
     #[error("MCP error: {0}")]
     Mcp(String),
 
+    #[error("Update error: {0}")]
+    Update(String),
+
     /// The configured proxy cannot serve this request; nothing was sent.
     /// Never a transport failure — the request never left the process.
     #[error("Proxy blocked: {reason}")]
@@ -102,6 +105,12 @@ impl From<serde_json::Error> for SoneError {
 impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
         SoneError::Network(e.to_string())
+    }
+}
+
+impl From<crate::updater::UpdateError> for SoneError {
+    fn from(e: crate::updater::UpdateError) -> Self {
+        SoneError::Update(e.user_message())
     }
 }
 

@@ -1232,6 +1232,7 @@ pub fn run() {
             commands::updates::get_update_check_on_launch,
             commands::updates::set_update_check_on_launch,
             commands::updates::get_appimage_updater_active,
+            commands::appimage_update::install_appimage_update,
             // rendering
             commands::render::get_render_status,
             commands::render::set_render_mode,
