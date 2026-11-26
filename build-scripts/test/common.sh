@@ -182,6 +182,31 @@ stop_app() {
     wait "$1" 2>/dev/null || true
 }
 
+SHARED_FONT_CACHES=("$HOME/.cache/fontconfig" "$HOME/.cache/AppImage-Cache/fontconfig")
+font_cache_listing() {
+    local d entries
+    for d in "${SHARED_FONT_CACHES[@]}"; do
+        echo "== $d"
+        entries=("$d"/* "$d"/.[!.]* "$d"/..?*)
+        if [[ -d "$d" && ${#entries[@]} -gt 0 ]]; then
+            stat -c '%n|%F|%s|%Y|%N' "${entries[@]}" | sort
+        else
+            echo missing
+        fi
+    done
+}
+FONT_SEED=ok
+# Root could write the system font caches, which a normal user's fontconfig never does
+for d in /var/cache/fontconfig /usr/lib/fontconfig/cache; do
+    { rm -rf "$d" && mkdir -p "${d%/*}" && ln -s /dev/null/unwritable "$d"; } 2>/dev/null \
+        || FONT_SEED=system_cache_writable
+done
+for d in "${SHARED_FONT_CACHES[@]}"; do
+    { mkdir -p "$d" && echo sentinel > "$d/sone-test-sentinel"; } 2>/dev/null || FONT_SEED=seed_failed
+done
+FONT_CACHES_BEFORE=$(font_cache_listing)
+[[ $(grep -c "/sone-test-sentinel|regular" <<< "$FONT_CACHES_BEFORE") == 2 ]] || FONT_SEED=listing_failed
+
 [[ -e /dev/fuse ]] && echo "INFO:fuse_device:present" || echo "INFO:fuse_device:absent"
 media=(/lib*/libgstreamer-1.0.so* /usr/lib*/libgstreamer-1.0.so* /usr/lib*/*/libgstreamer-1.0.so*
        /lib*/libwebkit2gtk-4.1.so* /usr/lib*/libwebkit2gtk-4.1.so* /usr/lib*/*/libwebkit2gtk-4.1.so*)
@@ -408,6 +433,21 @@ else
     echo "INFO:portable_config:unsupported"
 fi
 
+# Check: font_cache_private (the bundled fontconfig's cache format differs from the host's)
+PRIVATE_FONT_CACHE="$HOME/.cache/AppImage-Cache/sone/fontconfig"
+FONT_CACHES_AFTER=$(font_cache_listing)
+if [[ $FONT_SEED != ok ]]; then
+    echo "CHECK:font_cache_private:FAIL:$FONT_SEED"
+elif [[ "$FONT_CACHES_AFTER" != "$FONT_CACHES_BEFORE" ]]; then
+    echo "CHECK:font_cache_private:FAIL:shared_cache_changed"
+    FONT_CACHE_DIFF=$(grep -Fxvf <(echo "$FONT_CACHES_BEFORE") <<< "$FONT_CACHES_AFTER" | sed 's/^/+ /'
+                      grep -Fxvf <(echo "$FONT_CACHES_AFTER") <<< "$FONT_CACHES_BEFORE" | sed 's/^/- /')
+elif [[ ! -d "$PRIVATE_FONT_CACHE" || -z "$(ls -A "$PRIVATE_FONT_CACHE" 2>/dev/null)" ]]; then
+    echo "CHECK:font_cache_private:FAIL:no_private_cache"
+else
+    echo "CHECK:font_cache_private:PASS:$(( $(ls -A "$PRIVATE_FONT_CACHE" | wc -l) ))_files_in_private_cache"
+fi
+
 kill $XVFB_PID 2>/dev/null || true
 
 # Output diagnostics
@@ -420,6 +460,9 @@ if [[ $PLAYCHECK_RC -ne 0 ]]; then
 fi
 if [[ -f /tmp/stderr.log ]]; then
     tail -30 /tmp/stderr.log
+fi
+if [[ -n "${FONT_CACHE_DIFF:-}" ]]; then
+    echo "$FONT_CACHE_DIFF" | head -10
 fi
 echo "STDERR_END"
 TESTEOF
