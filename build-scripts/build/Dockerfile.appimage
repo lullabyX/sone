@@ -75,7 +75,8 @@ RUN sed 's/^Exec=.*/Exec=sone %u/' /app/data/io.github.lullabyX.sone.desktop > i
        DESKTOP=$PWD/io.github.lullabyX.sone.desktop ICON=$PWD/io.github.lullabyX.sone.png \
        quick-sharun /usr/bin/sone \
     && install -Dm644 /app/data/io.github.lullabyX.sone.metainfo.xml \
-        AppDir/usr/share/metainfo/io.github.lullabyX.sone.metainfo.xml
+        AppDir/usr/share/metainfo/io.github.lullabyX.sone.metainfo.xml \
+    && install -Dm644 /app/build-scripts/build/sone-fonts.conf AppDir/etc/fonts/sone-fonts.conf
 
 # ── Layer 7: SquashFS AppImage + zsync ───────────────────────────────────────
 RUN VERSION=$(node -p "require('/app/src-tauri/tauri.conf.json').version") \

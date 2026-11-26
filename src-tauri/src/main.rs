@@ -32,6 +32,16 @@ fn main() {
             }
         }
 
+        let fontconfig_file = std::env::var_os("FONTCONFIG_FILE").map(std::path::PathBuf::from);
+        let appdir = std::env::var_os("APPDIR").map(std::path::PathBuf::from);
+        if let Some(conf) = fontconfig_file_choice(
+            fontconfig_file.as_deref(),
+            appdir.as_deref(),
+            std::path::Path::is_file,
+        ) {
+            std::env::set_var("FONTCONFIG_FILE", conf);
+        }
+
         if let Some(registry) = tauri_app_lib::gst_selfcheck::private_registry_path(
             tauri_app_lib::updater::active_appimage().as_deref(),
             dirs::cache_dir().as_deref(),
@@ -285,6 +295,30 @@ fn gst_plugin_path_choice(
     existing_dirs.first().map(|dir| dir.to_string())
 }
 
+/// The bundle's own font config, whose only cache is private: the bundled
+/// fontconfig's cache format differs from the host's, and reading or writing a
+/// shared cache can hang the web process or break the host's fontconfig.
+///
+/// A `FONTCONFIG_FILE` the user set is kept, except sharun's fallback to the
+/// bundle's stock fonts.conf, which it sets over any user value anyway.
+#[cfg(target_os = "linux")]
+fn fontconfig_file_choice(
+    current: Option<&std::path::Path>,
+    appdir: Option<&std::path::Path>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> Option<std::path::PathBuf> {
+    let fonts = appdir?.join("etc/fonts");
+    let ours = fonts.join("sone-fonts.conf");
+    if !is_file(&ours) {
+        return None;
+    }
+    match current {
+        None => Some(ours),
+        Some(c) if c == fonts.join("fonts.conf") => Some(ours),
+        Some(_) => None,
+    }
+}
+
 /// Video decoders of GStreamer's `nvcodec` plugin, under the names used by
 /// 1.22 (`*sldec`), 1.24 and 1.26 (`nvautogpu*`). Unknown names are ignored.
 #[cfg(target_os = "linux")]
@@ -338,9 +372,61 @@ fn gst_feature_rank_choice(existing: Option<&str>) -> String {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::{
-        gst_feature_rank_choice, gst_plugin_path_choice, should_record_launch_bypass,
-        should_scrub_proxy_env, NVCODEC_VIDEO_DECODERS,
+        fontconfig_file_choice, gst_feature_rank_choice, gst_plugin_path_choice,
+        should_record_launch_bypass, should_scrub_proxy_env, NVCODEC_VIDEO_DECODERS,
     };
+    use std::path::{Path, PathBuf};
+
+    const APPDIR: &str = "/tmp/.mount_sone";
+    const SONE_FONTS: &str = "/tmp/.mount_sone/etc/fonts/sone-fonts.conf";
+
+    #[test]
+    fn a_bundle_with_its_font_config_uses_it() {
+        assert_eq!(
+            fontconfig_file_choice(None, Some(Path::new(APPDIR)), |p| p
+                == Path::new(SONE_FONTS)),
+            Some(PathBuf::from(SONE_FONTS))
+        );
+    }
+
+    #[test]
+    fn a_font_config_the_user_set_is_kept() {
+        assert_eq!(
+            fontconfig_file_choice(
+                Some(Path::new("/home/u/fonts.conf")),
+                Some(Path::new(APPDIR)),
+                |_| true
+            ),
+            None
+        );
+    }
+
+    /// sharun points FONTCONFIG_FILE at the bundle's stock fonts.conf when the
+    /// host has none, and that one caches in the shared AppImage cache.
+    #[test]
+    fn the_bundles_stock_font_config_is_replaced() {
+        assert_eq!(
+            fontconfig_file_choice(
+                Some(Path::new("/tmp/.mount_sone/etc/fonts/fonts.conf")),
+                Some(Path::new(APPDIR)),
+                |_| true
+            ),
+            Some(PathBuf::from(SONE_FONTS))
+        );
+    }
+
+    #[test]
+    fn outside_a_bundle_fontconfig_is_left_alone() {
+        assert_eq!(fontconfig_file_choice(None, None, |_| true), None);
+    }
+
+    #[test]
+    fn a_bundle_without_the_font_config_is_left_alone() {
+        assert_eq!(
+            fontconfig_file_choice(None, Some(Path::new(APPDIR)), |_| false),
+            None
+        );
+    }
 
     #[test]
     fn nvidia_video_decoders_are_ranked_out() {
