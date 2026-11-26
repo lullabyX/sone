@@ -37,14 +37,19 @@ fn main() {
         ) {
             if std::env::var_os("GST_REGISTRY_1_0").is_none() {
                 if let Some(parent) = registry.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        eprintln!(
+                            "[sone] could not create the GStreamer registry folder {}: {e}",
+                            parent.display()
+                        );
+                    }
                 }
                 std::env::set_var("GST_REGISTRY_1_0", registry);
             }
         }
 
         // Ahead of render mode, which writes its sidecar and would use up a pending trial.
-        if std::env::args().any(|a| a == "--gst-selfcheck") {
+        if std::env::args_os().any(|a| a == "--gst-selfcheck") {
             std::process::exit(tauri_app_lib::gst_selfcheck::run());
         }
 
