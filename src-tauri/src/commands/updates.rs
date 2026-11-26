@@ -83,12 +83,18 @@ pub async fn check_for_update(state: State<'_, AppState>) -> Result<UpdateInfo, 
     })
 }
 
+// The setting is shared with native installs but only the AppImage shows it.
+fn effective_check_on_launch(appimage_active: bool, stored: bool) -> bool {
+    !appimage_active || stored
+}
+
 #[tauri::command]
 pub fn get_update_check_on_launch(state: State<'_, AppState>) -> bool {
-    state
+    let stored = state
         .load_settings()
         .map(|s| s.update_check_on_launch)
-        .unwrap_or(true)
+        .unwrap_or(true);
+    effective_check_on_launch(crate::updater::active_appimage().is_some(), stored)
 }
 
 #[tauri::command]
@@ -167,5 +173,13 @@ mod tests {
     fn unparseable_inputs_are_not_available() {
         assert!(!is_update_available("0.18.1", "nightly"));
         assert!(!is_update_available("not-semver", "0.19.0"));
+    }
+
+    #[test]
+    fn launch_check_follows_the_setting_only_in_the_appimage() {
+        assert!(!effective_check_on_launch(true, false));
+        assert!(effective_check_on_launch(true, true));
+        assert!(effective_check_on_launch(false, false));
+        assert!(effective_check_on_launch(false, true));
     }
 }
