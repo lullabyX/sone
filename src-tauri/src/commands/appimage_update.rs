@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::error::SoneError;
 use crate::updater::{self, UpdateError};
@@ -90,6 +90,24 @@ pub async fn install_appimage_update(
 pub fn restart_after_update(app: AppHandle) {
     log::info!("[updater] restarting into the installed update");
     crate::render_mode::request_restart(&app);
+}
+
+/// `--self-update-now`, honored only in rehearsal builds: install, then wait for
+/// a line on stdin (EOF counts) so the rehearsal can inspect the swap, then restart.
+pub async fn self_update_now(app: AppHandle) {
+    let state = app.state::<AppState>();
+    match install(&app, &state).await {
+        Ok(version) => {
+            println!("self-update: installed {version}");
+            let _ = tokio::task::spawn_blocking(|| std::io::stdin().read_line(&mut String::new()))
+                .await;
+            restart_after_update(app);
+        }
+        Err(e) => {
+            println!("self-update: failed: {e}");
+            app.exit(1);
+        }
+    }
 }
 
 async fn install(app: &AppHandle, state: &AppState) -> Result<String, SoneError> {

@@ -14,15 +14,24 @@ use minisign_verify::{PublicKey, Signature};
 
 pub const RELEASE_PUBKEY: &str = "RELEASE_PUBKEY_NOT_CONFIGURED";
 
+// option_env! is Some("") for a variable that is set but empty.
+fn build_override(value: Option<&'static str>) -> Option<&'static str> {
+    value.filter(|v| !v.is_empty())
+}
+
 pub fn release_pubkey() -> &'static str {
-    option_env!("SONE_TEST_RELEASE_PUBKEY").unwrap_or(RELEASE_PUBKEY)
+    build_override(option_env!("SONE_TEST_RELEASE_PUBKEY")).unwrap_or(RELEASE_PUBKEY)
 }
 
 const GITHUB_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/lullabyX/sone/releases/latest";
 
 pub(crate) fn latest_release_url() -> &'static str {
-    option_env!("SONE_TEST_RELEASE_URL").unwrap_or(GITHUB_LATEST_RELEASE_URL)
+    build_override(option_env!("SONE_TEST_RELEASE_URL")).unwrap_or(GITHUB_LATEST_RELEASE_URL)
+}
+
+pub fn is_rehearsal_build() -> bool {
+    build_override(option_env!("SONE_TEST_RELEASE_URL")).is_some()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -815,8 +824,15 @@ mod tests {
     }
 
     #[test]
+    fn empty_build_overrides_count_as_unset() {
+        assert_eq!(build_override(None), None);
+        assert_eq!(build_override(Some("")), None);
+        assert_eq!(build_override(Some("x")), Some("x"));
+    }
+
+    #[test]
     fn latest_release_url_defaults_to_github() {
-        if option_env!("SONE_TEST_RELEASE_URL").is_none() {
+        if !is_rehearsal_build() {
             assert_eq!(
                 latest_release_url(),
                 "https://api.github.com/repos/lullabyX/sone/releases/latest"
