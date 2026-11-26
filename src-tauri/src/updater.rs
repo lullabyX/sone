@@ -11,6 +11,56 @@ pub fn release_pubkey() -> &'static str {
     option_env!("SONE_TEST_RELEASE_PUBKEY").unwrap_or(RELEASE_PUBKEY)
 }
 
+const GITHUB_LATEST_RELEASE_URL: &str =
+    "https://api.github.com/repos/lullabyX/sone/releases/latest";
+
+pub(crate) fn latest_release_url() -> &'static str {
+    option_env!("SONE_TEST_RELEASE_URL").unwrap_or(GITHUB_LATEST_RELEASE_URL)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAssets {
+    pub version: String,
+    pub appimage_name: String,
+    pub appimage_url: String,
+    pub size: u64,
+    pub sums_url: String,
+    pub sig_url: String,
+}
+
+pub fn pick_assets(release: &serde_json::Value) -> Option<ReleaseAssets> {
+    let version = release
+        .get("tag_name")?
+        .as_str()?
+        .trim()
+        .trim_start_matches('v');
+    if version.is_empty() {
+        return None;
+    }
+    let appimage_name = format!("SONE_{version}_x86_64.AppImage");
+    let assets = release.get("assets")?.as_array()?;
+    let find = |name: &str| {
+        assets
+            .iter()
+            .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name))
+    };
+    let url = |asset: &serde_json::Value| {
+        asset
+            .get("browser_download_url")
+            .and_then(|u| u.as_str())
+            .map(str::to_string)
+    };
+    let appimage = find(&appimage_name)?;
+    Some(ReleaseAssets {
+        version: version.to_string(),
+        appimage_url: url(appimage)?,
+        size: appimage.get("size")?.as_u64()?,
+        sums_url: url(find("SHA256SUMS")?)?,
+        sig_url: url(find("SHA256SUMS.minisig")?)?,
+        appimage_name,
+    })
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
     #[error("the release signature did not verify")]
@@ -410,6 +460,71 @@ mod tests {
         ));
         assert_eq!(m.len(), 1);
         assert_eq!(m["ok"], [0xcc; 32]);
+    }
+
+    fn release(tag: &str, names: &[&str]) -> serde_json::Value {
+        let assets: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                serde_json::json!({
+                    "name": n,
+                    "size": 1000 + i as u64,
+                    "browser_download_url": format!("https://dl.example/{tag}/{n}"),
+                })
+            })
+            .collect();
+        serde_json::json!({ "tag_name": tag, "assets": assets })
+    }
+
+    const ALL: [&str; 4] = [
+        "sone_0.24.0_amd64.deb",
+        "SONE_0.24.0_x86_64.AppImage",
+        "SHA256SUMS",
+        "SHA256SUMS.minisig",
+    ];
+
+    #[test]
+    fn pick_assets_requires_all_three() {
+        let a = pick_assets(&release("v0.24.0", &ALL)).unwrap();
+        assert_eq!(a.version, "0.24.0");
+        assert_eq!(a.appimage_name, "SONE_0.24.0_x86_64.AppImage");
+        assert_eq!(
+            a.appimage_url,
+            "https://dl.example/v0.24.0/SONE_0.24.0_x86_64.AppImage"
+        );
+        assert_eq!(a.size, 1001);
+        assert_eq!(a.sums_url, "https://dl.example/v0.24.0/SHA256SUMS");
+        assert_eq!(a.sig_url, "https://dl.example/v0.24.0/SHA256SUMS.minisig");
+        for missing in &ALL[1..] {
+            let names: Vec<_> = ALL.iter().copied().filter(|n| n != missing).collect();
+            assert!(
+                pick_assets(&release("v0.24.0", &names)).is_none(),
+                "{missing}"
+            );
+        }
+        assert!(pick_assets(&serde_json::json!({ "tag_name": "v0.24.0" })).is_none());
+    }
+
+    #[test]
+    fn pick_assets_ignores_other_versions_appimage() {
+        let names = [
+            "SONE_0.23.0_x86_64.AppImage",
+            "SHA256SUMS",
+            "SHA256SUMS.minisig",
+        ];
+        assert!(pick_assets(&release("v0.24.0", &names)).is_none());
+        assert!(pick_assets(&release("0.23.0", &names)).is_some());
+    }
+
+    #[test]
+    fn latest_release_url_defaults_to_github() {
+        if option_env!("SONE_TEST_RELEASE_URL").is_none() {
+            assert_eq!(
+                latest_release_url(),
+                "https://api.github.com/repos/lullabyX/sone/releases/latest"
+            );
+        }
     }
 
     #[test]

@@ -4,9 +4,6 @@ use semver::Version;
 use serde::Serialize;
 use tauri::State;
 
-const GITHUB_LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/lullabyX/sone/releases/latest";
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
@@ -14,6 +11,7 @@ pub struct UpdateInfo {
     pub current: String,
     pub latest: String,
     pub url: String,
+    pub appimage_updatable: bool,
 }
 
 /// Parse a GitHub release tag (e.g. "v0.19.0" or "0.19.0") into a semver Version.
@@ -27,6 +25,10 @@ fn is_update_available(current: &str, latest_tag: &str) -> bool {
         (Ok(cur), Some(latest)) => latest > cur,
         _ => false,
     }
+}
+
+fn appimage_updatable(active: bool, available: bool, release: &serde_json::Value) -> bool {
+    active && available && crate::updater::pick_assets(release).is_some()
 }
 
 /// Check GitHub Releases for a newer version. Network/parse failures surface as
@@ -44,7 +46,7 @@ pub async fn check_for_update(state: State<'_, AppState>) -> Result<UpdateInfo, 
         .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
 
     let body: serde_json::Value = client
-        .get(GITHUB_LATEST_RELEASE_URL)
+        .get(crate::updater::latest_release_url())
         // GitHub rejects requests without a User-Agent.
         .header(reqwest::header::USER_AGENT, "SONE-update-checker")
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
@@ -67,12 +69,39 @@ pub async fn check_for_update(state: State<'_, AppState>) -> Result<UpdateInfo, 
         .unwrap_or_default()
         .to_string();
 
+    let available = is_update_available(&current, tag);
     Ok(UpdateInfo {
-        available: is_update_available(&current, tag),
+        appimage_updatable: appimage_updatable(
+            crate::updater::active_appimage().is_some(),
+            available,
+            &body,
+        ),
+        available,
         current,
         latest: tag.trim_start_matches('v').to_string(),
         url,
     })
+}
+
+#[tauri::command]
+pub fn get_update_check_on_launch(state: State<'_, AppState>) -> bool {
+    state
+        .load_settings()
+        .map(|s| s.update_check_on_launch)
+        .unwrap_or(true)
+}
+
+#[tauri::command]
+pub fn set_update_check_on_launch(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), SoneError> {
+    state.update_settings(|s| s.update_check_on_launch = enabled)
+}
+
+#[tauri::command]
+pub fn get_appimage_updater_active() -> bool {
+    crate::updater::active_appimage().is_some()
 }
 
 #[cfg(test)]
@@ -112,6 +141,26 @@ mod tests {
     #[test]
     fn patch_bump_is_available() {
         assert!(is_update_available("0.18.1", "0.18.2"));
+    }
+
+    #[test]
+    fn appimage_updatable_needs_runner_update_and_assets() {
+        let full = serde_json::json!({
+            "tag_name": "v0.99.0",
+            "assets": [
+                { "name": "SONE_0.99.0_x86_64.AppImage", "size": 1, "browser_download_url": "u" },
+                { "name": "SHA256SUMS", "size": 1, "browser_download_url": "u" },
+                { "name": "SHA256SUMS.minisig", "size": 1, "browser_download_url": "u" },
+            ]
+        });
+        let partial = serde_json::json!({
+            "tag_name": "v0.99.0",
+            "assets": [{ "name": "SONE_0.99.0_x86_64.AppImage", "size": 1, "browser_download_url": "u" }]
+        });
+        assert!(appimage_updatable(true, true, &full));
+        assert!(!appimage_updatable(false, true, &full));
+        assert!(!appimage_updatable(true, false, &full));
+        assert!(!appimage_updatable(true, true, &partial));
     }
 
     #[test]
