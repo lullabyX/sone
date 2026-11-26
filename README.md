@@ -219,7 +219,7 @@ chmod +x SONE_*_x86_64.AppImage
 
 No FUSE needed. The AppImage updates itself from inside the app; Gear Lever and AppImageUpdate also work.
 
-**Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_0.24.0_x86_64.AppImage.config/`. SONE then keeps its settings in that folder instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. Your login still goes to the system keyring, not the folder.
+**Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_0.24.0_x86_64.AppImage.config/`. SONE then keeps its settings in that folder instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. The folder also holds your login, encrypted, and can hold the key that unlocks it, so keep it private.
 
 ### Snap Store
 
