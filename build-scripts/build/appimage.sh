@@ -51,27 +51,48 @@ result() { if [[ "$2" == 0 ]]; then echo "CHECK:$1:PASS"; else echo "CHECK:$1:FA
 
 cd /tmp
 cp "/out/$NAME" ./app.AppImage
-./app.AppImage --appimage-extract > /dev/null
+./app.AppImage --appimage-extract > /dev/null || { echo "extraction failed"; exit 1; }
+[[ -d squashfs-root ]] || { echo "squashfs-root missing"; exit 1; }
 ROOT=$(cd squashfs-root && pwd -P)
 
-leaks=$(find "$ROOT" \( -name "libnvidia*" -o -name "libcuda*" -o -name "libnvcuvid*" \))
-[[ -n "$leaks" ]] && echo "$leaks"
-result nvidia_free "$([[ -z "$leaks" ]]; echo $?)"
+nv=0
+leaks=$(find "$ROOT" \( -name "libnvidia*" -o -name "libcuda*" -o -name "libnvcuvid*" \)) || nv=1
+[[ -n "$leaks" ]] && { echo "$leaks"; nv=1; }
+result nvidia_free "$nv"
 
-LD="$(echo "$ROOT"/shared/lib/ld-linux*.so*)"
-LIBPATH=$(sed "s|^+|$ROOT/shared/lib|" "$ROOT/shared/lib/lib.path" | paste -sd:)
+loaders=("$ROOT"/shared/lib/ld-linux*.so*)
+LD=${loaders[0]}
 bad=0
-while IFS= read -r -d "" f; do
-    head -c 4 "$f" | grep -q ELF || continue
-    out=$("$LD" --library-path "$LIBPATH" --list "$f" 2>&1) || true
-    while read -r line; do
-        case "$line" in
-            *"not found"*|*"error while loading"*) echo "unresolved: $f: $line"; bad=1 ;;
-            *"=> /"*) p=${line#*=> }; p=${p%% (*}
-                [[ "$p" == "$ROOT"/* ]] || { echo "host leak: $f: $line"; bad=1; } ;;
+dynamic=0
+if [[ ${#loaders[@]} -ne 1 || ! -x "$LD" || ! -f "$ROOT/shared/lib/lib.path" ]]; then
+    echo "loader or lib.path missing: ${loaders[*]}"
+    bad=1
+else
+    LIBPATH=$(sed "s|^+|$ROOT/shared/lib|" "$ROOT/shared/lib/lib.path" | paste -sd:)
+    while IFS= read -r -d "" f; do
+        head -c 4 "$f" | grep -q ELF || continue
+        "$LD" --verify "$f" > /dev/null 2>&1
+        case $? in
+            1) continue ;;
+            0|2) ;;
+            *) echo "loader cannot inspect: $f"; bad=1; continue ;;
         esac
-    done <<< "$out"
-done < <(find "$ROOT" -type f -print0)
+        dynamic=$((dynamic + 1))
+        if ! out=$("$LD" --library-path "$LIBPATH" --list "$f" 2>&1); then
+            echo "unresolved: $f: $out"
+            bad=1
+            continue
+        fi
+        while read -r line; do
+            case "$line" in
+                *"not found"*) echo "unresolved: $f: $line"; bad=1 ;;
+                *"=> /"*) p=${line#*=> }; p=${p%% (*}
+                    [[ "$p" == "$ROOT"/* ]] || { echo "host leak: $f: $line"; bad=1; } ;;
+            esac
+        done <<< "$out"
+    done < <(find "$ROOT" -type f -print0)
+    [[ $dynamic -gt 0 ]] || { echo "no dynamic ELFs inspected"; bad=1; }
+fi
 result no_host_leak "$bad"
 
 helpers=0
