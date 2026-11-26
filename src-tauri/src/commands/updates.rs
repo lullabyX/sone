@@ -148,14 +148,14 @@ mod tests {
         let full = serde_json::json!({
             "tag_name": "v0.99.0",
             "assets": [
-                { "name": "SONE_0.99.0_x86_64.AppImage", "size": 1, "browser_download_url": "u" },
-                { "name": "SHA256SUMS", "size": 1, "browser_download_url": "u" },
-                { "name": "SHA256SUMS.minisig", "size": 1, "browser_download_url": "u" },
+                { "name": "SONE_0.99.0_x86_64.AppImage", "state": "uploaded", "size": 1, "browser_download_url": "u" },
+                { "name": "SHA256SUMS", "state": "uploaded", "size": 1, "browser_download_url": "u" },
+                { "name": "SHA256SUMS.minisig", "state": "uploaded", "size": 1, "browser_download_url": "u" },
             ]
         });
         let partial = serde_json::json!({
             "tag_name": "v0.99.0",
-            "assets": [{ "name": "SONE_0.99.0_x86_64.AppImage", "size": 1, "browser_download_url": "u" }]
+            "assets": [{ "name": "SONE_0.99.0_x86_64.AppImage", "state": "uploaded", "size": 1, "browser_download_url": "u" }]
         });
         assert!(appimage_updatable(true, true, &full));
         assert!(!appimage_updatable(false, true, &full));
