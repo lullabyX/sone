@@ -208,6 +208,19 @@ yay -S sone-bin    # prebuilt binary — or 'yay -S sone' to build from source
   </a>
 </p>
 
+### AppImage
+
+One file that runs on any mainstream distro, with no root password. Download `SONE_<version>_x86_64.AppImage` from the [GitHub Releases](https://github.com/lullabyX/sone/releases/latest) page, then:
+
+```bash
+chmod +x SONE_*_x86_64.AppImage
+./SONE_*_x86_64.AppImage
+```
+
+No FUSE needed. The AppImage updates itself from inside the app; Gear Lever and AppImageUpdate also work.
+
+**Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_0.24.0_x86_64.AppImage.config/`. SONE then keeps its settings in that folder instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. Your login still goes to the system keyring, not the folder.
+
 ### Snap Store
 
 SONE is available on the Snap Store for any distribution with snap support. Install it via your software center or the CLI:
@@ -367,7 +380,7 @@ git clone https://github.com/lullabyX/sone.git
 cd sone
 pnpm install
 pnpm tauri dev             # Development mode
-pnpm tauri build           # Release build (produces .deb, .rpm, .AppImage)
+pnpm tauri build --bundles deb,rpm   # Release build (.deb, .rpm)
 ```
 
 **Using build scripts:**
@@ -375,10 +388,11 @@ pnpm tauri build           # Release build (produces .deb, .rpm, .AppImage)
 Docker-based build scripts are provided in `build-scripts/build/` to produce distro-specific packages in isolated environments. Requires Docker.
 
 ```bash
-./build-scripts/build/all.sh              # Build all packages in parallel (deb, rpm, pacman)
+./build-scripts/build/all.sh              # Build all packages in parallel (deb, rpm, pacman, appimage)
 ./build-scripts/build/deb.sh              # Build .deb only (Ubuntu 22.04)
 ./build-scripts/build/rpm.sh              # Build .rpm only (Fedora)
 ./build-scripts/build/pacman.sh           # Build pacman package only (Arch)
+./build-scripts/build/appimage.sh         # Build the AppImage only (pinned Arch)
 ./build-scripts/build/all.sh --omit rpm   # Build all except rpm
 ```
 
@@ -473,7 +487,7 @@ TV **Settings** holds these next to audio quality, exclusive and bit-perfect out
 
 ### Gamepad setup
 
-- **A gamepad needs** a WebKitGTK built with gamepad support, and a native, AUR, `.deb` or AppImage install of SONE.
+- **A gamepad needs** a WebKitGTK built with gamepad support, and a native, AUR, `.deb` or AppImage install of SONE. The AppImage bundles one.
 - **Snap:** run `snap connect sone:joystick` first.
 - **Flatpak:** gamepads do not work, because the Flatpak has no access to input devices.
 
@@ -486,6 +500,7 @@ and Snap both redirect `XDG_CONFIG_HOME` into their own sandbox:
 | Install | `theme.json` |
 | --- | --- |
 | Native (AUR, `.deb`, `.rpm`, AppImage) | `~/.config/sone/theme.json` |
+| AppImage in portable mode | `<AppImage file name>.config/sone/theme.json` |
 | Flatpak | `~/.var/app/io.github.lullabyX.sone/config/sone/theme.json` |
 | Snap | `~/snap/sone/current/.config/sone/theme.json` |
 
