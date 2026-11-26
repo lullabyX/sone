@@ -23,6 +23,14 @@ pub fn release_pubkey() -> &'static str {
     build_override(option_env!("SONE_TEST_RELEASE_PUBKEY")).unwrap_or(RELEASE_PUBKEY)
 }
 
+fn key_configured(key: &str) -> bool {
+    PublicKey::from_base64(key.trim()).is_ok()
+}
+
+pub fn release_key_configured() -> bool {
+    key_configured(release_pubkey())
+}
+
 const GITHUB_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/lullabyX/sone/releases/latest";
 
@@ -739,6 +747,13 @@ mod tests {
             ),
             Err(UpdateError::BadSignature)
         ));
+    }
+
+    #[test]
+    fn only_a_real_key_counts_as_configured() {
+        assert!(!key_configured(RELEASE_PUBKEY));
+        assert!(!key_configured(""));
+        assert!(key_configured(&fxs("test.pub")));
     }
 
     #[test]

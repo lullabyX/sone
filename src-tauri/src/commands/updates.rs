@@ -27,8 +27,13 @@ fn is_update_available(current: &str, latest_tag: &str) -> bool {
     }
 }
 
-fn appimage_updatable(active: bool, available: bool, release: &serde_json::Value) -> bool {
-    active && available && crate::updater::pick_assets(release).is_some()
+fn appimage_updatable(
+    active: bool,
+    available: bool,
+    key_configured: bool,
+    release: &serde_json::Value,
+) -> bool {
+    active && available && key_configured && crate::updater::pick_assets(release).is_some()
 }
 
 /// Check GitHub Releases for a newer version. Network/parse failures surface as
@@ -74,6 +79,7 @@ pub async fn check_for_update(state: State<'_, AppState>) -> Result<UpdateInfo, 
         appimage_updatable: appimage_updatable(
             crate::updater::active_appimage().is_some(),
             available,
+            crate::updater::release_key_configured(),
             &body,
         ),
         available,
@@ -150,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn appimage_updatable_needs_runner_update_and_assets() {
+    fn appimage_updatable_needs_runner_update_key_and_assets() {
         let full = serde_json::json!({
             "tag_name": "v0.99.0",
             "assets": [
@@ -163,10 +169,11 @@ mod tests {
             "tag_name": "v0.99.0",
             "assets": [{ "name": "SONE_0.99.0_x86_64.AppImage", "state": "uploaded", "size": 1, "browser_download_url": "u" }]
         });
-        assert!(appimage_updatable(true, true, &full));
-        assert!(!appimage_updatable(false, true, &full));
-        assert!(!appimage_updatable(true, false, &full));
-        assert!(!appimage_updatable(true, true, &partial));
+        assert!(appimage_updatable(true, true, true, &full));
+        assert!(!appimage_updatable(false, true, true, &full));
+        assert!(!appimage_updatable(true, false, true, &full));
+        assert!(!appimage_updatable(true, true, true, &partial));
+        assert!(!appimage_updatable(true, true, false, &full));
     }
 
     #[test]

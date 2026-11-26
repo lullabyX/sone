@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/build/appimage.sh [--no-cache]
+# Usage: [SONE_ALLOW_PLACEHOLDER_KEY=1] ./build-scripts/build/appimage.sh [--no-cache]
 # Output: ./dist/appimage/SONE_<version>_x86_64.AppImage and .zsync
 set -euo pipefail
 
@@ -23,6 +23,17 @@ if [[ -n "${SONE_TEST_RELEASE_URL:-}${SONE_TEST_RELEASE_PUBKEY:-}" ]]; then
     IMAGE+="-rehearsal"
     DOCKER_ARGS+=(--build-arg "SONE_TEST_RELEASE_URL=${SONE_TEST_RELEASE_URL:-}"
                   --build-arg "SONE_TEST_RELEASE_PUBKEY=${SONE_TEST_RELEASE_PUBKEY:-}")
+fi
+
+if grep -q '^pub const RELEASE_PUBKEY: &str = "RELEASE_PUBKEY_NOT_CONFIGURED";' src-tauri/src/updater.rs; then
+    if [[ -n "${SONE_TEST_RELEASE_PUBKEY:-}" ]]; then
+        echo "Release key is still the placeholder; this rehearsal build carries the test key instead."
+    elif [[ "${SONE_ALLOW_PLACEHOLDER_KEY:-}" == 1 ]]; then
+        echo "WARNING: building with the placeholder release key (SONE_ALLOW_PLACEHOLDER_KEY=1); this AppImage cannot self-update."
+    else
+        echo "ERROR: RELEASE_PUBKEY in src-tauri/src/updater.rs is still the placeholder; set the real minisign key, or SONE_ALLOW_PLACEHOLDER_KEY=1 for a local build that cannot self-update." >&2
+        exit 1
+    fi
 fi
 
 while IFS='=' read -r key value; do
