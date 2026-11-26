@@ -198,6 +198,8 @@ pub struct Settings {
     /// Settings → Scrobbling.
     #[serde(default = "defaults::yes")]
     pub report_plays: bool,
+    #[serde(default = "defaults::yes")]
+    pub update_check_on_launch: bool,
 }
 
 impl Default for Settings {
@@ -230,6 +232,7 @@ impl Default for Settings {
             overlay_port: 5578,
             overlay_host: "127.0.0.1".to_string(),
             report_plays: true,
+            update_check_on_launch: true,
         }
     }
 }
@@ -1226,6 +1229,9 @@ pub fn run() {
             commands::utility::refresh_signal_path,
             // updates
             commands::updates::check_for_update,
+            commands::updates::get_update_check_on_launch,
+            commands::updates::set_update_check_on_launch,
+            commands::updates::get_appimage_updater_active,
             // rendering
             commands::render::get_render_status,
             commands::render::set_render_mode,
@@ -1263,5 +1269,12 @@ mod settings_tests {
         assert!(Settings::default().report_plays);
         let upgraded: Settings = serde_json::from_str("{}").unwrap();
         assert!(upgraded.report_plays);
+    }
+
+    #[test]
+    fn settings_default_checks_on_launch() {
+        assert!(Settings::default().update_check_on_launch);
+        let upgraded: Settings = serde_json::from_str("{}").unwrap();
+        assert!(upgraded.update_check_on_launch);
     }
 }
