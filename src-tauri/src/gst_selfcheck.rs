@@ -1,5 +1,4 @@
 use gstreamer as gst;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub const REQUIRED_ELEMENTS: &[&str] = &[
@@ -61,10 +60,10 @@ pub fn run() -> i32 {
 }
 
 pub fn private_registry_path(
-    appimage: Option<&OsStr>,
+    active_appimage: Option<&Path>,
     cache_dir: Option<&Path>,
 ) -> Option<PathBuf> {
-    appimage.filter(|a| !a.is_empty())?;
+    active_appimage?;
     Some(
         cache_dir?
             .join("sone")
@@ -97,15 +96,15 @@ mod tests {
     }
 
     #[test]
-    fn registry_is_private_only_inside_an_appimage() {
+    fn registry_is_private_only_inside_the_running_appimage() {
         let cache = Path::new("/home/u/.cache");
         assert_eq!(private_registry_path(None, Some(cache)), None);
         assert_eq!(
-            private_registry_path(Some(OsStr::new("")), Some(cache)),
+            private_registry_path(Some(Path::new("/a/SONE.AppImage")), None),
             None
         );
         assert_eq!(
-            private_registry_path(Some(OsStr::new("/a/SONE.AppImage")), Some(cache)),
+            private_registry_path(Some(Path::new("/a/SONE.AppImage")), Some(cache)),
             Some(PathBuf::from(format!(
                 "/home/u/.cache/sone/gstreamer-registry-{}.bin",
                 std::env::consts::ARCH
