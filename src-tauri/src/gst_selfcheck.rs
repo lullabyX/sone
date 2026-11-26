@@ -106,9 +106,10 @@ mod tests {
         );
         assert_eq!(
             private_registry_path(Some(OsStr::new("/a/SONE.AppImage")), Some(cache)),
-            Some(PathBuf::from(
-                "/home/u/.cache/sone/gstreamer-registry-x86_64.bin"
-            ))
+            Some(PathBuf::from(format!(
+                "/home/u/.cache/sone/gstreamer-registry-{}.bin",
+                std::env::consts::ARCH
+            )))
         );
     }
 }
