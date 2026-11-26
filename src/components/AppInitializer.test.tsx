@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
@@ -80,7 +80,13 @@ it("MPRIS SetFullscreen opens the maximized player and the state is reported bac
 });
 
 it("keeps the update check's answer for TV Settings", async () => {
-  const info = { available: true, current: "1.0.0", latest: "1.1.0", url: "u" };
+  const info = {
+    available: true,
+    current: "1.0.0",
+    latest: "1.1.0",
+    url: "u",
+    appimageUpdatable: false,
+  };
   vi.mocked(invoke).mockImplementation((cmd: string) =>
     Promise.resolve(cmd === "check_for_update" ? info : undefined),
   );
@@ -94,6 +100,94 @@ it("keeps the update check's answer for TV Settings", async () => {
   );
   await act(async () => {});
   expect(store.get(updateInfoAtom)).toEqual(info);
+});
+
+describe("launch update check", () => {
+  beforeEach(() => vi.mocked(invoke).mockClear());
+  const info = (appimageUpdatable: boolean) => ({
+    available: true,
+    current: "1.0.0",
+    latest: "1.1.0",
+    url: "u",
+    appimageUpdatable,
+  });
+  const start = async (
+    onLaunch: unknown,
+    appimageUpdatable = false,
+    install: () => Promise<unknown> = async () => "1.1.0",
+  ) => {
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === "get_update_check_on_launch")
+        return Promise.resolve(onLaunch);
+      if (cmd === "check_for_update")
+        return Promise.resolve(info(appimageUpdatable));
+      if (cmd === "install_appimage_update") return install();
+      return Promise.resolve(undefined);
+    });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    return store;
+  };
+  const checks = () =>
+    vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "check_for_update");
+
+  it("skips the check when it is turned off", async () => {
+    await start(false);
+    expect(checks()).toHaveLength(0);
+    expect(screen.queryByText(/update available/i)).toBeNull();
+  });
+
+  it("checks when the setting can't be read", async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === "get_update_check_on_launch"
+        ? Promise.reject(new Error("x"))
+        : Promise.resolve(cmd === "check_for_update" ? info(false) : undefined),
+    );
+    render(
+      <Provider store={createStore()}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    expect(checks()).toHaveLength(1);
+  });
+
+  it("keeps View release for builds that can't update themselves", async () => {
+    await start(true, false);
+    expect(screen.getByText("Update available: SONE v1.1.0")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "View release" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  });
+
+  it("Update installs the AppImage and Restart now restarts", async () => {
+    await start(true, true);
+    await act(async () => {
+      screen.getByRole("button", { name: "Update" }).click();
+    });
+    expect(invoke).toHaveBeenCalledWith("install_appimage_update");
+    expect(screen.getByText("SONE v1.1.0 is installed")).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "Restart now" }).click());
+    expect(invoke).toHaveBeenCalledWith("restart_after_update");
+  });
+
+  it("a failed install shows the backend's message", async () => {
+    await start(true, true, () =>
+      Promise.reject({ kind: "Update", message: "Can't update here" }),
+    );
+    await act(async () => {
+      screen.getByRole("button", { name: "Update" }).click();
+    });
+    expect(screen.getByText("Can't update here")).toBeTruthy();
+  });
 });
 
 it("fetches a mix again once its outdated copy has been refreshed", async () => {
