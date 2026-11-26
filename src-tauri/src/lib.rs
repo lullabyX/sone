@@ -33,6 +33,7 @@ mod http_util;
 pub mod proxy;
 pub mod render_mode;
 pub mod gst_selfcheck;
+pub mod updater;
 mod proxy_http;
 
 pub use error::SoneError;

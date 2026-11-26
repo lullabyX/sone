@@ -7,6 +7,7 @@ fn main() {
         use tauri_app_lib::render_mode::{self, EnvAction};
 
         let launch_env: Vec<_> = std::env::vars_os().collect();
+        tauri_app_lib::updater::remember_launch_appimage();
 
         // Must happen here, while the process is still single-threaded: this is
         // the only sound place to mutate the environment, because glib/GTK
