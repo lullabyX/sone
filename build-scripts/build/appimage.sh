@@ -49,22 +49,26 @@ docker build "${DOCKER_ARGS[@]}" -f build-scripts/build/Dockerfile.appimage -t "
 
 echo ""
 echo "Extracting AppImage..."
-rm -rf "$OUTDIR"
-mkdir -p "$OUTDIR"
+STAGING="$OUTDIR.staging"
+FAILED_DIR="$OUTDIR.failed"
+rm -rf "$STAGING" "$FAILED_DIR"
+mkdir -p "$STAGING"
 CONTAINER=$(docker create "$IMAGE")
-docker cp "$CONTAINER:/output/." "$OUTDIR/"
+docker cp "$CONTAINER:/output/." "$STAGING/"
 docker rm "$CONTAINER" > /dev/null
 
-APPIMAGE=$(ls "$OUTDIR"/SONE_*_x86_64.AppImage 2>/dev/null | head -1)
+APPIMAGE=$(ls "$STAGING"/SONE_*_x86_64.AppImage 2>/dev/null | head -1)
 if [[ -z "$APPIMAGE" ]]; then
-    echo "ERROR: No AppImage found in $OUTDIR after build."
+    echo "ERROR: No AppImage found in $STAGING after build."
+    rm -rf "$STAGING"
     exit 1
 fi
 NAME=$(basename "$APPIMAGE")
 
 echo ""
 echo "=== Build checks (bare pinned Arch, no GStreamer or WebKitGTK) ==="
-docker run --rm -v "$PWD/$OUTDIR:/out:ro" -e NAME="$NAME" \
+CHECKS_RC=0
+docker run --rm -v "$PWD/$STAGING:/out:ro" -e NAME="$NAME" \
     "ghcr.io/pkgforge-dev/archlinux@$ARCH_IMAGE_DIGEST" bash -c '
 set -uo pipefail
 FAILED=0
@@ -135,7 +139,17 @@ zs=1
 result zsync_present "$zs"
 
 exit "$FAILED"
-'
+' || CHECKS_RC=$?
+
+if [[ "$CHECKS_RC" != 0 ]]; then
+    mv "$STAGING" "$FAILED_DIR"
+    echo ""
+    echo "ERROR: build checks failed; the AppImage was moved to $FAILED_DIR, not $OUTDIR." >&2
+    exit 1
+fi
+
+rm -rf "$OUTDIR"
+mv "$STAGING" "$OUTDIR"
 
 echo ""
 echo "=== Build complete ==="
