@@ -265,6 +265,29 @@ pub fn previous_path(appimage: &Path) -> PathBuf {
     sibling(appimage, name)
 }
 
+const LAST_VERSION_FILE: &str = "appimage-last-version";
+
+pub fn cleanup_previous(config_dir: &Path, appimage: &Path, current: &str) -> bool {
+    let record = config_dir.join(LAST_VERSION_FILE);
+    let last = std::fs::read_to_string(&record).unwrap_or_default();
+    if last.trim() == current {
+        return false;
+    }
+    let previous = previous_path(appimage);
+    match std::fs::remove_file(&previous) {
+        Ok(()) => log::info!("[updater] removed {} after updating", previous.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            log::warn!("[updater] could not remove {}: {e}", previous.display());
+            return false;
+        }
+    }
+    if let Err(e) = std::fs::write(&record, current) {
+        log::warn!("[updater] could not record the running version: {e}");
+    }
+    true
+}
+
 pub fn expected_hash(
     assets: &ReleaseAssets,
     verified: &semver::Version,
@@ -1144,6 +1167,62 @@ mod tests {
         assert_eq!(mode(&img), 0o755);
         assert!(!previous_path(&img).exists());
         assert!(!staged.exists());
+    }
+
+    fn record(dir: &tempfile::TempDir) -> PathBuf {
+        dir.path().join("appimage-last-version")
+    }
+
+    fn recorded(dir: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(record(dir))
+            .unwrap()
+            .trim()
+            .to_owned()
+    }
+
+    #[test]
+    fn previous_removed_on_first_start_of_new_version() {
+        let config = tempfile::tempdir().unwrap();
+        let apps = tempfile::tempdir().unwrap();
+        let img = image(&apps, "SONE.AppImage");
+        std::fs::write(previous_path(&img), b"old").unwrap();
+        std::fs::write(record(&config), "0.23.0\n").unwrap();
+        assert!(cleanup_previous(config.path(), &img, "0.24.0"));
+        assert!(!previous_path(&img).exists());
+        assert!(img.exists());
+        assert_eq!(recorded(&config), "0.24.0");
+    }
+
+    #[test]
+    fn previous_kept_on_same_version() {
+        let config = tempfile::tempdir().unwrap();
+        let apps = tempfile::tempdir().unwrap();
+        let img = image(&apps, "SONE.AppImage");
+        std::fs::write(previous_path(&img), b"old").unwrap();
+        std::fs::write(record(&config), "0.24.0\n").unwrap();
+        assert!(!cleanup_previous(config.path(), &img, "0.24.0"));
+        assert_eq!(std::fs::read(previous_path(&img)).unwrap(), b"old");
+    }
+
+    #[test]
+    fn missing_record_counts_as_new() {
+        let config = tempfile::tempdir().unwrap();
+        let apps = tempfile::tempdir().unwrap();
+        let img = image(&apps, "SONE.AppImage");
+        std::fs::write(previous_path(&img), b"old").unwrap();
+        assert!(cleanup_previous(config.path(), &img, "0.24.0"));
+        assert!(!previous_path(&img).exists());
+        assert_eq!(recorded(&config), "0.24.0");
+    }
+
+    #[test]
+    fn new_version_without_a_previous_copy_still_records() {
+        let config = tempfile::tempdir().unwrap();
+        let apps = tempfile::tempdir().unwrap();
+        let img = image(&apps, "SONE.AppImage");
+        std::fs::write(record(&config), "0.23.0").unwrap();
+        assert!(cleanup_previous(config.path(), &img, "0.24.0"));
+        assert_eq!(recorded(&config), "0.24.0");
     }
 
     #[test]

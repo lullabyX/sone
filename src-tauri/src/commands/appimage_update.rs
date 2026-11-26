@@ -86,6 +86,12 @@ pub async fn install_appimage_update(
     })
 }
 
+#[tauri::command]
+pub fn restart_after_update(app: AppHandle) {
+    log::info!("[updater] restarting into the installed update");
+    crate::render_mode::request_restart(&app);
+}
+
 async fn install(app: &AppHandle, state: &AppState) -> Result<String, SoneError> {
     let appimage = updater::active_appimage()
         .ok_or_else(|| SoneError::Update("SONE isn't running from an AppImage".into()))?;
