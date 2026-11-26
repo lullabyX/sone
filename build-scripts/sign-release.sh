@@ -30,7 +30,13 @@ KEY="$(realpath "$KEY")"
 ASSETS=()
 for asset in "$@"; do
     [[ -f "$asset" ]] || { echo "asset not found: $asset" >&2; exit 1; }
-    ASSETS+=("$(realpath "$asset")")
+    resolved="$(realpath "$asset")"
+    first="$(head -c 256 -- "$resolved" | tr -d '\0')"
+    if [[ "$resolved" == "$KEY" || "${first%%$'\n'*}" == *"secret key"* ]]; then
+        echo "refusing to publish a minisign secret key as a release asset: $asset" >&2
+        exit 1
+    fi
+    ASSETS+=("$resolved")
 done
 
 cd "$(dirname "$0")/.."
