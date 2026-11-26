@@ -703,6 +703,7 @@ pub fn run() {
                 if let Some(dir) = app.state::<AppState>().settings_path.parent() {
                     updater::cleanup_previous(dir, &appimage, env!("CARGO_PKG_VERSION"));
                 }
+                updater::clear_interrupted_downloads(&appimage);
             }
 
             if updater::is_rehearsal_build()

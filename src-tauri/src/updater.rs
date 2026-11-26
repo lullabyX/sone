@@ -260,18 +260,40 @@ pub fn staged_path(appimage: &Path) -> PathBuf {
     sibling(appimage, format!(".SONE.update-{}", std::process::id()))
 }
 
-pub fn remove_stale_staged(appimage: &Path) {
+fn is_staged_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|n| n.strip_prefix(".SONE.update-"))
+        .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn stale_staged(appimage: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder_of(appimage)) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| is_staged_name(&e.file_name()) && e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.path())
+        .collect()
+}
+
+pub fn remove_stale_staged(appimage: &Path) {
+    for path in stale_staged(appimage) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+pub fn clear_interrupted_downloads(appimage: &Path) {
+    if stale_staged(appimage).is_empty() {
+        return;
+    }
+    let Ok(_lock) = lock_file(appimage) else {
         return;
     };
-    for entry in entries.flatten() {
-        if entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with(".SONE.update-")
-            && entry.file_type().is_ok_and(|t| t.is_file())
-        {
-            let _ = std::fs::remove_file(entry.path());
+    for path in stale_staged(appimage) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => log::info!("[updater] removed interrupted download {}", path.display()),
+            Err(e) => log::warn!("[updater] could not remove {}: {e}", path.display()),
         }
     }
 }
@@ -962,34 +984,79 @@ mod tests {
         );
     }
 
-    #[test]
-    fn stale_staged_downloads_are_removed() {
-        let dir = tempfile::tempdir().unwrap();
-        let img = image(&dir, "SONE.AppImage");
-        let folder = img.parent().unwrap();
-        for name in [
-            ".SONE.update-4242",
-            ".SONE.update.lock",
-            "SONE.AppImage.previous",
-        ] {
-            std::fs::write(folder.join(name), b"x").unwrap();
-        }
-        std::fs::create_dir(folder.join(".SONE.update-dir")).unwrap();
-        remove_stale_staged(&img);
+    fn names_in(folder: &Path) -> Vec<String> {
         let mut left: Vec<_> = std::fs::read_dir(folder)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        assert_eq!(
-            left,
-            [
-                ".SONE.update-dir",
-                ".SONE.update.lock",
-                "SONE.AppImage",
-                "SONE.AppImage.previous"
-            ]
-        );
+        left
+    }
+
+    fn leftovers(dir: &tempfile::TempDir) -> PathBuf {
+        let img = image(dir, "SONE.AppImage");
+        let folder = img.parent().unwrap();
+        for name in [
+            ".SONE.update-4242",
+            ".SONE.update-12x",
+            ".SONE.update-",
+            ".SONE.update.lock",
+            "SONE.AppImage.previous",
+        ] {
+            std::fs::write(folder.join(name), b"x").unwrap();
+        }
+        std::fs::create_dir(folder.join(".SONE.update-77")).unwrap();
+        std::os::unix::fs::symlink(folder.join("SONE.AppImage"), folder.join(".SONE.update-99"))
+            .unwrap();
+        img
+    }
+
+    const KEPT: [&str; 7] = [
+        ".SONE.update-",
+        ".SONE.update-12x",
+        ".SONE.update-77",
+        ".SONE.update-99",
+        ".SONE.update.lock",
+        "SONE.AppImage",
+        "SONE.AppImage.previous",
+    ];
+
+    #[test]
+    fn stale_staged_downloads_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = leftovers(&dir);
+        remove_stale_staged(&img);
+        assert_eq!(names_in(img.parent().unwrap()), KEPT);
+    }
+
+    #[test]
+    fn interrupted_downloads_are_cleared_at_startup() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = leftovers(&dir);
+        clear_interrupted_downloads(&img);
+        assert_eq!(names_in(img.parent().unwrap()), KEPT);
+    }
+
+    #[test]
+    fn startup_cleanup_leaves_a_running_install_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
+        let staged = img.parent().unwrap().join(".SONE.update-4242");
+        std::fs::write(&staged, b"x").unwrap();
+        let held = lock_file(&img).unwrap();
+        clear_interrupted_downloads(&img);
+        assert!(staged.exists());
+        drop(held);
+        clear_interrupted_downloads(&img);
+        assert!(!staged.exists());
+    }
+
+    #[test]
+    fn startup_cleanup_with_nothing_to_clear_creates_no_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
+        clear_interrupted_downloads(&img);
+        assert_eq!(names_in(img.parent().unwrap()), ["SONE.AppImage"]);
     }
 
     fn fake_appimage(len: usize) -> Vec<u8> {
