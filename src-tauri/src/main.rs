@@ -7,6 +7,47 @@ fn main() {
         use tauri_app_lib::render_mode::{self, EnvAction};
 
         let launch_env: Vec<_> = std::env::vars_os().collect();
+
+        // Must happen here, while the process is still single-threaded: this is
+        // the only sound place to mutate the environment, because glib/GTK
+        // threads read it back via g_getenv once they exist. The audio worker
+        // used to do it after spawning, which was unsound.
+        {
+            let plugin_path_1_0 = std::env::var("GST_PLUGIN_PATH_1_0").ok();
+            let appdir = std::env::var("APPDIR").ok();
+            let plugin_path = std::env::var("GST_PLUGIN_PATH").ok();
+            let existing_dirs: Vec<&str> = GST_PLUGIN_DIR_CANDIDATES
+                .into_iter()
+                .filter(|dir| std::path::Path::new(dir).is_dir())
+                .collect();
+
+            if let Some(chosen) = gst_plugin_path_choice(
+                plugin_path_1_0.as_deref(),
+                appdir.as_deref(),
+                plugin_path.as_deref(),
+                &existing_dirs,
+            ) {
+                std::env::set_var("GST_PLUGIN_PATH", chosen);
+            }
+        }
+
+        if let Some(registry) = tauri_app_lib::gst_selfcheck::private_registry_path(
+            std::env::var_os("APPIMAGE").as_deref(),
+            dirs::cache_dir().as_deref(),
+        ) {
+            if std::env::var_os("GST_REGISTRY_1_0").is_none() {
+                if let Some(parent) = registry.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                std::env::set_var("GST_REGISTRY_1_0", registry);
+            }
+        }
+
+        // Ahead of render mode, which writes its sidecar and would use up a pending trial.
+        if std::env::args().any(|a| a == "--gst-selfcheck") {
+            std::process::exit(tauri_app_lib::gst_selfcheck::run());
+        }
+
         let preset = render_mode::env_preset(&launch_env);
         let sandboxed = launch_env
             .iter()
@@ -136,29 +177,6 @@ fn main() {
 
             for v in tauri_app_lib::proxy::SCRUBBED_PROXY_ENV_VARS {
                 std::env::remove_var(v);
-            }
-        }
-
-        // Must happen here, while the process is still single-threaded: this is
-        // the only sound place to mutate the environment, because glib/GTK
-        // threads read it back via g_getenv once they exist. The audio worker
-        // used to do it after spawning, which was unsound.
-        {
-            let plugin_path_1_0 = std::env::var("GST_PLUGIN_PATH_1_0").ok();
-            let appdir = std::env::var("APPDIR").ok();
-            let plugin_path = std::env::var("GST_PLUGIN_PATH").ok();
-            let existing_dirs: Vec<&str> = GST_PLUGIN_DIR_CANDIDATES
-                .into_iter()
-                .filter(|dir| std::path::Path::new(dir).is_dir())
-                .collect();
-
-            if let Some(chosen) = gst_plugin_path_choice(
-                plugin_path_1_0.as_deref(),
-                appdir.as_deref(),
-                plugin_path.as_deref(),
-                &existing_dirs,
-            ) {
-                std::env::set_var("GST_PLUGIN_PATH", chosen);
             }
         }
 
