@@ -352,14 +352,26 @@ where
 }
 
 pub fn swap_in(appimage: &Path, staged: &Path) -> Result<(), UpdateError> {
-    let result = try_swap_in(appimage, staged);
+    swap_in_with(appimage, staged, |from, to| std::fs::hard_link(from, to))
+}
+
+fn swap_in_with(
+    appimage: &Path,
+    staged: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), UpdateError> {
+    let result = try_swap_in(appimage, staged, link);
     if result.is_err() {
         let _ = std::fs::remove_file(staged);
     }
     result
 }
 
-fn try_swap_in(appimage: &Path, staged: &Path) -> Result<(), UpdateError> {
+fn try_swap_in(
+    appimage: &Path,
+    staged: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), UpdateError> {
     let old_mode = std::fs::metadata(appimage)?.permissions().mode();
     std::fs::set_permissions(
         staged,
@@ -372,23 +384,17 @@ fn try_swap_in(appimage: &Path, staged: &Path) -> Result<(), UpdateError> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
-    let linked = match std::fs::hard_link(appimage, &previous) {
+    let linked = match link(appimage, &previous) {
         Ok(()) => true,
         Err(e) => {
-            log::info!("[updater] hard link to .previous failed ({e}), renaming instead");
-            std::fs::rename(appimage, &previous)?;
+            log::info!("[updater] hard link to .previous failed ({e}), replacing without a backup");
             false
         }
     };
 
     if let Err(e) = std::fs::rename(staged, appimage) {
-        let undo = if linked {
-            std::fs::remove_file(&previous)
-        } else {
-            std::fs::rename(&previous, appimage)
-        };
-        if let Err(u) = undo {
-            log::error!("[updater] could not restore the AppImage after a failed swap: {u}");
+        if linked {
+            let _ = std::fs::remove_file(&previous);
         }
         return Err(e.into());
     }
@@ -1119,6 +1125,25 @@ mod tests {
         assert!(swap_in(&img, &staged).is_err());
         assert!(!staged.exists());
         assert!(!img.exists());
+    }
+
+    #[test]
+    fn swap_in_without_hard_links_replaces_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("SONE.AppImage");
+        std::fs::write(&img, b"A").unwrap();
+        chmod(&img, 0o755);
+        let staged = staged_path(&img);
+        std::fs::write(&staged, b"B").unwrap();
+        chmod(&staged, 0o600);
+        swap_in_with(&img, &staged, |_, _| {
+            Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(&img).unwrap(), b"B");
+        assert_eq!(mode(&img), 0o755);
+        assert!(!previous_path(&img).exists());
+        assert!(!staged.exists());
     }
 
     #[test]
