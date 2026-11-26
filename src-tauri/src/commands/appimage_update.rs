@@ -114,6 +114,12 @@ async fn install(app: &AppHandle, state: &AppState) -> Result<String, SoneError>
     let appimage = updater::active_appimage()
         .ok_or_else(|| SoneError::Update("SONE isn't running from an AppImage".into()))?;
     log::info!("[updater] install requested for {}", appimage.display());
+    if !updater::release_key_configured() {
+        return Err(SoneError::Update(
+            "This build can't verify updates. Download the new version from the release page."
+                .into(),
+        ));
+    }
     updater::ensure_writable(&appimage)?;
     let _lock = updater::InstallLock::acquire(&appimage)?;
     updater::remove_stale_staged(&appimage);

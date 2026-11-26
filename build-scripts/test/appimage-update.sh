@@ -64,7 +64,7 @@ mv "$WORK/conf.json" "$WORK/x1/src-tauri/tauri.conf.json"
 sed -i "0,/^version = \"$X\"/s//version = \"$X1\"/" "$WORK/x1/src-tauri/Cargo.toml"
 sed -i "/^name = \"sone\"$/{n;s/^version = \"$X\"/version = \"$X1\"/}" "$WORK/x1/src-tauri/Cargo.lock"
 (cd "$WORK/x1" && env -u SONE_TEST_RELEASE_URL -u SONE_TEST_RELEASE_PUBKEY \
-    -u SONE_UPDATE_REHEARSAL ./build-scripts/build/appimage.sh)
+    -u SONE_UPDATE_REHEARSAL SONE_ALLOW_PLACEHOLDER_KEY=1 ./build-scripts/build/appimage.sh)
 X1_NAME="SONE_${X1}_x86_64.AppImage"
 
 echo ""
