@@ -33,26 +33,32 @@ pub fn appimage_from(
     appimage: Option<&OsStr>,
     appdir: Option<&OsStr>,
     current_exe: &Path,
+    runtime_exe: Option<&Path>,
 ) -> Option<PathBuf> {
     let appimage = Path::new(appimage.filter(|s| !s.is_empty())?);
     let appdir = Path::new(appdir.filter(|s| !s.is_empty())?);
     if !appimage.is_absolute() || !current_exe.starts_with(appdir) {
         return None;
     }
-    std::fs::metadata(appimage)
-        .ok()?
-        .is_file()
-        .then(|| appimage.to_path_buf())
+    // Children of any AppImage inherit APPIMAGE; only our launching runtime proves it is ours.
+    let image = std::fs::canonicalize(appimage).ok()?;
+    if runtime_exe? != image || !std::fs::metadata(&image).ok()?.is_file() {
+        return None;
+    }
+    Some(image)
 }
 
 fn detect_launch_appimage() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let appdir = std::env::var_os("APPDIR")
         .map(|d| std::fs::canonicalize(&d).map_or(d, PathBuf::into_os_string));
+    let runtime =
+        std::fs::read_link(format!("/proc/{}/exe", std::os::unix::process::parent_id())).ok();
     appimage_from(
         std::env::var_os("APPIMAGE").as_deref(),
         appdir.as_deref(),
         &exe,
+        runtime.as_deref(),
     )
 }
 
@@ -78,6 +84,7 @@ pub fn verify_sums(
         .trusted_comment()
         .strip_prefix("sone ")
         .and_then(|v| semver::Version::parse(v).ok())
+        .filter(|v| v.pre.is_empty() && v.build.is_empty())
         .ok_or(UpdateError::BadSignature)?;
     if version > *current {
         Ok(version)
@@ -135,77 +142,154 @@ mod tests {
         semver::Version::parse(s).unwrap()
     }
 
+    fn image(dir: &tempfile::TempDir, name: &str) -> PathBuf {
+        let img = dir.path().join(name);
+        std::fs::write(&img, b"x").unwrap();
+        std::fs::canonicalize(img).unwrap()
+    }
+
     #[test]
     fn active_only_when_running_inside_the_mount() {
         let dir = tempfile::tempdir().unwrap();
-        let img = dir.path().join("SONE.AppImage");
-        std::fs::write(&img, b"x").unwrap();
+        let img = image(&dir, "SONE.AppImage");
         let mount = OsStr::new("/tmp/.mount_SONEab");
+        let exe = Path::new("/tmp/.mount_SONEab/usr/bin/sone");
+        let runtime = Some(img.as_path());
         assert_eq!(
-            appimage_from(
-                Some(img.as_os_str()),
-                Some(mount),
-                Path::new("/tmp/.mount_SONEab/usr/bin/sone")
-            ),
+            appimage_from(Some(img.as_os_str()), Some(mount), exe, runtime),
             Some(img.clone())
         );
         assert_eq!(
             appimage_from(
                 Some(img.as_os_str()),
                 Some(mount),
-                Path::new("/usr/bin/sone")
+                Path::new("/usr/bin/sone"),
+                runtime
             ),
             None
         );
         assert_eq!(
-            appimage_from(
-                Some(img.as_os_str()),
-                None,
-                Path::new("/tmp/.mount_SONEab/usr/bin/sone")
-            ),
+            appimage_from(Some(img.as_os_str()), None, exe, runtime),
             None
         );
         assert_eq!(
             appimage_from(
                 Some(OsStr::new("/nope/SONE.AppImage")),
                 Some(mount),
-                Path::new("/tmp/.mount_SONEab/usr/bin/sone")
+                exe,
+                runtime
             ),
             None
         );
         assert_eq!(
+            appimage_from(Some(OsStr::new("")), Some(mount), exe, runtime),
+            None
+        );
+    }
+
+    #[test]
+    fn extract_and_run_without_fuse_is_active() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
+        let appdir = OsStr::new("/tmp/appimage_extracted_SONE0174");
+        let exe = Path::new("/tmp/appimage_extracted_SONE0174/bin/sone");
+        assert_eq!(
+            appimage_from(Some(img.as_os_str()), Some(appdir), exe, Some(&img)),
+            Some(img.clone())
+        );
+    }
+
+    #[test]
+    fn extracted_apprun_with_an_inherited_appimage_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = image(&dir, "Other.AppImage");
+        assert_eq!(
             appimage_from(
-                Some(OsStr::new("")),
-                Some(mount),
-                Path::new("/tmp/.mount_SONEab/usr/bin/sone")
+                Some(other.as_os_str()),
+                Some(OsStr::new("/work/AppDir")),
+                Path::new("/work/AppDir/bin/sone"),
+                Some(Path::new("/usr/bin/bash"))
             ),
             None
         );
     }
 
     #[test]
-    fn appdir_must_be_a_whole_path_prefix() {
+    fn native_binary_with_inherited_appimage_vars_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
-        let img = dir.path().join("SONE.AppImage");
-        std::fs::write(&img, b"x").unwrap();
-        let exe = Path::new("/tmp/.mount_SONEabc/bin/sone");
+        let other = image(&dir, "Other.AppImage");
+        for appdir in ["/", "/usr"] {
+            assert_eq!(
+                appimage_from(
+                    Some(other.as_os_str()),
+                    Some(OsStr::new(appdir)),
+                    Path::new("/usr/bin/sone"),
+                    Some(Path::new("/usr/bin/zsh"))
+                ),
+                None,
+                "APPDIR={appdir}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unreadable_runtime_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
         assert_eq!(
             appimage_from(
                 Some(img.as_os_str()),
                 Some(OsStr::new("/tmp/.mount_SONEab")),
-                exe
+                Path::new("/tmp/.mount_SONEab/bin/sone"),
+                None
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_symlinked_appimage_resolves_to_the_running_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
+        let link = dir.path().join("sone");
+        std::os::unix::fs::symlink(&img, &link).unwrap();
+        assert_eq!(
+            appimage_from(
+                Some(link.as_os_str()),
+                Some(OsStr::new("/tmp/.mount_SONEab")),
+                Path::new("/tmp/.mount_SONEab/bin/sone"),
+                Some(&img)
+            ),
+            Some(img.clone())
+        );
+    }
+
+    #[test]
+    fn appdir_must_be_a_whole_path_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = image(&dir, "SONE.AppImage");
+        let exe = Path::new("/tmp/.mount_SONEabc/bin/sone");
+        let runtime = Some(img.as_path());
+        assert_eq!(
+            appimage_from(
+                Some(img.as_os_str()),
+                Some(OsStr::new("/tmp/.mount_SONEab")),
+                exe,
+                runtime
             ),
             None
         );
         assert_eq!(
-            appimage_from(Some(img.as_os_str()), Some(OsStr::new("")), exe),
+            appimage_from(Some(img.as_os_str()), Some(OsStr::new("")), exe, runtime),
             None
         );
+        let canonical_dir = std::fs::canonicalize(dir.path()).unwrap();
         assert_eq!(
             appimage_from(
-                Some(dir.path().as_os_str()),
+                Some(canonical_dir.as_os_str()),
                 Some(OsStr::new("/tmp/.mount_SONEabc")),
-                exe
+                exe,
+                Some(&canonical_dir)
             ),
             None
         );
@@ -234,7 +318,7 @@ mod tests {
                 &fxs("test.pub"),
                 &v("0.23.0")
             ),
-            Err(UpdateError::StaleVersion | UpdateError::BadSignature)
+            Err(UpdateError::StaleVersion)
         ));
     }
 
@@ -249,6 +333,31 @@ mod tests {
             ),
             Err(UpdateError::StaleVersion)
         ));
+    }
+
+    #[test]
+    fn pre_release_and_build_metadata_versions_are_rejected() {
+        let key = PublicKey::from_base64(fxs("test.pub").trim()).unwrap();
+        for (sig, current) in [
+            ("SHA256SUMS.build.minisig", "0.23.0"),
+            ("SHA256SUMS.build.minisig", "0.99.0"),
+            ("SHA256SUMS.rc.minisig", "0.23.0"),
+        ] {
+            let minisig = fxs(sig);
+            key.verify(
+                fx("SHA256SUMS"),
+                &Signature::decode(&minisig).unwrap(),
+                false,
+            )
+            .unwrap();
+            assert!(
+                matches!(
+                    verify_sums(fx("SHA256SUMS"), &minisig, &fxs("test.pub"), &v(current)),
+                    Err(UpdateError::BadSignature)
+                ),
+                "{sig} against {current}"
+            );
+        }
     }
 
     #[test]
