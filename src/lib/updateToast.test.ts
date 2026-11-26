@@ -11,6 +11,7 @@ const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
   current: "0.18.1",
   latest: "0.19.0",
   url: "https://github.com/lullabyX/sone/releases/tag/v0.19.0",
+  appimageUpdatable: false,
   ...over,
 });
 

@@ -84,6 +84,7 @@ it("Down from Log out moves focus into About and on to the release QR", async ()
       current: "1.2.3",
       latest: "1.3.0",
       url: "https://github.com/x/releases/tag/v1.3.0",
+      appimageUpdatable: false,
     });
     const { container } = renderTv(<TvSettings />, { store });
     await screen.findByText("1.2.3");

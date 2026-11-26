@@ -7,6 +7,7 @@ import { useToast } from "../../contexts/ToastContext";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import RenderingSection from "./RenderingSection";
+import UpdatesSection from "./UpdatesSection";
 
 type TitleBarMode = "system" | "custom" | "hidden";
 
@@ -161,6 +162,7 @@ export default function GeneralTab() {
         </SettingRow>
       </div>
       <RenderingSection />
+      <UpdatesSection />
     </div>
   );
 }
