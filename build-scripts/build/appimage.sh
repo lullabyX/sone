@@ -15,6 +15,16 @@ if [[ "${1:-}" == "--no-cache" ]]; then
     DOCKER_ARGS+=(--no-cache)
 fi
 
+if [[ -n "${SONE_TEST_RELEASE_URL:-}${SONE_TEST_RELEASE_PUBKEY:-}" ]]; then
+    if [[ "${SONE_UPDATE_REHEARSAL:-}" != 1 ]]; then
+        echo "ERROR: SONE_TEST_RELEASE_URL/SONE_TEST_RELEASE_PUBKEY are set; refusing to build a release AppImage with test update overrides." >&2
+        exit 1
+    fi
+    IMAGE+="-rehearsal"
+    DOCKER_ARGS+=(--build-arg "SONE_TEST_RELEASE_URL=${SONE_TEST_RELEASE_URL:-}"
+                  --build-arg "SONE_TEST_RELEASE_PUBKEY=${SONE_TEST_RELEASE_PUBKEY:-}")
+fi
+
 while IFS='=' read -r key value; do
     [[ -n "$key" ]] && DOCKER_ARGS+=(--build-arg "$key=$value")
 done < "$PINS"
