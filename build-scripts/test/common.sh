@@ -199,6 +199,54 @@ else
     echo "CHECK:gst_selfcheck:FAIL:exit_$SELFCHECK_RC"
 fi
 
+set +e
+PLAYCHECK=$("$APP" --gst-playcheck 2>&1)
+PLAYCHECK_RC=$?
+set -e
+if [[ $PLAYCHECK_RC -eq 0 ]]; then
+    echo "CHECK:gst_playcheck:PASS:flac_via_uridecodebin_and_concat"
+else
+    echo "CHECK:gst_playcheck:FAIL:exit_$PLAYCHECK_RC"
+fi
+
+descendants() {
+    local -A kids=()
+    local d s ppid pid c
+    for d in /proc/[0-9]*; do
+        s=$(cat "$d/stat" 2>/dev/null) || continue
+        read -r _ ppid _ <<< "${s##*) }"
+        kids[$ppid]+=" ${d#/proc/}"
+    done
+    local queue=("$1")
+    while [[ ${#queue[@]} -gt 0 ]]; do
+        pid=${queue[0]}
+        queue=("${queue[@]:1}")
+        for c in ${kids[$pid]:-}; do
+            echo "$c"
+            queue+=("$c")
+        done
+    done
+}
+
+# Sets WEB_PID, NET_PID and WEB_WHERE for WebKit helpers that run from SONE's own AppDir
+find_webkit() {
+    local p comm exe appdir="" web="" net=""
+    WEB_PID=""; NET_PID=""; WEB_WHERE=""
+    for p in $(descendants "$1"); do
+        comm=$(cat "/proc/$p/comm" 2>/dev/null) || continue
+        exe=$(readlink "/proc/$p/exe" 2>/dev/null) || continue
+        case "$comm" in
+            sone) appdir=${exe%/bin/sone} ;;
+            WebKitWebProces) web="$p $exe" ;;
+            WebKitNetworkPr) net="$p $exe" ;;
+        esac
+    done
+    WEB_WHERE="${web#* } ${net#* }"
+    [[ -n "$appdir" && "${web#* }" == "$appdir"/* ]] && WEB_PID=${web%% *}
+    [[ -n "$appdir" && "${net#* }" == "$appdir"/* ]] && NET_PID=${net%% *}
+    return 0
+}
+
 # Start dbus session
 eval $(dbus-launch --sh-syntax)
 export DBUS_SESSION_BUS_ADDRESS
@@ -243,6 +291,32 @@ elif ! kill -0 $APP_PID 2>/dev/null; then
     echo "CHECK:window_created:FAIL:app_crashed_before_window"
 else
     echo "CHECK:window_created:FAIL:no_window_within_15s"
+fi
+
+# Check: webview_started (WebKit helpers from the AppDir, web process survives 2s)
+WEBVIEW=no_window
+if [[ $WINDOW_FOUND -eq 1 ]]; then
+    for i in $(seq 1 20); do
+        find_webkit $APP_PID
+        [[ -n "$WEB_PID" && -n "$NET_PID" ]] && break
+        kill -0 $APP_PID 2>/dev/null || break
+        sleep 0.5
+    done
+    if [[ -z "$WEB_PID" || -z "$NET_PID" ]]; then
+        WEBVIEW="helpers_not_running:${WEB_WHERE// /,}"
+    else
+        sleep 2
+        if kill -0 "$WEB_PID" 2>/dev/null; then
+            WEBVIEW=ok
+        else
+            WEBVIEW=web_process_exited
+        fi
+    fi
+fi
+if [[ $WEBVIEW == ok ]]; then
+    echo "CHECK:webview_started:PASS:web_and_network_processes_running"
+else
+    echo "CHECK:webview_started:FAIL:$WEBVIEW"
 fi
 
 # Check 2: mpris_registered
@@ -340,6 +414,9 @@ kill $XVFB_PID 2>/dev/null || true
 echo "STDERR_START"
 if [[ $SELFCHECK_RC -ne 0 ]]; then
     echo "$SELFCHECK"
+fi
+if [[ $PLAYCHECK_RC -ne 0 ]]; then
+    echo "$PLAYCHECK"
 fi
 if [[ -f /tmp/stderr.log ]]; then
     tail -30 /tmp/stderr.log
