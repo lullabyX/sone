@@ -38,6 +38,7 @@ import {
 } from "../atoms/playback";
 import {
   decorationsAtom,
+  drawerOpenAtom,
   hideTitleBarAtom,
   maximizedPlayerAtom,
   videoCoversAtom,
@@ -951,6 +952,7 @@ const LyricsLine = memo(function LyricsLine({
 const LyricsTab = memo(function LyricsTab() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
+  const drawerOpen = useAtomValue(drawerOpenAtom);
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1017,7 +1019,7 @@ const LyricsTab = memo(function LyricsTab() {
 
   // Sync active line with interpolated position — rAF loop, state update only on line change
   useEffect(() => {
-    if (lrcLines.length === 0 || !isPlaying) return;
+    if (lrcLines.length === 0 || !isPlaying || !drawerOpen) return;
 
     let rafId: number;
     const tick = () => {
@@ -1032,7 +1034,7 @@ const LyricsTab = memo(function LyricsTab() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [lrcLines, isPlaying]);
+  }, [lrcLines, isPlaying, drawerOpen]);
 
   // The rAF loop is idle while paused — re-sync once per seek
   useEffect(() => {
