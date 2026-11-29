@@ -38,6 +38,7 @@ import {
 } from "../atoms/playback";
 import {
   decorationsAtom,
+  drawerOpenAtom,
   hideTitleBarAtom,
   maximizedPlayerAtom,
   videoCoversAtom,
@@ -98,6 +99,7 @@ const QueueTab = memo(function QueueTab({
   const contextQueue = useAtomValue(queueAtom);
   const history = useAtomValue(historyAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
+  const drawerOpen = useAtomValue(drawerOpenAtom);
   const source = useAtomValue(playbackSourceAtom);
   const contextSource = useAtomValue(contextSourceAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
@@ -419,7 +421,7 @@ const QueueTab = memo(function QueueTab({
           <TrackRow
             track={currentTrack}
             isActive
-            isPlaying={isPlaying}
+            isPlaying={isPlaying && drawerOpen}
             onClick={() => {}}
             {...trackRowNav(currentTrack)}
           />
