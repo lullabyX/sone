@@ -261,6 +261,7 @@ type ViewTarget =
     }
   | { type: "explore" }
   | { type: "feed" }
+  | { type: "saveForLater" }
   | { type: "explorePage"; apiPath: string; title: string }
   | {
       type: "artistTracks";
