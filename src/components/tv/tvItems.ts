@@ -18,14 +18,19 @@ import {
   buildVideoTrackFromHit,
   folderSubtitle,
   getArtistImage,
+  getDeepLinkUrl,
   getItemImage,
   getItemSubtitle,
   getItemTitle,
   getItemType,
   getMagazineData,
+  getRewindCoverUrl,
+  getRewindYear,
   getTrackArtistDisplay,
+  isExternalDeepLink,
   isMagazineItem,
   isMyTracksItem,
+  isRewindItem,
   isTrackItem,
   videoToTrack,
 } from "../../utils/itemHelpers";
@@ -247,6 +252,20 @@ function toTvEntry(
       image: getItemImage(item, imageSize),
       icon: "heart",
       action: { kind: "open", view: { type: "favorites" } },
+    };
+  }
+
+  // A shortcut to a web page (the yearly Rewind) shows its link as a QR code.
+  if (isExternalDeepLink(item)) {
+    const url = getDeepLinkUrl(item);
+    const year = isRewindItem(item) ? getRewindYear(item) : undefined;
+    return {
+      key: `url:${url}`,
+      title,
+      subtitle,
+      image: year ? getRewindCoverUrl(year, imageSize) : "",
+      icon: year ? undefined : "link",
+      action: { kind: "showLink", url, title },
     };
   }
 
