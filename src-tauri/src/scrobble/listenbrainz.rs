@@ -405,7 +405,7 @@ impl ListenBrainzProvider {
                 .filter_map(|t| {
                     let album = t.album.as_deref()?.trim();
                     let url = t.cover_url.as_deref()?.trim();
-                    if album.is_empty() || url.is_empty() {
+                    if album.is_empty() || !is_tidal_image(url) {
                         return None;
                     }
                     offered
@@ -433,6 +433,15 @@ impl ListenBrainzProvider {
         });
     }
 }
+
+/// Whether a cover URL is one of TIDAL's images. The URL comes from the
+/// renderer, so nothing else is fetched.
+fn is_tidal_image(url: &str) -> bool {
+    url.strip_prefix(TIDAL_IMAGES)
+        .is_some_and(|rest| !rest.contains(['?', '#', '@', '\\']) && !rest.contains(".."))
+}
+
+const TIDAL_IMAGES: &str = "https://resources.tidal.com/images/";
 
 /// The album as Tapedeck keys a cover: artist and album, trimmed, any case.
 fn cover_key(artist: &str, album: &str) -> String {
@@ -623,6 +632,20 @@ mod tests {
             queue_source: Some("Late night".into()),
         });
         track
+    }
+
+    #[test]
+    fn only_tidal_images_are_fetched() {
+        assert!(is_tidal_image(
+            "https://resources.tidal.com/images/ab/cd/1280x1280.jpg"
+        ));
+        assert!(!is_tidal_image("http://resources.tidal.com/images/a.jpg"));
+        assert!(!is_tidal_image(
+            "https://resources.tidal.com.evil/images/a.jpg"
+        ));
+        assert!(!is_tidal_image("https://192.168.178.1/images/a.jpg"));
+        assert!(!is_tidal_image("https://resources.tidal.com/images/../x"));
+        assert!(!is_tidal_image(""));
     }
 
     #[test]
