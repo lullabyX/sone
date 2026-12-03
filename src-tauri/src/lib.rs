@@ -22,6 +22,8 @@ mod tray;
 #[cfg(target_os = "linux")]
 mod window_state;
 mod tidal_api;
+#[allow(dead_code)]
+mod save_for_later;
 mod tidal_report;
 pub mod mcp;
 pub mod overlay;
