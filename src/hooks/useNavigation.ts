@@ -136,6 +136,10 @@ export function useNavigation() {
     navigate({ type: "feed" });
   }, [navigate]);
 
+  const navigateToSaveForLater = useCallback(() => {
+    navigate({ type: "saveForLater" });
+  }, [navigate]);
+
   const navigateToLibraryViewAll = useCallback(
     (libraryType: "playlists" | "albums" | "artists" | "mixes") => {
       navigate({ type: "libraryViewAll", libraryType });
@@ -170,6 +174,7 @@ export function useNavigation() {
     navigateToExplore,
     navigateToExplorePage,
     navigateToFeed,
+    navigateToSaveForLater,
     navigateToLibraryViewAll,
     navigateToPlaylistFolder,
   };

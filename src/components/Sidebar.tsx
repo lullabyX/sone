@@ -64,6 +64,7 @@ import {
 import { sidebarCollapsedAtom, feedUnseenCountAtom } from "../atoms/ui";
 import { currentViewAtom } from "../atoms/navigation";
 import AiBadge from "./AiBadge";
+import SaveForLaterNavButton from "./SaveForLaterNavButton";
 
 export default function Sidebar() {
   const {
@@ -473,6 +474,7 @@ export default function Sidebar() {
           </span>
           {!isCollapsed && <span className="font-semibold text-sm">Feed</span>}
         </button>
+        <SaveForLaterNavButton isCollapsed={isCollapsed} />
       </nav>
 
       {/* Library Header */}
