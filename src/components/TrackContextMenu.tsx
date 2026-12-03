@@ -254,6 +254,13 @@ export default function TrackContextMenu({
           </span>
         </button>
 
+        <SaveForLaterMenuItem
+          target={refForTrack(track)}
+          label={trackLabel}
+          className={menuItemClass}
+          onDone={onClose}
+        />
+
         {/* Go to track radio (not for videos; hidden if mixes is populated but TRACK_MIX is absent) */}
         {track.itemType !== "video" &&
           (!track.mixes || !!track.mixes?.TRACK_MIX) && (
@@ -271,13 +278,6 @@ export default function TrackContextMenu({
               </button>
             </>
           )}
-
-        <SaveForLaterMenuItem
-          target={refForTrack(track)}
-          label={trackLabel}
-          className={menuItemClass}
-          onDone={onClose}
-        />
 
         {/* Share */}
         <div className="my-1 border-t border-th-inset" />
