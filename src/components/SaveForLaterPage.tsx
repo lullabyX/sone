@@ -6,11 +6,14 @@ import { useNavigation } from "../hooks/useNavigation";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useFavorites } from "../hooks/useFavorites";
+import { useSaveForLater } from "../hooks/useSaveForLater";
+import { useToast } from "../contexts/ToastContext";
 import { safeErrorMessage } from "../lib/errorUtils";
 import {
   KIND_LABEL,
   SAVE_FOR_LATER_FILTERS,
   parseSaveForLaterPage,
+  refFromKey,
   saveForLaterKey,
   type SavedItem,
   type SavedKind,
@@ -43,6 +46,9 @@ export default function SaveForLaterPage() {
   const playMedia = useMediaPlay();
   const { playFromSource } = usePlaybackActions();
   const {
+    favoriteTrackIds,
+    addFavoriteTrack,
+    removeFavoriteTrack,
     favoriteAlbumIds,
     addFavoriteAlbum,
     removeFavoriteAlbum,
@@ -53,6 +59,8 @@ export default function SaveForLaterPage() {
     addFavoriteMix,
     removeFavoriteMix,
   } = useFavorites();
+  const { unsave } = useSaveForLater();
+  const { showToast } = useToast();
 
   const [items, setItems] = useState<SavedItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -213,6 +221,13 @@ export default function SaveForLaterPage() {
     }
   };
 
+  const removeItem = (item: SavedItem) => {
+    const title = getItemTitle(item.raw);
+    unsave(refFromKey(item.key))
+      .then(() => showToast(`Removed "${title}" from Save for Later`))
+      .catch(() => showToast("Failed to update Save for Later", "error"));
+  };
+
   const openMenu = (e: React.MouseEvent, item: SavedItem) => {
     const position = { x: e.clientX, y: e.clientY };
     if (item.kind === "track") {
@@ -243,6 +258,12 @@ export default function SaveForLaterPage() {
       },
     });
     switch (item.kind) {
+      case "track":
+        return toggle(
+          favoriteTrackIds.has(raw.id),
+          () => addFavoriteTrack(raw.id, raw),
+          () => removeFavoriteTrack(raw.id),
+        );
       case "album":
         return toggle(
           favoriteAlbumIds.has(raw.id),
@@ -325,8 +346,7 @@ export default function SaveForLaterPage() {
         ) : (
           <MediaGrid>
             {visible.map((item) => {
-              const playable =
-                item.kind !== "track" && item.kind !== "video";
+              const playable = item.kind !== "video";
               return (
                 <MediaCard
                   key={item.key}
@@ -338,13 +358,16 @@ export default function SaveForLaterPage() {
                     playable
                       ? (e) => {
                           e.stopPropagation();
-                          playItem(item.raw);
+                          if (item.kind === "track") handleClick(item);
+                          else playItem(item.raw);
                         }
                       : undefined
                   }
                   onClick={() => handleClick(item)}
                   onContextMenu={(e) => openMenu(e, item)}
                   onMoreClick={(e) => openMenu(e, item)}
+                  onRemove={() => removeItem(item)}
+                  removeLabel="Remove from Save for Later"
                   {...favoriteProps(item)}
                 />
               );

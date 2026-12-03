@@ -5,6 +5,7 @@ import {
   artworkUuid,
   isoDurationSeconds,
   parseSaveForLaterPage,
+  refFromKey,
   refForMedia,
   refForTrack,
   saveForLaterKey,
@@ -164,5 +165,15 @@ describe("edge cases", () => {
       ] } },
     ]));
     expect(items[0].raw.cover).toBe("a1a1a1a1-b2b2-c3c3-d4d4-e5e5e5e5e5e5");
+  });
+});
+
+describe("refFromKey", () => {
+  it("round-trips a key back to its ref", () => {
+    expect(refFromKey(saveForLaterKey({ type: "playlists", id: "abc-123" }))).toEqual({
+      type: "playlists",
+      id: "abc-123",
+    });
+    expect(refFromKey("tracks:42")).toEqual({ type: "tracks", id: "42" });
   });
 });

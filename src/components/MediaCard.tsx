@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Play, User, Music, Heart, MoreHorizontal } from "lucide-react";
+import { Play, User, Music, Heart, MoreHorizontal, X } from "lucide-react";
 import { getTidalImageUrl } from "../types";
 import {
   getItemImage,
@@ -38,6 +38,9 @@ interface MediaCardProps {
   eyebrow?: string;
   /** Custom image element to render instead of the default img/fallback */
   imageOverride?: React.ReactNode;
+  /** Shows a × in the top-right corner on hover; `removeLabel` is its tooltip. */
+  onRemove?: (e: React.MouseEvent) => void;
+  removeLabel?: string;
 }
 
 export default function MediaCard({
@@ -58,6 +61,8 @@ export default function MediaCard({
   subtitleOverride,
   eyebrow,
   imageOverride,
+  onRemove,
+  removeLabel,
 }: MediaCardProps) {
   const isVideo = aspect === "video";
   const aspectClass =
@@ -92,7 +97,7 @@ export default function MediaCard({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null))
           setHot(false);
       }}
-      className={`p-3 bg-th-elevated hover:bg-th-surface-hover rounded-lg cursor-pointer group transition-[background-color] duration-300 ${
+      className={`relative p-3 bg-th-elevated hover:bg-th-surface-hover rounded-lg cursor-pointer group transition-[background-color] duration-300 ${
         widthClass ?? ""
       }${restricted ? " opacity-50" : ""}`}
     >
@@ -199,6 +204,19 @@ export default function MediaCard({
           </>
         )}
       </div>
+      {onRemove && hot && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(e);
+          }}
+          aria-label={removeLabel}
+          title={removeLabel}
+          className="absolute top-4 right-4 z-10 w-7 h-7 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center hover:bg-black/70 transition-colors animate-fadeIn [animation-duration:300ms]!"
+        >
+          <X size={16} className="text-white" />
+        </button>
+      )}
       {/* Eyebrow (e.g. Featured "MIRA") */}
       {eyebrow && (
         <p className="text-[11px] font-bold text-th-accent uppercase tracking-wide truncate mb-0.5">

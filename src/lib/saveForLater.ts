@@ -46,6 +46,11 @@ export function saveForLaterKey(ref: SaveForLaterRef): string {
   return `${ref.type}:${ref.id}`;
 }
 
+export function refFromKey(key: string): SaveForLaterRef {
+  const i = key.indexOf(":");
+  return { type: key.slice(0, i) as SaveForLaterType, id: key.slice(i + 1) };
+}
+
 export function refForMedia(item: MediaItemType): SaveForLaterRef | null {
   switch (item.type) {
     case "album":
