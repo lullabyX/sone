@@ -56,13 +56,14 @@ const allKeys = () =>
 
 type ObserverCallback = (entries: { isIntersecting: boolean }[]) => void;
 
-/** Fires once on observe, like a real observer whose target is already in view. */
+/** Fires once on observe while `inView`, like a real observer whose target is already in view. */
+let inView = true;
 class StubIntersectionObserver {
   private live = true;
   constructor(private cb: ObserverCallback) {}
   observe() {
     queueMicrotask(() => {
-      if (this.live) this.cb([{ isIntersecting: true }]);
+      if (this.live && inView) this.cb([{ isIntersecting: true }]);
     });
   }
   disconnect() {
@@ -102,6 +103,7 @@ describe("SaveForLaterPage", () => {
     api.getSaveForLaterPage.mockResolvedValue(page);
     for (const fn of Object.values(nav)) fn.mockReset();
     playback.playFromSource.mockReset();
+    inView = true;
     vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
   });
 
@@ -249,6 +251,46 @@ describe("SaveForLaterPage", () => {
       "c2",
       "c3",
     ]);
+  });
+
+  it("requests the next page when a pill has no loaded matches", async () => {
+    inView = false;
+    api.getSaveForLaterPage.mockReset();
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce({ ...page, data: page.data.filter((d) => d.type !== "videos"), nextCursor: "c2" })
+      .mockReturnValueOnce(new Promise(() => {}));
+    setup();
+    await screen.findByText("Freesol");
+    await act(async () => {});
+    expect(api.getSaveForLaterPage).toHaveBeenCalledTimes(1);
+    inView = true;
+    fireEvent.click(screen.getByRole("button", { name: "Videos" }));
+    await waitFor(() => expect(api.getSaveForLaterPage).toHaveBeenCalledTimes(2));
+    expect(api.getSaveForLaterPage.mock.calls[1][0]).toBe("c2");
+  });
+
+  it("requests the next page after the last visible item is removed", async () => {
+    inView = false;
+    api.getSaveForLaterPage.mockReset();
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce({
+        data: [ref("artists", "5386709")],
+        included: page.included,
+        nextCursor: "c2",
+      })
+      .mockResolvedValueOnce({
+        data: [ref("artists", "42")],
+        included: [{ id: "42", type: "artists", attributes: { name: "Late Artist" } }],
+        nextCursor: null,
+      });
+    const store = setup();
+    await screen.findByText("Halsey");
+    await act(async () => {});
+    expect(api.getSaveForLaterPage).toHaveBeenCalledTimes(1);
+    inView = true;
+    act(() => store.set(saveForLaterKeysAtom, without("artists:5386709")));
+    expect(await screen.findByText("Late Artist")).toBeTruthy();
+    expect(api.getSaveForLaterPage.mock.calls[1][0]).toBe("c2");
   });
 
   it("shows a skeleton, not the empty message, while more pages remain", async () => {
