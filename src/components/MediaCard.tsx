@@ -108,7 +108,7 @@ export default function MediaCard({
           <img
             src={image}
             alt={title}
-            className={`w-full h-full object-cover transition-[width,height,margin] duration-500 ease-out group-hover:w-[105%] group-hover:h-[105%] ${zoomMargin}`}
+            className={`w-full max-w-none h-full object-cover transition-[width,height,margin] duration-500 ease-out group-hover:w-[105%] group-hover:h-[105%] ${zoomMargin}`}
             loading="lazy"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = "none";
