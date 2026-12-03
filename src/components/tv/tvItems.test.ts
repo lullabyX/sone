@@ -231,6 +231,21 @@ describe("viewForSource", () => {
     ).toEqual({ type: "artistTracks", artistId: 9, name: "X" });
   });
 
+  it("opens Save for Later as its list", () => {
+    expect(
+      viewForSource({
+        type: "save-for-later",
+        id: "save-for-later",
+        name: "Save for Later",
+        tracks: [],
+      }),
+    ).toEqual({
+      type: "list",
+      title: "Save for Later",
+      source: { kind: "saveForLater" },
+    });
+  });
+
   it("has nowhere to go for other sources", () => {
     expect(
       viewForSource({ type: "tv-row", id: "x", name: "Row", tracks: [] }),
