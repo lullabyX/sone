@@ -97,7 +97,9 @@ function related(index: Index, res: any, rel: string): any[] {
 }
 
 function artworkFiles(index: Index, res: any, rel: string): { href: string; width: number }[] {
-  const artwork = related(index, res, rel)[0];
+  const artworks = related(index, res, rel);
+  const artwork =
+    artworks.find((a) => a.attributes?.mediaType === "IMAGE") ?? artworks[0];
   const files: any[] = artwork?.attributes?.files ?? [];
   return files
     .filter((f) => typeof f?.href === "string")
@@ -106,8 +108,11 @@ function artworkFiles(index: Index, res: any, rel: string): { href: string; widt
 }
 
 function artUuid(index: Index, res: any, rel: string): string | undefined {
-  const file = artworkFiles(index, res, rel)[0];
-  return file ? artworkUuid(file.href) : undefined;
+  for (const file of artworkFiles(index, res, rel)) {
+    const uuid = artworkUuid(file.href);
+    if (uuid) return uuid;
+  }
+  return undefined;
 }
 
 function mixImages(index: Index, res: any) {
@@ -131,6 +136,7 @@ function artistsOf(index: Index, res: any): { id: number; name: string }[] {
 
 function toSaved(index: Index, ref: any, res: any): Omit<SavedItem, "key" | "addedAt"> | null {
   const attrs = res.attributes ?? {};
+  if (ref.type !== "playlists" && !Number.isFinite(Number(res.id))) return null;
   switch (ref.type) {
     case "albums": {
       const artists = artistsOf(index, res);
@@ -200,6 +206,7 @@ function toSaved(index: Index, ref: any, res: any): Omit<SavedItem, "key" | "add
           _itemType: "PLAYLIST",
           uuid: res.id,
           title: attrs.name ?? "",
+          description: attrs.description,
           squareImage: artUuid(index, res, "coverArt"),
           numberOfTracks: attrs.numberOfTrackItems,
           numberOfVideos: attrs.numberOfVideoItems,

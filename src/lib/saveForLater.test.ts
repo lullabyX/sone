@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Track } from "../types";
+import { buildMediaItem, getItemImage } from "../utils/itemHelpers";
 import {
   artworkUuid,
   isoDurationSeconds,
@@ -120,5 +121,74 @@ describe("artworkUuid", () => {
   it("artworkUuid", () => {
     expect(artworkUuid("https://resources.tidal.com/images/f00a6b6b/bca6/4d2a/8a78/5e143fb9b848/320x320.jpg")).toBe("f00a6b6b-bca6-4d2a-8a78-5e143fb9b848");
     expect(artworkUuid("https://example.com/x.jpg")).toBeUndefined();
+  });
+});
+
+describe("compatibility with card helpers", () => {
+  it("non-track keys round-trip through buildMediaItem and refForMedia", () => {
+    const items = parsed().items.filter((i) => i.kind !== "track");
+    expect(items).toHaveLength(5);
+    for (const item of items) {
+      expect(saveForLaterKey(refForMedia(buildMediaItem(item.raw)!)!)).toBe(item.key);
+    }
+  });
+
+  it("every fixture item has an image", () => {
+    for (const item of parsed().items) expect(getItemImage(item.raw)).not.toBe("");
+  });
+});
+
+describe("edge cases", () => {
+  const page = (data: any[], included: any[]): RawSaveForLaterPage => ({ data, included, nextCursor: null });
+  const ref = (type: string, id: string) => ({ id, type, meta: { addedAt: "2026-12-03T00:00:00Z" } });
+
+  it("keeps a track whose album is not included, without album", () => {
+    const { items } = parseSaveForLaterPage(page([ref("tracks", "1")], [
+      { id: "1", type: "tracks", attributes: { title: "T", duration: "PT1M" }, relationships: { albums: { data: [{ id: "2", type: "albums" }] } } },
+    ]));
+    expect(items).toHaveLength(1);
+    expect(items[0].raw.album).toBeUndefined();
+  });
+
+  it("keeps an artist with no profileArt", () => {
+    const { items } = parseSaveForLaterPage(page([ref("artists", "3")], [{ id: "3", type: "artists", attributes: { name: "A" } }]));
+    expect(items).toHaveLength(1);
+    expect(items[0].raw.picture).toBeUndefined();
+  });
+
+  it("keeps a mix with no coverArt", () => {
+    const { items } = parseSaveForLaterPage(page([ref("playlists", "abc")], [
+      { id: "abc", type: "playlists", attributes: { name: "M", playlistType: "MIX" } },
+    ]));
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("mix");
+  });
+
+  it("empty page", () => {
+    expect(parseSaveForLaterPage(page([], []))).toEqual({ items: [], nextCursor: null });
+  });
+
+  it("skips a non-numeric album id", () => {
+    const { items } = parseSaveForLaterPage(page([ref("albums", "x1")], [{ id: "x1", type: "albums", attributes: { title: "X" } }]));
+    expect(items).toEqual([]);
+  });
+
+  it("passes playlist description through", () => {
+    const { items } = parseSaveForLaterPage(page([ref("playlists", "u1")], [
+      { id: "u1", type: "playlists", attributes: { name: "P", description: "Desc", playlistType: "USER" } },
+    ]));
+    expect(items[0].raw.description).toBe("Desc");
+  });
+
+  it("prefers an IMAGE artwork and the first parsable href", () => {
+    const { items } = parseSaveForLaterPage(page([ref("albums", "5")], [
+      { id: "5", type: "albums", attributes: { title: "A" }, relationships: { coverArt: { data: [{ id: "vid", type: "artworks" }, { id: "img", type: "artworks" }] } } },
+      { id: "vid", type: "artworks", attributes: { mediaType: "VIDEO", files: [{ href: "https://resources.tidal.com/videos/11111111/2222/3333/4444/555555555555/80x80.mp4", meta: { width: 80, height: 80 } }] } },
+      { id: "img", type: "artworks", attributes: { mediaType: "IMAGE", files: [
+        { href: "https://example.com/tiny.jpg", meta: { width: 80, height: 80 } },
+        { href: "https://resources.tidal.com/images/a1a1a1a1/b2b2/c3c3/d4d4/e5e5e5e5e5e5/320x320.jpg", meta: { width: 320, height: 320 } },
+      ] } },
+    ]));
+    expect(items[0].raw.cover).toBe("a1a1a1a1-b2b2-c3c3-d4d4-e5e5e5e5e5e5");
   });
 });
