@@ -122,6 +122,7 @@ const QueueTab = memo(function QueueTab({
     navigateToMix,
     navigateToArtistTracks,
     navigateToFavorites,
+    navigateToSaveForLater,
   } = useNavigation();
   const { showToast } = useToast();
 
@@ -166,6 +167,9 @@ const QueueTab = memo(function QueueTab({
           mixType: "TRACK_MIX",
         });
         break;
+      case "save-for-later":
+        navigateToSaveForLater();
+        break;
     }
   }, [
     source,
@@ -175,6 +179,7 @@ const QueueTab = memo(function QueueTab({
     navigateToArtist,
     navigateToArtistTracks,
     navigateToFavorites,
+    navigateToSaveForLater,
   ]);
 
   const navigateToContextQueueSource = useCallback(() => {
@@ -214,6 +219,9 @@ const QueueTab = memo(function QueueTab({
           mixType: "TRACK_MIX",
         });
         break;
+      case "save-for-later":
+        navigateToSaveForLater();
+        break;
     }
   }, [
     contextQueueSource,
@@ -223,6 +231,7 @@ const QueueTab = memo(function QueueTab({
     navigateToArtist,
     navigateToArtistTracks,
     navigateToFavorites,
+    navigateToSaveForLater,
   ]);
 
   // Use refs so drag/drop handlers always read the current values

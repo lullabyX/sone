@@ -12,6 +12,7 @@ describe("isNavigableSource", () => {
       "artist-tracks",
       "favorites",
       "radio",
+      "save-for-later",
     ]) {
       expect(isNavigableSource(type)).toBe(true);
     }
@@ -23,7 +24,7 @@ describe("isNavigableSource", () => {
     expect(isNavigableSource(undefined)).toBe(false);
   });
 
-  it("exposes exactly the eight navigable types", () => {
+  it("exposes exactly the nine navigable types", () => {
     expect([...NAVIGABLE_SOURCE_TYPES].sort()).toEqual(
       [
         "album",
@@ -34,6 +35,7 @@ describe("isNavigableSource", () => {
         "playlist",
         "playlist-recs",
         "radio",
+        "save-for-later",
       ].sort(),
     );
   });
