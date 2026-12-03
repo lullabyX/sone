@@ -32,6 +32,7 @@ import { userPlaylistsAtom } from "../atoms/playlists";
 import { currentViewAtom } from "../atoms/navigation";
 import { getShareUrl } from "../utils/itemHelpers";
 import { replaceView } from "../lib/scrollMemory";
+import { refForMedia } from "../lib/saveForLater";
 import {
   blockedMessage,
   contentBlockReason,
@@ -41,6 +42,7 @@ import { useContentPrefs } from "../hooks/useContentPrefs";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MoveToFolderMenu from "./MoveToFolderMenu";
 import MenuPortal from "./MenuPortal";
+import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 
 interface MediaContextMenuProps {
   item: MediaItemType;
@@ -303,6 +305,8 @@ export default function MediaContextMenu({
     showToast,
   ]);
 
+  const saveRef = refForMedia(item);
+
   const menuItemClass =
     "w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-text-secondary hover:text-th-text-primary";
 
@@ -494,6 +498,15 @@ export default function MediaContextMenu({
               </span>
             </button>
           </>
+        )}
+
+        {saveRef && (
+          <SaveForLaterMenuItem
+            target={saveRef}
+            label={itemLabel}
+            className={menuItemClass}
+            onDone={onClose}
+          />
         )}
 
         {/* Share */}
