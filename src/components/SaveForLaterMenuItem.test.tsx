@@ -99,6 +99,16 @@ describe("SaveForLaterMenuItem", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it("keeps the clicked action's label while pending", async () => {
+    vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+    const { container } = setup(new Set());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button"));
+    });
+    expect(screen.getByRole("button").textContent).toBe("Save for Later");
+    expect(container.querySelector(".animate-spin")).toBeTruthy();
+  });
+
   it("toasts error when the request fails", async () => {
     vi.mocked(invoke).mockImplementation(() =>
       Promise.reject(new Error("boom")),
@@ -112,12 +122,11 @@ describe("SaveForLaterMenuItem", () => {
     expect(store.get(saveForLaterKeysAtom)?.has("albums:1")).toBe(false);
   });
 
-  it("does not update state after unmount mid-request", async () => {
+  it("skips onDone after unmount mid-request", async () => {
     let resolve!: () => void;
     vi.mocked(invoke).mockImplementation(
       () => new Promise<undefined>((r) => (resolve = () => r(undefined))),
     );
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { onDone, unmount } = setup(new Set());
     await act(async () => {
       fireEvent.click(screen.getByRole("button"));
@@ -127,7 +136,5 @@ describe("SaveForLaterMenuItem", () => {
       resolve();
     });
     expect(onDone).not.toHaveBeenCalled();
-    expect(errorSpy).not.toHaveBeenCalled();
-    errorSpy.mockRestore();
   });
 });

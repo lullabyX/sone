@@ -19,10 +19,14 @@ export default function SaveForLaterMenuItem({
 }: SaveForLaterMenuItemProps) {
   const { isSaved, save, unsave } = useSaveForLater();
   const { showToast } = useToast();
-  const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"save" | "unsave" | null>(
+    null,
+  );
   const pendingRef = useRef(false);
   const mountedRef = useRef(true);
   const saved = isSaved(target);
+  const pending = pendingAction !== null;
+  const showSaved = pending ? pendingAction === "unsave" : saved;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -34,7 +38,7 @@ export default function SaveForLaterMenuItem({
   const handleClick = async () => {
     if (pendingRef.current) return;
     pendingRef.current = true;
-    setPending(true);
+    setPendingAction(saved ? "unsave" : "save");
     try {
       if (saved) {
         await unsave(target);
@@ -48,7 +52,7 @@ export default function SaveForLaterMenuItem({
     }
     pendingRef.current = false;
     if (!mountedRef.current) return;
-    setPending(false);
+    setPendingAction(null);
     onDone();
   };
 
@@ -59,12 +63,12 @@ export default function SaveForLaterMenuItem({
           size={18}
           className="shrink-0 text-th-text-muted animate-spin"
         />
-      ) : saved ? (
+      ) : showSaved ? (
         <BookmarkMinus size={18} className="shrink-0 text-th-accent" />
       ) : (
         <Bookmark size={18} className="shrink-0 text-th-text-muted" />
       )}
-      <span>{saved ? "Remove from Save for Later" : "Save for Later"}</span>
+      <span>{showSaved ? "Remove from Save for Later" : "Save for Later"}</span>
     </button>
   );
 }
