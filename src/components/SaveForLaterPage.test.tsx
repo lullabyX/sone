@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { ToastProvider } from "../contexts/ToastContext";
@@ -28,6 +29,19 @@ vi.mock("../hooks/useNavigation", () => ({
 }));
 
 const api = vi.hoisted(() => ({ getSaveForLaterPage: vi.fn() }));
+const playback = vi.hoisted(() => ({ playFromSource: vi.fn() }));
+
+vi.mock("../hooks/usePlaybackActions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../hooks/usePlaybackActions")>();
+  return {
+    ...actual,
+    usePlaybackActions: () => ({
+      ...actual.usePlaybackActions(),
+      playFromSource: playback.playFromSource,
+    }),
+  };
+});
 
 vi.mock("../api/tidal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/tidal")>()),
@@ -40,11 +54,28 @@ const page = { ...saveForLaterFixture, nextCursor: null };
 const allKeys = () =>
   new Set(parseSaveForLaterPage(saveForLaterFixture).items.map((i) => i.key));
 
+type ObserverCallback = (entries: { isIntersecting: boolean }[]) => void;
+
+/** Fires once on observe, like a real observer whose target is already in view. */
 class StubIntersectionObserver {
-  observe() {}
-  disconnect() {}
+  private live = true;
+  constructor(private cb: ObserverCallback) {}
+  observe() {
+    queueMicrotask(() => {
+      if (this.live) this.cb([{ isIntersecting: true }]);
+    });
+  }
+  disconnect() {
+    this.live = false;
+  }
   unobserve() {}
 }
+
+const ref = (type: string, id: string) => ({
+  id,
+  type,
+  meta: { addedAt: "2026-12-03T00:00:00Z" },
+});
 
 function setup(keys: Set<string> | null = allKeys()) {
   const store = createStore();
@@ -70,6 +101,7 @@ describe("SaveForLaterPage", () => {
     api.getSaveForLaterPage.mockReset();
     api.getSaveForLaterPage.mockResolvedValue(page);
     for (const fn of Object.values(nav)) fn.mockReset();
+    playback.playFromSource.mockReset();
     vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
   });
 
@@ -139,7 +171,93 @@ describe("SaveForLaterPage", () => {
     fireEvent.click(await screen.findByText("Freesol"));
     expect(nav.navigateToMix).toHaveBeenCalledWith(
       "0018a730b22362afee1db40a1f0d38",
-      expect.anything(),
+      expect.objectContaining({ title: "Freesol", subtitle: "Seven Lions" }),
     );
+  });
+
+  it("shows and records an item missing from the startup keys", async () => {
+    const store = setup(without("artists:5386709"));
+    expect(await screen.findByText("Halsey")).toBeTruthy();
+    expect(store.get(saveForLaterKeysAtom)?.has("artists:5386709")).toBe(true);
+  });
+
+  it("keeps null keys null after a fetch", async () => {
+    const store = setup(null);
+    await screen.findByText("Halsey");
+    expect(store.get(saveForLaterKeysAtom)).toBeNull();
+  });
+
+  it("plays a track from the visible saved tracks", async () => {
+    api.getSaveForLaterPage.mockResolvedValue({
+      ...page,
+      data: [...page.data, ref("tracks", "1")],
+      included: [
+        ...page.included,
+        { id: "1", type: "tracks", attributes: { title: "Second", duration: "PT1M" } },
+      ],
+    });
+    const store = setup();
+    await screen.findByText("Second");
+    act(() => {
+      const next = new Set(store.get(saveForLaterKeysAtom));
+      next.delete("tracks:1");
+      store.set(saveForLaterKeysAtom, next);
+    });
+    expect(screen.queryByText("Second")).toBeNull();
+    fireEvent.click(screen.getByText("Closer"));
+    expect(playback.playFromSource).toHaveBeenCalledTimes(1);
+    const [track, all, opts] = playback.playFromSource.mock.calls[0];
+    expect(track.id).toBe(360984222);
+    expect(all.map((t: { id: number }) => t.id)).toEqual([360984222]);
+    expect(opts.source).toMatchObject({
+      type: "save-for-later",
+      id: "save-for-later",
+      name: "Save for Later",
+    });
+    expect(opts.source.allTracks).toBe(all);
+  });
+
+  it("keeps shown items when loading more fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.getSaveForLaterPage.mockReset();
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce({ ...page, nextCursor: "c2" })
+      .mockRejectedValueOnce({ kind: "Api", message: { status: 500, body: "" } });
+    setup();
+    await waitFor(() => expect(api.getSaveForLaterPage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(errorSpy).toHaveBeenCalled());
+    expect(screen.getByText("Freesol")).toBeTruthy();
+    expect(screen.getByText("Halsey")).toBeTruthy();
+    expect(screen.queryByText("Failed to load content")).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  it("keeps paging past a page with no new items", async () => {
+    api.getSaveForLaterPage.mockReset();
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce({ ...page, nextCursor: "c2" })
+      .mockResolvedValueOnce({ data: [ref("albums", "999")], included: [], nextCursor: "c3" })
+      .mockResolvedValueOnce({
+        data: [ref("artists", "42")],
+        included: [{ id: "42", type: "artists", attributes: { name: "Late Artist" } }],
+        nextCursor: null,
+      });
+    setup();
+    expect(await screen.findByText("Late Artist")).toBeTruthy();
+    expect(api.getSaveForLaterPage.mock.calls.map((c) => c[0])).toEqual([
+      null,
+      "c2",
+      "c3",
+    ]);
+  });
+
+  it("shows a skeleton, not the empty message, while more pages remain", async () => {
+    api.getSaveForLaterPage.mockReset();
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce({ data: [], included: [], nextCursor: "c2" })
+      .mockReturnValueOnce(new Promise(() => {}));
+    setup();
+    await waitFor(() => expect(api.getSaveForLaterPage).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Nothing saved yet")).toBeNull();
   });
 });
