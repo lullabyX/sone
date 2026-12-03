@@ -18,10 +18,12 @@ import { useContextMenu } from "../hooks/useContextMenu";
 import { getTidalImageUrl, getTrackDisplayTitle, type Track } from "../types";
 import { getTrackShareUrl, getVideoShareUrl } from "../utils/itemHelpers";
 import { isTrackUnavailable } from "../lib/trackAvailability";
+import { refForTrack } from "../lib/saveForLater";
 import { isContentBlocked } from "../lib/contentFilter";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
+import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 import { getTrack } from "../api/tidal";
 
 interface TrackContextMenuProps {
@@ -269,6 +271,13 @@ export default function TrackContextMenu({
               </button>
             </>
           )}
+
+        <SaveForLaterMenuItem
+          target={refForTrack(track)}
+          label={trackLabel}
+          className={menuItemClass}
+          onDone={onClose}
+        />
 
         {/* Share */}
         <div className="my-1 border-t border-th-inset" />
