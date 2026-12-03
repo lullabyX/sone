@@ -424,6 +424,7 @@ mod tests {
             recording_mbid: None,
             artist_primary: primary.to_string(),
             artist_mbids: Vec::new(),
+            cover_url: None,
             details: None,
         }
     }

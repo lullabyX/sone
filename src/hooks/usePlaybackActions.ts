@@ -134,6 +134,8 @@ function buildTrackStartedPayload(
     // For the playback details a scrobble server such as Tapedeck reads.
     sourceName: source?.name || null,
     shuffle,
+    // Offered to a Tapedeck that has no cover for the album.
+    coverUrl: getTidalImageUrl(track.album?.cover, 1280) || null,
   };
 }
 

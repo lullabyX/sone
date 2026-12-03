@@ -261,9 +261,7 @@ export default function ScrobbleTab() {
       await invoke("set_scrobble_details", { provider, enabled });
     } catch {
       setStatuses((all) =>
-        all.map((s) =>
-          s.name === provider ? { ...s, details: !enabled } : s,
-        ),
+        all.map((s) => (s.name === provider ? { ...s, details: !enabled } : s)),
       );
     }
   };
@@ -595,7 +593,7 @@ export default function ScrobbleTab() {
             <div className="border-t border-th-border-subtle">
               <SettingRow
                 title="Send playback details to ListenBrainz"
-                subtitle="Add the audio format, output device, shuffle and play position to each listen, for a server such as Tapedeck that reads them"
+                subtitle="Add the audio format, output device, shuffle and play position to each listen, and offer the album cover when your own server has none, for a server such as Tapedeck that reads them"
               >
                 <button
                   role="switch"

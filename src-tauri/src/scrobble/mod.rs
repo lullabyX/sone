@@ -63,6 +63,9 @@ pub struct ScrobbleTrack {
     /// MusicBrainz match only. Empty when the match was not corroborated.
     #[serde(default)]
     pub artist_mbids: Vec<String>,
+    /// The album's cover on TIDAL, offered to a Tapedeck that has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
     /// What only SONE knows about the listen: the stream, the device and the
     /// queue. Sent only to a provider whose user turned playback details on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -902,6 +905,7 @@ mod tests {
             recording_mbid: None,
             artist_primary: "A".to_string(),
             artist_mbids: Vec::new(),
+            cover_url: None,
             details: None,
         };
         TrackPlayback::new(track, 7)

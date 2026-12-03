@@ -43,6 +43,9 @@ pub struct TrackStartedPayload {
     /// Whether shuffle was on when the track came up.
     #[serde(default)]
     pub shuffle: Option<bool>,
+    /// The album's cover image on TIDAL.
+    #[serde(default)]
+    pub cover_url: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +83,7 @@ pub async fn notify_track_started(
         recording_mbid: None,
         artist_primary: payload.artist_primary,
         artist_mbids: Vec::new(),
+        cover_url: payload.cover_url,
         details: Some(details),
     };
     state

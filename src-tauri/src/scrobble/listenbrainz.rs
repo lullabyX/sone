@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -81,6 +83,8 @@ pub struct ListenBrainzProvider {
     api_base: String,
     /// Whether the user asked for each listen's playback details to be sent.
     details: AtomicBool,
+    /// Albums whose cover has been offered this run, by `cover_key`.
+    covers_offered: Mutex<HashSet<String>>,
 }
 
 impl ListenBrainzProvider {
@@ -91,6 +95,7 @@ impl ListenBrainzProvider {
             http,
             api_base: api_root(server),
             details: AtomicBool::new(details),
+            covers_offered: Mutex::default(),
         }
     }
 
@@ -166,7 +171,8 @@ impl ListenBrainzProvider {
         });
 
         if track.duration_secs > 0 {
-            additional_info["duration"] = json!(track.duration_secs);
+            // ListenBrainz documents `duration_ms`; Tapedeck reads only that one.
+            additional_info["duration_ms"] = json!(u64::from(track.duration_secs) * 1000);
         }
         if let Some(track_number) = track.track_number {
             additional_info["tracknumber"] = json!(track_number.to_string());
@@ -379,8 +385,129 @@ impl ListenBrainzProvider {
             return ScrobbleResult::Retryable(format!("HTTP {status}: {body}"));
         }
 
+        if details && self.api_base != API_BASE {
+            self.offer_covers(tracks).await;
+        }
+
         ScrobbleResult::Ok
     }
+
+    /// Offers Tapedeck the TIDAL cover of each album it was just sent a listen
+    /// of, once per album per run, in the background. Only after the listen is
+    /// stored: Tapedeck attaches a cover to that album's listens, so one sent
+    /// earlier would cover nothing. A server that is not Tapedeck answers 404
+    /// and the album is not asked about again.
+    async fn offer_covers(&self, tracks: &[ScrobbleTrack]) {
+        let fresh: Vec<(String, String, String)> = {
+            let mut offered = self.covers_offered.lock().unwrap();
+            tracks
+                .iter()
+                .filter_map(|t| {
+                    let album = t.album.as_deref()?.trim();
+                    let url = t.cover_url.as_deref()?.trim();
+                    if album.is_empty() || url.is_empty() {
+                        return None;
+                    }
+                    offered
+                        .insert(cover_key(&t.artist, album))
+                        .then(|| (t.artist.clone(), album.to_string(), url.to_string()))
+                })
+                .collect()
+        };
+        if fresh.is_empty() {
+            return;
+        }
+        let Ok(token) = self.get_token().await else {
+            return;
+        };
+        let Ok(client) = self.http.client() else {
+            return;
+        };
+        let base = self.api_base.clone();
+        tokio::spawn(async move {
+            for (artist, album, url) in fresh {
+                if let Err(e) = offer_cover(&client, &base, &token, &artist, &album, &url).await {
+                    log::warn!("listenbrainz: cover for {artist} / {album} not offered: {e}");
+                }
+            }
+        });
+    }
+}
+
+/// The album as Tapedeck keys a cover: artist and album, trimmed, any case.
+fn cover_key(artist: &str, album: &str) -> String {
+    format!(
+        "{}\u{1f}{}",
+        artist.trim().to_lowercase(),
+        album.trim().to_lowercase()
+    )
+}
+
+/// Asks Tapedeck whether it holds a cover for the album and, when it does not,
+/// fetches the TIDAL image and uploads its bytes unchanged.
+async fn offer_cover(
+    client: &reqwest::Client,
+    base: &str,
+    token: &str,
+    artist: &str,
+    album: &str,
+    image_url: &str,
+) -> Result<(), String> {
+    let endpoint = format!("{base}/api/v1/art/library");
+    let auth = format!("Token {token}");
+    let resp = client
+        .get(&endpoint)
+        .query(&[("artist", artist), ("album", album)])
+        .header("Authorization", &auth)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("held check answered {}", resp.status()));
+    }
+    let held: Value = resp.json().await.map_err(|e| e.to_string())?;
+    if held.get("held").and_then(Value::as_bool) != Some(false) {
+        return Ok(());
+    }
+
+    let image = client
+        .get(image_url)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?;
+    let mime = image
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = image.bytes().await.map_err(|e| e.to_string())?;
+    let file = reqwest::multipart::Part::bytes(bytes.to_vec())
+        .file_name("cover.jpg")
+        .mime_str(&mime)
+        .map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .text("artist", artist.to_string())
+        .text("album", album.to_string())
+        .part("file", file);
+    let resp = client
+        .post(&endpoint)
+        .header("Authorization", &auth)
+        .multipart(form)
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("upload answered {status}: {body}"));
+    }
+    log::info!("listenbrainz: cover for {artist} / {album} offered: {body}");
+    Ok(())
 }
 
 /// Adds a listen's playback details to its `additional_info` as the
@@ -471,6 +598,7 @@ mod tests {
             recording_mbid: None,
             artist_primary: "A".to_string(),
             artist_mbids: mbids,
+            cover_url: None,
             details: None,
         }
     }
@@ -501,6 +629,7 @@ mod tests {
     fn artist_name_keeps_combined_string() {
         let meta = ListenBrainzProvider::build_track_metadata(&track(vec![]), false, None);
         assert_eq!(meta["artist_name"], "A, B");
+        assert_eq!(meta["additional_info"]["duration_ms"], 200_000);
     }
 
     #[test]
