@@ -106,3 +106,27 @@ describe("useNavigation scroll memory stamping", () => {
     expect(pushed.__navId).toBe(store.get(currentViewAtom).__navId);
   });
 });
+
+describe("useNavigation save for later", () => {
+  beforeEach(() => {
+    vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+  });
+
+  it("navigates to the save for later view and closes overlays", () => {
+    const store = createStore();
+    store.set(drawerOpenAtom, true);
+    store.set(maximizedPlayerAtom, true);
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result } = renderHook(() => useNavigation(), { wrapper });
+
+    act(() => {
+      result.current.navigateToSaveForLater();
+    });
+
+    expect(store.get(drawerOpenAtom)).toBe(false);
+    expect(store.get(maximizedPlayerAtom)).toBe(false);
+    expect(store.get(currentViewAtom)).toMatchObject({ type: "saveForLater" });
+  });
+});

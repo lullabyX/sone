@@ -262,6 +262,7 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
     navigateToArtist,
     navigateToArtistTracks,
     navigateToFavorites,
+    navigateToSaveForLater,
   } = useNavigation();
 
   const navigateToSource = useCallback(() => {
@@ -306,6 +307,9 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
           mixType: "TRACK_MIX",
         });
         break;
+      case "save-for-later":
+        navigateToSaveForLater();
+        break;
     }
   }, [
     source,
@@ -315,6 +319,7 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
     navigateToArtist,
     navigateToArtistTracks,
     navigateToFavorites,
+    navigateToSaveForLater,
   ]);
 
   if (!source) return null;

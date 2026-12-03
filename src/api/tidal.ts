@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SignalPath } from "../atoms/playback";
+import type { RawSaveForLaterPage, SaveForLaterRef } from "../lib/saveForLater";
 import type {
   AlbumDetail,
   AlbumPageCached,
@@ -1120,6 +1121,30 @@ export async function getAllFavoriteIds(
   userId: number,
 ): Promise<AllFavoriteIds> {
   return invoke<AllFavoriteIds>("get_all_favorite_ids", { userId });
+}
+
+// ==================== Save for Later ====================
+
+export async function getSaveForLaterIds(): Promise<SaveForLaterRef[]> {
+  return invoke<SaveForLaterRef[]>("get_save_for_later_ids");
+}
+
+export async function getSaveForLaterPage(
+  cursor?: string | null,
+): Promise<RawSaveForLaterPage> {
+  return invoke<RawSaveForLaterPage>("get_save_for_later_page", {
+    cursor: cursor ?? null,
+  });
+}
+
+export async function addToSaveForLater(ref: SaveForLaterRef): Promise<void> {
+  await invoke("add_to_save_for_later", { items: [ref] });
+}
+
+export async function removeFromSaveForLater(
+  ref: SaveForLaterRef,
+): Promise<void> {
+  await invoke("remove_from_save_for_later", { items: [ref] });
 }
 
 // ==================== Feed ====================

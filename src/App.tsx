@@ -17,6 +17,7 @@ import ExplorePage from "./components/ExplorePage";
 import ExploreSubPage from "./components/ExploreSubPage";
 import FeedPage from "./components/FeedPage";
 import LibraryViewAll from "./components/LibraryViewAll";
+import SaveForLaterPage from "./components/SaveForLaterPage";
 import Login from "./components/Login";
 import TvApp from "./components/tv/TvApp";
 import { AppInitializer } from "./components/AppInitializer";
@@ -216,6 +217,8 @@ function AppContent() {
             folderName={currentView.folderName}
           />
         );
+      case "saveForLater":
+        return <SaveForLaterPage />;
       case "home":
       default:
         return <Home />;
