@@ -63,7 +63,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div
         ref={panelRef}
-        className="w-[420px] bg-th-elevated rounded-xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-[420px] bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle flex flex-col overflow-hidden"
         style={{ animation: "slideUp 0.2s ease-out" }}
       >
         {/* Header */}

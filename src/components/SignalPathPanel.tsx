@@ -97,7 +97,7 @@ export default function SignalPathPanel({
       <div
         ref={panelRef}
         data-tv-fit
-        className="bg-th-elevated rounded-xl shadow-2xl overflow-hidden relative transition-[width] duration-500"
+        className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle overflow-hidden relative transition-[width] duration-500"
         style={{
           width: expanded ? 680 : 480,
           transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",

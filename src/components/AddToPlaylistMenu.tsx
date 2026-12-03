@@ -120,7 +120,7 @@ export function CreatePlaylistModal({
 
       {/* Modal panel */}
       <div
-        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl overflow-hidden mx-4"
+        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl border border-th-border-subtle overflow-hidden mx-4"
         style={{ animation: "slideUp 0.2s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -282,7 +282,7 @@ export function EditPlaylistModal({
         onClick={onClose}
       />
       <div
-        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl overflow-hidden mx-4"
+        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl border border-th-border-subtle overflow-hidden mx-4"
         style={{ animation: "slideUp 0.2s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >

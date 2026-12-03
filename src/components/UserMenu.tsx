@@ -407,7 +407,7 @@ export default function UserMenu() {
           }}
         >
           <div
-            className="bg-th-elevated rounded-xl shadow-2xl w-[460px] max-h-[80vh] flex flex-col overflow-hidden"
+            className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle w-[460px] max-h-[80vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
             style={{ animation: "slideUp 0.2s ease-out" }}
           >
