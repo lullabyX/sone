@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAtom } from "jotai";
-import { getSaveForLaterPage } from "../api/tidal";
+import { useAtom, useStore } from "jotai";
+import { getSaveForLaterIds, getSaveForLaterPage } from "../api/tidal";
 import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { useNavigation } from "../hooks/useNavigation";
 import { useMediaPlay } from "../hooks/useMediaPlay";
@@ -11,6 +11,7 @@ import {
   KIND_LABEL,
   SAVE_FOR_LATER_FILTERS,
   parseSaveForLaterPage,
+  saveForLaterKey,
   type SavedItem,
   type SavedKind,
 } from "../lib/saveForLater";
@@ -35,6 +36,7 @@ type Filter = "all" | SavedKind;
 type Position = { x: number; y: number };
 
 export default function SaveForLaterPage() {
+  const store = useStore();
   const [keys, setKeys] = useAtom(saveForLaterKeysAtom);
   const { navigateToAlbum, navigateToPlaylist, navigateToMix, navigateToArtist } =
     useNavigation();
@@ -72,6 +74,7 @@ export default function SaveForLaterPage() {
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
   const cursorRef = useRef<string | null>(null);
+  const pageKeysRef = useRef(new Set<string>());
   const [sentinelNode, setSentinelNode] = useState<HTMLDivElement | null>(null);
 
   const fetchPage = useCallback(async (cursor: string | null) => {
@@ -92,6 +95,7 @@ export default function SaveForLaterPage() {
         return [...prev, ...fresh];
       });
       const pageKeys = page.items.map((i) => i.key);
+      for (const k of pageKeys) pageKeysRef.current.add(k);
       setKeys((prev) => (prev ? new Set([...prev, ...pageKeys]) : prev));
       cursorRef.current = page.nextCursor;
       setHasMore(page.nextCursor !== null);
@@ -118,6 +122,19 @@ export default function SaveForLaterPage() {
       mountedRef.current = false;
     };
   }, [fetchPage]);
+
+  useEffect(() => {
+    if (store.get(saveForLaterKeysAtom) !== null) return;
+    getSaveForLaterIds()
+      .then((refs) => {
+        if (!mountedRef.current) return;
+        const ids = refs.map(saveForLaterKey);
+        setKeys(
+          (prev) => new Set([...(prev ?? []), ...pageKeysRef.current, ...ids]),
+        );
+      })
+      .catch((err) => console.error("Failed to load Save for Later IDs:", err));
+  }, [store, setKeys]);
 
   const loadMore = useCallback(() => {
     if (cursorRef.current) fetchPage(cursorRef.current);

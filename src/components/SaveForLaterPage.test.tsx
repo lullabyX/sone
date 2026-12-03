@@ -28,7 +28,10 @@ vi.mock("../hooks/useNavigation", () => ({
   useNavigation: () => nav,
 }));
 
-const api = vi.hoisted(() => ({ getSaveForLaterPage: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getSaveForLaterPage: vi.fn(),
+  getSaveForLaterIds: vi.fn(),
+}));
 const playback = vi.hoisted(() => ({ playFromSource: vi.fn() }));
 
 vi.mock("../hooks/usePlaybackActions", async (importOriginal) => {
@@ -101,6 +104,8 @@ describe("SaveForLaterPage", () => {
   beforeEach(() => {
     api.getSaveForLaterPage.mockReset();
     api.getSaveForLaterPage.mockResolvedValue(page);
+    api.getSaveForLaterIds.mockReset();
+    api.getSaveForLaterIds.mockReturnValue(new Promise(() => {}));
     for (const fn of Object.values(nav)) fn.mockReset();
     playback.playFromSource.mockReset();
     inView = true;
@@ -187,6 +192,36 @@ describe("SaveForLaterPage", () => {
     const store = setup(null);
     await screen.findByText("Halsey");
     expect(store.get(saveForLaterKeysAtom)).toBeNull();
+  });
+
+  it("loads the saved ids when the keys are not loaded", async () => {
+    api.getSaveForLaterIds.mockResolvedValue([{ type: "tracks", id: "42" }]);
+    const store = setup(null);
+    await waitFor(() =>
+      expect(store.get(saveForLaterKeysAtom)).toBeInstanceOf(Set),
+    );
+    expect(store.get(saveForLaterKeysAtom)?.has("tracks:42")).toBe(true);
+    await screen.findByText("Halsey");
+    await waitFor(() =>
+      expect(store.get(saveForLaterKeysAtom)?.has("artists:5386709")).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("leaves the keys null when the saved ids fail to load", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.getSaveForLaterIds.mockRejectedValue(new Error("offline"));
+    const store = setup(null);
+    await waitFor(() => expect(error).toHaveBeenCalled());
+    expect(store.get(saveForLaterKeysAtom)).toBeNull();
+    error.mockRestore();
+  });
+
+  it("does not fetch the saved ids when the keys are loaded", async () => {
+    setup();
+    await screen.findByText("Halsey");
+    expect(api.getSaveForLaterIds).not.toHaveBeenCalled();
   });
 
   it("plays a track from the visible saved tracks", async () => {
