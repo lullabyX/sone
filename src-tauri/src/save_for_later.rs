@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::SoneError;
 
@@ -145,14 +145,15 @@ fn merge_relationships(old: &Value, new: &mut Value) {
     let Some(obj) = new.as_object_mut() else {
         return;
     };
-    let rels = obj
-        .entry("relationships")
-        .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(rels) = rels.as_object_mut() {
-        for (k, v) in old_rels {
-            rels.entry(k.clone()).or_insert_with(|| v.clone());
+    let mut merged = old_rels.clone();
+    if let Some(Value::Object(new_rels)) = obj.remove("relationships") {
+        for (k, v) in new_rels {
+            if v.get("data").is_some() || !merged.contains_key(&k) {
+                merged.insert(k, v);
+            }
         }
     }
+    obj.insert("relationships".into(), Value::Object(merged));
 }
 
 fn position_of(included: &[Value], key: (&str, &str)) -> Option<usize> {
@@ -174,9 +175,10 @@ pub fn merge_tracks_doc(page: &mut SaveForLaterPage, tracks_doc: Value) {
         }
     }
     for resource in array_of(&tracks_doc, "included") {
-        let present =
-            resource_key(&resource).is_some_and(|key| position_of(&page.included, key).is_some());
-        if !present {
+        let Some(key) = resource_key(&resource) else {
+            continue;
+        };
+        if position_of(&page.included, key).is_none() {
             page.included.push(resource);
         }
     }
@@ -244,6 +246,7 @@ mod tests {
             next("/x?page%5Bcursor%5D=%E2%9C%93%zz").as_deref(),
             Some("\u{2713}%zz")
         );
+        assert_eq!(next("/x?page[cursor]=%+1").as_deref(), Some("% 1"));
         assert_eq!(next("/x?include=items").as_deref(), None);
     }
 
@@ -287,5 +290,22 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn merge_keeps_data_over_links_only_relationship() {
+        let mut page = page_from_doc(json!({"data":[{"id":"1","type":"tracks"}],"included":[
+            {"id":"1","type":"tracks","relationships":{"artists":{"data":[{"id":"9","type":"artists"}]}}}]}));
+        merge_tracks_doc(
+            &mut page,
+            json!({"data":[{"id":"1","type":"tracks","relationships":{
+            "artists":{"links":{"self":"/x"}},
+            "albums":{"data":[{"id":"7","type":"albums"}]}}}],
+            "included":[{"type":"albums"},{"id":"8"}]}),
+        );
+        let track = &page.included[0];
+        assert_eq!(track["relationships"]["artists"]["data"][0]["id"], "9");
+        assert_eq!(track["relationships"]["albums"]["data"][0]["id"], "7");
+        assert_eq!(page.included.len(), 1);
     }
 }
