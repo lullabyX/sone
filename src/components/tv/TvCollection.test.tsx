@@ -161,6 +161,44 @@ it("offers View all when the playlists page has a cursor", async () => {
   });
 });
 
+it("a row shows its first 10 cards, then View all opens the whole list", async () => {
+  const albums = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      title: `Album ${i + 1}`,
+      cover: "c",
+    }));
+  api.getFavoriteAlbums.mockResolvedValue({
+    items: albums(12),
+    totalNumberOfItems: 12,
+  });
+  api.getFavoriteArtists.mockResolvedValue({
+    items: [{ id: 7, name: "Only artist", picture: "p" }],
+    totalNumberOfItems: 1,
+  });
+  const { nav } = renderTv(<TvCollection />, { store: signedIn(42) });
+  await screen.findByText("Album 1");
+  const row = (name: string) =>
+    within(screen.getByRole("heading", { name }).closest("section")!);
+  const titles = row("Albums")
+    .getAllByRole("button")
+    .map((b) => b.textContent);
+  expect(titles).toHaveLength(11);
+  expect(titles[9]).toContain("Album 10");
+  expect(titles[10]).toBe("View all");
+  expect(screen.queryByText("Album 11")).toBeNull();
+  expect(row("Artists").queryByText("View all")).toBeNull();
+  fireEvent.click(row("Albums").getByText("View all").closest("button")!);
+  expect(vi.mocked(nav.run).mock.lastCall![0]).toEqual({
+    kind: "open",
+    view: {
+      type: "list",
+      title: "Albums",
+      source: { kind: "collection", what: "albums" },
+    },
+  });
+});
+
 it("a playlist card's menu is opened from the top level, and a move hides it at once", async () => {
   api.getPlaylistFolders.mockResolvedValue({
     items: [rawPlaylistItem("p1", "Moving"), rawPlaylistItem("p2", "Kept")],
@@ -198,7 +236,7 @@ describe("Save for Later row", () => {
     expect(savedRow()).toBeNull();
   });
 
-  it("comes first, newest first, and opens or plays each kind", async () => {
+  it("comes last, newest first, labels each kind, and opens or plays it", async () => {
     api.getSaveForLaterPage.mockResolvedValue(
       savedPage(
         [
@@ -211,10 +249,12 @@ describe("Save for Later row", () => {
     );
     const { nav } = renderTv(<TvCollection />, { store: signedInWithSaved() });
     await screen.findByText("Record");
-    expect(screen.getAllByRole("heading")[0].textContent).toBe(
-      "Save for Later",
-    );
+    const headings = screen.getAllByRole("heading");
+    expect(headings[headings.length - 1].textContent).toBe("Save for Later");
     const row = within(savedRow()!);
+    expect(row.getAllByText(/^(Track|Album)$/).map((e) => e.textContent)).toEqual(
+      ["Track", "Album", "Track"],
+    );
     expect(row.getAllByRole("button").map((b) => b.textContent)).toEqual([
       expect.stringContaining("Song"),
       expect.stringContaining("Record"),
