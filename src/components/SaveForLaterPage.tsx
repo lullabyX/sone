@@ -72,7 +72,7 @@ export default function SaveForLaterPage() {
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
   const cursorRef = useRef<string | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [sentinelNode, setSentinelNode] = useState<HTMLDivElement | null>(null);
 
   const fetchPage = useCallback(async (cursor: string | null) => {
     if (inFlightRef.current) return;
@@ -124,7 +124,7 @@ export default function SaveForLaterPage() {
   }, [fetchPage]);
 
   useEffect(() => {
-    const sentinel = sentinelRef.current;
+    const sentinel = sentinelNode;
     if (!sentinel) return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -134,7 +134,7 @@ export default function SaveForLaterPage() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [loadMore, hasMore, pagesLoaded]);
+  }, [loadMore, sentinelNode, pagesLoaded]);
 
   const present = useMemo(
     () => items.filter((i) => keys === null || keys.has(i.key)),
@@ -261,7 +261,7 @@ export default function SaveForLaterPage() {
   };
 
   const waiting = !loading && !error && visible.length === 0 && hasMore;
-  const sentinel = <div ref={sentinelRef} className="h-1" />;
+  const sentinel = <div ref={setSentinelNode} className="h-1" />;
 
   const filterLabel =
     SAVE_FOR_LATER_FILTERS.find((f) => f.id === filter)?.label ?? "";
