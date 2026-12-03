@@ -1,4 +1,5 @@
-import { Play, Heart } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Play, Heart, ExternalLink } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigation } from "../hooks/useNavigation";
 import { useHomeFeed, slugOf } from "../hooks/useHomeFeed";
@@ -13,8 +14,12 @@ import {
   isMixItem,
   isMyTracksItem,
   isDeepLinkItem,
+  getDeepLinkUrl,
+  isExternalDeepLink,
+  isRewindItem,
 } from "../utils/itemHelpers";
 import PageContainer from "./PageContainer";
+import RewindArt from "./RewindArt";
 import AiBadge from "./AiBadge";
 
 export default function Home() {
@@ -49,7 +54,7 @@ export default function Home() {
     (e: React.MouseEvent, item: any) => {
       e.preventDefault();
       e.stopPropagation();
-      if (isMyTracksItem(item)) return;
+      if (isMyTracksItem(item) || isDeepLinkItem(item)) return;
       let mediaItem: MediaItemType | null = null;
 
       if (isMixItem(item, "SHORTCUT_LIST")) {
@@ -104,8 +109,10 @@ export default function Home() {
   const handleShortcutClick = useCallback(
     (item: any) => {
       if (isDeepLinkItem(item)) {
-        const url = item.data?.url ?? item.data?.id;
-        if (url === "tidal://my-collection/tracks") {
+        const url = getDeepLinkUrl(item);
+        if (isExternalDeepLink(item)) {
+          openUrl(url).catch(() => {});
+        } else if (url === "tidal://my-collection/tracks") {
           navigateToFavorites();
         }
         // other tidal:// targets have no matching route yet — ignore
@@ -354,7 +361,9 @@ export default function Home() {
                     className="flex items-center bg-th-inset/40 hover:bg-th-inset rounded-[4px] overflow-hidden cursor-pointer group transition-[background-color,box-shadow] duration-300 h-[56px] shadow-sm hover:shadow-md"
                   >
                     <div className="w-[56px] h-[56px] flex-shrink-0 bg-th-surface-hover shadow-lg relative">
-                      {getItemImage(item, 160) ? (
+                      {isRewindItem(item) ? (
+                        <RewindArt item={item} />
+                      ) : getItemImage(item, 160) ? (
                         <img
                           src={getItemImage(item, 160)}
                           alt={getItemTitle(item)}
@@ -365,11 +374,15 @@ export default function Home() {
                         <div className="w-full h-full bg-th-surface-hover" />
                       )}
                       <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Play
-                          size={18}
-                          fill="white"
-                          className="text-white ml-0.5"
-                        />
+                        {isExternalDeepLink(item) ? (
+                          <ExternalLink size={18} className="text-white" />
+                        ) : (
+                          <Play
+                            size={18}
+                            fill="white"
+                            className="text-white ml-0.5"
+                          />
+                        )}
                       </div>
                     </div>
                     <div className="flex-1 flex items-center gap-1.5 px-3 min-w-0">

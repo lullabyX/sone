@@ -12,6 +12,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(() => Promise.resolve(undefined)),
 }));
 
+const openUrl = vi.fn(() => Promise.resolve());
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: (...args: unknown[]) => openUrl(...(args as [])),
+}));
+
 const getHomePage = vi.fn();
 const refreshHomePage = vi.fn();
 const getHomePageMore = vi.fn();
@@ -179,5 +184,41 @@ describe("Home feed", () => {
     await act(async () => {});
     expect(getHomePageMore).toHaveBeenCalledTimes(2);
     expect(shown()).toEqual(["First", "Second"]);
+  });
+
+  it("opens the Rewind shortcut in the browser", async () => {
+    const url = "https://rewind.tidal.com/2026/abc?src=app&lang=en_US";
+    getHomePage.mockResolvedValue({
+      home: {
+        tabs: [],
+        sections: [
+          {
+            title: "Shortcuts",
+            sectionType: "SHORTCUT_LIST",
+            items: [
+              {
+                _itemType: "DEEP_LINK",
+                externalUrl: true,
+                id: "rewind_url",
+                title: "Rewind 2026",
+                url,
+              },
+            ],
+          },
+        ],
+        cursor: null,
+      },
+      isStale: false,
+    });
+    openUrl.mockClear();
+
+    await renderHome();
+    const tile = await screen.findByText("Rewind 2026");
+    expect(screen.getByAltText("Rewind 2026").getAttribute("src")).toBe(
+      "https://rewind.tidal.com/2026/rewind_cover_2026_267.jpg",
+    );
+
+    fireEvent.click(tile);
+    expect(openUrl).toHaveBeenCalledWith(url);
   });
 });

@@ -14,6 +14,11 @@ import {
   getItemId,
   buildMediaItem,
   getArtistAlbumSubtitle,
+  getDeepLinkUrl,
+  isExternalDeepLink,
+  isRewindItem,
+  getRewindYear,
+  getRewindCoverUrl,
 } from "./itemHelpers";
 
 describe("getTrackPrimaryArtist", () => {
@@ -263,6 +268,55 @@ describe("deep-link items (v2 My Tracks shortcut)", () => {
   it("is not playable media", () => {
     expect(buildMediaItem(unwrapped)).toBeNull();
     expect(buildMediaItem(wrapped)).toBeNull();
+  });
+});
+
+describe("external deep links (Rewind shortcut)", () => {
+  const rewind = {
+    _itemType: "DEEP_LINK",
+    externalUrl: true,
+    id: "rewind_url",
+    title: "Rewind 2026",
+    url: "https://rewind.tidal.com/2026/abc?src=app&lang=en_US",
+  };
+  const myTracks = {
+    _itemType: "DEEP_LINK",
+    externalUrl: false,
+    id: "tidal://my-collection/tracks",
+    title: "My Tracks",
+    url: "tidal://my-collection/tracks",
+  };
+
+  it("reads the url from a flat or wrapped deep link", () => {
+    expect(getDeepLinkUrl(rewind)).toBe(rewind.url);
+    expect(getDeepLinkUrl({ type: "DEEP_LINK", data: rewind })).toBe(
+      rewind.url,
+    );
+  });
+
+  it("treats only web urls as external", () => {
+    expect(isExternalDeepLink(rewind)).toBe(true);
+    expect(isExternalDeepLink(myTracks)).toBe(false);
+  });
+
+  it("recognises the Rewind shortcut and nothing else", () => {
+    expect(isRewindItem(rewind)).toBe(true);
+    expect(isRewindItem({ ...rewind, id: "other" })).toBe(true);
+    expect(
+      isRewindItem({ ...rewind, id: "other", url: "https://example.com/" }),
+    ).toBe(false);
+    expect(isRewindItem(myTracks)).toBe(false);
+    expect(isRewindItem({ id: "rewind_url", title: "Rewind" })).toBe(false);
+  });
+
+  it("builds the yearly cover url from the link", () => {
+    expect(getRewindYear(rewind)).toBe("2026");
+    expect(getRewindCoverUrl("2026", 160)).toBe(
+      "https://rewind.tidal.com/2026/rewind_cover_2026_267.jpg",
+    );
+    expect(getRewindCoverUrl("2026", 640)).toBe(
+      "https://rewind.tidal.com/2026/rewind_cover_2026_1024.jpg",
+    );
   });
 });
 
