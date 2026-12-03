@@ -70,14 +70,22 @@ const MY_TRACKS: TvEntry = {
 /** The Playlists row lists the top level, as the desktop Sidebar does. */
 const ROOT_FOLDER = { folderId: "root" };
 
-function viewAll(
-  title: string,
-  what: What,
-  row: Row<unknown>,
-): TvView | undefined {
-  return row.more
-    ? { type: "list", title, source: { kind: "collection", what } }
-    : undefined;
+/** Cards a row shows before its "View all". */
+const ROW_SHOWN = 10;
+
+function listView(title: string, what: What): TvView {
+  return { type: "list", title, source: { kind: "collection", what } };
+}
+
+/** The row's first cards, and its "View all" when there are more to see. */
+function capped(
+  entries: TvEntry[],
+  more: boolean,
+  view: TvView,
+): { entries: TvEntry[]; viewAll?: TvView } {
+  return entries.length > ROW_SHOWN || more
+    ? { entries: entries.slice(0, ROW_SHOWN), viewAll: view }
+    : { entries };
 }
 
 export default function TvCollection() {
@@ -216,39 +224,53 @@ export default function TvCollection() {
   return (
     <div className="pt-[2rem] pb-[2rem]">
       <TvRow
-        title="Save for Later"
-        entries={saved.entries}
-        queueTracks={saved.tracks}
-        queueId={SAVE_FOR_LATER_QUEUE.id}
-        queueType={SAVE_FOR_LATER_QUEUE.type}
-        queueName={SAVE_FOR_LATER_QUEUE.name}
-        viewAll={rows.saved.more ? SAVE_FOR_LATER_VIEW : undefined}
-      />
-      <TvRow
         title="Playlists"
-        entries={[MY_TRACKS, ...playlists]}
-        viewAll={viewAll("Playlists", "playlists", rows.playlists)}
+        {...capped(
+          [MY_TRACKS, ...playlists],
+          rows.playlists.more,
+          listView("Playlists", "playlists"),
+        )}
         menuContext={ROOT_FOLDER}
       />
       <TvRow
         title="Albums"
-        entries={rows.albums.items}
-        viewAll={viewAll("Albums", "albums", rows.albums)}
+        {...capped(
+          rows.albums.items,
+          rows.albums.more,
+          listView("Albums", "albums"),
+        )}
       />
       <TvRow
         title="Artists"
-        entries={rows.artists.items}
-        viewAll={viewAll("Artists", "artists", rows.artists)}
+        {...capped(
+          rows.artists.items,
+          rows.artists.more,
+          listView("Artists", "artists"),
+        )}
       />
       <TvRow
         title="Mixes & Radio"
-        entries={rows.mixes.items}
-        viewAll={viewAll("Mixes & Radio", "mixes", rows.mixes)}
+        {...capped(
+          rows.mixes.items,
+          rows.mixes.more,
+          listView("Mixes & Radio", "mixes"),
+        )}
       />
       <TvRow
         title="Videos"
-        entries={rows.videos.items}
-        viewAll={viewAll("Videos", "videos", rows.videos)}
+        {...capped(
+          rows.videos.items,
+          rows.videos.more,
+          listView("Videos", "videos"),
+        )}
+      />
+      <TvRow
+        title="Save for Later"
+        {...capped(saved.entries, rows.saved.more, SAVE_FOR_LATER_VIEW)}
+        queueTracks={saved.tracks}
+        queueId={SAVE_FOR_LATER_QUEUE.id}
+        queueType={SAVE_FOR_LATER_QUEUE.type}
+        queueName={SAVE_FOR_LATER_QUEUE.name}
       />
     </div>
   );
