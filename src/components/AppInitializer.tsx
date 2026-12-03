@@ -37,6 +37,8 @@ import {
   followedArtistIdsAtom,
   favoriteMixIdsAtom,
 } from "../atoms/favorites";
+import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import { saveForLaterKey } from "../lib/saveForLater";
 import { currentViewAtom } from "../atoms/navigation";
 import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
@@ -103,6 +105,7 @@ import {
   loadPlaybackQueue,
   getHomePage,
   getAllFavoriteIds,
+  getSaveForLaterIds,
   getFavoriteTracks,
   getFavoriteArtists,
   getFavoriteAlbums,
@@ -198,6 +201,7 @@ export function AppInitializer() {
   const setFavoritePlaylistUuids = useSetAtom(favoritePlaylistUuidsAtom);
   const setFollowedArtistIds = useSetAtom(followedArtistIdsAtom);
   const setFavoriteMixIds = useSetAtom(favoriteMixIdsAtom);
+  const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
 
   // ---- Playback atom setters (for restore from localStorage) ----
   const setCurrentTrack = useSetAtom(currentTrackAtom);
@@ -476,6 +480,10 @@ export function AppInitializer() {
       .catch((error) =>
         console.error("Failed to load favorite mix IDs:", error),
       );
+
+    getSaveForLaterIds()
+      .then((refs) => setSaveForLaterKeys(new Set(refs.map(saveForLaterKey))))
+      .catch((e) => console.error("Failed to load Save for Later IDs:", e));
 
     // Video IDs separate (not in unified favorite-ids response)
     invoke<number[]>("get_favorite_video_ids", { userId })

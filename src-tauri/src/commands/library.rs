@@ -1,6 +1,7 @@
 use tauri::{Manager, State};
 
 use crate::cache::{CacheResult, CacheTier, DiskCache};
+use crate::save_for_later::{SaveForLaterPage, SaveForLaterRef};
 use crate::tidal_api::{
     AllFavoriteIds, PaginatedTracks, TidalAlbumDetail, TidalArtistDetail, TidalPlaylist, TidalTrack,
     TidalVideo,
@@ -1097,6 +1098,45 @@ pub async fn get_favorite_mix_ids(state: State<'_, AppState>) -> Result<Vec<Stri
     log::debug!("[get_favorite_mix_ids]");
     let mut client = state.tidal_client.lock().await;
     client.get_favorite_mix_ids().await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_save_for_later_ids(
+    state: State<'_, AppState>,
+) -> Result<Vec<SaveForLaterRef>, SoneError> {
+    log::debug!("[get_save_for_later_ids]");
+    let mut client = state.tidal_client.lock().await;
+    client.get_save_for_later_ids().await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_save_for_later_page(
+    state: State<'_, AppState>,
+    cursor: Option<String>,
+) -> Result<SaveForLaterPage, SoneError> {
+    log::debug!("[get_save_for_later_page]: has_cursor={}", cursor.is_some());
+    let mut client = state.tidal_client.lock().await;
+    client.get_save_for_later_page(cursor.as_deref()).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn add_to_save_for_later(
+    state: State<'_, AppState>,
+    items: Vec<SaveForLaterRef>,
+) -> Result<(), SoneError> {
+    log::debug!("[add_to_save_for_later]: {} items", items.len());
+    let client = state.tidal_client.lock().await;
+    client.add_to_save_for_later(&items).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn remove_from_save_for_later(
+    state: State<'_, AppState>,
+    items: Vec<SaveForLaterRef>,
+) -> Result<(), SoneError> {
+    log::debug!("[remove_from_save_for_later]: {} items", items.len());
+    let client = state.tidal_client.lock().await;
+    client.remove_from_save_for_later(&items).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
