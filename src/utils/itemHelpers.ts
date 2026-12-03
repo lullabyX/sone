@@ -111,8 +111,9 @@ export function getItemImage(item: any, size: number = 320): string {
   if (item.cover) return getTidalImageUrl(item.cover, size);
   if (item.squareImage) return getTidalImageUrl(item.squareImage, size);
   if (item.image) return getTidalImageUrl(item.image, size);
-  // Artist artwork / picture / album-cover fallback
-  const artistImage = getArtistImage(item, size);
+  // Artist artwork / picture / album-cover fallback (320: the artist size
+  // every picture has)
+  const artistImage = getArtistImage(item, Math.min(size, 320));
   if (artistImage) return artistImage;
   // Nested album cover
   if (item.album?.cover) return getTidalImageUrl(item.album.cover, size);
@@ -273,6 +274,40 @@ export function getMagazineData(item: any): any {
 
 export function isDeepLinkItem(item: any): boolean {
   return item?.type === "DEEP_LINK" || item?._itemType === "DEEP_LINK";
+}
+
+/** A deep link's target; flat (backend-unwrapped) or still `{data}`-wrapped. */
+export function getDeepLinkUrl(item: any): string {
+  const d = item?.data ?? item;
+  return d?.url ?? d?.id ?? "";
+}
+
+/** A deep link that points at a web page rather than an in-app route. */
+export function isExternalDeepLink(item: any): boolean {
+  return isDeepLinkItem(item) && /^https?:\/\//i.test(getDeepLinkUrl(item));
+}
+
+/** The yearly Rewind recap shortcut: an external page with no artwork. */
+export function isRewindItem(item: any): boolean {
+  if (!isExternalDeepLink(item)) return false;
+  const d = item?.data ?? item;
+  return (
+    d?.id === "rewind_url" ||
+    /^https?:\/\/rewind\.tidal\.com\//i.test(getDeepLinkUrl(item))
+  );
+}
+
+export function getRewindYear(item: any): string | undefined {
+  return (
+    getDeepLinkUrl(item).match(/rewind\.tidal\.com\/(\d{4})\//i)?.[1] ??
+    getItemTitle(item).match(/\b(\d{4})\b/)?.[1]
+  );
+}
+
+/** The cover the yearly Rewind mix uses; only these three sizes exist. */
+export function getRewindCoverUrl(year: string, size: number): string {
+  const px = size <= 267 ? 267 : size <= 533 ? 533 : 1024;
+  return `https://rewind.tidal.com/${year}/rewind_cover_${year}_${px}.jpg`;
 }
 
 export function isVideoItem(item: any, sectionType?: string): boolean {
