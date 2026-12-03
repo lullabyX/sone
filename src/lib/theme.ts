@@ -40,6 +40,7 @@ export interface DerivedTheme {
   scrollbar: string;
   scrollbarHover: string;
   cardEdge: string;
+  modalEdge: string;
 
   // Highlights (adaptive overlays)
   hlFaint: string;
@@ -213,6 +214,7 @@ export function deriveTheme(accent: string, bgBase: string): DerivedTheme {
   const scrollbar = bgButton;
   const scrollbarHover = bgButtonHover;
   const cardEdge = isDark ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.12)";
+  const modalEdge = isDark ? borderSubtle : "rgba(0,0,0,0)";
 
   // Adaptive highlight overlays
   const hlFaint = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.05)";
@@ -248,6 +250,7 @@ export function deriveTheme(accent: string, bgBase: string): DerivedTheme {
     scrollbar,
     scrollbarHover,
     cardEdge,
+    modalEdge,
     hlFaint,
     hlMed,
     hlStrong,
@@ -289,6 +292,7 @@ export function themeToCssVars(dt: DerivedTheme): Record<string, string> {
     "--th-scrollbar": dt.scrollbar,
     "--th-scrollbar-hover": dt.scrollbarHover,
     "--th-card-edge": dt.cardEdge,
+    "--th-modal-edge": dt.modalEdge,
     "--th-hl-faint": dt.hlFaint,
     "--th-hl-med": dt.hlMed,
     "--th-hl-strong": dt.hlStrong,

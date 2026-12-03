@@ -264,3 +264,14 @@ describe("card edge", () => {
     ).toBe("rgba(0,0,0,0.12)");
   });
 });
+
+describe("modal edge", () => {
+  it("is the subtle border on dark themes and invisible on light ones", () => {
+    const dark = deriveTheme("#3B82F6", "#0E1118");
+    expect(dark.modalEdge).toBe(dark.borderSubtle);
+    expect(deriveTheme("#111111", "#F5F3EE").modalEdge).toBe("rgba(0,0,0,0)");
+    expect(
+      themeToCssVars(deriveTheme("#111111", "#F5F3EE"))["--th-modal-edge"],
+    ).toBe("rgba(0,0,0,0)");
+  });
+});

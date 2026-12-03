@@ -1302,7 +1302,7 @@ export default function Login() {
           onClick={() => setShowHelp(false)}
         >
           <div
-            className="relative bg-th-surface border border-th-border-subtle rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6 max-h-[80vh] overflow-y-auto"
+            className="relative bg-th-surface border border-th-modal-edge rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6 max-h-[80vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
