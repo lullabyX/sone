@@ -81,7 +81,14 @@ export type TvListSource =
       what: "playlists" | "albums" | "artists" | "mixes" | "videos";
       folderId?: string;
     }
-  | { kind: "artist"; artistId: number; apiPath: string };
+  | { kind: "artist"; artistId: number; apiPath: string }
+  | { kind: "saveForLater" };
+
+export const SAVE_FOR_LATER_VIEW: TvView = {
+  type: "list",
+  title: "Save for Later",
+  source: { kind: "saveForLater" },
+};
 
 export type TvAction =
   | { kind: "open"; view: TvView }
@@ -208,6 +215,8 @@ export function viewForSource(source: PlaybackSource | null): TvView | null {
       return { type: "artistTracks", artistId: Number(id), name: title, image };
     case "favorites":
       return { type: "favorites" };
+    case "save-for-later":
+      return SAVE_FOR_LATER_VIEW;
     default:
       return null;
   }

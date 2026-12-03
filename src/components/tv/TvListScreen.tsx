@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { atom, useAtom, useAtomValue } from "jotai";
+import { atom, useAtom, useAtomValue, useStore } from "jotai";
 import { ArrowDown, ArrowUp, ListFilter, X } from "lucide-react";
 import {
   getArtistViewAll,
@@ -29,6 +29,7 @@ import {
   movedPlaylistsAtom,
   renamedFoldersAtom,
 } from "../../atoms/playlists";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import { SORT_OPTIONS } from "../../constants/sortOptions";
 import {
   applyLocalPlaylistEdits,
@@ -42,6 +43,11 @@ import { useTvInitialFocus, useTvNav } from "./TvNavContext";
 import { TvButton, TvError, TvGrid, TvSpinner } from "./TvParts";
 import { libraryEntries, sectionEntries, type TvListSource } from "./tvItems";
 import { librarySortMenu } from "./tvSort";
+import {
+  fetchSavedPage,
+  SAVE_FOR_LATER_QUEUE,
+  savedEntries,
+} from "./tvSaveForLater";
 import { useTvGrowOnFocus } from "./useTvGrowOnFocus";
 import { useTvPaged, type TvPage } from "./useTvPaged";
 
@@ -70,8 +76,8 @@ const FILTER_HINT = {
   mixes: "Title",
 };
 
-/** Every item of a collection row, a playlist folder or an artist row, as a
- *  grid that loads its next page as focus nears the end. */
+/** Every item of a collection row, a playlist folder, an artist row or
+ *  Save for Later, as a grid that loads its next page as focus nears the end. */
 export default function TvListScreen({
   title,
   source,
@@ -80,7 +86,9 @@ export default function TvListScreen({
   source: TvListSource;
 }) {
   const nav = useTvNav();
+  const store = useStore();
   const userId = useAtomValue(authTokensAtom)?.user_id;
+  const savedKeys = useAtomValue(saveForLaterKeysAtom);
   // Collection lists sort and filter like the desktop's library pages.
   const libraryType: LibraryType | null =
     source.kind === "collection" && source.what !== "videos"
@@ -91,6 +99,7 @@ export default function TvListScreen({
   );
   const folderId =
     source.kind === "collection" ? (source.folderId ?? "root") : undefined;
+  const saved = source.kind === "saveForLater";
 
   const fetchPage = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,6 +112,14 @@ export default function TvListScreen({
           PAGE,
         );
         return { items: r.items, hasMore: r.hasMore };
+      }
+      if (source.kind === "saveForLater") {
+        const page = await fetchSavedPage(store, cursor);
+        return {
+          items: page.items,
+          hasMore: page.nextCursor !== null,
+          cursor: page.nextCursor,
+        };
       }
       if (userId == null) throw new Error("Not signed in");
       if (source.what === "videos") {
@@ -123,7 +140,7 @@ export default function TvListScreen({
         cursor: page.cursor,
       };
     },
-    [source, userId, folderId, sort],
+    [source, store, userId, folderId, sort],
   );
   const paged = useTvPaged(
     fetchPage,
@@ -162,6 +179,7 @@ export default function TvListScreen({
   const items = paged.items;
   const { entries, tracks } = useMemo(() => {
     if (source.kind === "artist") return sectionEntries(items);
+    if (source.kind === "saveForLater") return savedEntries(items, savedKeys);
     const what = source.what;
     if (what === "videos") return sectionEntries(items, SECTION_TYPE.videos);
     const listed =
@@ -185,6 +203,7 @@ export default function TvListScreen({
   }, [
     source,
     items,
+    savedKeys,
     query,
     flattened,
     folderId,
@@ -308,8 +327,9 @@ export default function TvListScreen({
               <TvGrid
                 entries={entries}
                 queueTracks={tracks}
-                queueId={`list:${title}`}
-                name={title}
+                queueId={saved ? SAVE_FOR_LATER_QUEUE.id : `list:${title}`}
+                queueType={saved ? SAVE_FOR_LATER_QUEUE.type : undefined}
+                name={saved ? SAVE_FOR_LATER_QUEUE.name : title}
                 menuContext={folderId != null ? { folderId } : undefined}
                 showExplicit={source.kind === "artist"}
                 autoFocusFirst={libraryType !== null}
