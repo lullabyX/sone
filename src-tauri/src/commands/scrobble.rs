@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::scrobble::listenbrainz::ListenBrainzProvider;
+use crate::scrobble::details::ListenDetails;
+use crate::scrobble::listenbrainz::{self, ListenBrainzProvider};
 use crate::scrobble::{ProviderStatus, ScrobbleTrack};
 use crate::{AppState, LastfmCredentials, ListenBrainzCredentials, SoneError};
 
@@ -35,6 +36,13 @@ pub struct TrackStartedPayload {
     pub source_type: Option<String>,
     #[serde(default)]
     pub source_id: Option<String>,
+    /// The name of the container the queue was filled from, for the
+    /// playback details of a listen.
+    #[serde(default)]
+    pub source_name: Option<String>,
+    /// Whether shuffle was on when the track came up.
+    #[serde(default)]
+    pub shuffle: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------
@@ -46,6 +54,14 @@ pub async fn notify_track_started(
     state: State<'_, AppState>,
     payload: TrackStartedPayload,
 ) -> Result<(), SoneError> {
+    let details = ListenDetails {
+        shuffle: payload.shuffle,
+        queue_source: payload
+            .source_name
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty()),
+        ..ListenDetails::default()
+    };
     let source = match (payload.source_type, payload.source_id) {
         (Some(t), Some(id)) => Some((t, id)),
         _ => None,
@@ -64,6 +80,7 @@ pub async fn notify_track_started(
         recording_mbid: None,
         artist_primary: payload.artist_primary,
         artist_mbids: Vec::new(),
+        details: Some(details),
     };
     state
         .tidal_reporter
@@ -90,7 +107,7 @@ pub async fn notify_track_resumed(state: State<'_, AppState>) -> Result<(), Sone
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_seeked(state: State<'_, AppState>) -> Result<(), SoneError> {
     state.tidal_reporter.on_seek().await;
-    state.scrobble_manager.on_seek().await;
+    state.scrobble_manager.on_seek(None).await;
     Ok(())
 }
 
@@ -113,21 +130,27 @@ pub async fn get_scrobble_queue_size(state: State<'_, AppState>) -> Result<usize
     Ok(state.scrobble_manager.queue_size().await)
 }
 
+/// Links ListenBrainz, or a ListenBrainz-compatible server of the user's own
+/// such as Tapedeck, Maloja or Koito when `server` names one.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn connect_listenbrainz(
     state: State<'_, AppState>,
     token: String,
+    server: Option<String>,
 ) -> Result<String, SoneError> {
+    let server = listenbrainz::custom_server(server.as_deref());
     // Validation needs a live client, so a blocked proxy fails the connect
     // outright rather than reaching ListenBrainz directly.
     let client = state
         .proxied_http
         .client()
         .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
-    let username = ListenBrainzProvider::validate_token(&client, &token).await?;
+    let api_base = listenbrainz::api_root(server.as_deref());
+    let username = ListenBrainzProvider::validate_token(&client, &api_base, &token).await?;
 
-    // Create and register the provider
-    let provider = ListenBrainzProvider::new(state.proxied_http.clone());
+    // Create and register the provider. Playback details start off, so a
+    // public server never hears a device name unasked.
+    let provider = ListenBrainzProvider::new(state.proxied_http.clone(), server.as_deref(), false);
     provider.set_token(token.clone(), username.clone()).await;
     state
         .scrobble_manager
@@ -139,11 +162,37 @@ pub async fn connect_listenbrainz(
         settings.scrobble.listenbrainz = Some(ListenBrainzCredentials {
             token,
             username: username.clone(),
+            server,
+            details: false,
         });
         state.save_settings(&settings)?;
     }
 
     Ok(username)
+}
+
+/// Turns on or off sending each listen's playback details (audio format,
+/// output device, shuffle and play position) to a provider that can carry
+/// them, for a server such as Tapedeck that reads them.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn set_scrobble_details(
+    state: State<'_, AppState>,
+    provider: String,
+    enabled: bool,
+) -> Result<(), SoneError> {
+    if provider != "listenbrainz" {
+        return Err(SoneError::Scrobble(format!(
+            "{provider} cannot carry playback details"
+        )));
+    }
+    if let Some(mut settings) = state.load_settings() {
+        if let Some(creds) = settings.scrobble.listenbrainz.as_mut() {
+            creds.details = enabled;
+            state.save_settings(&settings)?;
+        }
+    }
+    state.scrobble_manager.set_details(&provider, enabled).await;
+    Ok(())
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -115,6 +115,18 @@ pub async fn resolve_play_uri(
         )
         .await;
 
+    // What TIDAL served, for the playback details of the listen.
+    state.scrobble_manager.note_stream_resolved(
+        track_id,
+        crate::scrobble::details::StreamFacts {
+            codec: stream_info.codec.clone(),
+            bit_depth: stream_info.bit_depth,
+            sample_rate: stream_info.sample_rate,
+            audio_quality: stream_info.audio_quality.clone(),
+            audio_mode: stream_info.audio_mode.clone(),
+        },
+    );
+
     let is_dash = stream_info.manifest.is_some();
     let uri = if let Some(ref mpd) = stream_info.manifest {
         // DASH: pass MPD manifest as a data URI for GStreamer's dashdemux.
@@ -388,7 +400,10 @@ pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Resul
         position_secs: position_secs as f64,
     });
     state.tidal_reporter.on_seek().await;
-    state.scrobble_manager.on_seek().await;
+    state
+        .scrobble_manager
+        .on_seek(Some(position_secs as f64))
+        .await;
     result
 }
 

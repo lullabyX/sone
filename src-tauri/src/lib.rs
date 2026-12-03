@@ -69,6 +69,15 @@ pub struct LastfmCredentials {
 pub struct ListenBrainzCredentials {
     pub token: String,
     pub username: String,
+    /// A ListenBrainz-compatible server of the user's own, such as Tapedeck.
+    /// `None` for the public listenbrainz.org.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    /// Whether each listen carries its playback details: the audio format,
+    /// the output device, shuffle and the play position. Off unless the user
+    /// turns it on, so a public server never hears a device name unasked.
+    #[serde(default)]
+    pub details: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -456,13 +465,6 @@ impl AppState {
         // around it". The user fixes it in settings, which needs no network.
         let proxied_http = crate::proxy_http::ProxiedHttp::from_settings(&proxy_settings, &host_caps);
 
-        let scrobble_manager = scrobble::ScrobbleManager::new(
-            app_handle.clone(),
-            crypto.clone(),
-            &config_dir,
-            proxied_http.clone(),
-        );
-
         let report_plays = saved.as_ref().map(|s| s.report_plays).unwrap_or(true);
         let tidal_reporter = tidal_report::TidalReporter::new(
             app_handle.clone(),
@@ -498,6 +500,24 @@ impl AppState {
             Arc::clone(&signal_path),
             Arc::clone(&audio_player),
         ));
+
+        // The playback details of a listen read the signal path once the sound
+        // server has been asked where SONE's stream goes.
+        let scrobble_probe: scrobble::SignalProbe = {
+            let pipeline_probe = Arc::clone(&pipeline_probe);
+            let signal_path = Arc::clone(&signal_path);
+            Arc::new(move || {
+                pipeline_probe.refresh();
+                signal_path.snapshot()
+            })
+        };
+        let scrobble_manager = scrobble::ScrobbleManager::new(
+            app_handle.clone(),
+            crypto.clone(),
+            &config_dir,
+            proxied_http.clone(),
+            scrobble_probe,
+        );
 
         let mut tidal_client = TidalClient::new(proxied_http.clone());
         tidal_client.set_token_persist({
@@ -809,8 +829,11 @@ pub fn run() {
 
                         // ListenBrainz
                         if let Some(ref creds) = settings.scrobble.listenbrainz {
-                            let provider =
-                                crate::scrobble::listenbrainz::ListenBrainzProvider::new(http_client.clone());
+                            let provider = crate::scrobble::listenbrainz::ListenBrainzProvider::new(
+                                http_client.clone(),
+                                creds.server.as_deref(),
+                                creds.details,
+                            );
                             provider
                                 .set_token(creds.token.clone(), creds.username.clone())
                                 .await;
@@ -1144,6 +1167,7 @@ pub fn run() {
             commands::scrobble::get_scrobble_status,
             commands::scrobble::get_scrobble_queue_size,
             commands::scrobble::connect_listenbrainz,
+            commands::scrobble::set_scrobble_details,
             commands::scrobble::connect_lastfm,
             commands::scrobble::connect_librefm,
             commands::scrobble::complete_audioscrobbler_auth,
