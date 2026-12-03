@@ -25,7 +25,9 @@ export default function SaveForLaterNavButton({
     >
       <Bookmark size={20} strokeWidth={2} />
       {!isCollapsed && (
-        <span className="font-semibold text-sm">Save for Later</span>
+        <span className="font-semibold text-sm whitespace-nowrap">
+          Save for Later
+        </span>
       )}
       {!isCollapsed && count > 0 && (
         <span className="ml-auto text-[12px] text-th-text-muted tabular-nums">
