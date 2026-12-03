@@ -83,7 +83,7 @@ function RenameFolderModal({
 
       {/* Modal panel */}
       <div
-        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl border border-th-border-subtle overflow-hidden mx-4"
+        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl border border-th-modal-edge overflow-hidden mx-4"
         style={{ animation: "slideUp 0.2s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -281,7 +281,7 @@ export default function FolderContextMenu({
           onClick={() => setShowDeleteConfirm(false)}
         >
           <div
-            className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle max-w-[400px] w-[90%] p-6"
+            className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[400px] w-[90%] p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-th-text-primary mb-2">

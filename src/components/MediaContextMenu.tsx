@@ -539,7 +539,7 @@ export default function MediaContextMenu({
           onClick={() => setShowDeleteConfirm(false)}
         >
           <div
-            className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle max-w-[400px] w-[90%] p-6"
+            className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[400px] w-[90%] p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-th-text-primary mb-2">
