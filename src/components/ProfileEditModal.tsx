@@ -173,7 +173,7 @@ export default function ProfileEditModal({
       ) : (
         <div
           ref={panelRef}
-          className="w-[460px] max-w-[92vw] bg-th-elevated rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[86vh]"
+          className="w-[460px] max-w-[92vw] bg-th-elevated rounded-2xl shadow-2xl border border-th-border-subtle flex flex-col overflow-hidden max-h-[86vh]"
         >
           <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
             <h2 className="text-[16px] font-bold text-th-text-primary">
