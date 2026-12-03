@@ -1,3 +1,4 @@
+use crate::save_for_later::{self, SaveForLaterPage, SaveForLaterRef};
 use crate::SoneError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,6 +57,17 @@ const TIDAL_API_URL: &str = "https://api.tidal.com/v1";
 const TIDAL_API_V2_URL: &str = "https://api.tidal.com/v2";
 const TIDAL_OPENAPI_URL: &str = "https://openapi.tidal.com/v2";
 const TIDAL_CLIENT_VERSION: &str = "2026.9.15";
+fn save_for_later_url() -> String {
+    format!(
+        "{}/userCollectionSaveForLaters/me/relationships/items",
+        TIDAL_OPENAPI_URL
+    )
+}
+
+fn parse_json_doc(body: &str) -> Result<Value, SoneError> {
+    serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))
+}
+
 /// Page size for a v2 view-all that lists nothing without one.
 const VIEW_ALL_LIMIT: &str = "50";
 
@@ -3256,6 +3268,122 @@ impl TidalClient {
             "[remove_favorite_mix]: status={}, body={}",
             status,
             &body[..body.len().min(500)]
+        );
+
+        if !status.is_success() {
+            return Err(SoneError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
+
+        Ok(())
+    }
+
+    pub async fn get_save_for_later_ids(&mut self) -> Result<Vec<SaveForLaterRef>, SoneError> {
+        let url = save_for_later_url();
+        let cc = self.country_code.clone();
+        let mut refs = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..save_for_later::MAX_ID_PAGES {
+            let mut query = vec![("countryCode", cc.as_str())];
+            if let Some(c) = cursor.as_deref() {
+                query.push(("page[cursor]", c));
+            }
+            let doc = parse_json_doc(&self.api_get_body(&url, &query).await?)?;
+            refs.extend(save_for_later::refs_from_doc(&doc));
+            cursor = save_for_later::next_cursor(&doc);
+            if cursor.is_none() {
+                return Ok(refs);
+            }
+        }
+        log::warn!(
+            "[get_save_for_later_ids]: stopped after {} pages, {} ids loaded",
+            save_for_later::MAX_ID_PAGES,
+            refs.len()
+        );
+        Ok(refs)
+    }
+
+    pub async fn get_save_for_later_page(
+        &mut self,
+        cursor: Option<&str>,
+    ) -> Result<SaveForLaterPage, SoneError> {
+        let url = save_for_later_url();
+        let cc = self.country_code.clone();
+        let mut query = vec![
+            ("countryCode", cc.as_str()),
+            (
+                "include",
+                "items,items.artists,items.coverArt,items.thumbnailArt,items.profileArt",
+            ),
+        ];
+        if let Some(c) = cursor {
+            query.push(("page[cursor]", c));
+        }
+        let doc = parse_json_doc(&self.api_get_body(&url, &query).await?)?;
+        let mut page = save_for_later::page_from_doc(doc);
+
+        let tracks_url = format!("{}/tracks", TIDAL_OPENAPI_URL);
+        for chunk in save_for_later::track_ids(&page).chunks(20) {
+            let mut query = vec![("countryCode", cc.as_str()), ("include", "albums.coverArt")];
+            query.extend(chunk.iter().map(|id| ("filter[id]", id.as_str())));
+            let tracks_doc = self
+                .api_get_body(&tracks_url, &query)
+                .await
+                .and_then(|body| parse_json_doc(&body));
+            match tracks_doc {
+                Ok(doc) => save_for_later::merge_tracks_doc(&mut page, doc),
+                Err(e) => log::warn!(
+                    "[get_save_for_later_page]: track album art fetch failed: {}",
+                    e
+                ),
+            }
+        }
+        Ok(page)
+    }
+
+    pub async fn add_to_save_for_later(&self, refs: &[SaveForLaterRef]) -> Result<(), SoneError> {
+        self.mutate_save_for_later(reqwest::Method::POST, refs, "add_to_save_for_later")
+            .await
+    }
+
+    pub async fn remove_from_save_for_later(
+        &self,
+        refs: &[SaveForLaterRef],
+    ) -> Result<(), SoneError> {
+        self.mutate_save_for_later(reqwest::Method::DELETE, refs, "remove_from_save_for_later")
+            .await
+    }
+
+    async fn mutate_save_for_later(
+        &self,
+        method: reqwest::Method,
+        refs: &[SaveForLaterRef],
+        tag: &str,
+    ) -> Result<(), SoneError> {
+        save_for_later::validate_refs(refs)?;
+        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
+
+        log::debug!("[{}]: {} items", tag, refs.len());
+
+        let (generation, client) = self.client_at()?;
+        let request = client
+            .request(method, save_for_later_url())
+            .header("Authorization", format!("Bearer {}", tokens.access_token))
+            .header("Content-Type", "application/vnd.api+json")
+            .query(&[("countryCode", self.country_code.as_str())])
+            .json(&save_for_later::mutation_body(refs));
+        let response = self.dispatch(generation, request).await?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+
+        log::debug!(
+            "[{}]: status={}, response={}",
+            tag,
+            status,
+            body.chars().take(500).collect::<String>()
         );
 
         if !status.is_success() {
