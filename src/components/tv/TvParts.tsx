@@ -122,6 +122,11 @@ function TvCard({
         <div
           className={`mt-[0.6rem] px-[0.15rem] ${entry.round ? "text-center" : ""}`}
         >
+          {entry.eyebrow && (
+            <div className="text-[0.75rem] font-bold uppercase tracking-wide text-th-accent truncate">
+              {entry.eyebrow}
+            </div>
+          )}
           <div
             className={`flex items-center gap-[0.4rem] min-w-0 ${
               entry.round ? "justify-center" : ""

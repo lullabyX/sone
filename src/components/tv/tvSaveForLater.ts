@@ -2,6 +2,7 @@ import type { createStore } from "jotai";
 import { getSaveForLaterIds, getSaveForLaterPage } from "../../api/tidal";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
+  KIND_LABEL,
   parseSaveForLaterPage,
   saveForLaterKey,
   type SavedItem,
@@ -39,12 +40,23 @@ export async function fetchSavedPage(
 }
 
 /** Saved items still in the saved set (a removal hides its card at once),
- *  as cards, plus the tracks among them for the queue. */
+ *  as cards labelled with their kind, plus the tracks among them for the
+ *  queue. */
 export function savedEntries(
   items: SavedItem[],
   keys: Set<string> | null,
 ): { entries: TvEntry[]; tracks: Track[] } {
-  return sectionEntries(
-    items.filter((i) => keys === null || keys.has(i.key)).map((i) => i.raw),
-  );
+  const entries: TvEntry[] = [];
+  const tracks: Track[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (keys !== null && !keys.has(item.key)) continue;
+    const one = sectionEntries([item.raw]);
+    const entry = one.entries[0];
+    if (!entry || seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    entries.push({ ...entry, eyebrow: KIND_LABEL[item.kind] });
+    tracks.push(...one.tracks);
+  }
+  return { entries, tracks };
 }

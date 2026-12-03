@@ -111,6 +111,8 @@ export interface TvEntry {
   media?: MediaItemType;
   explicit?: boolean;
   ai?: boolean;
+  /** A small label above the title (the kind of a saved item). */
+  eyebrow?: string;
   action: TvAction;
 }
 
