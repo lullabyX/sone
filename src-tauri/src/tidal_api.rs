@@ -3374,7 +3374,7 @@ impl TidalClient {
             .header("Content-Type", "application/vnd.api+json")
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&save_for_later::mutation_body(refs));
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send(generation, request).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
