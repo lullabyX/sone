@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAtomValue } from "jotai";
+import { useAtom } from "jotai";
 import { getSaveForLaterPage } from "../api/tidal";
 import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { useNavigation } from "../hooks/useNavigation";
@@ -14,7 +14,12 @@ import {
   type SavedItem,
   type SavedKind,
 } from "../lib/saveForLater";
-import { buildMediaItem, getItemImage } from "../utils/itemHelpers";
+import {
+  buildMediaItem,
+  getItemImage,
+  getItemSubtitle,
+  getItemTitle,
+} from "../utils/itemHelpers";
 import type { MediaItemType, Track } from "../types";
 import MediaGrid, {
   MediaGridEmpty,
@@ -30,7 +35,7 @@ type Filter = "all" | SavedKind;
 type Position = { x: number; y: number };
 
 export default function SaveForLaterPage() {
-  const keys = useAtomValue(saveForLaterKeysAtom);
+  const [keys, setKeys] = useAtom(saveForLaterKeysAtom);
   const { navigateToAlbum, navigateToPlaylist, navigateToMix, navigateToArtist } =
     useNavigation();
   const playMedia = useMediaPlay();
@@ -49,6 +54,7 @@ export default function SaveForLaterPage() {
 
   const [items, setItems] = useState<SavedItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  const [pagesLoaded, setPagesLoaded] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +91,11 @@ export default function SaveForLaterPage() {
         });
         return [...prev, ...fresh];
       });
+      const pageKeys = page.items.map((i) => i.key);
+      setKeys((prev) => (prev ? new Set([...prev, ...pageKeys]) : prev));
       cursorRef.current = page.nextCursor;
       setHasMore(page.nextCursor !== null);
+      setPagesLoaded((n) => n + 1);
     } catch (err) {
       if (!mountedRef.current) return;
       if (first) setError(safeErrorMessage(err, "Couldn't load Save for Later"));
@@ -100,7 +109,7 @@ export default function SaveForLaterPage() {
         setLoadingMore(false);
       }
     }
-  }, []);
+  }, [setKeys]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -125,7 +134,7 @@ export default function SaveForLaterPage() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [loadMore, hasMore, items.length]);
+  }, [loadMore, hasMore, pagesLoaded]);
 
   const present = useMemo(
     () => items.filter((i) => keys === null || keys.has(i.key)),
@@ -226,19 +235,33 @@ export default function SaveForLaterPage() {
       case "playlist":
         return toggle(
           favoritePlaylistUuids.has(raw.uuid),
-          () => addFavoritePlaylist(raw.uuid),
+          () => addFavoritePlaylist(raw.uuid, raw),
           () => removeFavoritePlaylist(raw.uuid),
         );
       case "mix":
         return toggle(
           favoriteMixIds.has(raw.mixId),
-          () => addFavoriteMix(raw.mixId),
+          () => {
+            const img = getItemImage(raw);
+            addFavoriteMix(raw.mixId, {
+              id: raw.mixId,
+              title: getItemTitle(raw),
+              subTitle: getItemSubtitle(raw),
+              mixType: raw.type || raw.mixType,
+              images: img
+                ? { SMALL: { url: img }, MEDIUM: { url: img } }
+                : undefined,
+            });
+          },
           () => removeFavoriteMix(raw.mixId),
         );
       default:
         return {};
     }
   };
+
+  const waiting = !loading && !error && visible.length === 0 && hasMore;
+  const sentinel = <div ref={sentinelRef} className="h-1" />;
 
   const filterLabel =
     SAVE_FOR_LATER_FILTERS.find((f) => f.id === filter)?.label ?? "";
@@ -270,6 +293,11 @@ export default function SaveForLaterPage() {
           <MediaGridSkeleton />
         ) : error ? (
           <MediaGridError error={error} />
+        ) : waiting ? (
+          <>
+            {sentinel}
+            <MediaGridSkeleton />
+          </>
         ) : present.length === 0 ? (
           <MediaGridEmpty
             message="Nothing saved yet"
@@ -307,10 +335,8 @@ export default function SaveForLaterPage() {
           </MediaGrid>
         )}
 
-        {!loading && !error && hasMore && (
-          <div ref={sentinelRef} className="h-1" />
-        )}
-        {loadingMore && (
+        {!loading && !error && hasMore && !waiting && sentinel}
+        {loadingMore && !waiting && (
           <div className="mt-4">
             <MediaGridSkeleton count={6} />
           </div>
