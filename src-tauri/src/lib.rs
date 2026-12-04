@@ -129,6 +129,8 @@ pub struct ProxySettings {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Settings {
     pub auth_tokens: Option<AuthTokens>,
+    /// No longer written (the frontend owns the volume); kept so files stay
+    /// readable by older builds.
     #[serde(default = "defaults::volume")]
     pub volume: f32,
     pub last_track_id: Option<u64>,

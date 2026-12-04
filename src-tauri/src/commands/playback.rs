@@ -352,11 +352,7 @@ pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneErro
         volume: level as f64,
     });
 
-    // Save volume to settings
-    if let Err(e) = state.update_settings(|s| s.volume = level) {
-        log::warn!("Failed to save the volume: {e}");
-    }
-
+    // Not saved here: the frontend persists the volume and restores it on launch.
     Ok(())
 }
 
