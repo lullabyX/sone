@@ -115,6 +115,7 @@ function buildTrackStartedPayload(
   track: Track,
   chosenByUser: boolean,
   source: PlaybackSource | null,
+  shuffle: boolean,
 ) {
   return {
     artist: getTrackArtistDisplay(track),
@@ -130,6 +131,11 @@ function buildTrackStartedPayload(
     // Container the play started from, for TIDAL play-reporting attribution.
     sourceType: source?.type ?? null,
     sourceId: source != null ? String(source.id) : null,
+    // For the playback details a scrobble server such as Tapedeck reads.
+    sourceName: source?.name || null,
+    shuffle,
+    // Offered to a Tapedeck that has no cover for the album.
+    coverUrl: getTidalImageUrl(track.album?.cover, 1280) || null,
   };
 }
 
@@ -417,6 +423,7 @@ export function usePlaybackActions() {
             stamped,
             opts?.chosenByUser ?? true,
             store.get(playbackSourceAtom),
+            store.get(shuffleAtom),
           ),
         }).catch(() => {});
         return { ok: true };
@@ -548,6 +555,7 @@ export function usePlaybackActions() {
             track,
             true,
             store.get(playbackSourceAtom),
+            store.get(shuffleAtom),
           ),
         }).catch(() => {});
       } else {
@@ -647,6 +655,7 @@ export function usePlaybackActions() {
           stamped,
           false,
           store.get(playbackSourceAtom),
+          store.get(shuffleAtom),
         ),
       }).catch(() => {});
     },
@@ -999,6 +1008,7 @@ export function usePlaybackActions() {
                   current,
                   false,
                   store.get(playbackSourceAtom),
+                  store.get(shuffleAtom),
                 ),
               }).catch(() => {});
             } catch (error: any) {
@@ -1448,6 +1458,7 @@ export function usePlaybackActions() {
               prevTrack,
               true,
               store.get(playbackSourceAtom),
+              store.get(shuffleAtom),
             ),
           }).catch(() => {});
         } catch (error: any) {
@@ -1588,6 +1599,7 @@ export function usePlaybackActions() {
                   prevTrack,
                   true,
                   store.get(playbackSourceAtom),
+                  store.get(shuffleAtom),
                 ),
               }).catch(() => {});
             } catch (error: any) {

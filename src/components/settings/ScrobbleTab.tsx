@@ -13,6 +13,10 @@ interface ProviderStatus {
   name: string;
   connected: boolean;
   username: string | null;
+  /** The user's own ListenBrainz-compatible server; absent for the public one. */
+  server?: string | null;
+  /** Whether each listen carries its playback details. */
+  details?: boolean;
 }
 
 type AuthStep = "idle" | "waiting" | "authorized" | "submitting";
@@ -27,7 +31,29 @@ interface AudioscrobblerState {
 interface ListenBrainzState {
   step: "idle" | "submitting";
   token: string;
+  /** A ListenBrainz-compatible server of the user's own; blank for listenbrainz.org. */
+  server: string;
   error: string | null;
+}
+
+/** The message of a thrown value: an Error, or a SoneError from the backend,
+ *  which arrives as `{ kind, message }`. */
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object") {
+    const message = (err as { message?: unknown }).message;
+    if (typeof message === "string" && message) return message;
+  }
+  return fallback;
+}
+
+/** The host of a server URL, which names it shortly in the connected row. */
+function serverHost(server: string): string {
+  try {
+    return new URL(server).host || server;
+  } catch {
+    return server;
+  }
 }
 
 const CONNECT_BTN =
@@ -135,6 +161,7 @@ export default function ScrobbleTab() {
   const [listenbrainz, setListenBrainz] = useState<ListenBrainzState>({
     step: "idle",
     token: "",
+    server: "",
     error: null,
   });
   const lastfmAuthorizedRef = useFocusWhenAuthorized(lastfm.step, tvMode);
@@ -160,7 +187,7 @@ export default function ScrobbleTab() {
     setLoading(true);
     setLastfm({ step: "idle", token: "", url: null, error: null });
     setLibrefm({ step: "idle", token: "", url: null, error: null });
-    setListenBrainz({ step: "idle", token: "", error: null });
+    setListenBrainz({ step: "idle", token: "", server: "", error: null });
     fetchStatus();
     invoke<boolean>("get_report_plays")
       .then(setReportPlays)
@@ -216,12 +243,26 @@ export default function ScrobbleTab() {
     try {
       await invoke<string>("connect_listenbrainz", {
         token: listenbrainz.token.trim(),
+        server: listenbrainz.server.trim() || null,
       });
-      setListenBrainz({ step: "idle", token: "", error: null });
+      setListenBrainz({ step: "idle", token: "", server: "", error: null });
       await fetchStatus();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Invalid token";
+      const msg = errorMessage(err, "Invalid token");
       setListenBrainz((s) => ({ ...s, step: "idle", error: msg }));
+    }
+  };
+
+  const handleDetails = async (provider: string, enabled: boolean) => {
+    setStatuses((all) =>
+      all.map((s) => (s.name === provider ? { ...s, details: enabled } : s)),
+    );
+    try {
+      await invoke("set_scrobble_details", { provider, enabled });
+    } catch {
+      setStatuses((all) =>
+        all.map((s) => (s.name === provider ? { ...s, details: !enabled } : s)),
+      );
     }
   };
 
@@ -352,6 +393,7 @@ export default function ScrobbleTab() {
 
   const lbStatus = getStatus("listenbrainz");
   const lbConnected = lbStatus?.connected ?? false;
+  const lbServer = lbStatus?.server ?? null;
 
   return (
     <div>
@@ -433,6 +475,18 @@ export default function ScrobbleTab() {
                     <span className="text-th-text-primary font-semibold">
                       {lbStatus?.username}
                     </span>
+                    {lbServer && (
+                      <>
+                        {" "}
+                        on{" "}
+                        <span
+                          className="text-th-text-primary font-semibold truncate"
+                          title={lbServer}
+                        >
+                          {serverHost(lbServer)}
+                        </span>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="text-[11.5px] text-th-text-muted mt-0.5">
@@ -495,6 +549,25 @@ export default function ScrobbleTab() {
                     Connect
                   </button>
                 </div>
+                <input
+                  type="text"
+                  value={listenbrainz.server}
+                  onChange={(e) =>
+                    setListenBrainz((s) => ({
+                      ...s,
+                      server: e.target.value,
+                    }))
+                  }
+                  placeholder="Server URL (optional)"
+                  aria-label="ListenBrainz server URL"
+                  disabled={listenbrainz.step === "submitting"}
+                  className="w-full px-3 py-1.5 text-[13px] bg-th-inset border border-th-border-subtle rounded-lg text-th-text-primary placeholder:text-th-text-muted focus:outline-none focus:border-th-accent transition-colors disabled:opacity-50"
+                />
+                <p className="text-[11px] text-th-text-muted">
+                  Leave blank for listenbrainz.org, or enter your own
+                  ListenBrainz-compatible server, such as Tapedeck, Maloja or
+                  Koito.
+                </p>
                 {!tvMode && (
                   <p className="text-[11px] text-th-text-muted">
                     Get your token from{" "}
@@ -515,6 +588,26 @@ export default function ScrobbleTab() {
               </div>
             )}
           </div>
+
+          {lbConnected && (
+            <div className="border-t border-th-border-subtle">
+              <SettingRow
+                title="Send playback details to ListenBrainz"
+                subtitle="Add the audio format, output device, shuffle and play position to each listen, and offer the album cover when your own server has none, for a server such as Tapedeck that reads them"
+              >
+                <button
+                  role="switch"
+                  aria-checked={lbStatus?.details ?? false}
+                  aria-label="Send playback details to ListenBrainz"
+                  onClick={() =>
+                    handleDetails("listenbrainz", !(lbStatus?.details ?? false))
+                  }
+                >
+                  <Toggle on={lbStatus?.details ?? false} />
+                </button>
+              </SettingRow>
+            </div>
+          )}
         </div>
       )}
 
