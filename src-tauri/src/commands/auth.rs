@@ -446,20 +446,14 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest
     // (audio prefs, Discord/MCP settings, mcp_token).
-    match state.read_settings() {
-        Ok(Some(_)) => {
-            if let Err(e) = state.update_settings(|s| {
-                s.auth_tokens = None;
-                s.last_track_id = None;
-                s.scrobble = Default::default();
-            }) {
-                log::warn!("Failed to clear the session from settings: {e}");
-            }
-        }
-        Ok(None) => {}
-        // Can't clear the tokens inside a file we can't read; move it out of
-        // the way (kept for recovery) so the next launch is signed out.
-        Err(_) => state.set_aside_settings(),
+    // A file that can't be decrypted is set aside (kept for recovery) so the
+    // next launch is signed out; a read error leaves it untouched.
+    if let Err(e) = state.update_settings_or_reset(|s| {
+        s.auth_tokens = None;
+        s.last_track_id = None;
+        s.scrobble = Default::default();
+    }) {
+        log::warn!("Failed to clear the session from settings: {e}");
     }
 
     // Clear all cached data.
