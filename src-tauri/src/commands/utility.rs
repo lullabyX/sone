@@ -144,9 +144,7 @@ pub fn set_decorations(
 ) -> Result<(), SoneError> {
     state.decorations.store(enabled, Ordering::Relaxed);
     window.set_decorations(enabled).map_err(SoneError::from)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.decorations = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.decorations = enabled)?;
     Ok(())
 }
 
@@ -158,9 +156,7 @@ pub fn get_minimize_to_tray(state: State<'_, AppState>) -> bool {
 #[tauri::command]
 pub fn set_minimize_to_tray(state: State<'_, AppState>, enabled: bool) -> Result<(), SoneError> {
     state.minimize_to_tray.store(enabled, Ordering::Relaxed);
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.minimize_to_tray = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.minimize_to_tray = enabled)?;
     Ok(())
 }
 
@@ -191,9 +187,7 @@ pub fn set_volume_normalization(
         .set_normalization_gain(norm_gain)
         .map_err(SoneError::Audio)?;
     state.signal_path.set_normalization_enabled(enabled);
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.volume_normalization = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.volume_normalization = enabled)?;
     Ok(())
 }
 
@@ -220,12 +214,12 @@ pub fn set_exclusive_mode(state: State<'_, AppState>, enabled: bool) -> Result<(
         .set_exclusive_mode(enabled, device)
         .map_err(SoneError::Audio)?;
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.exclusive_mode = enabled;
-    if !enabled {
-        settings.bit_perfect = false;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings(|s| {
+        s.exclusive_mode = enabled;
+        if !enabled {
+            s.bit_perfect = false;
+        }
+    })?;
     Ok(())
 }
 
@@ -252,12 +246,12 @@ pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), 
         .set_bit_perfect(enabled)
         .map_err(SoneError::Audio)?;
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.bit_perfect = enabled;
-    if enabled {
-        settings.exclusive_mode = true;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings(|s| {
+        s.bit_perfect = enabled;
+        if enabled {
+            s.exclusive_mode = true;
+        }
+    })?;
     Ok(())
 }
 
@@ -278,9 +272,7 @@ pub fn set_gapless(state: State<'_, AppState>, enabled: bool) -> Result<(), Sone
         .audio_player
         .set_gapless(enabled)
         .map_err(SoneError::Audio)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.gapless = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.gapless = enabled)?;
     Ok(())
 }
 
@@ -295,9 +287,7 @@ pub fn set_max_quality(state: State<'_, AppState>, quality: String) -> Result<()
         return Err(SoneError::Parse(format!("invalid max_quality: {quality}")));
     }
     *state.max_quality.lock().unwrap() = quality.clone();
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.max_quality = quality;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.max_quality = quality)?;
     Ok(())
 }
 
@@ -315,9 +305,7 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
         .audio_player
         .set_exclusive_mode(enabled, Some(device.clone()))
         .map_err(SoneError::Audio)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.exclusive_device = Some(device);
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.exclusive_device = Some(device))?;
     Ok(())
 }
 
@@ -358,9 +346,7 @@ pub fn set_discord_rpc(state: State<'_, AppState>, enabled: bool) -> Result<(), 
             .discord
             .send(crate::discord::DiscordCommand::Disconnect);
     }
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.discord_rpc = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.discord_rpc = enabled)?;
     Ok(())
 }
 
@@ -377,9 +363,7 @@ pub async fn set_report_plays(state: State<'_, AppState>, enabled: bool) -> Resu
     // Persist first: if the write fails the caller sees an error and the
     // in-memory state still matches disk. Reversing this order can silently
     // discard a user's opt-out.
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.report_plays = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.report_plays = enabled)?;
 
     state.tidal_reporter.set_enabled(enabled);
     if enabled {
@@ -408,9 +392,7 @@ pub fn set_discord_status_text(state: State<'_, AppState>, text: String) -> Resu
         .discord
         .send(crate::discord::DiscordCommand::SetStatusText { text: text.clone() });
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.discord_status_text = text;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.discord_status_text = text)?;
     Ok(())
 }
 
@@ -601,9 +583,7 @@ pub async fn set_proxy_settings(
     let outcome = persist_then_reconfigure(
         &settings,
         |s| {
-            let mut app_settings = state.load_settings().unwrap_or_default();
-            app_settings.proxy = s.clone();
-            state.save_settings(&app_settings)?;
+            state.update_settings(|app_settings| app_settings.proxy = s.clone())?;
 
             // Mirror the two non-secret fields next to the encrypted file so
             // the next launch can decide whether to scrub the proxy

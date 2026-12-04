@@ -23,6 +23,7 @@ mod tray;
 mod window_state;
 mod tidal_api;
 mod save_for_later;
+mod settings_store;
 mod tidal_report;
 pub mod mcp;
 pub mod overlay;
@@ -37,9 +38,10 @@ pub use signal_path::{SignalPath, SignalPathTracker};
 use audio::{AudioDevice, AudioPlayer};
 use cache::DiskCache;
 use crypto::Crypto;
+use settings_store::SettingsStore;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -243,6 +245,7 @@ pub struct AppState {
     /// to restart. Read it through `host_caps()`.
     pub host_caps: std::sync::Mutex<crate::proxy::HostCaps>,
     pub settings_path: PathBuf,
+    settings_store: Arc<SettingsStore>,
     pub cache_dir: PathBuf,
     pub disk_cache: DiskCache,
     pub crypto: Arc<Crypto>,
@@ -304,21 +307,8 @@ pub fn now_ms() -> u64 {
 /// refresh, including the automatic one after a 401 — without it the stored
 /// access token stays stale and each launch burns a 401 before the first
 /// request succeeds.
-fn persist_auth_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
-    let mut settings = fs::read(path)
-        .ok()
-        .and_then(|data| crypto.decrypt(&data).ok())
-        .and_then(|plain| serde_json::from_slice::<Settings>(&plain).ok())
-        .unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-
-    let write = || -> Result<(), SoneError> {
-        let json = serde_json::to_string_pretty(&settings)?;
-        let encrypted = crypto.encrypt(json.as_bytes())?;
-        fs::write(path, encrypted)?;
-        Ok(())
-    };
-    if let Err(e) = write() {
+fn persist_auth_tokens(store: &SettingsStore, tokens: &AuthTokens) {
+    if let Err(e) = store.update(|s| s.auth_tokens = Some(tokens.clone())) {
         log::warn!("Failed to persist refreshed auth tokens: {e}");
     }
 }
@@ -345,12 +335,23 @@ impl AppState {
 
         let disk_cache = DiskCache::new(&cache_dir, crypto.clone());
 
-        // Load preferences from saved settings (decrypt if needed)
-        let mut saved = fs::read(&settings_path)
-            .ok()
-            .and_then(|data| crypto.decrypt(&data).ok())
-            .and_then(|plain| String::from_utf8(plain).ok())
-            .and_then(|s| serde_json::from_str::<Settings>(&s).ok());
+        let settings_store = Arc::new(SettingsStore::new(settings_path.clone(), crypto.clone()));
+
+        // Load preferences from saved settings (decrypt if needed). A file that
+        // can't be decrypted or parsed is kept aside, so the app starts from
+        // defaults without ever writing over it.
+        let mut saved = match settings_store.read() {
+            Ok(s) => s,
+            Err(settings_store::ReadError::Corrupt(e)) => {
+                log::error!("Settings file is unreadable ({e}); starting from defaults");
+                settings_store.set_aside();
+                None
+            }
+            Err(settings_store::ReadError::Io(e)) => {
+                log::error!("Failed to read settings: {e}; leaving the file untouched");
+                None
+            }
+        };
 
         // One-shot custom-titlebar migration: existing installs had
         // `decorations: true` (native GTK chrome); silent-flip to false so
@@ -361,14 +362,8 @@ impl AppState {
                 log::info!("[migration] custom-titlebar v1: flipping decorations to false");
                 s.decorations = false;
                 s.titlebar_migration_v1 = true;
-                if let Ok(json) = serde_json::to_string_pretty(s) {
-                    if let Ok(encrypted) = crypto.encrypt(json.as_bytes()) {
-                        if let Err(e) = fs::write(&settings_path, encrypted) {
-                            log::warn!(
-                                "[migration] failed to persist titlebar_migration_v1: {e}"
-                            );
-                        }
-                    }
+                if let Err(e) = settings_store.write(s) {
+                    log::warn!("[migration] failed to persist titlebar_migration_v1: {e}");
                 }
             }
         }
@@ -384,12 +379,8 @@ impl AppState {
                     "[migration] proxy was enabled with no host or port; disabling it \
                      so the app is not blocked by settings a previous version accepted"
                 );
-                if let Ok(json) = serde_json::to_string_pretty(s) {
-                    if let Ok(encrypted) = crypto.encrypt(json.as_bytes()) {
-                        if let Err(e) = fs::write(&settings_path, encrypted) {
-                            log::warn!("[migration] failed to persist the proxy migration: {e}");
-                        }
-                    }
+                if let Err(e) = settings_store.write(s) {
+                    log::warn!("[migration] failed to persist the proxy migration: {e}");
                 }
             }
         }
@@ -399,14 +390,10 @@ impl AppState {
             if let Ok(raw) = fs::read(&settings_path) {
                 if !crypto::is_encrypted(&raw) {
                     if let Some(ref settings) = saved {
-                        if let Ok(json) = serde_json::to_string_pretty(settings) {
-                            if let Ok(encrypted) = crypto.encrypt(json.as_bytes()) {
-                                if let Err(e) = fs::write(&settings_path, encrypted) {
-                                    log::warn!("Failed to migrate settings to encrypted: {e}");
-                                } else {
-                                    log::info!("Migrated settings.json to encrypted format");
-                                }
-                            }
+                        if let Err(e) = settings_store.write(settings) {
+                            log::warn!("Failed to migrate settings to encrypted: {e}");
+                        } else {
+                            log::info!("Migrated settings.json to encrypted format");
                         }
                     }
                 }
@@ -502,10 +489,9 @@ impl AppState {
 
         let mut tidal_client = TidalClient::new(proxied_http.clone());
         tidal_client.set_token_persist({
-            let settings_path = settings_path.clone();
-            let crypto = Arc::clone(&crypto);
+            let settings_store = Arc::clone(&settings_store);
             Arc::new(move |tokens: &AuthTokens| {
-                persist_auth_tokens(&settings_path, &crypto, tokens);
+                persist_auth_tokens(&settings_store, tokens);
             })
         });
 
@@ -516,6 +502,7 @@ impl AppState {
             proxied_http,
             host_caps: std::sync::Mutex::new(host_caps),
             settings_path,
+            settings_store,
             cache_dir,
             disk_cache,
             crypto,
@@ -580,18 +567,42 @@ impl AppState {
         *caps = probed;
     }
 
+    /// Read-only view of the settings: `None` when there is no file or it
+    /// can't be read. Never change and write this back; use `update_settings`.
     pub fn load_settings(&self) -> Option<Settings> {
-        let data = fs::read(&self.settings_path).ok()?;
-        let plain = self.crypto.decrypt(&data).ok()?;
-        let text = String::from_utf8(plain).ok()?;
-        serde_json::from_str(&text).ok()
+        match self.settings_store.read() {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!("{}", SoneError::from(e));
+                None
+            }
+        }
     }
 
-    pub fn save_settings(&self, settings: &Settings) -> Result<(), SoneError> {
-        let json = serde_json::to_string_pretty(settings)?;
-        let encrypted = self.crypto.encrypt(json.as_bytes())?;
-        fs::write(&self.settings_path, encrypted)?;
-        Ok(())
+    /// The settings as stored, failing when the file exists but can't be
+    /// read, so callers never mistake a broken file for defaults.
+    pub fn read_settings(&self) -> Result<Option<Settings>, SoneError> {
+        Ok(self.settings_store.read()?)
+    }
+
+    /// Change the stored settings. Refuses to write when the file can't be
+    /// read, so a failed read never replaces the user's settings.
+    pub fn update_settings<R>(&self, f: impl FnOnce(&mut Settings) -> R) -> Result<R, SoneError> {
+        self.settings_store.update(f)
+    }
+
+    /// `update_settings` for signing in, where a corrupt file is set aside and
+    /// replaced instead of blocking the login.
+    pub fn update_settings_or_reset<R>(
+        &self,
+        f: impl FnOnce(&mut Settings) -> R,
+    ) -> Result<R, SoneError> {
+        self.settings_store.update_or_reset(f)
+    }
+
+    /// Move an unreadable settings file aside, keeping it for recovery.
+    pub fn set_aside_settings(&self) {
+        self.settings_store.set_aside();
     }
 
     // ---- Persistent state (not cache — survives restarts) ----

@@ -22,16 +22,27 @@ pub(crate) async fn ensure_mcp_started(app: &tauri::AppHandle) {
         return;
     }
 
-    let mut settings = state.load_settings().unwrap_or_default();
+    let Some(mut settings) = state.load_settings() else {
+        log::info!("MCP server not started: no readable settings");
+        return;
+    };
     if !settings.mcp_enabled {
         log::info!("MCP server disabled in settings");
         return;
     }
     if settings.mcp_token.is_empty() {
-        settings.mcp_token = uuid::Uuid::new_v4().simple().to_string();
-        if let Err(e) = state.save_settings(&settings) {
-            log::warn!("Failed to persist MCP token: {e}");
-        }
+        let fresh = uuid::Uuid::new_v4().simple().to_string();
+        settings.mcp_token = state
+            .update_settings(|s| {
+                if s.mcp_token.is_empty() {
+                    s.mcp_token = fresh.clone();
+                }
+                s.mcp_token.clone()
+            })
+            .unwrap_or_else(|e| {
+                log::warn!("Failed to persist MCP token: {e}");
+                fresh
+            });
     }
 
     match start_server(app.clone(), settings.mcp_port, settings.mcp_token.clone()).await {
