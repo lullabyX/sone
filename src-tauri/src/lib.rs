@@ -338,20 +338,13 @@ impl AppState {
         let settings_store = Arc::new(SettingsStore::new(settings_path.clone(), crypto.clone()));
 
         // Load preferences from saved settings (decrypt if needed). A file that
-        // can't be decrypted or parsed is kept aside, so the app starts from
-        // defaults without ever writing over it.
-        let mut saved = match settings_store.read() {
-            Ok(s) => s,
-            Err(settings_store::ReadError::Corrupt(e)) => {
-                log::error!("Settings file is unreadable ({e}); starting from defaults");
-                settings_store.set_aside();
-                None
-            }
-            Err(settings_store::ReadError::Io(e)) => {
-                log::error!("Failed to read settings: {e}; leaving the file untouched");
-                None
-            }
-        };
+        // can't be read is left untouched: a decrypt failure may only mean the
+        // keyring was unreachable this launch, and the file reads fine on the
+        // next one. Signing in is what replaces it.
+        let mut saved = settings_store.read().unwrap_or_else(|e| {
+            log::error!("{}; starting from defaults", SoneError::from(e));
+            None
+        });
 
         // One-shot custom-titlebar migration: existing installs had
         // `decorations: true` (native GTK chrome); silent-flip to false so
@@ -600,10 +593,6 @@ impl AppState {
         self.settings_store.update_or_reset(f)
     }
 
-    /// Move an unreadable settings file aside, keeping it for recovery.
-    pub fn set_aside_settings(&self) {
-        self.settings_store.set_aside();
-    }
 
     // ---- Persistent state (not cache — survives restarts) ----
 

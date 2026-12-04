@@ -78,8 +78,8 @@ impl SettingsStore {
         Ok(out)
     }
 
-    /// `update` for signing in: a corrupt file must not lock the user out
-    /// forever, so it is set aside and replaced. An I/O error still fails.
+    /// `update` for signing in and out: a corrupt file must not lock the user
+    /// out forever, so it is set aside and replaced. An I/O error still fails.
     pub fn update_or_reset<R>(&self, f: impl FnOnce(&mut Settings) -> R) -> Result<R, SoneError> {
         let _g = self.guard();
         let mut settings = match self.read_locked() {
@@ -101,12 +101,6 @@ impl SettingsStore {
     pub fn write(&self, settings: &Settings) -> Result<(), SoneError> {
         let _g = self.guard();
         self.write_locked(settings)
-    }
-
-    /// Move an unreadable file out of the way, keeping it for recovery.
-    pub fn set_aside(&self) -> Option<PathBuf> {
-        let _g = self.guard();
-        self.set_aside_locked()
     }
 
     fn set_aside_locked(&self) -> Option<PathBuf> {
@@ -223,6 +217,20 @@ mod tests {
         assert!(matches!(store.read(), Err(ReadError::Corrupt(_))));
         assert!(store.update(|s| s.minimize_to_tray = false).is_err());
         assert_eq!(fs::read(&store.path).unwrap(), before);
+    }
+
+    #[test]
+    fn a_wrong_key_leaves_the_file_for_the_right_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let right = store(dir.path());
+        signed_in(&right);
+        let wrong = store(dir.path());
+
+        assert!(wrong.read().is_err());
+        assert!(wrong.update(|s| s.volume = 0.5).is_err());
+        let s = right.read().unwrap().unwrap();
+        assert!(s.auth_tokens.is_some());
+        assert!(s.minimize_to_tray);
     }
 
     #[test]
