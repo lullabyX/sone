@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { useAtomValue } from "jotai";
 import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
-import { isSubscriptionPreview } from "../lib/previewNotice";
 
 interface QualityBadgeProps {
   onClick?: () => void;
@@ -12,21 +11,6 @@ const QualityBadge = memo(function QualityBadge({
 }: QualityBadgeProps) {
   const currentTrack = useAtomValue(currentTrackAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
-
-  if (isSubscriptionPreview(streamInfo)) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        title="Show signal path"
-        className="flex flex-col items-end gap-0.5 cursor-pointer hover:opacity-80 transition-opacity"
-      >
-        <span className="px-2 py-0.5 text-[9px] font-black rounded tracking-wider leading-none bg-th-error/15 text-th-error">
-          PREVIEW
-        </span>
-      </button>
-    );
-  }
 
   const quality = streamInfo?.audioQuality || currentTrack?.audioQuality;
   if (!quality) return null;

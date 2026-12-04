@@ -22,7 +22,7 @@ export function isSubscriptionPreview(
 
 export function showPreviewToast(showToast: ShowToast) {
   showToast(
-    "Your TIDAL subscription isn't active, so only 30-second low-quality previews will play.",
+    "Your TIDAL subscription isn't active, so only 30-second previews will play.",
     "error",
     15000,
     {
