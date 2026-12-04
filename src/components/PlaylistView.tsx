@@ -257,21 +257,22 @@ export default function PlaylistView({
     bgFetchingRef.current = true;
     try {
       while (hasMoreRef.current && generationRef.current === gen) {
+        const at = offsetRef.current;
         const page = await getPlaylistTracksPage(
           playlistId,
-          offsetRef.current,
+          at,
           PLAYLIST_PAGE_SIZE,
           sortColumn ?? undefined,
           sortDirection ?? undefined,
         );
         if (generationRef.current !== gen) return;
+        // A load-more landed the same page meanwhile. Entries are never
+        // deduplicated by track: a playlist can hold the same song twice.
+        if (offsetRef.current !== at) continue;
 
         const newItems = page.items;
         startTransition(() => {
-          setAllTracks((prev) => {
-            const seen = new Set(prev.map((t) => t.id));
-            return [...prev, ...newItems.filter((t) => !seen.has(t.id))];
-          });
+          setAllTracks((prev) => [...prev, ...newItems]);
           setTotalTracks(page.totalNumberOfItems);
         });
         offsetRef.current += newItems.length;
@@ -292,19 +293,17 @@ export default function PlaylistView({
 
     setLoadingMore(true);
     try {
+      const at = offsetRef.current;
       const page = await getPlaylistTracksPage(
         playlistId,
-        offsetRef.current,
+        at,
         PLAYLIST_PAGE_SIZE,
         sortColumn ?? undefined,
         sortDirection ?? undefined,
       );
-      if (generationRef.current !== gen) return;
+      if (generationRef.current !== gen || offsetRef.current !== at) return;
 
-      setAllTracks((prev) => {
-        const seen = new Set(prev.map((t) => t.id));
-        return [...prev, ...page.items.filter((t) => !seen.has(t.id))];
-      });
+      setAllTracks((prev) => [...prev, ...page.items]);
       setTotalTracks(page.totalNumberOfItems);
       offsetRef.current += page.items.length;
       rawTracksRef.current = [...rawTracksRef.current, ...page.items];
@@ -759,11 +758,11 @@ export default function PlaylistView({
             sortLoading={sortLoading}
             onTrackRemoved={(index) => {
               const removed = filteredTracks[index];
-              setAllTracks((prev) => prev.filter((_, i) => i !== index));
               if (!removed) return;
-              const rawIdx = rawTracksRef.current.findIndex(
-                (t) => t.id === removed.id,
-              );
+              // By reference: the same song can be in the list more than once.
+              setAllTracks((prev) => prev.filter((t) => t !== removed));
+              setTotalTracks((n) => Math.max(0, n - 1));
+              const rawIdx = rawTracksRef.current.indexOf(removed);
               if (rawIdx === -1) return;
               rawTracksRef.current = rawTracksRef.current.filter(
                 (_, i) => i !== rawIdx,

@@ -162,7 +162,7 @@ export default function TrackContextMenu({
   const handleRemoveFromPlaylist = useCallback(async () => {
     if (!playlistId) return;
     try {
-      await removeTrackFromPlaylist(playlistId, index);
+      await removeTrackFromPlaylist(playlistId, track);
       onTrackRemoved?.(index);
       showToast(`Removed "${trackLabel}" from playlist`);
     } catch (err) {
@@ -173,6 +173,7 @@ export default function TrackContextMenu({
   }, [
     playlistId,
     index,
+    track,
     trackLabel,
     removeTrackFromPlaylist,
     onTrackRemoved,

@@ -3,8 +3,8 @@ use tauri::{Manager, State};
 use crate::cache::{CacheResult, CacheTier, DiskCache};
 use crate::save_for_later::{SaveForLaterPage, SaveForLaterRef};
 use crate::tidal_api::{
-    AllFavoriteIds, PaginatedTracks, TidalAlbumDetail, TidalArtistDetail, TidalPlaylist, TidalTrack,
-    TidalVideo,
+    AllFavoriteIds, PaginatedTracks, PlaylistEntryRef, TidalAlbumDetail, TidalArtistDetail,
+    TidalPlaylist, TidalTrack, TidalVideo,
 };
 use crate::AppState;
 use crate::SoneError;
@@ -651,15 +651,15 @@ pub async fn add_track_to_playlist(
 pub async fn remove_track_from_playlist(
     state: State<'_, AppState>,
     playlist_id: String,
-    index: u32,
+    entry: PlaylistEntryRef,
 ) -> Result<(), SoneError> {
     log::debug!(
-        "[remove_track_from_playlist]: playlist_id={}, index={}",
+        "[remove_track_from_playlist]: playlist_id={}, entry={:?}",
         playlist_id,
-        index
+        entry
     );
     let client = state.tidal_client.lock().await;
-    let result = client.remove_track_from_playlist(&playlist_id, index).await;
+    let result = client.remove_playlist_entry(&playlist_id, &entry).await;
     drop(client);
     after_playlist_write(&state.disk_cache, &playlist_id, result).await
 }

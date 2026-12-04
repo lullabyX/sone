@@ -13,7 +13,7 @@ import {
   getPlaylistFolders,
   normalizePlaylistFolders,
 } from "../api/tidal";
-import type { Playlist, PlaylistOrFolder } from "../types";
+import type { Playlist, PlaylistOrFolder, Track } from "../types";
 
 export type OnDupes = "FAIL" | "SKIP" | "ADD";
 
@@ -192,10 +192,20 @@ export function usePlaylists() {
   );
 
   const removeTrackFromPlaylist = useCallback(
-    async (playlistId: string, index: number): Promise<void> => {
+    async (playlistId: string, track: Track): Promise<void> => {
+      // By the entry's own id, so sorting, filtering or a second copy of the
+      // same song can't point it at another entry.
+      if (!track.itemUuid) throw new Error("Playlist entry has no id");
       updatePlaylistTrackCount(playlistId, -1);
       try {
-        await invoke("remove_track_from_playlist", { playlistId, index });
+        await invoke("remove_track_from_playlist", {
+          playlistId,
+          entry: {
+            trackId: track.id,
+            itemId: track.itemUuid,
+            itemType: track.itemType,
+          },
+        });
         invalidateCache(`playlist:${playlistId}`);
         invalidateCache(`playlist-page:${playlistId}`);
         refreshUserPlaylists();

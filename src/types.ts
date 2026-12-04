@@ -121,6 +121,8 @@ export interface Track {
   mixes?: { TRACK_MIX?: string; MASTER_TRACK_MIX?: string };
   /** From `/playlists/{id}/items`: "track" | "video". */
   itemType?: string;
+  /** A playlist entry's own id; removal goes by it. */
+  itemUuid?: string;
   /** Video thumbnail UUID (videos carry `imageId` instead of `album.cover`). */
   imageId?: string;
   _qid?: string;

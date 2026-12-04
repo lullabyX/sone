@@ -176,6 +176,9 @@ pub struct TidalTrack {
     /// From the `/playlists/{id}/items` wrapper `type` — "track" or "video".
     #[serde(default)]
     pub item_type: Option<String>,
+    /// A playlist entry's own id (`/playlists/{id}/items`); v2 removes by it.
+    #[serde(default)]
+    pub item_uuid: Option<String>,
     /// Video thumbnail UUID (videos carry `imageId` instead of `album.cover`).
     #[serde(default)]
     pub image_id: Option<String>,
@@ -246,6 +249,33 @@ fn parse_playlist_items(items: Vec<Value>) -> Result<Vec<TidalTrack>, SoneError>
         out.push(track);
     }
     Ok(out)
+}
+
+/// One entry of a playlist, as the v2 API removes it: by the entry's own id,
+/// so a sorted, filtered or duplicate-holding view can't pick the wrong one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistEntryRef {
+    pub track_id: u64,
+    /// v1's `item.itemUuid`, which is v2's `meta.itemId`.
+    pub item_id: String,
+    /// v1's item `type`: "track" or "video".
+    #[serde(default)]
+    pub item_type: Option<String>,
+}
+
+fn playlist_item_removal_body(entry: &PlaylistEntryRef) -> Value {
+    let kind = match entry.item_type.as_deref() {
+        Some("video") => "videos",
+        _ => "tracks",
+    };
+    serde_json::json!({
+        "data": [{
+            "id": entry.track_id.to_string(),
+            "type": kind,
+            "meta": { "itemId": entry.item_id }
+        }]
+    })
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -2105,6 +2135,35 @@ impl TidalClient {
             });
         }
 
+        Ok(())
+    }
+
+    pub async fn remove_playlist_entry(
+        &self,
+        playlist_id: &str,
+        entry: &PlaylistEntryRef,
+    ) -> Result<(), SoneError> {
+        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
+        let (generation, client) = self.client_at()?;
+        let req = client
+            .delete(format!(
+                "{}/playlists/{}/relationships/items",
+                TIDAL_OPENAPI_URL, playlist_id
+            ))
+            .header("Authorization", format!("Bearer {}", tokens.access_token))
+            .header("Content-Type", "application/vnd.api+json")
+            .query(&[("countryCode", self.country_code.as_str())])
+            .json(&playlist_item_removal_body(entry));
+        let response = self.send(generation, req).await?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(SoneError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
         Ok(())
     }
 
@@ -6576,6 +6635,39 @@ mod home_tab_tests {
         assert_eq!(out.len(), 3, "no item should be dropped");
         assert_eq!(out[1].duration, 0);
         assert_eq!(out[2].duration, 0);
+    }
+
+    #[test]
+    fn playlist_item_removal_body_names_the_entry() {
+        let entry = super::PlaylistEntryRef {
+            track_id: 7,
+            item_id: "abb75ff9-951f-4d14-b6f2-ae1264c5c8e1".to_string(),
+            item_type: Some("track".to_string()),
+        };
+        assert_eq!(
+            super::playlist_item_removal_body(&entry),
+            json!({ "data": [{
+                "id": "7",
+                "type": "tracks",
+                "meta": { "itemId": "abb75ff9-951f-4d14-b6f2-ae1264c5c8e1" }
+            }] })
+        );
+        let video = super::PlaylistEntryRef {
+            item_type: Some("video".to_string()),
+            ..entry
+        };
+        let body = super::playlist_item_removal_body(&video);
+        assert_eq!(body["data"][0]["type"], "videos");
+    }
+
+    #[test]
+    fn parse_playlist_items_keeps_the_entry_id() {
+        let items = vec![json!({
+            "type": "track",
+            "item": { "id": 7, "title": "T", "duration": 1, "itemUuid": "u-1", "index": 100000 }
+        })];
+        let out = super::parse_playlist_items(items).expect("parses");
+        assert_eq!(out[0].item_uuid.as_deref(), Some("u-1"));
     }
 
     #[test]

@@ -501,9 +501,8 @@ function TrackListPage({
   const { showToast } = useToast();
   const { active } = useContext(TvScreenContext);
   // A playlist's writes are shared by every page and menu (tvPlaylistEdits).
-  // Removals go out one at a time, each sending the row's position at the
-  // moment it is chosen; that is only right while these rows are the
-  // playlist as the server will have it. They are while its revision is the
+  // Removals go out one at a time, each naming its entry by its own id. The
+  // rows match the server while its revision is the
   // one they loaded at plus this page's own removals: any other write (from
   // another page, a menu, the MCP server, a recommendation added here)
   // reloads the rows, quietly while the page is shown, or once it is shown
@@ -691,9 +690,6 @@ function TrackListPage({
     view.type === "playlist" &&
     userId != null &&
     spec.playlist?.creator?.id === userId;
-  // Removal sends the row's position in the playlist's own order, which a
-  // sorted list does not show.
-  const canRemove = ownPlaylist && !sort && !spec.sort;
   const setSortPrefs = useSetAtom(trackSortPrefsAtom);
   const sortKey = sortKeyOf(view);
   const shownSort =
@@ -707,7 +703,7 @@ function TrackListPage({
       ? ArrowUp
       : ArrowDown;
   // A re-sorted list loads from the server, where removals still in flight
-  // have not landed yet; its rows' positions would then be off.
+  // have not landed yet; it would show those rows again.
   const removalsPending = () => {
     if (!uuid || !playlistBusy(uuid)) return false;
     showToast("Wait for removals to finish");
@@ -839,7 +835,7 @@ function TrackListPage({
     const idx = paged.remove(track);
     if (idx < 0) return;
     setCountDelta((d) => d - 1);
-    queuePlaylistEdit(uuid, () => removeTrackFromPlaylist(uuid, idx), {
+    queuePlaylistEdit(uuid, () => removeTrackFromPlaylist(uuid, track), {
       positional: true,
     }).then(
       (sent) => {
@@ -924,7 +920,7 @@ function TrackListPage({
       number={number}
       entry={position === 0}
       menuExtra={
-        canRemove
+        ownPlaylist
           ? [
               {
                 label: "Remove from this playlist",
