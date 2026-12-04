@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import {
   albumSortAtom,
@@ -11,12 +11,14 @@ import {
   movedPlaylistsAtom,
   renamedFoldersAtom,
 } from "../../atoms/playlists";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import TvCollection from "./TvCollection";
 import { menuForElement } from "./tvMenu";
 import {
   rawFolderItem,
   rawPlaylistItem,
   renderTv,
+  savedPage,
   setupTvTest,
   signedIn,
 } from "./tvTestUtils";
@@ -29,6 +31,8 @@ const api = vi.hoisted(() => ({
   getFavoriteArtists: vi.fn(),
   getFavoriteMixes: vi.fn(),
   getFavoriteVideos: vi.fn(),
+  getSaveForLaterPage: vi.fn(),
+  getSaveForLaterIds: vi.fn(),
 }));
 vi.mock("../../api/tidal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/tidal")>()),
@@ -48,6 +52,8 @@ beforeEach(() => {
   api.getFavoriteArtists.mockResolvedValue(none);
   api.getFavoriteMixes.mockResolvedValue(none);
   api.getFavoriteVideos.mockResolvedValue([]);
+  api.getSaveForLaterPage.mockResolvedValue(savedPage([]));
+  api.getSaveForLaterIds.mockResolvedValue([]);
 });
 
 const playlistsRow = () =>
@@ -155,6 +161,44 @@ it("offers View all when the playlists page has a cursor", async () => {
   });
 });
 
+it("a row shows its first 10 cards, then View all opens the whole list", async () => {
+  const albums = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      title: `Album ${i + 1}`,
+      cover: "c",
+    }));
+  api.getFavoriteAlbums.mockResolvedValue({
+    items: albums(12),
+    totalNumberOfItems: 12,
+  });
+  api.getFavoriteArtists.mockResolvedValue({
+    items: [{ id: 7, name: "Only artist", picture: "p" }],
+    totalNumberOfItems: 1,
+  });
+  const { nav } = renderTv(<TvCollection />, { store: signedIn(42) });
+  await screen.findByText("Album 1");
+  const row = (name: string) =>
+    within(screen.getByRole("heading", { name }).closest("section")!);
+  const titles = row("Albums")
+    .getAllByRole("button")
+    .map((b) => b.textContent);
+  expect(titles).toHaveLength(11);
+  expect(titles[9]).toContain("Album 10");
+  expect(titles[10]).toBe("View all");
+  expect(screen.queryByText("Album 11")).toBeNull();
+  expect(row("Artists").queryByText("View all")).toBeNull();
+  fireEvent.click(row("Albums").getByText("View all").closest("button")!);
+  expect(vi.mocked(nav.run).mock.lastCall![0]).toEqual({
+    kind: "open",
+    view: {
+      type: "list",
+      title: "Albums",
+      source: { kind: "collection", what: "albums" },
+    },
+  });
+});
+
 it("a playlist card's menu is opened from the top level, and a move hides it at once", async () => {
   api.getPlaylistFolders.mockResolvedValue({
     items: [rawPlaylistItem("p1", "Moving"), rawPlaylistItem("p2", "Kept")],
@@ -173,4 +217,119 @@ it("a playlist card's menu is opened from the top level, and a move hides it at 
   expect(screen.queryByText("Moving")).toBeNull();
   expect(screen.getByText("Kept")).toBeTruthy();
   expect(api.getPlaylistFolders.mock.calls.length).toBe(calls);
+});
+
+describe("Save for Later row", () => {
+  const savedRow = () =>
+    screen
+      .queryByRole("heading", { name: "Save for Later" })
+      ?.closest("section") ?? null;
+  const signedInWithSaved = () => {
+    const store = signedIn(42);
+    store.set(saveForLaterKeysAtom, new Set());
+    return store;
+  };
+
+  it("is hidden when nothing is saved", async () => {
+    renderTv(<TvCollection />, { store: signedInWithSaved() });
+    await screen.findByText("Loved Tracks");
+    expect(savedRow()).toBeNull();
+  });
+
+  it("comes last, newest first, labels each kind, and opens or plays it", async () => {
+    api.getSaveForLaterPage.mockResolvedValue(
+      savedPage(
+        [
+          ["tracks", "1", "Song"],
+          ["albums", "2", "Record"],
+          ["tracks", "3", "Other song"],
+        ],
+        "c2",
+      ),
+    );
+    const { nav } = renderTv(<TvCollection />, { store: signedInWithSaved() });
+    await screen.findByText("Record");
+    const headings = screen.getAllByRole("heading");
+    expect(headings[headings.length - 1].textContent).toBe("Save for Later");
+    const row = within(savedRow()!);
+    expect(row.getAllByText(/^(Track|Album)$/).map((e) => e.textContent)).toEqual(
+      ["Track", "Album", "Track"],
+    );
+    expect(row.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Song"),
+      expect.stringContaining("Record"),
+      expect.stringContaining("Other song"),
+      "View all",
+    ]);
+    fireEvent.click(row.getByText("Other song").closest("button")!);
+    const [action, queue] = vi.mocked(nav.run).mock.lastCall!;
+    expect(action).toMatchObject({ kind: "playTrack", track: { id: 3 } });
+    expect(queue).toMatchObject({
+      tracks: [{ id: 1 }, { id: 3 }],
+      name: "Save for Later",
+      id: "save-for-later",
+      type: "save-for-later",
+    });
+    fireEvent.click(row.getByText("Record").closest("button")!);
+    expect(vi.mocked(nav.run).mock.lastCall![0]).toMatchObject({
+      kind: "open",
+      view: { type: "album", id: 2 },
+    });
+    fireEvent.click(row.getByText("View all").closest("button")!);
+    expect(vi.mocked(nav.run).mock.lastCall![0]).toEqual({
+      kind: "open",
+      view: {
+        type: "list",
+        title: "Save for Later",
+        source: { kind: "saveForLater" },
+      },
+    });
+  });
+
+  it("cards open their menus, and a removed item goes at once", async () => {
+    api.getSaveForLaterPage.mockResolvedValue(
+      savedPage([
+        ["tracks", "1", "Song"],
+        ["albums", "2", "Record"],
+      ]),
+    );
+    const { nav, store } = renderTv(<TvCollection />, {
+      store: signedInWithSaved(),
+    });
+    const row = within(await waitForRow());
+    expect(row.queryByText("View all")).toBeNull();
+    menuForElement(row.getByText("Song").closest("button")!)!();
+    expect(vi.mocked(nav.trackMenu).mock.lastCall![0]).toMatchObject({
+      id: 1,
+    });
+    menuForElement(row.getByText("Record").closest("button")!)!();
+    expect(vi.mocked(nav.mediaMenu).mock.lastCall![0]).toMatchObject({
+      type: "album",
+      id: 2,
+    });
+    expect([...store.get(saveForLaterKeysAtom)!]).toEqual([
+      "tracks:1",
+      "albums:2",
+    ]);
+    act(() => store.set(saveForLaterKeysAtom, new Set(["albums:2"])));
+    expect(screen.queryByText("Song")).toBeNull();
+    act(() => store.set(saveForLaterKeysAtom, new Set()));
+    expect(savedRow()).toBeNull();
+  });
+
+  it("a failing Save for Later leaves the other rows", async () => {
+    api.getSaveForLaterPage.mockRejectedValue(new Error("no"));
+    api.getFavoriteAlbums.mockResolvedValue({
+      items: [{ id: 9, title: "Kept album", cover: "c" }],
+      totalNumberOfItems: 1,
+    });
+    renderTv(<TvCollection />, { store: signedInWithSaved() });
+    expect(await screen.findByText("Kept album")).toBeTruthy();
+    expect(savedRow()).toBeNull();
+  });
+
+  async function waitForRow() {
+    await screen.findByText("Record");
+    return savedRow()!;
+  }
 });

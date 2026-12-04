@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   fireEvent,
@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { normalizePlaylistFolders } from "../../api/tidal";
 import { albumSortAtom } from "../../atoms/favorites";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
   deletedPlaylistIdsAtom,
   renamedFoldersAtom,
@@ -21,6 +22,7 @@ import {
   rawFolderItem,
   rawPlaylistItem,
   renderTv,
+  savedPage,
   setupTvTest,
   signedIn,
   stubLayout,
@@ -33,6 +35,8 @@ const api = vi.hoisted(() => ({
   getFavoriteVideos: vi.fn(),
   getArtistViewAll: vi.fn(),
   getFlattenedPlaylists: vi.fn(),
+  getSaveForLaterPage: vi.fn(),
+  getSaveForLaterIds: vi.fn(),
 }));
 vi.mock("../../api/tidal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/tidal")>()),
@@ -492,4 +496,87 @@ it("a collection list opens on its first card, and a re-sort keeps focus on Sort
   } finally {
     restore();
   }
+});
+
+describe("Save for Later", () => {
+  it("pages by cursor, without sort or filter, and queues its tracks as Save for Later", async () => {
+    api.getSaveForLaterPage
+      .mockResolvedValueOnce(
+        savedPage(
+          [
+            ["tracks", "1", "Song"],
+            ["albums", "2", "Record"],
+          ],
+          "c2",
+        ),
+      )
+      .mockResolvedValue(savedPage([["tracks", "3", "Later song"]]));
+    const store = signedIn(42);
+    store.set(saveForLaterKeysAtom, new Set());
+    const { nav } = renderTv(
+      <TvListScreen title="Save for Later" source={{ kind: "saveForLater" }} />,
+      { store },
+    );
+    await screen.findByText("Record");
+    expect(api.getSaveForLaterPage).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByRole("button", { name: /^Sort/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("Later song")).toBeTruthy();
+    expect(api.getSaveForLaterPage).toHaveBeenLastCalledWith("c2");
+    expect([...store.get(saveForLaterKeysAtom)!]).toEqual([
+      "tracks:1",
+      "albums:2",
+      "tracks:3",
+    ]);
+    fireEvent.click(cardOf("Song"));
+    const [action, queue] = vi.mocked(nav.run).mock.lastCall!;
+    expect(action).toMatchObject({ kind: "playTrack", track: { id: 1 } });
+    expect(queue).toEqual({
+      tracks: [
+        expect.objectContaining({ id: 1 }),
+        expect.objectContaining({ id: 3 }),
+      ],
+      name: "Save for Later",
+      id: "save-for-later",
+      type: "save-for-later",
+    });
+    expect(api.getSaveForLaterIds).not.toHaveBeenCalled();
+  });
+
+  it("drops a card as soon as its item is removed", async () => {
+    api.getSaveForLaterPage.mockResolvedValue(
+      savedPage([
+        ["albums", "2", "Record"],
+        ["artists", "5", "Singer"],
+      ]),
+    );
+    const store = signedIn(42);
+    store.set(saveForLaterKeysAtom, new Set());
+    renderTv(
+      <TvListScreen title="Save for Later" source={{ kind: "saveForLater" }} />,
+      { store },
+    );
+    await screen.findByText("Singer");
+    act(() => store.set(saveForLaterKeysAtom, new Set(["artists:5"])));
+    expect(screen.queryByText("Record")).toBeNull();
+    expect(screen.getByText("Singer")).toBeTruthy();
+  });
+
+  it("loads the saved ids when the startup load left them out", async () => {
+    api.getSaveForLaterPage.mockResolvedValue(
+      savedPage([["albums", "2", "Record"]]),
+    );
+    api.getSaveForLaterIds.mockResolvedValue([{ type: "videos", id: "9" }]);
+    const store = signedIn(42);
+    renderTv(
+      <TvListScreen title="Save for Later" source={{ kind: "saveForLater" }} />,
+      { store },
+    );
+    await screen.findByText("Record");
+    expect([...store.get(saveForLaterKeysAtom)!]).toEqual([
+      "videos:9",
+      "albums:2",
+    ]);
+  });
 });

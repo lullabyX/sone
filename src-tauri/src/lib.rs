@@ -22,6 +22,7 @@ mod tray;
 #[cfg(target_os = "linux")]
 mod window_state;
 mod tidal_api;
+mod save_for_later;
 mod tidal_report;
 pub mod mcp;
 pub mod overlay;
@@ -1099,6 +1100,10 @@ pub fn run() {
             commands::library::add_favorite_mix,
             commands::library::remove_favorite_mix,
             commands::library::get_favorite_mix_ids,
+            commands::library::get_save_for_later_ids,
+            commands::library::get_save_for_later_page,
+            commands::library::add_to_save_for_later,
+            commands::library::remove_from_save_for_later,
             commands::library::get_favorite_mixes,
             commands::library::get_favorite_artists,
             commands::library::get_playlist_folders,

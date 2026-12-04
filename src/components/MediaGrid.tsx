@@ -40,12 +40,15 @@ export function MediaGridSkeleton({ count = 18 }: { count?: number }) {
 /** Empty state for the media grid. */
 export function MediaGridEmpty({
   message = "No items found",
+  hint,
 }: {
   message?: string;
+  hint?: string;
 }) {
   return (
     <div className="text-center py-12">
       <p className="text-th-text-muted text-sm">{message}</p>
+      {hint && <p className="text-th-text-faint text-xs mt-1">{hint}</p>}
     </div>
   );
 }

@@ -8,8 +8,8 @@ export interface TvStackEntry {
   returnTo?: "nowPlaying";
 }
 
-/** What makes two views the same page: the rail's screens, and the pages
- *  that show one item. */
+/** What makes two views the same page: the rail's screens, the pages that
+ *  show one item, and Save for Later. */
 function pageIdentity(view: TvView): string | null {
   switch (view.type) {
     case "home":
@@ -31,6 +31,8 @@ function pageIdentity(view: TvView): string | null {
       return `artistTracks:${view.artistId}`;
     case "favorites":
       return "favorites";
+    case "list":
+      return view.source.kind === "saveForLater" ? "saveForLater" : null;
     default:
       return null;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TvView } from "./tvItems";
+import { SAVE_FOR_LATER_VIEW, type TvView } from "./tvItems";
 import {
   tvBackStep,
   tvPush,
@@ -118,6 +118,30 @@ describe("a page already on the stack", () => {
       stack: [e(1, "home")],
       reopenNowPlaying: false,
     });
+  });
+
+  it("Save for Later is one page; other lists still stack", () => {
+    const saved = (id: number, returnTo?: "nowPlaying"): TvStackEntry => ({
+      id,
+      view: SAVE_FOR_LATER_VIEW,
+      ...(returnTo ? { returnTo } : {}),
+    });
+    const s = [e(1, "collection"), saved(2), album(3, 9)];
+    expect(tvPush(s, saved(4), true)).toEqual([
+      e(1, "collection"),
+      saved(2, "nowPlaying"),
+    ]);
+    const onTop = [e(1, "collection"), saved(2)];
+    expect(tvPush(onTop, saved(3), true)).toBe(onTop);
+    const list = (id: number): TvStackEntry => ({
+      id,
+      view: {
+        type: "list",
+        title: "Albums",
+        source: { kind: "collection", what: "albums" },
+      },
+    });
+    expect(tvPush([...onTop, list(3)], list(4), false)).toHaveLength(4);
   });
 
   it("other playlists, albums and mixes still stack", () => {

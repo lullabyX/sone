@@ -26,6 +26,7 @@ export default {
           "border-subtle": "var(--th-border-subtle)",
           "border-popover": "var(--th-border-popover)",
           "card-edge": "var(--th-card-edge)",
+          "modal-edge": "var(--th-modal-edge)",
           success: "var(--th-success)",
           error: "var(--th-error)",
           warning: "var(--th-warning)",
