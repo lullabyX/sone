@@ -86,7 +86,8 @@ impl SettingsStore {
             Ok(s) => s.unwrap_or_default(),
             Err(ReadError::Corrupt(e)) => {
                 log::error!("Settings file is unreadable ({e}); starting from defaults");
-                self.set_aside_locked();
+                // Never replace a file we couldn't keep a copy of.
+                self.set_aside_locked()?;
                 Settings::default()
             }
             Err(e) => return Err(e.into()),
@@ -103,21 +104,26 @@ impl SettingsStore {
         self.write_locked(settings)
     }
 
-    fn set_aside_locked(&self) -> Option<PathBuf> {
-        let name = self.path.file_name()?.to_string_lossy().into_owned();
+    /// Move the file out of the way, keeping it for recovery.
+    pub fn set_aside(&self) -> Result<PathBuf, SoneError> {
+        let _g = self.guard();
+        self.set_aside_locked()
+    }
+
+    fn set_aside_locked(&self) -> Result<PathBuf, SoneError> {
+        let name = self
+            .path
+            .file_name()
+            .ok_or_else(|| SoneError::Io(format!("bad settings path {:?}", self.path)))?
+            .to_string_lossy()
+            .into_owned();
         let backup = self
             .path
             .with_file_name(format!("{name}.broken-{}", crate::now_secs()));
-        match fs::rename(&self.path, &backup) {
-            Ok(()) => {
-                log::warn!("Kept the unreadable settings file as {backup:?}");
-                Some(backup)
-            }
-            Err(e) => {
-                log::warn!("Failed to set aside the unreadable settings file: {e}");
-                None
-            }
-        }
+        fs::rename(&self.path, &backup)
+            .map_err(|e| SoneError::Io(format!("cannot set aside the settings file: {e}")))?;
+        log::warn!("Kept the unreadable settings file as {backup:?}");
+        Ok(backup)
     }
 
     fn write_locked(&self, settings: &Settings) -> Result<(), SoneError> {
