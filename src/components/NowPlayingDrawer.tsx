@@ -1653,7 +1653,7 @@ export default function NowPlayingDrawer() {
             className="w-full aspect-square shrink-0"
             style={{ maxWidth: MAX_COVER_SIZE, width: coverSize ?? undefined }}
           >
-            {animatedCover ? (
+            {animatedCover && drawerOpen ? (
               <TidalVideoCover
                 cover={currentTrack.album?.cover}
                 videoCover={currentTrack.album?.videoCover}
