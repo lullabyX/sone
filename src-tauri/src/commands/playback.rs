@@ -86,9 +86,10 @@ pub async fn resolve_play_uri(
     };
 
     log::debug!(
-        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}",
+        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}, presentation={:?}, previewReason={:?}",
         track_id, stream_info.audio_quality, stream_info.bit_depth, stream_info.sample_rate,
-        stream_info.codec, stream_info.manifest.is_some()
+        stream_info.codec, stream_info.manifest.is_some(), stream_info.asset_presentation,
+        stream_info.preview_reason
     );
 
     // Capture the actual served attributes for TIDAL play-reporting.

@@ -43,6 +43,7 @@ const VERDICT = {
   },
 } as const;
 import { useSignalPathRefresh } from "../hooks/useSignalPathRefresh";
+import { isSubscriptionPreview, PREVIEW_NOTE } from "../lib/previewNotice";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 
@@ -90,6 +91,7 @@ export default function SignalPathPanel({
   const { verdict, headline } = signalSummary(sp, streamInfo, currentTrack);
 
   const verdictWord = VERDICT[verdict].word;
+  const preview = isSubscriptionPreview(streamInfo);
   const { ringColor, wordColor, dotColor } = VERDICT[verdict];
 
   return (
@@ -163,6 +165,12 @@ export default function SignalPathPanel({
                   <div className="text-[13px] text-th-text-primary max-w-[360px] mb-4 leading-relaxed">
                     {headline}
                   </div>
+
+                  {preview && (
+                    <div className="text-[11px] font-medium text-th-error mb-4">
+                      {PREVIEW_NOTE}
+                    </div>
+                  )}
 
                   {/* Source quality + DAC name — gives the compact view enough
                     factual context to be useful without expanding. */}
@@ -269,6 +277,11 @@ export default function SignalPathPanel({
                     <div className="text-[11px] text-th-text-muted mt-0.5 truncate">
                       {headline}
                     </div>
+                    {preview && (
+                      <div className="text-[11px] font-medium text-th-error mt-0.5">
+                        {PREVIEW_NOTE}
+                      </div>
+                    )}
                   </div>
                 </div>
 
