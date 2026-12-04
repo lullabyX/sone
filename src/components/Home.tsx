@@ -16,6 +16,7 @@ import {
   isDeepLinkItem,
   getDeepLinkUrl,
   isExternalDeepLink,
+  getTaskUrl,
   isRewindItem,
 } from "../utils/itemHelpers";
 import PageContainer from "./PageContainer";
@@ -54,7 +55,8 @@ export default function Home() {
     (e: React.MouseEvent, item: any) => {
       e.preventDefault();
       e.stopPropagation();
-      if (isMyTracksItem(item) || isDeepLinkItem(item)) return;
+      if (isMyTracksItem(item) || isDeepLinkItem(item) || getTaskUrl(item))
+        return;
       let mediaItem: MediaItemType | null = null;
 
       if (isMixItem(item, "SHORTCUT_LIST")) {
@@ -108,6 +110,11 @@ export default function Home() {
 
   const handleShortcutClick = useCallback(
     (item: any) => {
+      const taskUrl = getTaskUrl(item);
+      if (taskUrl) {
+        openUrl(taskUrl).catch(() => {});
+        return;
+      }
       if (isDeepLinkItem(item)) {
         const url = getDeepLinkUrl(item);
         if (isExternalDeepLink(item)) {
@@ -374,7 +381,7 @@ export default function Home() {
                         <div className="w-full h-full bg-th-surface-hover" />
                       )}
                       <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        {isExternalDeepLink(item) ? (
+                        {isExternalDeepLink(item) || getTaskUrl(item) ? (
                           <ExternalLink size={18} className="text-white" />
                         ) : (
                           <Play
