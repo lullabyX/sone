@@ -219,6 +219,7 @@ export function mkTrack(id: number, over: Partial<Track> = {}): Track {
     album: { id: 200 + id, title: `Al${id}`, cover: "c" },
     duration: 180,
     streamReady: true,
+    itemUuid: `entry-${id}`,
     ...over,
   };
 }

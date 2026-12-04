@@ -4,11 +4,10 @@ import { invalidateCache } from "../../api/tidal";
 /**
  * Writes to one playlist (removals, adds, edits) go out one at a time, in
  * the order they were made, from whichever page or menu made them, and keep
- * going after that page has closed. Removals send a row's position, so a
- * position is only right for the list it was read from: each write to its
- * tracks bumps the playlist's revision when it is queued, and a page whose
- * rows were loaded at an older revision must reload before it removes
- * anything.
+ * going after that page has closed. Each write to its tracks bumps the
+ * playlist's revision when it is queued, and a page whose rows were loaded
+ * at an older revision reloads before it removes anything, so its rows
+ * match the server.
  */
 interface PlaylistEdits {
   chain: Promise<void>;
@@ -58,7 +57,7 @@ export async function playlistSettled(uuid: string): Promise<void> {
 }
 
 /** Queue `send` behind the playlist's other writes. A `positional` write (a
- *  removal by index) is dropped, resolving false, when a write queued
+ *  removal) is dropped, resolving false, when a write queued
  *  before it failed. A failure rejects and leaves the playlist at a new
  *  revision with its cached pages gone, since it may still have landed.
  *  A `details` write (name, description) leaves the tracks alone: it bumps

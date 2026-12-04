@@ -67,6 +67,15 @@ const album = (tracks: Track[]) => ({
 });
 
 const [t1, t2] = [mkTrack(1), mkTrack(2)];
+const removal = (trackId: number) => ({
+  playlistId: "p",
+  entry: { trackId, itemId: `entry-${trackId}` },
+});
+const removalsSent = () =>
+  vi
+    .mocked(invoke)
+    .mock.calls.filter(([c]) => c === "remove_track_from_playlist")
+    .map(([, x]) => x);
 
 it("plays, shuffles and starts at a row through the album's source", async () => {
   api.getAlbumPage.mockResolvedValue(album([t1, t2]));
@@ -856,10 +865,10 @@ describe("recommendations", () => {
       async () =>
         void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
     );
-    expect(invoke).toHaveBeenCalledWith("remove_track_from_playlist", {
-      playlistId: "p",
-      index: 249,
-    });
+    expect(invoke).toHaveBeenCalledWith(
+      "remove_track_from_playlist",
+      removal(250),
+    );
     // Renders 250 rows several times; under a full parallel run it can pass 5 s.
   }, 20_000);
 
@@ -961,10 +970,10 @@ describe("recommendations", () => {
       async () =>
         void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
     );
-    expect(invoke).toHaveBeenCalledWith("remove_track_from_playlist", {
-      playlistId: "p",
-      index: 0,
-    });
+    expect(invoke).toHaveBeenCalledWith(
+      "remove_track_from_playlist",
+      removal(2),
+    );
   });
 
   it("a name or description edit reloads nothing", async () => {
@@ -983,10 +992,10 @@ describe("recommendations", () => {
       async () =>
         void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
     );
-    expect(invoke).toHaveBeenCalledWith("remove_track_from_playlist", {
-      playlistId: "p",
-      index: 1,
-    });
+    expect(invoke).toHaveBeenCalledWith(
+      "remove_track_from_playlist",
+      removal(2),
+    );
     expect(api.getPlaylistTracksPage.mock.calls.length).toBe(loads);
   });
 
@@ -1302,12 +1311,9 @@ describe("playlist removals", () => {
     expect(screen.queryByText("T3")).toBeNull();
     expect(screen.getByText(/\b1 Track\b/)).toBeTruthy();
     await act(async () => {});
-    expect(removeCalls()).toEqual([{ playlistId: "p", index: 1 }]);
+    expect(removeCalls()).toEqual([removal(2)]);
     await act(async () => pending[0].resolve());
-    expect(removeCalls()).toEqual([
-      { playlistId: "p", index: 1 },
-      { playlistId: "p", index: 1 },
-    ]);
+    expect(removeCalls()).toEqual([removal(2), removal(3)]);
   });
 
   it("a failed removal drops the queued ones and reloads the list from the server", async () => {
@@ -1346,7 +1352,7 @@ describe("playlist removals", () => {
       expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(2);
       await screen.findByText("Failed to remove track");
       await act(async () => {});
-      expect(removeCalls()).toEqual([{ playlistId: "p", index: 1 }]);
+      expect(removeCalls()).toEqual([removal(2)]);
     } finally {
       quiet.mockRestore();
     }
@@ -1382,7 +1388,7 @@ describe("playlist removals", () => {
     expect(sortMenus()).toBe(2);
   });
 
-  describe("never sends a position read from an outdated list", () => {
+  describe("never removes from an outdated list", () => {
     const d = mkTrack(4);
     const view = { type: "playlist", uuid: "p" } as const;
     // Two pages of the same playlist, as when "Playing from" opened it again.
@@ -1451,11 +1457,11 @@ describe("playlist removals", () => {
       await act(async () => {});
       serverHas([a, c, d]);
       await act(async () => pending[0].resolve());
-      expect(removeCalls()).toEqual([{ playlistId: "p", index: 1 }]);
+      expect(removeCalls()).toEqual([removal(2)]);
       const before = loads();
-      // Copy 1 still lists T2, so T3 is at 2 there: on the server that is T4.
+      // Copy 1 still lists T2: it is out of date, so it reloads instead.
       await act(async () => void staleRemoveC.onSelect!());
-      expect(removeCalls()).toEqual([{ playlistId: "p", index: 1 }]);
+      expect(removeCalls()).toEqual([removal(2)]);
       expect(
         screen.getByText("This playlist changed — reloading"),
       ).toBeTruthy();
@@ -1468,10 +1474,7 @@ describe("playlist removals", () => {
       // Now in step with the server, it removes the right track.
       act(() => void removeIn(nav, "copy1", "T3").onSelect!());
       await act(async () => {});
-      expect(removeCalls()).toEqual([
-        { playlistId: "p", index: 1 },
-        { playlistId: "p", index: 1 },
-      ]);
+      expect(removeCalls()).toEqual([removal(2), removal(3)]);
       rerender(<TwoCopies firstActive={false} />);
     });
 
@@ -1536,11 +1539,7 @@ describe("playlist removals", () => {
         () => void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
       );
       await act(async () => {});
-      expect(removeCalls()).toEqual([
-        { playlistId: "p", index: 1 },
-        { playlistId: "p", index: 1 },
-        { playlistId: "p", index: 1 },
-      ]);
+      expect(removeCalls()).toEqual([removal(2), removal(3), removal(4)]);
     });
 
     it("no copy re-sorts or reloads while another copy's removal is in flight", async () => {
@@ -1596,10 +1595,7 @@ describe("playlist removals", () => {
       );
       act(() => void removeIn(nav, "copy2", "T4").onSelect!());
       await act(async () => {});
-      expect(removeCalls()).toEqual([
-        { playlistId: "p", index: 1 },
-        { playlistId: "p", index: 2 },
-      ]);
+      expect(removeCalls()).toEqual([removal(2), removal(4)]);
     });
   });
 
@@ -1642,6 +1638,7 @@ describe("sorting", () => {
       totalNumberOfItems: 2,
     });
     mockInvoke({
+      remove_track_from_playlist: () => undefined,
       get_playlist_folders: () => ({
         items: [],
         totalNumberOfItems: 0,
@@ -1650,7 +1647,7 @@ describe("sorting", () => {
     });
   });
 
-  it("sorting a playlist refetches in that order and hides Remove", async () => {
+  it("sorting a playlist refetches in that order and keeps Remove", async () => {
     const { nav, store } = renderTv(
       <TvTrackListScreen view={{ type: "playlist", uuid: "p" }} />,
       { store: signedIn(42) },
@@ -1679,10 +1676,16 @@ describe("sorting", () => {
       order: "NAME",
       direction: "ASC",
     });
-    fireEvent.click(rowMore("T1"));
-    expect(vi.mocked(nav.trackMenu).mock.lastCall![1] ?? []).toEqual([]);
     expect(screen.getByRole("button", { name: /Sort/ }).textContent).toContain(
       "Title",
+    );
+    fireEvent.click(rowMore("T2"));
+    const remove = vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+    expect(remove.label).toBe("Remove from this playlist");
+    await act(async () => void remove.onSelect!());
+    expect(invoke).toHaveBeenCalledWith(
+      "remove_track_from_playlist",
+      removal(2),
     );
   });
 
@@ -1732,7 +1735,7 @@ describe("sorting", () => {
     });
   });
 
-  it("Remove stays hidden until the list is back in playlist order", async () => {
+  it("Remove names the entry whether or not the list is sorted", async () => {
     const store = signedIn(42);
     store.set(trackSortPrefsAtom, {
       p: { order: "ARTIST", direction: "DESC" },
@@ -1755,14 +1758,27 @@ describe("sorting", () => {
       expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(2),
     );
     fireEvent.click(rowMore("T1"));
-    expect(vi.mocked(nav.trackMenu).mock.lastCall![1] ?? []).toEqual([]);
+    await act(
+      async () =>
+        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
+    );
+    expect(removalsSent()).toEqual([removal(1)]);
+    api.getPlaylistTracksPage.mockResolvedValue({
+      items: [t2],
+      totalNumberOfItems: 1,
+    });
+    // The re-sort was fetched before the removal landed, so it still lists
+    // T1; the quiet reload after it drops it.
     await act(async () =>
       d.resolve({ items: [t1, t2], totalNumberOfItems: 2 }),
     );
-    fireEvent.click(rowMore("T1"));
-    expect(
-      vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-    ).toEqual(["Remove from this playlist"]);
+    await waitFor(() => expect(screen.queryByText("T1")).toBeNull());
+    fireEvent.click(rowMore("T2"));
+    await act(
+      async () =>
+        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
+    );
+    expect(removalsSent()).toEqual([removal(1), removal(2)]);
   });
 
   it("Loved Tracks uses its saved sort for the first page and the pager, and newest first stores no key", async () => {

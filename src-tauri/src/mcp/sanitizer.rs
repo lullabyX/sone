@@ -143,6 +143,7 @@ mod tests {
             media_metadata: None,
             mixes: None,
             item_type: None,
+            item_uuid: None,
             image_id: None,
         }
     }
