@@ -595,6 +595,11 @@ impl AppState {
         self.settings_store.update_or_reset(f)
     }
 
+    /// Move the settings file aside, keeping it for recovery.
+    pub fn set_aside_settings(&self) -> Result<(), SoneError> {
+        self.settings_store.set_aside().map(|_| ())
+    }
+
 
     // ---- Persistent state (not cache — survives restarts) ----
 
