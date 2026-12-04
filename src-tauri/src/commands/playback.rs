@@ -231,9 +231,8 @@ pub async fn play_tidal_track(
         .map_err(SoneError::Audio)?;
 
     // Save last played track
-    if let Some(mut settings) = state.load_settings() {
-        settings.last_track_id = Some(track_id);
-        state.save_settings(&settings).ok();
+    if let Err(e) = state.update_settings(|s| s.last_track_id = Some(track_id)) {
+        log::warn!("Failed to save the last played track: {e}");
     }
 
     Ok(stream_info)
@@ -354,9 +353,8 @@ pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneErro
     });
 
     // Save volume to settings
-    if let Some(mut settings) = state.load_settings() {
-        settings.volume = level;
-        state.save_settings(&settings).ok();
+    if let Err(e) = state.update_settings(|s| s.volume = level) {
+        log::warn!("Failed to save the volume: {e}");
     }
 
     Ok(())
