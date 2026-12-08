@@ -38,7 +38,7 @@ import {
 } from "../atoms/playback";
 import {
   decorationsAtom,
-  drawerOpenAtom,
+  drawerShowingAtom,
   hideTitleBarAtom,
   maximizedPlayerAtom,
   videoCoversAtom,
@@ -99,7 +99,6 @@ const QueueTab = memo(function QueueTab({
   const contextQueue = useAtomValue(queueAtom);
   const history = useAtomValue(historyAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
-  const drawerOpen = useAtomValue(drawerOpenAtom);
   const source = useAtomValue(playbackSourceAtom);
   const contextSource = useAtomValue(contextSourceAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
@@ -421,7 +420,7 @@ const QueueTab = memo(function QueueTab({
           <TrackRow
             track={currentTrack}
             isActive
-            isPlaying={isPlaying && drawerOpen}
+            isPlaying={isPlaying}
             onClick={() => {}}
             {...trackRowNav(currentTrack)}
           />
@@ -959,10 +958,12 @@ const LyricsLine = memo(function LyricsLine({
   );
 });
 
+const RESHOW_JUMP_MS = 500;
+
 const LyricsTab = memo(function LyricsTab() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
-  const drawerOpen = useAtomValue(drawerOpenAtom);
+  const showing = useAtomValue(drawerShowingAtom);
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -976,6 +977,10 @@ const LyricsTab = memo(function LyricsTab() {
     undefined,
   );
   const activeLineRef = useRef(-1);
+  // Lines move on while hidden; on reappearing, jump to the current one
+  // instead of a long smooth scroll.
+  const showingRef = useRef(showing);
+  const reshownAt = useRef(-Infinity);
   const { seekTo } = usePlaybackActions();
 
   // Fetch lyrics
@@ -1027,24 +1032,29 @@ const LyricsTab = memo(function LyricsTab() {
     return () => el.removeEventListener("scroll", onScroll);
   }, [lrcLines]);
 
-  // Sync active line with interpolated position — rAF loop, state update only on line change
+  // One frame on show (a paused track reopens on the right line), then every
+  // frame while playing; state changes only when the line does.
   useEffect(() => {
-    if (lrcLines.length === 0 || !isPlaying || !drawerOpen) return;
+    if (lrcLines.length === 0 || !showing) return;
 
-    let rafId: number;
+    let rafId = 0;
     const tick = () => {
       const idx = findActiveLine(lrcLines, getInterpolatedPosition());
-      // Only update state when the active line actually changes
       if (idx !== activeLineRef.current) {
         activeLineRef.current = idx;
         setActiveLine(idx);
       }
-      rafId = requestAnimationFrame(tick);
+      if (isPlaying) rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [lrcLines, isPlaying, drawerOpen]);
+  }, [lrcLines, isPlaying, showing]);
+
+  useEffect(() => {
+    if (showing && !showingRef.current) reshownAt.current = performance.now();
+    showingRef.current = showing;
+  }, [showing]);
 
   // The rAF loop is idle while paused — re-sync once per seek
   useEffect(() => {
@@ -1074,7 +1084,10 @@ const LyricsTab = memo(function LyricsTab() {
     if (!el || !container) return;
 
     isAutoScrolling.current = true;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const jump =
+      !showingRef.current ||
+      performance.now() - reshownAt.current < RESHOW_JUMP_MS;
+    el.scrollIntoView({ behavior: jump ? "auto" : "smooth", block: "center" });
     setTimeout(() => {
       isAutoScrolling.current = false;
     }, 600);
@@ -1569,6 +1582,8 @@ function QueueTabWrapper() {
 
 // ─── Main Drawer ─────────────────────────────────────────────────────────────
 
+const SLIDE_MS = 250;
+
 export default function NowPlayingDrawer() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const videoCovers = useAtomValue(videoCoversAtom);
@@ -1580,6 +1595,16 @@ export default function NowPlayingDrawer() {
     DISMISS_PRIORITY.drawer,
   );
   const setMaximized = useSetAtom(maximizedPlayerAtom);
+  const showing = useAtomValue(drawerShowingAtom);
+  // The animated cover plays only while the drawer can be seen, but holds on
+  // through the close slide so it doesn't cut to the still mid-animation.
+  const [coverLive, setCoverLive] = useState(showing);
+  if (showing && !coverLive) setCoverLive(true);
+  useEffect(() => {
+    if (showing) return;
+    const id = window.setTimeout(() => setCoverLive(false), SLIDE_MS);
+    return () => window.clearTimeout(id);
+  }, [showing]);
   const nativeChrome = useAtomValue(decorationsAtom);
   const hideTitleBar = useAtomValue(hideTitleBarAtom);
   // The custom title bar is in normal flow, so a top:0 overlay paints over its
@@ -1616,6 +1641,7 @@ export default function NowPlayingDrawer() {
         drawerOpen ? "visible" : "invisible delay-200"
       }`}
       style={{ top: titleBarInset }}
+      data-offscreen={showing ? undefined : ""}
     >
       {/* Backdrop */}
       <div
@@ -1632,7 +1658,7 @@ export default function NowPlayingDrawer() {
           transform: drawerOpen
             ? "translate3d(0,0,0)"
             : "translate3d(0,100%,0)",
-          transition: "transform 250ms cubic-bezier(0.32, 0.72, 0, 1)",
+          transition: `transform ${SLIDE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`,
           willChange: "transform",
           backfaceVisibility: "hidden",
         }}
@@ -1656,7 +1682,7 @@ export default function NowPlayingDrawer() {
             className="w-full aspect-square shrink-0"
             style={{ maxWidth: MAX_COVER_SIZE, width: coverSize ?? undefined }}
           >
-            {animatedCover && drawerOpen ? (
+            {animatedCover && coverLive ? (
               <TidalVideoCover
                 cover={currentTrack.album?.cover}
                 videoCover={currentTrack.album?.videoCover}
@@ -1665,6 +1691,15 @@ export default function NowPlayingDrawer() {
                 alt={currentTrack.album?.title || currentTrack.title}
                 className="w-full h-full rounded-lg overflow-hidden"
               />
+            ) : animatedCover ? (
+              // Hidden: the video's still, without TiltCover's WebGL setup.
+              <div className="w-full h-full rounded-lg overflow-hidden">
+                <TidalImage
+                  src={getTidalImageUrl(currentTrack.album?.cover, 640)}
+                  alt={currentTrack.album?.title || currentTrack.title}
+                  className="w-full h-full"
+                />
+              </div>
             ) : (
               <TiltCover className="w-full h-full rounded-lg">
                 <TidalImage
