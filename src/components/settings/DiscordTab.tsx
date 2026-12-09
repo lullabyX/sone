@@ -163,10 +163,14 @@ export default function DiscordTab() {
 
       {discordRpc && (
         <div className="px-4 pb-3 pt-3.5 border-t border-th-border-subtle space-y-1.5">
-          <label className="block text-[11px] text-th-text-muted">
+          <label
+            htmlFor="discord-status-text"
+            className="block text-[11px] text-th-text-muted"
+          >
             Status text
           </label>
           <input
+            id="discord-status-text"
             ref={inputRef}
             type="text"
             value={discordStatusText}
