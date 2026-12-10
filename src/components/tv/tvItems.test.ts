@@ -20,6 +20,29 @@ const track = (id: number) => ({
 });
 
 describe("sectionEntries", () => {
+  it("shows the Rewind shortcut with its cover and its link as a QR code", () => {
+    const rewind = {
+      _itemType: "DEEP_LINK",
+      externalUrl: true,
+      id: "rewind_url",
+      title: "Rewind 2026",
+      url: "https://rewind.tidal.com/2026/abc?src=app",
+    };
+    const { entries } = sectionEntries([rewind], "SHORTCUT_LIST", 160);
+    expect(entries).toEqual([
+      expect.objectContaining({
+        title: "Rewind 2026",
+        image: "https://rewind.tidal.com/2026/rewind_cover_2026_267.jpg",
+        action: {
+          kind: "showLink",
+          url: "https://rewind.tidal.com/2026/abc?src=app",
+          title: "Rewind 2026",
+        },
+      }),
+    ]);
+    expect(entries[0].media).toBeUndefined();
+  });
+
   it("maps tracks to play actions and collects them for the queue", () => {
     const { entries, tracks } = sectionEntries(
       [track(1), track(2)],
@@ -229,6 +252,21 @@ describe("viewForSource", () => {
     expect(
       viewForSource({ type: "artist-tracks", id: 9, name: "X", tracks: [] }),
     ).toEqual({ type: "artistTracks", artistId: 9, name: "X" });
+  });
+
+  it("opens Save for Later as its list", () => {
+    expect(
+      viewForSource({
+        type: "save-for-later",
+        id: "save-for-later",
+        name: "Save for Later",
+        tracks: [],
+      }),
+    ).toEqual({
+      type: "list",
+      title: "Save for Later",
+      source: { kind: "saveForLater" },
+    });
   });
 
   it("has nowhere to go for other sources", () => {

@@ -316,3 +316,22 @@ export function rawFolderItem(
     data: { totalNumberOfItems: count ?? 0 } as unknown as PlaylistFolderData,
   };
 }
+
+/** A raw Save for Later page of `[type, id, name]` items, newest first. */
+export function savedPage(
+  items: [type: string, id: string, name: string][],
+  nextCursor: string | null = null,
+) {
+  return {
+    data: items.map(([type, id]) => ({ type, id, meta: { addedAt: "" } })),
+    included: items.map(([type, id, name]) => ({
+      type,
+      id,
+      attributes:
+        type === "artists" || type === "playlists"
+          ? { name }
+          : { title: name, duration: "PT3M" },
+    })),
+    nextCursor,
+  };
+}

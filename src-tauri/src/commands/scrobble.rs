@@ -135,13 +135,12 @@ pub async fn connect_listenbrainz(
         .await;
 
     // Save credentials to settings
-    if let Some(mut settings) = state.load_settings() {
-        settings.scrobble.listenbrainz = Some(ListenBrainzCredentials {
+    state.update_settings(|s| {
+        s.scrobble.listenbrainz = Some(ListenBrainzCredentials {
             token,
             username: username.clone(),
         });
-        state.save_settings(&settings)?;
-    }
+    })?;
 
     Ok(username)
 }
@@ -152,17 +151,14 @@ pub async fn disconnect_provider(
     provider: String,
 ) -> Result<(), SoneError> {
     // Clear credentials from settings
-    if let Some(mut settings) = state.load_settings() {
-        match provider.as_str() {
-            "lastfm" => settings.scrobble.lastfm = None,
-            "listenbrainz" => settings.scrobble.listenbrainz = None,
-            "librefm" => settings.scrobble.librefm = None,
-            _ => {
-                return Err(SoneError::Scrobble(format!("unknown provider: {provider}")));
-            }
-        }
-        state.save_settings(&settings)?;
+    if !matches!(provider.as_str(), "lastfm" | "listenbrainz" | "librefm") {
+        return Err(SoneError::Scrobble(format!("unknown provider: {provider}")));
     }
+    state.update_settings(|s| match provider.as_str() {
+        "lastfm" => s.scrobble.lastfm = None,
+        "listenbrainz" => s.scrobble.listenbrainz = None,
+        _ => s.scrobble.librefm = None,
+    })?;
 
     state.scrobble_manager.remove_provider(&provider).await;
     Ok(())
@@ -267,18 +263,15 @@ pub async fn complete_audioscrobbler_auth(
         .await;
 
     // Save credentials
-    if let Some(mut settings) = state.load_settings() {
-        let creds = LastfmCredentials {
-            session_key,
-            username: username.clone(),
-        };
-        match provider_name.as_str() {
-            "lastfm" => settings.scrobble.lastfm = Some(creds),
-            "librefm" => settings.scrobble.librefm = Some(creds),
-            _ => {}
-        }
-        state.save_settings(&settings)?;
-    }
+    let creds = LastfmCredentials {
+        session_key,
+        username: username.clone(),
+    };
+    state.update_settings(|s| match provider_name.as_str() {
+        "lastfm" => s.scrobble.lastfm = Some(creds),
+        "librefm" => s.scrobble.librefm = Some(creds),
+        _ => {}
+    })?;
 
     // Register provider with the scrobble manager
     state

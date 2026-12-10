@@ -86,9 +86,10 @@ pub async fn resolve_play_uri(
     };
 
     log::debug!(
-        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}",
+        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}, presentation={:?}, previewReason={:?}",
         track_id, stream_info.audio_quality, stream_info.bit_depth, stream_info.sample_rate,
-        stream_info.codec, stream_info.manifest.is_some()
+        stream_info.codec, stream_info.manifest.is_some(), stream_info.asset_presentation,
+        stream_info.preview_reason
     );
 
     // Capture the actual served attributes for TIDAL play-reporting.
@@ -231,9 +232,8 @@ pub async fn play_tidal_track(
         .map_err(SoneError::Audio)?;
 
     // Save last played track
-    if let Some(mut settings) = state.load_settings() {
-        settings.last_track_id = Some(track_id);
-        state.save_settings(&settings).ok();
+    if let Err(e) = state.update_settings(|s| s.last_track_id = Some(track_id)) {
+        log::warn!("Failed to save the last played track: {e}");
     }
 
     Ok(stream_info)
@@ -353,12 +353,7 @@ pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneErro
         volume: level as f64,
     });
 
-    // Save volume to settings
-    if let Some(mut settings) = state.load_settings() {
-        settings.volume = level;
-        state.save_settings(&settings).ok();
-    }
-
+    // Not saved here: the frontend persists the volume and restores it on launch.
     Ok(())
 }
 

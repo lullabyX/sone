@@ -10,6 +10,7 @@ import {
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   Album,
+  Bookmark,
   Check,
   ChevronRight,
   FolderInput,
@@ -55,15 +56,23 @@ import {
   allFoldersFetchedAtom,
   allPlaylistsAtom,
 } from "../../atoms/playlists";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import { useToast } from "../../contexts/ToastContext";
 import { useFavorites } from "../../hooks/useFavorites";
 import { getRecentFolderIds, useFolders } from "../../hooks/useFolders";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
+import { useSaveForLater } from "../../hooks/useSaveForLater";
 import {
   getRecentPlaylistIds,
   pushRecentPlaylistId,
   usePlaylists,
 } from "../../hooks/usePlaylists";
+import {
+  refForMedia,
+  refForTrack,
+  saveForLaterKey,
+  type SaveForLaterRef,
+} from "../../lib/saveForLater";
 import { focusElement, focusFirstIn } from "../../lib/spatialNav";
 import type { Folder, MediaItemType, Playlist, Track } from "../../types";
 import { getTidalImageUrl } from "../../types";
@@ -158,6 +167,7 @@ const TvMenuHost = forwardRef<
   const { addToQueue, playNextInQueue } = usePlaybackActions();
   const { playMedia } = useTvPlayback(onPlayed);
   const fav = useFavorites();
+  const { save, unsave } = useSaveForLater();
   const { createPlaylist, updatePlaylist, deletePlaylist } = usePlaylists();
   // Behind the playlist's other writes; its rows stay as they are.
   const editPlaylist = useCallback(
@@ -511,6 +521,32 @@ const TvMenuHost = forwardRef<
     ],
   );
 
+  const saveForLaterItem = useCallback(
+    (target: SaveForLaterRef, title: string): TvMenuItem => {
+      const saved =
+        store.get(saveForLaterKeysAtom)?.has(saveForLaterKey(target)) ?? false;
+      return {
+        label: saved ? "Remove from Save for Later" : "Save for Later",
+        icon: Bookmark,
+        checked: saved,
+        onSelect: async () => {
+          try {
+            if (saved) {
+              await unsave(target);
+              showToast(`Removed "${label(title)}" from Save for Later`);
+            } else {
+              await save(target);
+              showToast(`Saved "${label(title)}" for later`);
+            }
+          } catch {
+            showToast("Failed to update Save for Later", "error");
+          }
+        },
+      };
+    },
+    [store, save, unsave, showToast],
+  );
+
   const trackMenu = useCallback(
     (track: Track, extra: TvMenuItem[] = []): TvMenuSpec => {
       const isVideo = track.itemType === "video";
@@ -563,6 +599,7 @@ const TvMenuHost = forwardRef<
             }
           },
         });
+        items.push(saveForLaterItem(refForTrack(track), track.title));
       } else {
         items.push(
           {
@@ -583,6 +620,7 @@ const TvMenuHost = forwardRef<
               }
             },
           },
+          saveForLaterItem(refForTrack(track), track.title),
           {
             label: "Track radio",
             icon: Radio,
@@ -698,6 +736,7 @@ const TvMenuHost = forwardRef<
       addToQueue,
       playNextInQueue,
       playlistMenu,
+      saveForLaterItem,
       showToast,
       onNavigate,
     ],
@@ -854,6 +893,8 @@ const TvMenuHost = forwardRef<
           }
         },
       });
+      const saveRef = refForMedia(item);
+      if (saveRef) items.push(saveForLaterItem(saveRef, name));
       items.push({
         label: "Share",
         icon: Share,
@@ -1046,6 +1087,7 @@ const TvMenuHost = forwardRef<
       playNextInQueue,
       playMedia,
       folderMenu,
+      saveForLaterItem,
       showToast,
       onNavigate,
       userId,
@@ -1302,6 +1344,11 @@ function MenuVerdict({ verdict }: { verdict: TvMenuVerdict }) {
       {verdict.facts && (
         <div className="mt-[0.33rem] text-[0.8rem] text-th-text-secondary">
           {verdict.facts}
+        </div>
+      )}
+      {verdict.note && (
+        <div className="mt-[0.33rem] text-[0.8rem] font-semibold text-th-error">
+          {verdict.note}
         </div>
       )}
     </div>

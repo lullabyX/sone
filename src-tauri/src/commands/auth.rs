@@ -2,7 +2,6 @@ use base64::Engine;
 use rand::RngExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::fs;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -254,14 +253,14 @@ pub async fn import_session(
         tokens
     };
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(final_tokens.clone());
-    // Only persist user-provided credentials, not embedded defaults
-    if !are_embedded_defaults(&client_id, &client_secret) {
-        settings.client_id = client_id;
-        settings.client_secret = client_secret;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(final_tokens.clone());
+        // Only persist user-provided credentials, not embedded defaults
+        if !are_embedded_defaults(&client_id, &client_secret) {
+            s.client_id = client_id;
+            s.client_secret = client_secret;
+        }
+    })?;
 
     restore_session_services(&app).await;
 
@@ -300,18 +299,18 @@ pub async fn poll_device_auth(
             }
 
             // Save tokens and credentials
-            let mut settings = state.load_settings().unwrap_or_default();
-            settings.auth_tokens = Some(tokens.clone());
-            settings.auth_method = AuthMethod::LoginCode;
-            // Only persist user-provided credentials, not embedded defaults
-            if !are_embedded_defaults(&client_id, &client_secret) {
-                settings.client_id = client_id;
-                settings.client_secret = client_secret;
-            } else {
-                settings.client_id = String::new();
-                settings.client_secret = String::new();
-            }
-            state.save_settings(&settings)?;
+            state.update_settings_or_reset(|s| {
+                s.auth_tokens = Some(tokens.clone());
+                s.auth_method = AuthMethod::LoginCode;
+                // Only persist user-provided credentials, not embedded defaults
+                if !are_embedded_defaults(&client_id, &client_secret) {
+                    s.client_id = client_id;
+                    s.client_secret = client_secret;
+                } else {
+                    s.client_id = String::new();
+                    s.client_secret = String::new();
+                }
+            })?;
 
             // restore_session_services does not lock tidal_client, so calling
             // it while `client` is still in scope is safe (no re-entrant lock).
@@ -389,21 +388,21 @@ pub async fn complete_pkce_auth(
     }
 
     // Save tokens and credentials
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-    settings.auth_method = AuthMethod::Pkce;
-    settings.legacy_auth_notice_count = 0;
-    // Only persist user-provided credentials, not embedded defaults
-    if !are_embedded_pkce_defaults(&client_id, &client_secret)
-        && !are_embedded_defaults(&client_id, &client_secret)
-    {
-        settings.client_id = client_id;
-        settings.client_secret = client_secret;
-    } else {
-        settings.client_id = String::new();
-        settings.client_secret = String::new();
-    }
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(tokens.clone());
+        s.auth_method = AuthMethod::Pkce;
+        s.legacy_auth_notice_count = 0;
+        // Only persist user-provided credentials, not embedded defaults
+        if !are_embedded_pkce_defaults(&client_id, &client_secret)
+            && !are_embedded_defaults(&client_id, &client_secret)
+        {
+            s.client_id = client_id;
+            s.client_secret = client_secret;
+        } else {
+            s.client_id = String::new();
+            s.client_secret = String::new();
+        }
+    })?;
 
     restore_session_services(&app).await;
 
@@ -447,13 +446,17 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest
     // (audio prefs, Discord/MCP settings, mcp_token).
-    if let Some(mut settings) = state.load_settings() {
-        settings.auth_tokens = None;
-        settings.last_track_id = None;
-        settings.scrobble = Default::default();
-        state.save_settings(&settings).ok();
-    } else {
-        fs::remove_file(&state.settings_path).ok();
+    // If the tokens can't be cleared in place, move the whole file aside
+    // (kept for recovery) so the sign-out still holds on the next launch.
+    if let Err(e) = state.update_settings_or_reset(|s| {
+        s.auth_tokens = None;
+        s.last_track_id = None;
+        s.scrobble = Default::default();
+    }) {
+        log::warn!("Failed to clear the session from settings: {e}");
+        if let Err(e) = state.set_aside_settings() {
+            log::error!("Signed out, but the session is still on disk: {e}");
+        }
     }
 
     // Clear all cached data.
@@ -485,18 +488,21 @@ const LEGACY_AUTH_NOTICE_LIMIT: u8 = 3;
 
 #[tauri::command]
 pub fn consume_legacy_auth_notice(state: State<'_, AppState>) -> Result<bool, SoneError> {
-    let Some(mut settings) = state.load_settings() else {
-        return Ok(false);
+    let show = |s: &crate::Settings| {
+        s.auth_tokens.is_some()
+            && s.auth_method == AuthMethod::LoginCode
+            && s.legacy_auth_notice_count < LEGACY_AUTH_NOTICE_LIMIT
     };
-    if settings.auth_tokens.is_none()
-        || settings.auth_method != AuthMethod::LoginCode
-        || settings.legacy_auth_notice_count >= LEGACY_AUTH_NOTICE_LIMIT
-    {
+    if !state.load_settings().is_some_and(|s| show(&s)) {
         return Ok(false);
     }
-    settings.legacy_auth_notice_count = settings.legacy_auth_notice_count.saturating_add(1);
-    state.save_settings(&settings)?;
-    Ok(true)
+    state.update_settings(|s| {
+        if !show(s) {
+            return false;
+        }
+        s.legacy_auth_notice_count = s.legacy_auth_notice_count.saturating_add(1);
+        true
+    })
 }
 
 #[tauri::command]
@@ -634,13 +640,13 @@ async fn finish_embedded_pkce(
         log::warn!("session country refresh failed: {}", e.log_safe());
     }
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-    settings.auth_method = AuthMethod::Pkce;
-    settings.legacy_auth_notice_count = 0;
-    settings.client_id = String::new();
-    settings.client_secret = String::new();
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(tokens.clone());
+        s.auth_method = AuthMethod::Pkce;
+        s.legacy_auth_notice_count = 0;
+        s.client_id = String::new();
+        s.client_secret = String::new();
+    })?;
 
     // Covers both the embedded-webview path and complete_pkce_browser_login.
     restore_session_services(&app).await;

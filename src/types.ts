@@ -414,6 +414,8 @@ export interface StreamInfo {
   audioMode?: string;
   /** "FULL" | "PREVIEW" */
   assetPresentation?: string;
+  /** e.g. "FULL_REQUIRES_SUBSCRIPTION" */
+  previewReason?: string;
   /** "application/dash+xml" | "application/vnd.tidal.bts" */
   manifestMimeType?: string;
   manifestHash?: string;

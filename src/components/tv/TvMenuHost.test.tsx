@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TvMenuHostHandle } from "./TvMenuHost";
 import { favoriteVideoIdsAtom } from "../../atoms/favorites";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
   addedToFolderAtom,
   allFoldersAtom,
@@ -387,6 +388,100 @@ it("a failed video like is undone and reported", async () => {
     await screen.findByText("Couldn't update your collection"),
   ).toBeTruthy();
   error.mockRestore();
+});
+describe("Save for Later", () => {
+  const labels = (spec: TvMenuSpec) => spec.items.map((i) => i.label);
+  const after = (spec: TvMenuSpec, toggle: string) =>
+    labels(spec)[labels(spec).indexOf(toggle) + 1];
+
+  it("follows each collection toggle, labelled by the saved state", () => {
+    const { ref, store } = renderMenuHost();
+    store.set(
+      saveForLaterKeysAtom,
+      new Set(["tracks:2", "videos:4", "albums:5", "playlists:mx"]),
+    );
+    const host = ref.current!;
+    expect(after(host.trackMenu(mkTrack(1)), "Add to Loved Tracks")).toBe(
+      "Save for Later",
+    );
+    expect(after(host.trackMenu(mkTrack(2)), "Add to Loved Tracks")).toBe(
+      "Remove from Save for Later",
+    );
+    expect(
+      after(
+        host.trackMenu(mkTrack(4, { itemType: "video" })),
+        "Add to collection",
+      ),
+    ).toBe("Remove from Save for Later");
+    expect(
+      after(
+        host.mediaMenu({ type: "album", id: 5, title: "A" }),
+        "Add to collection",
+      ),
+    ).toBe("Remove from Save for Later");
+    expect(
+      after(
+        host.mediaMenu({ type: "mix", mixId: "mx", title: "M" }),
+        "Add to collection",
+      ),
+    ).toBe("Remove from Save for Later");
+    expect(
+      after(host.mediaMenu({ type: "artist", id: 9, name: "Ar" }), "Follow"),
+    ).toBe("Save for Later");
+  });
+  it("saves a track and toasts", async () => {
+    mockInvoke({ add_to_save_for_later: () => undefined });
+    const { ref, store } = renderMenuHost();
+    store.set(saveForLaterKeysAtom, new Set());
+    const item = ref
+      .current!.trackMenu(mkTrack(1))
+      .items.find((i) => i.label === "Save for Later")!;
+    await act(async () => {
+      await item.onSelect!();
+    });
+    expect(invoke).toHaveBeenCalledWith("add_to_save_for_later", {
+      items: [{ type: "tracks", id: "1" }],
+    });
+    expect(store.get(saveForLaterKeysAtom)?.has("tracks:1")).toBe(true);
+    expect(await screen.findByText('Saved "T1" for later')).toBeTruthy();
+  });
+  it("removes a video as a video", async () => {
+    mockInvoke({ remove_from_save_for_later: () => undefined });
+    const { ref, store } = renderMenuHost();
+    store.set(saveForLaterKeysAtom, new Set(["videos:3"]));
+    const item = ref
+      .current!.mediaMenu({ type: "video", id: 3, title: "V" })
+      .items.find((i) => i.label === "Remove from Save for Later")!;
+    await act(async () => {
+      await item.onSelect!();
+    });
+    expect(invoke).toHaveBeenCalledWith("remove_from_save_for_later", {
+      items: [{ type: "videos", id: "3" }],
+    });
+    expect(store.get(saveForLaterKeysAtom)?.has("videos:3")).toBe(false);
+    expect(
+      await screen.findByText('Removed "V" from Save for Later'),
+    ).toBeTruthy();
+  });
+  it("a failed save is undone and reported", async () => {
+    mockInvoke({
+      add_to_save_for_later: () => {
+        throw new Error("no");
+      },
+    });
+    const { ref, store } = renderMenuHost();
+    store.set(saveForLaterKeysAtom, new Set());
+    const item = ref
+      .current!.mediaMenu({ type: "album", id: 5, title: "A" })
+      .items.find((i) => i.label === "Save for Later")!;
+    await act(async () => {
+      await item.onSelect!();
+    });
+    expect(store.get(saveForLaterKeysAtom)?.has("albums:5")).toBe(false);
+    expect(
+      await screen.findByText("Failed to update Save for Later"),
+    ).toBeTruthy();
+  });
 });
 it("shares tracks, videos and collections as a QR code of their link", async () => {
   const { ref } = renderMenuHost();

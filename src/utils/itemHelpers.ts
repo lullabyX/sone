@@ -287,6 +287,24 @@ export function isExternalDeepLink(item: any): boolean {
   return isDeepLinkItem(item) && /^https?:\/\//i.test(getDeepLinkUrl(item));
 }
 
+const TASK_URLS: Record<string, string> = {
+  "tidal://pick-artists": "https://tidal.com/pick-artists",
+  "https://api.tidal.com/v2/onboarding/tmm/migration":
+    "https://offer.tidal.com/playlist/migration/26180fa2974a442282303354c30853f3",
+};
+
+/** Web page for a home onboarding task ("Choose your favorites", "Transfer your music"). */
+export function getTaskUrl(item: any): string | undefined {
+  if (item?._itemType !== "TASK" && item?.type !== "TASK") return undefined;
+  const actions = (item?.data ?? item)?.actions;
+  if (!Array.isArray(actions)) return undefined;
+  for (const action of actions) {
+    const url = TASK_URLS[action?.url];
+    if (url) return url;
+  }
+  return undefined;
+}
+
 /** The yearly Rewind recap shortcut: an external page with no artwork. */
 export function isRewindItem(item: any): boolean {
   if (!isExternalDeepLink(item)) return false;

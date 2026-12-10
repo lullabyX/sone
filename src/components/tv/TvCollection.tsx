@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from "react";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { getFavoriteVideos } from "../../api/tidal";
 import { authTokensAtom } from "../../atoms/auth";
 import {
@@ -16,19 +16,27 @@ import {
   movedPlaylistsAtom,
   renamedFoldersAtom,
 } from "../../atoms/playlists";
+import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
   applyLocalPlaylistEdits,
   fetchLibraryPage,
 } from "../../lib/libraryPages";
+import type { SavedItem } from "../../lib/saveForLater";
 import type { PlaylistOrFolder } from "../../types";
 import { TvScreenContext, useTvInitialFocus } from "./TvNavContext";
 import { TvError, TvRow, TvSpinner } from "./TvParts";
 import {
   libraryEntries,
+  SAVE_FOR_LATER_VIEW,
   sectionEntries,
   type TvEntry,
   type TvView,
 } from "./tvItems";
+import {
+  fetchSavedPage,
+  SAVE_FOR_LATER_QUEUE,
+  savedEntries,
+} from "./tvSaveForLater";
 import { useTvLoader } from "./useTvLoader";
 
 const ROW_LIMIT = 50;
@@ -42,6 +50,7 @@ interface Row<T> {
 }
 
 interface Rows {
+  saved: Row<SavedItem>;
   playlists: Row<PlaylistOrFolder>;
   albums: Row<TvEntry>;
   artists: Row<TvEntry>;
@@ -61,17 +70,26 @@ const MY_TRACKS: TvEntry = {
 /** The Playlists row lists the top level, as the desktop Sidebar does. */
 const ROOT_FOLDER = { folderId: "root" };
 
-function viewAll(
-  title: string,
-  what: What,
-  row: Row<unknown>,
-): TvView | undefined {
-  return row.more
-    ? { type: "list", title, source: { kind: "collection", what } }
-    : undefined;
+/** Cards a row shows before its "View all". */
+const ROW_SHOWN = 10;
+
+function listView(title: string, what: What): TvView {
+  return { type: "list", title, source: { kind: "collection", what } };
+}
+
+/** The row's first cards, and its "View all" when there are more to see. */
+function capped(
+  entries: TvEntry[],
+  more: boolean,
+  view: TvView,
+): { entries: TvEntry[]; viewAll?: TvView } {
+  return entries.length > ROW_SHOWN || more
+    ? { entries: entries.slice(0, ROW_SHOWN), viewAll: view }
+    : { entries };
 }
 
 export default function TvCollection() {
+  const store = useStore();
   const userId = useAtomValue(authTokensAtom)?.user_id;
   // Primitives, so a re-read of the same stored sort doesn't load again.
   const { order: playlistOrder, direction: playlistDir } =
@@ -96,19 +114,21 @@ export default function TvCollection() {
         offset: 0,
         limit: ROW_LIMIT,
       }).catch(() => null);
-    const [playlists, albums, artists, mixes, videos] = await Promise.all([
-      fetchLibraryPage("playlists", {
-        folderId: "root",
-        sort: { order: playlistOrder, direction: playlistDir },
-        offset: 0,
-        limit: ROW_LIMIT,
-      }).catch(() => null),
-      first("albums", albumOrder, albumDir),
-      first("artists", artistOrder, artistDir),
-      first("mixes", mixOrder, mixDir),
-      getFavoriteVideos(userId, 0, ROW_LIMIT).catch(() => null),
-    ]);
-    if (!playlists && !albums && !artists && !mixes && !videos) {
+    const [saved, playlists, albums, artists, mixes, videos] =
+      await Promise.all([
+        fetchSavedPage(store, null).catch(() => null),
+        fetchLibraryPage("playlists", {
+          folderId: "root",
+          sort: { order: playlistOrder, direction: playlistDir },
+          offset: 0,
+          limit: ROW_LIMIT,
+        }).catch(() => null),
+        first("albums", albumOrder, albumDir),
+        first("artists", artistOrder, artistDir),
+        first("mixes", mixOrder, mixDir),
+        getFavoriteVideos(userId, 0, ROW_LIMIT).catch(() => null),
+      ]);
+    if (!saved && !playlists && !albums && !artists && !mixes && !videos) {
       throw new Error("Couldn't load your collection");
     }
     const more = (p: { items: unknown[]; cursor: string | null } | null) =>
@@ -121,6 +141,7 @@ export default function TvCollection() {
       more: more(p),
     });
     return {
+      saved: { items: saved?.items ?? [], more: saved?.nextCursor != null },
       playlists: { items: playlists?.items ?? [], more: more(playlists) },
       albums: row(albums, "ALBUM_LIST"),
       artists: row(artists, "ARTIST_LIST"),
@@ -131,6 +152,7 @@ export default function TvCollection() {
       },
     };
   }, [
+    store,
     userId,
     playlistOrder,
     playlistDir,
@@ -178,6 +200,13 @@ export default function TvCollection() {
     ],
   );
 
+  const savedKeys = useAtomValue(saveForLaterKeysAtom);
+  const savedItems = rows?.saved.items;
+  const saved = useMemo(
+    () => savedEntries(savedItems ?? [], savedKeys),
+    [savedItems, savedKeys],
+  );
+
   // Coming back to the collection (after liking an album, creating or
   // deleting a playlist elsewhere) brings it up to date in the background.
   const { active } = useContext(TvScreenContext);
@@ -196,29 +225,52 @@ export default function TvCollection() {
     <div className="pt-[2rem] pb-[2rem]">
       <TvRow
         title="Playlists"
-        entries={[MY_TRACKS, ...playlists]}
-        viewAll={viewAll("Playlists", "playlists", rows.playlists)}
+        {...capped(
+          [MY_TRACKS, ...playlists],
+          rows.playlists.more,
+          listView("Playlists", "playlists"),
+        )}
         menuContext={ROOT_FOLDER}
       />
       <TvRow
         title="Albums"
-        entries={rows.albums.items}
-        viewAll={viewAll("Albums", "albums", rows.albums)}
+        {...capped(
+          rows.albums.items,
+          rows.albums.more,
+          listView("Albums", "albums"),
+        )}
       />
       <TvRow
         title="Artists"
-        entries={rows.artists.items}
-        viewAll={viewAll("Artists", "artists", rows.artists)}
+        {...capped(
+          rows.artists.items,
+          rows.artists.more,
+          listView("Artists", "artists"),
+        )}
       />
       <TvRow
         title="Mixes & Radio"
-        entries={rows.mixes.items}
-        viewAll={viewAll("Mixes & Radio", "mixes", rows.mixes)}
+        {...capped(
+          rows.mixes.items,
+          rows.mixes.more,
+          listView("Mixes & Radio", "mixes"),
+        )}
       />
       <TvRow
         title="Videos"
-        entries={rows.videos.items}
-        viewAll={viewAll("Videos", "videos", rows.videos)}
+        {...capped(
+          rows.videos.items,
+          rows.videos.more,
+          listView("Videos", "videos"),
+        )}
+      />
+      <TvRow
+        title="Save for Later"
+        {...capped(saved.entries, rows.saved.more, SAVE_FOR_LATER_VIEW)}
+        queueTracks={saved.tracks}
+        queueId={SAVE_FOR_LATER_QUEUE.id}
+        queueType={SAVE_FOR_LATER_QUEUE.type}
+        queueName={SAVE_FOR_LATER_QUEUE.name}
       />
     </div>
   );

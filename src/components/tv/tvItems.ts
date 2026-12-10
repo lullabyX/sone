@@ -18,14 +18,20 @@ import {
   buildVideoTrackFromHit,
   folderSubtitle,
   getArtistImage,
+  getDeepLinkUrl,
   getItemImage,
   getItemSubtitle,
   getItemTitle,
   getItemType,
   getMagazineData,
+  getRewindCoverUrl,
+  getRewindYear,
   getTrackArtistDisplay,
+  isExternalDeepLink,
+  getTaskUrl,
   isMagazineItem,
   isMyTracksItem,
+  isRewindItem,
   isTrackItem,
   videoToTrack,
 } from "../../utils/itemHelpers";
@@ -81,7 +87,14 @@ export type TvListSource =
       what: "playlists" | "albums" | "artists" | "mixes" | "videos";
       folderId?: string;
     }
-  | { kind: "artist"; artistId: number; apiPath: string };
+  | { kind: "artist"; artistId: number; apiPath: string }
+  | { kind: "saveForLater" };
+
+export const SAVE_FOR_LATER_VIEW: TvView = {
+  type: "list",
+  title: "Save for Later",
+  source: { kind: "saveForLater" },
+};
 
 export type TvAction =
   | { kind: "open"; view: TvView }
@@ -104,6 +117,8 @@ export interface TvEntry {
   media?: MediaItemType;
   explicit?: boolean;
   ai?: boolean;
+  /** A small label above the title (the kind of a saved item). */
+  eyebrow?: string;
   action: TvAction;
 }
 
@@ -208,6 +223,8 @@ export function viewForSource(source: PlaybackSource | null): TvView | null {
       return { type: "artistTracks", artistId: Number(id), name: title, image };
     case "favorites":
       return { type: "favorites" };
+    case "save-for-later":
+      return SAVE_FOR_LATER_VIEW;
     default:
       return null;
   }
@@ -236,6 +253,32 @@ function toTvEntry(
       image: getItemImage(item, imageSize),
       icon: "heart",
       action: { kind: "open", view: { type: "favorites" } },
+    };
+  }
+
+  // A shortcut to a web page (the yearly Rewind) shows its link as a QR code.
+  if (isExternalDeepLink(item)) {
+    const url = getDeepLinkUrl(item);
+    const year = isRewindItem(item) ? getRewindYear(item) : undefined;
+    return {
+      key: `url:${url}`,
+      title,
+      subtitle,
+      image: year ? getRewindCoverUrl(year, imageSize) : "",
+      icon: year ? undefined : "link",
+      action: { kind: "showLink", url, title },
+    };
+  }
+
+  const taskUrl = getTaskUrl(item);
+  if (taskUrl) {
+    return {
+      key: `url:${taskUrl}`,
+      title,
+      subtitle,
+      image: "",
+      icon: "link",
+      action: { kind: "showLink", url: taskUrl, title },
     };
   }
 

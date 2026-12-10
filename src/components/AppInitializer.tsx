@@ -99,6 +99,7 @@ import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
 import { useFullscreenEscape } from "../hooks/useFullscreenEscape";
 import { useIdleInhibit } from "../hooks/useIdleInhibit";
 import { useToast } from "../contexts/ToastContext";
+import { nextPreviewNotice, showPreviewToast } from "../lib/previewNotice";
 import {
   checkNetworkError,
   savePlaybackQueue,
@@ -286,6 +287,19 @@ export function AppInitializer() {
         if (info.available) store.set(updateToastSeenAtom, next);
       })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ================================================================
+  //  PREVIEW NOTICE — the stream is a 30s preview (subscription inactive)
+  // ================================================================
+  useEffect(() => {
+    let armed = true;
+    return store.sub(streamInfoAtom, () => {
+      const step = nextPreviewNotice(store.get(streamInfoAtom), armed);
+      armed = step.armed;
+      if (step.show) showPreviewToast(showToast);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

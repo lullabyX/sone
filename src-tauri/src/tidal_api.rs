@@ -601,6 +601,9 @@ pub struct StreamInfo {
     /// "FULL" | "PREVIEW"
     #[serde(default)]
     pub asset_presentation: Option<String>,
+    /// Why a preview was served, e.g. "FULL_REQUIRES_SUBSCRIPTION".
+    #[serde(default)]
+    pub preview_reason: Option<String>,
     /// Raw MPD/DASH manifest XML when the stream is DASH.
     /// `None` for BTS (single-URL) streams.
     #[serde(default)]
@@ -3859,6 +3862,10 @@ impl TidalClient {
             track_replay_gain: Option<f64>,
             #[serde(default)]
             track_peak_amplitude: Option<f64>,
+            #[serde(default)]
+            asset_presentation: Option<String>,
+            #[serde(default)]
+            preview_reason: Option<String>,
         }
 
         let data = serde_json::from_str::<PlaybackInfo>(&body)
@@ -3920,7 +3927,8 @@ impl TidalClient {
                 sample_rate: data.sample_rate,
                 audio_quality: data.audio_quality.clone(),
                 audio_mode: None,
-                asset_presentation: None,
+                asset_presentation: data.asset_presentation.clone(),
+                preview_reason: data.preview_reason.clone(),
                 manifest: Some(manifest_str),
                 manifest_mime_type: None,
                 manifest_hash: None,
@@ -3964,7 +3972,8 @@ impl TidalClient {
             sample_rate: data.sample_rate,
             audio_quality: data.audio_quality.clone(),
             audio_mode: None,
-            asset_presentation: None,
+            asset_presentation: data.asset_presentation,
+            preview_reason: data.preview_reason,
             manifest: None,
             manifest_mime_type: None,
             manifest_hash: None,

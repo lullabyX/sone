@@ -62,6 +62,7 @@ export interface TvMenuVerdict {
   count?: string;
   headline: string;
   facts?: string;
+  note?: string;
 }
 
 export interface TvMenuSpec {
