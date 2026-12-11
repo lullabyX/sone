@@ -16,7 +16,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseTidalUrl } from "../lib/tidalUrl";
-import { updateToastSeenAtom } from "../atoms/updates";
+import { updateInfoAtom, updateToastSeenAtom } from "../atoms/updates";
 import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
 import { refreshApp } from "../lib/refreshApp";
 
@@ -37,6 +37,8 @@ import {
   followedArtistIdsAtom,
   favoriteMixIdsAtom,
 } from "../atoms/favorites";
+import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import { saveForLaterKey } from "../lib/saveForLater";
 import { currentViewAtom } from "../atoms/navigation";
 import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
@@ -45,7 +47,7 @@ import {
   queueAtom,
   historyAtom,
   volumeAtom,
-  preMuteVolumeAtom,
+  toggleMute,
   exclusiveModeAtom,
   bitPerfectAtom,
   gaplessAtom,
@@ -70,6 +72,8 @@ import {
   maximizedPlayerAtom,
 } from "../atoms/ui";
 import { themeAtom } from "../atoms/theme";
+import { tvModeAtom, tvVolumeOnTvAtom } from "../atoms/tv";
+import { TV_VOLUME_STEP } from "./tv/tvKeys";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
 import {
   syncThemeToFile,
@@ -91,13 +95,19 @@ import { useFavorites } from "../hooks/useFavorites";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { useMcpBridge } from "../hooks/useMcpBridge";
 import { useOverlayBridge } from "../hooks/useOverlayBridge";
+import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
+import { useFullscreenEscape } from "../hooks/useFullscreenEscape";
+import { useIdleInhibit } from "../hooks/useIdleInhibit";
 import { useToast } from "../contexts/ToastContext";
+import { nextPreviewNotice, showPreviewToast } from "../lib/previewNotice";
 import {
   checkNetworkError,
+  markNetworkErrorShown,
   savePlaybackQueue,
   loadPlaybackQueue,
   getHomePage,
   getAllFavoriteIds,
+  getSaveForLaterIds,
   getFavoriteTracks,
   getFavoriteArtists,
   getFavoriteAlbums,
@@ -106,6 +116,7 @@ import {
   getTrack,
   getProfile,
   getFeed,
+  invalidateCache,
 } from "../api/tidal";
 import { pickProfileAvatarHref } from "./ProfilePage";
 
@@ -140,6 +151,9 @@ import {
   destroyPositionInterpolator,
   notifySeek,
   getInterpolatedPosition,
+  setResumePoint,
+  clearResumePoint,
+  noteAudioError,
 } from "../lib/playbackPosition";
 
 const PLAYBACK_STATE_KEY = "sone.playback-state.v1";
@@ -192,6 +206,7 @@ export function AppInitializer() {
   const setFavoritePlaylistUuids = useSetAtom(favoritePlaylistUuidsAtom);
   const setFollowedArtistIds = useSetAtom(followedArtistIdsAtom);
   const setFavoriteMixIds = useSetAtom(favoriteMixIdsAtom);
+  const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
 
   // ---- Playback atom setters (for restore from localStorage) ----
   const setCurrentTrack = useSetAtom(currentTrackAtom);
@@ -260,6 +275,7 @@ export function AppInitializer() {
   useEffect(() => {
     invoke<UpdateInfo>("check_for_update")
       .then((info) => {
+        store.set(updateInfoAtom, info);
         const { show, next } = shouldShowUpdateToast(
           info,
           store.get(updateToastSeenAtom),
@@ -275,6 +291,19 @@ export function AppInitializer() {
         if (info.available) store.set(updateToastSeenAtom, next);
       })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ================================================================
+  //  PREVIEW NOTICE — the stream is a 30s preview (subscription inactive)
+  // ================================================================
+  useEffect(() => {
+    let armed = true;
+    return store.sub(streamInfoAtom, () => {
+      const step = nextPreviewNotice(store.get(streamInfoAtom), armed);
+      armed = step.armed;
+      if (step.show) showPreviewToast(showToast);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -413,6 +442,8 @@ export function AppInitializer() {
   // ================================================================
   useEffect(() => {
     const handler = () => {
+      // Every TV screen says so in place, with its own Try again.
+      if (store.get(tvModeAtom)) return;
       const proxyEnabled = store.get(proxySettingsAtom).enabled;
       showToast(
         proxyEnabled
@@ -467,6 +498,10 @@ export function AppInitializer() {
       .catch((error) =>
         console.error("Failed to load favorite mix IDs:", error),
       );
+
+    getSaveForLaterIds()
+      .then((refs) => setSaveForLaterKeys(new Set(refs.map(saveForLaterKey))))
+      .catch((e) => console.error("Failed to load Save for Later IDs:", e));
 
     // Video IDs separate (not in unified favorite-ids response)
     invoke<number[]>("get_favorite_video_ids", { userId })
@@ -866,6 +901,17 @@ export function AppInitializer() {
     };
   }, [store]);
 
+  // An outdated mix is re-fetched in the background; drop the in-memory copy
+  // so the next open gets the new one.
+  useEffect(() => {
+    const unlisten = listen<string>("mix-page-refreshed", (event) => {
+      invalidateCache(`mix-page:${event.payload}`);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+
   // ================================================================
   //  VOLUME SYNC to backend (one-time, reads volume from store)
   // ================================================================
@@ -979,11 +1025,12 @@ export function AppInitializer() {
 
   // ================================================================
   //  AUTO-PLAY next track when current finishes
-  //  Listens for the "track-finished" Tauri event emitted by the GStreamer
-  //  bus thread on EOS only (errors emit "audio-error" instead).
+  //  Listens for the "track-finished" Tauri event the audio thread emits on
+  //  the pipeline's end of stream (errors emit "audio-error" instead).
   // ================================================================
   useEffect(() => {
     const unlisten = listen("track-finished", () => {
+      clearResumePoint();
       store.set(streamInfoAtom, null);
       playNext();
     });
@@ -1021,17 +1068,50 @@ export function AppInitializer() {
   //  Async GStreamer bus errors (device busy, pipeline failures, etc.)
   // ================================================================
   useEffect(() => {
-    const unlisten = listen<{ kind: string; message?: string }>(
+    const unlisten = listen<{
+      kind: string;
+      message?: string;
+      cause?: "network" | "ended_early" | "other";
+      position?: number;
+    }>(
       "audio-error",
       (event) => {
+        noteAudioError();
         store.set(isPlayingAtom, false);
-        const { kind, message } = event.payload;
+        const { kind, message, cause, position } = event.payload;
         if (kind === "device_disconnected" || kind === "playback_error") {
           store.set(streamInfoAtom, null);
+        }
+        const track = store.get(currentTrackAtom);
+        if (typeof position === "number" && track) {
+          setResumePoint(track.id, position);
+          invoke("notify_track_paused").catch(() => {});
         }
         if (kind === "device_busy") {
           showToast(
             "Audio device is busy — close other apps using it",
+            "error",
+          );
+        } else if (
+          kind === "playback_error" &&
+          (cause === "network" || cause === "ended_early")
+        ) {
+          // The requests that fail alongside the stream would follow this
+          // with a generic network toast saying the same thing.
+          markNetworkErrorShown();
+          showToast(
+            store.get(proxySettingsAtom).enabled
+              ? "Playback stopped \u2014 check your proxy settings"
+              : "Playback stopped \u2014 the stream was interrupted",
+            "error",
+          );
+        } else if (
+          kind === "playback_error" &&
+          cause === "other" &&
+          (!message || message.startsWith("Internal data stream error"))
+        ) {
+          showToast(
+            "Playback stopped \u2014 this track couldn't be played",
             "error",
           );
         } else {
@@ -1153,6 +1233,7 @@ export function AppInitializer() {
     });
     const unlistenMprisStop = listen("mpris:stop", () => {
       cancelPendingResume();
+      clearResumePoint();
       invoke("stop_track").catch(() => {});
       store.set(isPlayingAtom, false);
     });
@@ -1314,12 +1395,6 @@ export function AppInitializer() {
       }
       handleDeepLink(url);
     });
-    const unlistenFullscreen = listen<boolean>(
-      "mpris:set-fullscreen",
-      (event) => {
-        store.set(maximizedPlayerAtom, event.payload);
-      },
-    );
     return () => {
       unlistenSeek.then((fn) => fn());
       unlistenVolume.then((fn) => fn());
@@ -1327,41 +1402,37 @@ export function AppInitializer() {
       unlistenLoop.then((fn) => fn());
       unlistenSetPosition.then((fn) => fn());
       unlistenOpenUri.then((fn) => fn());
-      unlistenFullscreen.then((fn) => fn());
     };
   }, [store, setVolume, toggleShuffle, seekTo]);
 
-  useEffect(() => {
-    const push = () => {
-      invoke("update_mpris_fullscreen", {
-        fullscreen: store.get(maximizedPlayerAtom),
-      }).catch(() => {});
-    };
-    push();
-    return store.sub(maximizedPlayerAtom, push);
-  }, [store]);
+  useMprisFullscreen();
+  useFullscreenEscape();
+  useIdleInhibit();
 
   // ================================================================
   //  KEYBOARD SHORTCUTS
   //  Configurable via shortcutsAtom (see src/lib/shortcuts.ts).
   //  Action callbacks are stable; store.get() reads at call-time.
   // ================================================================
+  // TV mode steps finer, like its remote volume keys.
+  // In TV mode with the TV's remote setting the volume, SONE's stays put.
+  const volumeOnTv = () => store.get(tvModeAtom) && store.get(tvVolumeOnTvAtom);
+  const stepVolume = (dir: 1 | -1) => {
+    if (volumeOnTv()) return;
+    const step = store.get(tvModeAtom) ? TV_VOLUME_STEP : 0.1;
+    const next = Math.round((store.get(volumeAtom) + dir * step) * 100) / 100;
+    setVolume(Math.min(1, Math.max(0, next)));
+  };
   useShortcuts({
     playPause: () => {
       togglePlayPause();
     },
     nextTrack: () => playNext({ explicit: true }),
     prevTrack: () => playPrevious(),
-    volumeUp: () => setVolume(Math.min(1.0, store.get(volumeAtom) + 0.1)),
-    volumeDown: () => setVolume(Math.max(0.0, store.get(volumeAtom) - 0.1)),
+    volumeUp: () => stepVolume(1),
+    volumeDown: () => stepVolume(-1),
     muteToggle: () => {
-      const vol = store.get(volumeAtom);
-      if (vol > 0) {
-        store.set(preMuteVolumeAtom, vol);
-        setVolume(0);
-      } else {
-        setVolume(store.get(preMuteVolumeAtom) || 0.5);
-      }
+      if (!volumeOnTv()) toggleMute(store, setVolume);
     },
     likeToggle: () => {
       const track = store.get(currentTrackAtom);

@@ -18,10 +18,12 @@ import { useContextMenu } from "../hooks/useContextMenu";
 import { getTidalImageUrl, getTrackDisplayTitle, type Track } from "../types";
 import { getTrackShareUrl, getVideoShareUrl } from "../utils/itemHelpers";
 import { isTrackUnavailable } from "../lib/trackAvailability";
+import { refForTrack } from "../lib/saveForLater";
 import { isContentBlocked } from "../lib/contentFilter";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
+import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 import { getTrack } from "../api/tidal";
 
 interface TrackContextMenuProps {
@@ -199,7 +201,7 @@ export default function TrackContextMenu({
     <MenuPortal>
       <div
         ref={menuRef}
-        className="z-[9999] w-[240px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
+        className="z-[9999] w-[264px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
         style={style}
         onClick={(e) => e.stopPropagation()}
       >
@@ -251,6 +253,13 @@ export default function TrackContextMenu({
             {isFav ? "Remove from Loved tracks" : "Add to Loved tracks"}
           </span>
         </button>
+
+        <SaveForLaterMenuItem
+          target={refForTrack(track)}
+          label={trackLabel}
+          className={menuItemClass}
+          onDone={onClose}
+        />
 
         {/* Go to track radio (not for videos; hidden if mixes is populated but TRACK_MIX is absent) */}
         {track.itemType !== "video" &&

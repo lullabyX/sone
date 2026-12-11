@@ -62,6 +62,18 @@ describe("PlayingFromLabel", () => {
     });
   });
 
+  it("navigates to the save for later page when its label is clicked", () => {
+    const { store } = renderWithSource(
+      source({
+        type: "save-for-later",
+        id: "save-for-later",
+        name: "Save for Later",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save for Later" }));
+    expect(store.get(currentViewAtom)).toMatchObject({ type: "saveForLater" });
+  });
+
   it("renders an unknown source type as plain non-clickable text", () => {
     renderWithSource(source({ type: "mystery", name: "Mystery" }));
     expect(screen.queryByRole("button")).toBeNull();

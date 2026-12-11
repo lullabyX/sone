@@ -43,7 +43,7 @@ export function useContextMenu({
       // clientX/Y, getBoundingClientRect, and innerWidth/Height return VISUAL
       // pixels (× zoom); position:fixed top/left are LAYOUT pixels. Divide
       // every visual-space read by zoom so all the math below is layout-px.
-      const menuWidth = menuRect.width / zoom || 240;
+      const menuWidth = menuRect.width / zoom || 264;
       const menuHeight = menuRect.height / zoom || 300;
       const viewW = window.innerWidth / zoom;
       const viewH = window.innerHeight / zoom;

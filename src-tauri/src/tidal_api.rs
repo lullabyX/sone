@@ -1,3 +1,4 @@
+use crate::save_for_later::{self, SaveForLaterPage, SaveForLaterRef};
 use crate::SoneError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,6 +57,19 @@ const TIDAL_API_URL: &str = "https://api.tidal.com/v1";
 const TIDAL_API_V2_URL: &str = "https://api.tidal.com/v2";
 const TIDAL_OPENAPI_URL: &str = "https://openapi.tidal.com/v2";
 const TIDAL_CLIENT_VERSION: &str = "2026.9.15";
+fn save_for_later_url() -> String {
+    format!(
+        "{}/userCollectionSaveForLaters/me/relationships/items",
+        TIDAL_OPENAPI_URL
+    )
+}
+
+fn parse_json_doc(body: &str) -> Result<Value, SoneError> {
+    serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))
+}
+
+/// Page size for a v2 view-all that lists nothing without one.
+const VIEW_ALL_LIMIT: &str = "50";
 
 /// How the playlist-items endpoint treats tracks already in the playlist.
 /// `Fail` rejects the whole batch with 409 (subStatus 7008) if any is a duplicate.
@@ -587,6 +601,9 @@ pub struct StreamInfo {
     /// "FULL" | "PREVIEW"
     #[serde(default)]
     pub asset_presentation: Option<String>,
+    /// Why a preview was served, e.g. "FULL_REQUIRES_SUBSCRIPTION".
+    #[serde(default)]
+    pub preview_reason: Option<String>,
     /// Raw MPD/DASH manifest XML when the stream is DASH.
     /// `None` for BTS (single-URL) streams.
     #[serde(default)]
@@ -3266,6 +3283,122 @@ impl TidalClient {
         Ok(())
     }
 
+    pub async fn get_save_for_later_ids(&mut self) -> Result<Vec<SaveForLaterRef>, SoneError> {
+        let url = save_for_later_url();
+        let cc = self.country_code.clone();
+        let mut refs = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..save_for_later::MAX_ID_PAGES {
+            let mut query = vec![("countryCode", cc.as_str())];
+            if let Some(c) = cursor.as_deref() {
+                query.push(("page[cursor]", c));
+            }
+            let doc = parse_json_doc(&self.api_get_body(&url, &query).await?)?;
+            refs.extend(save_for_later::refs_from_doc(&doc));
+            cursor = save_for_later::next_cursor(&doc);
+            if cursor.is_none() {
+                return Ok(refs);
+            }
+        }
+        log::warn!(
+            "[get_save_for_later_ids]: stopped after {} pages, {} ids loaded",
+            save_for_later::MAX_ID_PAGES,
+            refs.len()
+        );
+        Ok(refs)
+    }
+
+    pub async fn get_save_for_later_page(
+        &mut self,
+        cursor: Option<&str>,
+    ) -> Result<SaveForLaterPage, SoneError> {
+        let url = save_for_later_url();
+        let cc = self.country_code.clone();
+        let mut query = vec![
+            ("countryCode", cc.as_str()),
+            (
+                "include",
+                "items,items.artists,items.coverArt,items.thumbnailArt,items.profileArt",
+            ),
+        ];
+        if let Some(c) = cursor {
+            query.push(("page[cursor]", c));
+        }
+        let doc = parse_json_doc(&self.api_get_body(&url, &query).await?)?;
+        let mut page = save_for_later::page_from_doc(doc);
+
+        let tracks_url = format!("{}/tracks", TIDAL_OPENAPI_URL);
+        for chunk in save_for_later::track_ids(&page).chunks(20) {
+            let mut query = vec![("countryCode", cc.as_str()), ("include", "albums.coverArt")];
+            query.extend(chunk.iter().map(|id| ("filter[id]", id.as_str())));
+            let tracks_doc = self
+                .api_get_body(&tracks_url, &query)
+                .await
+                .and_then(|body| parse_json_doc(&body));
+            match tracks_doc {
+                Ok(doc) => save_for_later::merge_tracks_doc(&mut page, doc),
+                Err(e) => log::warn!(
+                    "[get_save_for_later_page]: track album art fetch failed: {}",
+                    e
+                ),
+            }
+        }
+        Ok(page)
+    }
+
+    pub async fn add_to_save_for_later(&self, refs: &[SaveForLaterRef]) -> Result<(), SoneError> {
+        self.mutate_save_for_later(reqwest::Method::POST, refs, "add_to_save_for_later")
+            .await
+    }
+
+    pub async fn remove_from_save_for_later(
+        &self,
+        refs: &[SaveForLaterRef],
+    ) -> Result<(), SoneError> {
+        self.mutate_save_for_later(reqwest::Method::DELETE, refs, "remove_from_save_for_later")
+            .await
+    }
+
+    async fn mutate_save_for_later(
+        &self,
+        method: reqwest::Method,
+        refs: &[SaveForLaterRef],
+        tag: &str,
+    ) -> Result<(), SoneError> {
+        save_for_later::validate_refs(refs)?;
+        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
+
+        log::debug!("[{}]: {} items", tag, refs.len());
+
+        let (generation, client) = self.client_at()?;
+        let request = client
+            .request(method, save_for_later_url())
+            .header("Authorization", format!("Bearer {}", tokens.access_token))
+            .header("Content-Type", "application/vnd.api+json")
+            .query(&[("countryCode", self.country_code.as_str())])
+            .json(&save_for_later::mutation_body(refs));
+        let response = self.send(generation, request).await?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+
+        log::debug!(
+            "[{}]: status={}, response={}",
+            tag,
+            status,
+            body.chars().take(500).collect::<String>()
+        );
+
+        if !status.is_success() {
+            return Err(SoneError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
+
+        Ok(())
+    }
+
     /// Fetch favorite mix IDs from api.tidal.com/v2/favorites/mixes.
     pub async fn get_favorite_mix_ids(&mut self) -> Result<Vec<String>, SoneError> {
         let response = self.get_favorite_mixes(0, 50, "DATE", "DESC").await?;
@@ -3729,6 +3862,10 @@ impl TidalClient {
             track_replay_gain: Option<f64>,
             #[serde(default)]
             track_peak_amplitude: Option<f64>,
+            #[serde(default)]
+            asset_presentation: Option<String>,
+            #[serde(default)]
+            preview_reason: Option<String>,
         }
 
         let data = serde_json::from_str::<PlaybackInfo>(&body)
@@ -3790,7 +3927,8 @@ impl TidalClient {
                 sample_rate: data.sample_rate,
                 audio_quality: data.audio_quality.clone(),
                 audio_mode: None,
-                asset_presentation: None,
+                asset_presentation: data.asset_presentation.clone(),
+                preview_reason: data.preview_reason.clone(),
                 manifest: Some(manifest_str),
                 manifest_mime_type: None,
                 manifest_hash: None,
@@ -3834,7 +3972,8 @@ impl TidalClient {
             sample_rate: data.sample_rate,
             audio_quality: data.audio_quality.clone(),
             audio_mode: None,
-            asset_presentation: None,
+            asset_presentation: data.asset_presentation,
+            preview_reason: data.preview_reason,
             manifest: None,
             manifest_mime_type: None,
             manifest_hash: None,
@@ -3966,13 +4105,14 @@ impl TidalClient {
         query: &str,
         limit: u32,
     ) -> Result<TidalSearchResults, SoneError> {
-        // Try the v2 API first (web app uses this, returns playlists properly)
-        if let Ok(v2) = self.search_v2(query, limit).await {
-            return Ok(v2);
+        // Try the v2 API first (web app uses this, returns playlists properly).
+        // Unreachable is not retried on v1: it would only fail again after its
+        // own timeout, with every other request waiting on the client lock.
+        match self.search_v2(query, limit).await {
+            Ok(v2) => Ok(v2),
+            Err(e) if e.is_network() => Err(e),
+            Err(_) => self.search_v1(query, limit).await,
         }
-
-        // Fallback to v1 API
-        self.search_v1(query, limit).await
     }
 
     async fn search_v2(
@@ -5527,10 +5667,34 @@ impl TidalClient {
             self.api_get_body(&path, &[("countryCode", &cc), ("deviceType", "BROWSER")])
                 .await?
         };
-
-        let json: Value =
+        let mut json: Value =
             serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+        // Some v2 view-alls (Spotlighted Uploads) list nothing unless asked
+        // for a page size.
+        if is_v2 && path.contains("/view-all") && Self::has_no_items(&json) {
+            log::debug!("[get_page] empty view-all, retrying with a limit: {}", path);
+            let body = self
+                .api_get_body(
+                    &path,
+                    &[
+                        ("countryCode", &cc),
+                        ("locale", "en_US"),
+                        ("deviceType", "BROWSER"),
+                        ("platform", "WEB"),
+                        ("limit", VIEW_ALL_LIMIT),
+                        ("offset", "0"),
+                    ],
+                )
+                .await?;
+            json = serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+        }
         Self::parse_page_response(&json)
+    }
+
+    fn has_no_items(json: &Value) -> bool {
+        json.get("items")
+            .and_then(|i| i.as_array())
+            .is_some_and(|i| i.is_empty())
     }
 
     /// Resolve the user's artistId from `/v1/users/{id}`. Returns `Ok(None)`
@@ -7401,5 +7565,69 @@ mod playlist_add_tests {
         let modes: Vec<OnDupes> = serde_json::from_str(r#"["FAIL","SKIP","ADD"]"#).unwrap();
         assert_eq!(modes, vec![OnDupes::Fail, OnDupes::Skip, OnDupes::Add]);
         assert_eq!(OnDupes::Fail.as_str(), "FAIL");
+    }
+}
+
+#[cfg(test)]
+mod view_all_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_empty_items_list_counts_as_empty() {
+        let empty = serde_json::json!({"title": "Spotlighted Uploads", "items": []});
+        assert!(TidalClient::has_no_items(&empty));
+        let full = serde_json::json!({"items": [{"type": "TRACK", "data": {}}]});
+        assert!(!TidalClient::has_no_items(&full));
+        assert!(!TidalClient::has_no_items(&serde_json::json!({"rows": []})));
+    }
+}
+
+#[cfg(test)]
+mod search_fallback_tests {
+    use super::*;
+    use crate::proxy::{plan, HostCaps};
+    use crate::proxy_http::ProxiedHttp;
+    use crate::{ProxySettings, ProxyType};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Offline, v1 would only fail the same way after a wait of its own, while
+    /// every other request queues behind the client lock.
+    #[tokio::test]
+    async fn a_network_failure_on_v2_is_not_asked_again_on_v1() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let dials = Arc::new(AtomicUsize::new(0));
+        let counted = dials.clone();
+        tokio::spawn(async move {
+            while let Ok((sock, _)) = l.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                drop(sock);
+            }
+        });
+        let caps = HostCaps::assume_all_present();
+        let p = plan(
+            &ProxySettings {
+                enabled: true,
+                proxy_type: ProxyType::Http,
+                host: "127.0.0.1".into(),
+                port,
+                username: None,
+                password: None,
+            },
+            &caps,
+        )
+        .unwrap();
+        let mut tc = TidalClient::new(ProxiedHttp::from_plan(&p, &caps));
+        tc.tokens = Some(AuthTokens {
+            access_token: "a".into(),
+            refresh_token: "r".into(),
+            expires_in: 3600,
+            token_type: "Bearer".into(),
+            user_id: None,
+        });
+
+        let e = tc.search("x", 5).await.unwrap_err();
+        assert!(e.is_network(), "{e}");
+        assert_eq!(dials.load(Ordering::SeqCst), 1);
     }
 }

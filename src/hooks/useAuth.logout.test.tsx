@@ -11,6 +11,10 @@ vi.mock("../api/tidal", () => ({
   getPlaylistFolders: vi.fn(),
   normalizePlaylistFolders: vi.fn(),
 }));
+vi.mock("./useHomeFeed", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./useHomeFeed")>()),
+  resetHomeFeed: vi.fn(),
+}));
 
 import { useAuth } from "./useAuth";
 import { usePlaySource } from "./usePlaySource";
@@ -20,8 +24,11 @@ import type { TrackPage } from "../lib/trackSources";
 import type { Track } from "../types";
 import { userNameAtom, currentUserAvatarAtom } from "../atoms/auth";
 import { favoriteAlbumIdsAtom, favoriteMixIdsAtom } from "../atoms/favorites";
+import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { currentViewAtom } from "../atoms/navigation";
 import { allFoldersFetchedAtom } from "../atoms/playlists";
+import { tvSearchQueryAtom } from "../atoms/tv";
+import { resetHomeFeed } from "./useHomeFeed";
 
 describe("useAuth logout", () => {
   beforeEach(() => {
@@ -34,6 +41,7 @@ describe("useAuth logout", () => {
     store.set(currentUserAvatarAtom, "https://img/avatar.jpg");
     store.set(favoriteAlbumIdsAtom, new Set([1, 2, 3]));
     store.set(favoriteMixIdsAtom, new Set(["m1"]));
+    store.set(saveForLaterKeysAtom, new Set(["albums:1"]));
     store.set(currentViewAtom, { type: "playlist", id: "p1" } as never);
     store.set(allFoldersFetchedAtom, true);
     localStorage.setItem("sone.search-history", JSON.stringify(["queen"]));
@@ -51,9 +59,27 @@ describe("useAuth logout", () => {
     expect(store.get(currentUserAvatarAtom)).toBeNull();
     expect(store.get(favoriteAlbumIdsAtom).size).toBe(0);
     expect(store.get(favoriteMixIdsAtom).size).toBe(0);
+    expect(store.get(saveForLaterKeysAtom)).toBeNull();
     expect(store.get(currentViewAtom)).toEqual({ type: "home" });
     expect(store.get(allFoldersFetchedAtom)).toBe(false);
     expect(localStorage.getItem("sone.search-history")).toBeNull();
+  });
+
+  it("forgets the Home feed and the TV search on logout", async () => {
+    const store = createStore();
+    store.set(tvSearchQueryAtom, "queen");
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    vi.mocked(resetHomeFeed).mockClear();
+
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(resetHomeFeed).toHaveBeenCalledTimes(1);
+    expect(store.get(tvSearchQueryAtom)).toBe("");
   });
 
   it("stops a paged source from appending after logout", async () => {
