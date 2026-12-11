@@ -28,10 +28,18 @@ const SETTLE_WINDOW_MS = 3000;
 // stale cumulative transient (only within the settle window) and discarded.
 const SETTLE_AHEAD_TOLERANCE_SECS = 2;
 
+// Where Play picks the current track back up after an error stopped it.
+let resumePoint: { trackId: number; secs: number } | null = null;
+// Counts audio errors, so a play in flight can tell one arrived meanwhile.
+let audioErrors = 0;
+
 // ─── Private helpers ─────────────────────────────────────────────────────
 
 async function fetchAndAnchor() {
   const gen = trackGeneration;
+  // Stopped by an error: the backend has nothing to report, and the bar shows
+  // where Play will resume.
+  if (resumePoint && !playing) return;
   try {
     const pos = await invoke<number>("get_playback_position");
     // Discard stale response if track changed while awaiting
@@ -118,6 +126,49 @@ export function notifySeek(targetSecs: number) {
     seekCorrectionTimer = null;
     fetchAndAnchor();
   }, 300);
+}
+
+export function setResumePoint(trackId: number, secs: number) {
+  resumePoint = { trackId, secs };
+}
+
+export function noteAudioError() {
+  audioErrors++;
+}
+
+export function audioErrorCount(): number {
+  return audioErrors;
+}
+
+/** A seek with nothing playing moves where Play resumes. */
+export function moveResumePoint(trackId: number, secs: number) {
+  if (resumePoint?.trackId === trackId) resumePoint = { trackId, secs };
+}
+
+export function clearResumePoint() {
+  resumePoint = null;
+}
+
+/** The stored resume point itself, to tell whether it changed meanwhile. */
+export function currentResumePoint(): Readonly<{
+  trackId: number;
+  secs: number;
+}> | null {
+  return resumePoint;
+}
+
+/**
+ * The resume point for `trackId`, if it is worth resuming at: not the first
+ * second, nor so near the end that only the tail would play.
+ */
+export function peekResumePoint(
+  trackId: number,
+  duration: number,
+): number | undefined {
+  if (!resumePoint || resumePoint.trackId !== trackId) return undefined;
+  const { secs } = resumePoint;
+  if (secs <= 1 || (duration > 0 && secs >= duration - 2)) return undefined;
+  return secs;
 }
 
 /**
