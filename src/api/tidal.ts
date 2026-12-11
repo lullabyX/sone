@@ -103,6 +103,16 @@ function evictIfNeeded(requiredBytes: number): void {
 let lastNetworkErrorAt = 0;
 const NETWORK_ERROR_COOLDOWN = 30_000; // 30s between toasts
 
+/** Holds back the generic network toast for the requests failing alongside a
+ *  more specific one just shown; a later failure, such as a retry while still
+ *  offline, is toasted again. */
+export function markNetworkErrorShown(): void {
+  lastNetworkErrorAt = Math.max(
+    lastNetworkErrorAt,
+    Date.now() - NETWORK_ERROR_COOLDOWN + 5_000,
+  );
+}
+
 /** Check if an error is a network error and emit a global event (rate-limited). */
 export function checkNetworkError(err: unknown): void {
   try {

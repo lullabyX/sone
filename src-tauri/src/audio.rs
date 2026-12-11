@@ -356,6 +356,193 @@ fn error_origin(pipeline: &gst::Pipeline, src: Option<&gst::Object>) -> ErrorOri
     }
 }
 
+/// A start position a `PlayUrl` has yet to land; see `pending_start`.
+#[derive(Clone, Copy)]
+struct PendingStart {
+    token: u64,
+    secs: f32,
+    /// When the seek to `secs` was accepted. The position query reads nothing
+    /// until the pipeline has prerolled at the new position, so the target is
+    /// still what gets reported until then.
+    seeked_at: Option<std::time::Instant>,
+}
+
+/// Why playback failed, as far as the pipeline can tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ErrorCause {
+    /// Downloading the stream failed: no connection, or one that dropped.
+    Network,
+    /// The stream ended well before the track did. A server or proxy that
+    /// answers a segment request with an HTTP error makes `dashdemux` give up
+    /// and post a normal end of stream, not an error.
+    EndedEarly,
+    /// Decoding, the output device, or anything else.
+    Other,
+}
+
+impl ErrorCause {
+    fn as_str(self) -> &'static str {
+        match self {
+            ErrorCause::Network => "network",
+            ErrorCause::EndedEarly => "ended_early",
+            ErrorCause::Other => "other",
+        }
+    }
+
+    fn of_error(src: Option<&gst::Object>, message: &str, debug: &str) -> Self {
+        if is_stream_error(src, message, debug) {
+            ErrorCause::Network
+        } else {
+            ErrorCause::Other
+        }
+    }
+}
+
+/// A stream that ends this far short of its own duration did not play out.
+const EARLY_END_MARGIN_SECS: f64 = 5.0;
+
+/// Whether an end of stream at `position_secs` came before the track's end.
+/// An unknown duration never counts: there is nothing to measure against.
+fn ended_early(position_secs: f64, duration: Option<gst::ClockTime>) -> bool {
+    duration.is_some_and(|d| d.nseconds() as f64 / 1e9 - position_secs > EARLY_END_MARGIN_SECS)
+}
+
+/// Streams that are not the whole track (30-second previews). What duration
+/// their manifests declare is not established, so they are never measured.
+static PARTIAL_STREAMS: Mutex<std::collections::VecDeque<u64>> =
+    Mutex::new(std::collections::VecDeque::new());
+
+fn stream_key(uri: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    uri.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Marks `uri` as a stream that ends before its track does by design.
+pub fn note_partial_stream(uri: &str) {
+    let mut seen = PARTIAL_STREAMS.lock().unwrap_or_else(|p| p.into_inner());
+    if seen.len() >= 64 {
+        seen.pop_front();
+    }
+    seen.push_back(stream_key(uri));
+}
+
+fn is_partial_stream(uri: &str) -> bool {
+    PARTIAL_STREAMS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(&stream_key(uri))
+}
+
+/// Reports a branch whose stream ends well short of its own duration, and
+/// holds that end of stream back: let through, concat would finish the track
+/// on it or move on to the next one, and either reads as a track played out.
+fn watch_branch_end(
+    id: u64,
+    uri: &str,
+    udb: &gst::Element,
+    branch_queue: &gst::Element,
+    pipeline: &gst::Pipeline,
+    worker: mpsc::Sender<AudioCommand>,
+) {
+    if is_partial_stream(uri) {
+        return;
+    }
+    let Some(src) = branch_queue.static_pad("src") else {
+        return;
+    };
+    // End of the last buffer through, in running order since the last flush.
+    const NONE: u64 = u64::MAX;
+    let last_end = Arc::new(AtomicU64::new(NONE));
+    let seen = Arc::clone(&last_end);
+    src.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
+        if let Some(pts) = info.buffer().and_then(|b| Some(b.pts()? + b.duration().unwrap_or_default())) {
+            seen.store(pts.nseconds(), Ordering::Relaxed);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    let udb = udb.downgrade();
+    let pipeline = pipeline.downgrade();
+    // The worker's sender is not `Sync`; the probe may run on any thread.
+    let worker = Mutex::new(worker);
+    src.add_probe(
+        gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::EVENT_FLUSH,
+        move |pad, info| {
+            let Some(event) = info.event() else {
+                return gst::PadProbeReturn::Ok;
+            };
+            match event.view() {
+                // Nothing has come through since a seek: no position to judge by.
+                gst::EventView::FlushStop(..) => last_end.store(NONE, Ordering::Relaxed),
+                gst::EventView::Eos(..) => {
+                    let end = last_end.load(Ordering::Relaxed);
+                    let end = (end != NONE).then(|| gst::ClockTime::from_nseconds(end));
+                    // With nothing through since the start or a seek, the
+                    // stream stopped where its segment begins.
+                    let position = pad
+                        .sticky_event::<gst::event::Segment>(0)
+                        .and_then(|e| {
+                            let seg = e.segment().downcast_ref::<gst::ClockTime>()?;
+                            seg.to_stream_time(end.or(seg.start())?)
+                        })
+                        .or(end)
+                        .map(|t| t.nseconds() as f64 / 1e9);
+                    let duration = udb
+                        .upgrade()
+                        .and_then(|udb| udb.query_duration::<gst::ClockTime>());
+                    if let Some(position) = position.filter(|p| ended_early(*p, duration)) {
+                        let message = format!(
+                            "Stream ended early at {position:.1}s of {:.1}s",
+                            duration.map_or(0.0, |d| d.nseconds() as f64 / 1e9)
+                        );
+                        log::error!("[audio] branch {id}: {message}");
+                        let _ = worker.lock().unwrap_or_else(|p| p.into_inner()).send(
+                            AudioCommand::PipelineError {
+                                pipeline: pipeline.clone(),
+                                origin: ErrorOrigin::Branch(id),
+                                message,
+                                debug: String::new(),
+                                cause: ErrorCause::EndedEarly,
+                            },
+                        );
+                        return gst::PadProbeReturn::Drop;
+                    }
+                }
+                _ => {}
+            }
+            gst::PadProbeReturn::Ok
+        },
+    );
+}
+
+/// Whether an error came from downloading the stream rather than from decoding
+/// or the output: an HTTP source, or the DASH demuxer, which re-posts its own
+/// source's errors as its own. A format mismatch reported by a source is not a
+/// download failure.
+fn is_stream_error(src: Option<&gst::Object>, message: &str, debug: &str) -> bool {
+    if message.contains("not-negotiated") || debug.contains("not-negotiated") {
+        return false;
+    }
+    let mut cur = src.cloned();
+    while let Some(obj) = cur {
+        let factory = obj
+            .downcast_ref::<gst::Element>()
+            .and_then(|e| e.factory())
+            .map(|f| f.name().to_string());
+        if let Some(name) = factory {
+            if HTTP_SOURCE_FACTORIES.contains(&name.as_str())
+                || name == "dashdemux"
+                || name == "dashdemux2"
+            {
+                return true;
+            }
+        }
+        cur = obj.parent();
+    }
+    false
+}
+
 /// Re-applies what the user last asked for. Any child ERROR latches a failed
 /// state return on the bin, after which a flushing seek never completes; a new
 /// `set_state` clears it. The reported state can't stand in for the wanted
@@ -422,6 +609,9 @@ enum WriterCommand {
     Resampling { from: u32, to: u32 },
     PendingPromotion { from: String, generation: u64 },
     Flush,
+    /// A seek's flush: drops what the device holds and nothing queued. The
+    /// generation tells pre-seek audio from the audio the seek asked for.
+    SeekFlush,
     Shutdown,
 }
 
@@ -722,6 +912,7 @@ fn attach_next_bin(
     id: u64,
     uri: &str,
     is_dash: bool,
+    worker: &mpsc::Sender<AudioCommand>,
 ) -> Result<(gst::Element, gst::Element), String> {
     let udb = make_stream_decodebin(uri, Some(&branch_element_name(id, "udb")))?;
     // No route here: this bin joins a pipeline whose `watch_pipeline_sources`
@@ -735,6 +926,7 @@ fn attach_next_bin(
         .property("max-size-bytes", 0u32)
         .build()
         .map_err(|e| format!("Failed to create next branch queue: {e}"))?;
+    watch_branch_end(id, uri, &udb, &branch_queue, pipeline, worker.clone());
 
     // Locked until it is linked and prerolled: the worker re-applies the
     // pipeline's state at any time, and that would otherwise bring this branch
@@ -980,7 +1172,7 @@ fn run_attach_executor(job_rx: mpsc::Receiver<AttachJob>, shared: ExecutorShared
                     continue;
                 }
 
-                match attach_next_bin(&pipeline, &concat, id, &uri, is_dash) {
+                match attach_next_bin(&pipeline, &concat, id, &uri, is_dash, &worker) {
                     Ok((bin, branch_queue)) => {
                         // Every check and the store happen under ONE hold of the
                         // `next_bin` mutex, the one `SetProxySettings` bumps the
@@ -1352,6 +1544,9 @@ fn spawn_alsa_writer(
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
     writer_gen: Arc<AtomicU64>,
+    // The generation whose EndOfTrack the writer reached: that track's audio
+    // has all been written.
+    played_out_gen: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     bit_perfect: bool,
@@ -1798,7 +1993,6 @@ fn spawn_alsa_writer(
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
-                        let got_shutdown = drain_writer_rx(&rx);
                         match write_silence(&pcm, &silence_buf, &stop) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
@@ -1810,12 +2004,17 @@ fn spawn_alsa_writer(
                             }
                         }
 
+                        // A seek while the silence was written: what is
+                        // queued now is the track playing on.
+                        if generation < writer_gen.load(Ordering::Acquire) {
+                            continue;
+                        }
+                        played_out_gen.store(generation, Ordering::Release);
+
                         if emit_finished && !tearing_down.load(Ordering::SeqCst) {
                             log::debug!("[alsa-writer] emitting track-finished");
                             app_handle.emit("track-finished", ()).ok();
                         }
-
-                        if got_shutdown { break; }
 
                         // Idle silence loop — keep DAC clock alive between tracks
                         log::debug!("[alsa-writer] entering idle silence loop");
@@ -1895,6 +2094,12 @@ fn spawn_alsa_writer(
                                     pending_promotion_from = None;
                                     break;
                                 }
+                                Ok(WriterCommand::SeekFlush) => {
+                                    pcm.drop().ok();
+                                    pcm.prepare().ok();
+                                    pending_promotion_from = None;
+                                    break;
+                                }
                                 Ok(WriterCommand::FormatHint(new_fmt)) => {
                                     sp.set_decoded(&new_fmt.gst_format, new_fmt.sample_rate, new_fmt.channels);
                                     if new_fmt != current_fmt {
@@ -1953,6 +2158,12 @@ fn spawn_alsa_writer(
                         pending_promotion_from = None;
                     }
 
+                    Ok(WriterCommand::SeekFlush) => {
+                        pcm.drop().ok();
+                        pcm.prepare().ok();
+                        pending_promotion_from = None;
+                    }
+
                     Ok(WriterCommand::Shutdown) => {
                         log::debug!("[alsa-writer] shutdown");
                         pcm.drop().ok();
@@ -1987,6 +2198,22 @@ fn spawn_alsa_writer(
     Ok((tx, handle, negotiated_fmt, supported_gst_formats, supported_rates))
 }
 
+/// Whether a DirectAlsa EOS ends the track. EOS arrives while the writer still
+/// holds seconds of audio, and is posted again by a resume at the end or after
+/// a seek back. A repeat with no seek between is not a second ending; one a
+/// seek overtook (`generation` no longer current) belongs to audio the seek
+/// discarded, and the real ending is still to come.
+fn claim_end_of_track(eos: &AtomicBool, writer_gen: &AtomicU64, generation: u64) -> bool {
+    if eos.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    if writer_gen.load(Ordering::Acquire) != generation {
+        eos.store(false, Ordering::SeqCst);
+        return false;
+    }
+    true
+}
+
 /// Flushing seek on a DirectAlsa pipeline. `frames_written` is the only
 /// position this backend reports, and the writer has to be unpaused to take
 /// the Flush and to keep draining the appsink while the seek waits on the
@@ -2002,7 +2229,7 @@ fn direct_alsa_seek(
     let was_paused = paused.load(Ordering::Acquire);
     paused.store(false, Ordering::Release);
     if let Some(tx) = writer_tx {
-        let _ = tx.send_timeout(WriterCommand::Flush, WRITER_SHUTDOWN_TIMEOUT);
+        let _ = tx.send_timeout(WriterCommand::SeekFlush, WRITER_SHUTDOWN_TIMEOUT);
     }
     let pos = gst::ClockTime::from_nseconds((position_secs as f64 * 1_000_000_000.0) as u64);
     let seek_frames = (position_secs as f64 * sample_rate.load(Ordering::Relaxed) as f64) as u64;
@@ -2021,9 +2248,9 @@ fn direct_alsa_seek(
 enum AudioCommand {
     PlayUrl {
         uri: String,
-        /// Where the new pipeline should start. `None` is a normal track start;
-        /// `Some` is a rebuild that has to resume where the torn-down pipeline
-        /// was, which is how a mid-track route change stays inaudible.
+        /// Where the new pipeline should start. `None` starts at the top; `Some`
+        /// resumes where an earlier pipeline stopped: a rebuild after a route
+        /// change, or Play after an error tore the track down.
         start_secs: Option<f32>,
         /// A rebuild names the pipeline it replaces and is skipped once that
         /// pipeline is gone: whatever replaced it is the user's newer choice.
@@ -2109,6 +2336,7 @@ enum AudioCommand {
         origin: ErrorOrigin,
         message: String,
         debug: String,
+        cause: ErrorCause,
     },
     /// The Normal pipeline's terminal EOS.
     PipelineEos {
@@ -2211,6 +2439,29 @@ impl AudioPlayer {
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
 
             let eos = Arc::new(AtomicBool::new(false));
+            // DirectAlsa sets `eos` when the stream is decoded, seconds before
+            // the writer has played it out; the track has finished only then.
+            let played_out_gen = Arc::new(AtomicU64::new(u64::MAX));
+            macro_rules! track_ended {
+                () => {
+                    match backend.as_ref() {
+                        Some(PlaybackBackend::DirectAlsa { .. }) => {
+                            played_out_gen.load(Ordering::Acquire)
+                                == writer_gen.load(Ordering::Acquire)
+                                // A writer that died after the stream ran out
+                                // plays nothing more: only a reload does.
+                                || (eos.load(Ordering::SeqCst)
+                                    && writer_thread.as_ref().is_none_or(|h| h.is_finished()))
+                        }
+                        _ => eos.load(Ordering::SeqCst),
+                    }
+                };
+            }
+            // DirectAlsa, per pipeline: the generation a seek's flush moves the
+            // writer to, 0 when no seek is waiting for its flush.
+            let mut seek_gen = Arc::new(AtomicU64::new(0));
+            // DirectAlsa, per pipeline: the generation the latest EOS belongs to.
+            let mut eos_gen = Arc::new(AtomicU64::new(0));
             let tearing_down = Arc::new(AtomicBool::new(false));
             let has_uri = AtomicBool::new(false);
 
@@ -2266,6 +2517,15 @@ impl AudioPlayer {
             // state is `has_uri`. Without it a route change mid-track has nothing
             // to re-issue, and this whole path is a no-op.
             let mut current_uri: Option<String> = None;
+            // A start position a `PlayUrl` has yet to land. Reported as the
+            // position until it does: the pipeline reads ~0 or nothing while it
+            // prerolls, and an error in that window must not lose where the
+            // track was.
+            let pending_start: Arc<Mutex<Option<PendingStart>>> = Arc::new(Mutex::new(None));
+            let mut start_token: u64 = 0;
+            // When the last gapless advance happened: for a moment after it the
+            // position query still reads the previous track's runtime.
+            let mut advanced_at: Option<std::time::Instant> = None;
             // Bumped by every `SetProxySettings`. The executor snapshots it before
             // it starts prerolling and re-reads it under the `next_bin` mutex
             // before storing, so a branch built under the previous route is
@@ -2320,11 +2580,57 @@ impl AudioPlayer {
             // repeat request while it prerolls is not prerolled twice.
             let mut wanted_next: Option<(u64, u64, String)> = None;
 
+            // The playing track's position in seconds; 0 with nothing playing.
+            macro_rules! position_now {
+                () => {{
+                    let mut guard = pending_start.lock().unwrap_or_else(|p| p.into_inner());
+                    let pending = match (*guard, backend.as_ref()) {
+                        (Some(start), Some(PlaybackBackend::Normal { pipeline, .. })) => {
+                            match (start.seeked_at, pipeline.query_position::<gst::ClockTime>()) {
+                                // Landed: within reach of the target, or long
+                                // enough ago that the query is to be believed.
+                                (Some(at), Some(pos))
+                                    if pos.nseconds() as f32 / 1e9 >= start.secs - 2.0
+                                        || at.elapsed() > std::time::Duration::from_secs(3) =>
+                                {
+                                    *guard = None;
+                                    None
+                                }
+                                _ => Some(start.secs),
+                            }
+                        }
+                        (Some(start), Some(_)) => Some(start.secs),
+                        _ => None,
+                    };
+                    drop(guard);
+                    match (pending, backend.as_ref()) {
+                        (Some(secs), _) => secs,
+                        // 2b (C2): under concat (adjust-base=true) query_position
+                        // re-bases per track, so it is already B-relative.
+                        (_, Some(PlaybackBackend::Normal { pipeline, .. })) => pipeline
+                            .query_position::<gst::ClockTime>()
+                            .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
+                            .unwrap_or(0.0),
+                        (_, Some(PlaybackBackend::DirectAlsa { .. })) => {
+                            let frames = frames_written.load(Ordering::Relaxed);
+                            let rate = current_sample_rate.load(Ordering::Relaxed);
+                            if rate > 0 {
+                                frames as f32 / rate as f32
+                            } else {
+                                0.0
+                            }
+                        }
+                        (_, None) => 0.0,
+                    }
+                }};
+            }
+
             // Ends playback and releases the pipeline (and, in exclusive mode,
             // the writer and the device). Shared by `Stop` and a fatal
             // `PipelineError`.
             macro_rules! stop_playback {
                 () => {{
+                    *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
                     // 2b-A3 (detach matrix): the whole pipeline goes, so the
                     // next-bin + current-branch elements die with it. Just null
                     // the gapless slots (no executor detach — moot, and it would
@@ -2456,6 +2762,11 @@ impl AudioPlayer {
                                 continue;
                             }
                         }
+                        start_token += 1;
+                        let token = start_token;
+                        advanced_at = None;
+                        *pending_start.lock().unwrap_or_else(|p| p.into_inner()) =
+                            start_secs.map(|secs| PendingStart { token, secs, seeked_at: None });
                         let result = (|| -> Result<(), String> {
                             // ── Teardown old backend (GStreamer pipeline only) ──
                             if let Some(old_backend) = backend.take() {
@@ -2622,6 +2933,7 @@ impl AudioPlayer {
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
                                             Arc::clone(&writer_gen),
+                                            Arc::clone(&played_out_gen),
                                             Arc::clone(&paused),
                                             Arc::clone(&stop),
                                             bit_perfect,
@@ -2647,6 +2959,8 @@ impl AudioPlayer {
                                     let supported_fmts_for_pipeline = writer_supported_fmts.as_deref().unwrap_or(&["S32LE"]);
                                     let supported_rates_for_pipeline = writer_supported_rates.as_deref().unwrap_or(&[44100, 48000]);
                                     let sink_closing = Arc::new(AtomicBool::new(false));
+                                    seek_gen = Arc::new(AtomicU64::new(0));
+                                    eos_gen = Arc::new(AtomicU64::new(0));
                                     let (pipe, u_vol, n_vol) = build_appsink_pipeline(
                                         &uri,
                                         is_dash,
@@ -2656,6 +2970,8 @@ impl AudioPlayer {
                                         wtx.clone(),
                                         Arc::clone(&writer_gen),
                                         Arc::clone(&sink_closing),
+                                        Arc::clone(&seek_gen),
+                                        Arc::clone(&eos_gen),
                                         fmt_for_pipeline,
                                         supported_fmts_for_pipeline,
                                         supported_rates_for_pipeline,
@@ -2673,8 +2989,10 @@ impl AudioPlayer {
                                     let eos_flag = Arc::clone(&eos);
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
+                                    let bus_eos_gen = Arc::clone(&eos_gen);
                                     let cmd_tx_bus = cmd_tx_worker.clone();
                                     let pipe_weak = pipe.downgrade();
+                                    let measured = !is_partial_stream(&uri);
                                     if let Some(bus) = pipe.bus() {
                                         std::thread::spawn(move || {
                                             loop {
@@ -2688,15 +3006,59 @@ impl AudioPlayer {
                                                 };
                                                 match msg.view() {
                                                     gst::MessageView::Eos(..) => {
-                                                        eos_flag.store(true, Ordering::SeqCst);
-                                                        writer_tx_bus
-                                                            .send(WriterCommand::EndOfTrack {
-                                                                emit_finished: true,
-                                                                generation: bus_gen
-                                                                    .load(Ordering::Acquire),
-                                                            })
-                                                            .ok();
-                                                        break;
+                                                        // A seek since this EOS passed the
+                                                        // appsink: the track plays on.
+                                                        let generation =
+                                                            bus_eos_gen.load(Ordering::Acquire);
+                                                        if generation != bus_gen.load(Ordering::Acquire) {
+                                                            continue;
+                                                        }
+                                                        // The appsink has taken all the
+                                                        // stream delivered, so the position
+                                                        // is where the stream stopped.
+                                                        let early = pipe_weak.upgrade().filter(|_| measured).and_then(|p| {
+                                                            let pos = p
+                                                                .query_position::<gst::ClockTime>()?
+                                                                .nseconds()
+                                                                as f64
+                                                                / 1e9;
+                                                            let dur =
+                                                                p.query_duration::<gst::ClockTime>();
+                                                            ended_early(pos, dur).then_some((pos, dur))
+                                                        });
+                                                        // The position is the seek target
+                                                        // if a seek got in since.
+                                                        let early = early.filter(|_| {
+                                                            generation == bus_gen.load(Ordering::Acquire)
+                                                        });
+                                                        if let Some((pos, dur)) = early {
+                                                            let message = format!(
+                                                                "Stream ended early at {pos:.1}s of {:.1}s",
+                                                                dur.map_or(0.0, |d| d.nseconds() as f64 / 1e9)
+                                                            );
+                                                            log::error!("[audio] {message}");
+                                                            let _ = cmd_tx_bus.send(
+                                                                AudioCommand::PipelineError {
+                                                                    pipeline: pipe_weak.clone(),
+                                                                    origin: ErrorOrigin::Shared,
+                                                                    message,
+                                                                    debug: String::new(),
+                                                                    cause: ErrorCause::EndedEarly,
+                                                                },
+                                                            );
+                                                            break;
+                                                        }
+                                                        // Keeps watching: a seek back from
+                                                        // here discards this EndOfTrack and
+                                                        // plays on to another EOS.
+                                                        if claim_end_of_track(&eos_flag, &bus_gen, generation) {
+                                                            writer_tx_bus
+                                                                .send(WriterCommand::EndOfTrack {
+                                                                    emit_finished: true,
+                                                                    generation,
+                                                                })
+                                                                .ok();
+                                                        }
                                                     }
                                                     gst::MessageView::Error(err) => {
                                                         let err_msg = err.error().to_string();
@@ -2704,8 +3066,14 @@ impl AudioPlayer {
                                                             .debug()
                                                             .map(|s| s.to_string())
                                                             .unwrap_or_default();
+                                                        let cause = ErrorCause::of_error(
+                                                            err.src(),
+                                                            &err_msg,
+                                                            &debug_str,
+                                                        );
                                                         log::error!(
-                                                            "GStreamer error: {} (debug: {})",
+                                                            "GStreamer error (cause {}): {} (debug: {})",
+                                                            cause.as_str(),
                                                             err_msg,
                                                             debug_str
                                                         );
@@ -2717,7 +3085,8 @@ impl AudioPlayer {
                                                                 origin: ErrorOrigin::Shared,
                                                                 message: err_msg,
                                                                 debug: debug_str,
-                                                                        },
+                                                                cause,
+                                                            },
                                                         );
                                                         break;
                                                     }
@@ -3000,6 +3369,15 @@ impl AudioPlayer {
                                     }
                                 });
 
+                                watch_branch_end(
+                                    branch_id,
+                                    &uri,
+                                    &uridecodebin,
+                                    &branch_queue,
+                                    &pipe,
+                                    cmd_tx_worker.clone(),
+                                );
+
                                 // Bus messages are handled in the posting thread: an
                                 // ERROR's source is resolved to its branch while it is
                                 // still in the tree, and the worker gets ERROR / EOS as
@@ -3032,8 +3410,11 @@ impl AudioPlayer {
                                                     .debug()
                                                     .map(|s| s.to_string())
                                                     .unwrap_or_default();
+                                                let cause =
+                                                    ErrorCause::of_error(err.src(), &message, &debug);
                                                 log::error!(
-                                                    "GStreamer error ({origin:?}): {message} (debug: {debug})"
+                                                    "GStreamer error ({origin:?}, cause {}): {message} (debug: {debug})",
+                                                    cause.as_str()
                                                 );
                                                 if let ErrorOrigin::Branch(id) = origin {
                                                     errored
@@ -3046,6 +3427,7 @@ impl AudioPlayer {
                                                     origin,
                                                     message,
                                                     debug,
+                                                    cause,
                                                 });
                                             }
                                             gst::MessageView::Buffering(b) => {
@@ -3078,9 +3460,9 @@ impl AudioPlayer {
                                 current_branch = Some((branch_id, uridecodebin, branch_queue));
                             }
 
-                            // Resume where the torn-down pipeline was. Only a
-                            // rebuild passes `Some`, so an ordinary track start
-                            // reaches none of this.
+                            // Resume where an earlier pipeline stopped (a rebuild,
+                            // or Play after an error). An ordinary track start
+                            // passes `None` and reaches none of this.
                             //
                             // The wait is the load-bearing half. Both paths above
                             // call `set_state(Playing)` and fall straight through,
@@ -3102,20 +3484,84 @@ impl AudioPlayer {
                             // the UI nothing, so it stays generous enough for a slow
                             // link to finish prerolling.
                             if let Some(position_secs) = start_secs {
-                                let pos = gst::ClockTime::from_nseconds(
-                                    (position_secs as f64 * 1_000_000_000.0) as u64,
-                                );
+                                let pending = Arc::clone(&pending_start);
                                 let seek_to = move |pipeline: &gst::Pipeline| {
-                                    let (ret, cur, pend) =
-                                        pipeline.state(gst::ClockTime::from_seconds(10));
-                                    log::debug!("[audio] resume: preroll {ret:?} {cur:?} {pend:?}");
-                                    if let Err(e) = pipeline.seek_simple(
-                                        gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
-                                        pos,
-                                    ) {
-                                        log::warn!(
-                                            "[audio] resume at {position_secs}s failed: {e}"
+                                    let ours = |p: &Option<PendingStart>| {
+                                        matches!(p, Some(p) if p.token == token)
+                                    };
+                                    let mut failures = 0;
+                                    let mut waits = 0;
+                                    loop {
+                                        let (ret, cur, pend) =
+                                            pipeline.state(gst::ClockTime::from_seconds(10));
+                                        log::debug!(
+                                            "[audio] resume: preroll {ret:?} {cur:?} {pend:?}"
                                         );
+                                        // A stop or newer track since owns the
+                                        // position now; a seek only moves the target.
+                                        let target = match *pending
+                                            .lock()
+                                            .unwrap_or_else(|p| p.into_inner())
+                                        {
+                                            Some(p) if p.token == token => p.secs,
+                                            _ => return,
+                                        };
+                                        // Still prerolling on a slow link: a seek
+                                        // now would be dropped, so keep waiting.
+                                        if matches!(ret, Ok(gst::StateChangeSuccess::Async)) {
+                                            waits += 1;
+                                            if waits < 6 {
+                                                continue;
+                                            }
+                                        }
+                                        let pos = gst::ClockTime::from_nseconds(
+                                            (target as f64 * 1_000_000_000.0) as u64,
+                                        );
+                                        match pipeline.seek_simple(
+                                            gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+                                            pos,
+                                        ) {
+                                            Ok(()) => {
+                                                let mut guard = pending
+                                                    .lock()
+                                                    .unwrap_or_else(|p| p.into_inner());
+                                                match guard.as_mut() {
+                                                    Some(p) if p.token == token => {
+                                                        // Moved while this seek ran.
+                                                        if p.secs != target {
+                                                            continue;
+                                                        }
+                                                        p.seeked_at =
+                                                            Some(std::time::Instant::now());
+                                                    }
+                                                    _ => {}
+                                                }
+                                                return;
+                                            }
+                                            Err(e) => {
+                                                log::warn!(
+                                                    "[audio] resume at {target}s failed: {e}"
+                                                );
+                                                failures += 1;
+                                                // A failed preroll is either fatal, and
+                                                // the teardown takes the resume point
+                                                // with it, or a next-track branch that
+                                                // failed and was dropped, after which
+                                                // the track prerolls again.
+                                                if ret.is_ok() || failures >= 3 {
+                                                    break;
+                                                }
+                                                std::thread::sleep(
+                                                    std::time::Duration::from_millis(500),
+                                                );
+                                            }
+                                        }
+                                    }
+                                    // The track plays from the start, so report that.
+                                    let mut guard =
+                                        pending.lock().unwrap_or_else(|p| p.into_inner());
+                                    if ours(&guard) {
+                                        *guard = None;
                                     }
                                 };
                                 match backend.as_ref() {
@@ -3153,6 +3599,12 @@ impl AudioPlayer {
                                             {
                                                 return;
                                             }
+                                            // A failed preroll means an error is on
+                                            // its way; the resume point stays for it
+                                            // to report.
+                                            if ret.is_err() {
+                                                return;
+                                            }
                                             // The seek itself runs on the worker so its
                                             // save/restore of `paused` is ordered with
                                             // Pause and Resume; done here, a Resume
@@ -3172,6 +3624,9 @@ impl AudioPlayer {
                         // Retained only on success: a failed build leaves no
                         // pipeline, and re-issuing a URI that never played would
                         // resume something that was never torn down.
+                        if result.is_err() {
+                            *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                        }
                         if result.is_ok() {
                             current_uri = Some(uri);
                             want_playing = true;
@@ -3248,6 +3703,20 @@ impl AudioPlayer {
                         position_secs,
                         reply,
                     } => {
+                        advanced_at = None;
+                        {
+                            let mut guard =
+                                pending_start.lock().unwrap_or_else(|p| p.into_inner());
+                            if let Some(p) = guard.as_mut().filter(|p| p.seeked_at.is_none()) {
+                                // A resume still prerolling: a seek now would be
+                                // dropped, so move its target instead.
+                                p.secs = position_secs;
+                                drop(guard);
+                                reply.send(Ok(())).ok();
+                                continue;
+                            }
+                            *guard = None;
+                        }
                         // 2b-A3 (detach matrix): a flush seek must NOT detach the
                         // prerolled next branch. Empirically verified on GStreamer
                         // 1.24.2 (python-gi, concat + dual uridecodebin→queue): a
@@ -3280,16 +3749,27 @@ impl AudioPlayer {
                                     .map_err(|e| format!("Seek failed: {e}"))
                             }
                             Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
-                                track_generation += 1;
-                                writer_gen.store(track_generation, Ordering::Release);
-                                direct_alsa_seek(
+                                // Two generations: one makes everything
+                                // queued so far stale, the next is for the
+                                // audio after the flush (set by its probe).
+                                track_generation += 2;
+                                seek_gen.store(track_generation, Ordering::Release);
+                                writer_gen.store(track_generation - 1, Ordering::Release);
+                                let result = direct_alsa_seek(
                                     pipeline,
                                     position_secs,
                                     &paused,
                                     writer_tx.as_ref(),
                                     &frames_written,
                                     &current_sample_rate,
-                                )
+                                );
+                                // No flush came, or the probe already did this.
+                                seek_gen.store(0, Ordering::Release);
+                                writer_gen.fetch_max(track_generation, Ordering::AcqRel);
+                                // Whatever ending was queued is stale now, so
+                                // the track is playing again.
+                                eos.store(false, Ordering::SeqCst);
+                                result
                             }
                             None => Err("No active pipeline".into()),
                         };
@@ -3306,14 +3786,28 @@ impl AudioPlayer {
                             if let Some(PlaybackBackend::DirectAlsa { pipeline, .. }) =
                                 backend.as_ref()
                             {
-                                if let Err(e) = direct_alsa_seek(
+                                // A seek while it prerolled moved the target.
+                                let position_secs = pending_start
+                                    .lock()
+                                    .unwrap_or_else(|p| p.into_inner())
+                                    .take()
+                                    .map_or(position_secs, |p| p.secs);
+                                // As in Seek: the audio from before the
+                                // flush is a generation behind.
+                                track_generation += 1;
+                                seek_gen.store(track_generation, Ordering::Release);
+                                let result = direct_alsa_seek(
                                     pipeline,
                                     position_secs,
                                     &paused,
                                     writer_tx.as_ref(),
                                     &frames_written,
                                     &current_sample_rate,
-                                ) {
+                                );
+                                seek_gen.store(0, Ordering::Release);
+                                writer_gen.fetch_max(track_generation, Ordering::AcqRel);
+                                eos.store(false, Ordering::SeqCst);
+                                if let Err(e) = result {
                                     log::warn!("[audio] resume at {position_secs}s failed: {e}");
                                 }
                             }
@@ -3321,31 +3815,15 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::GetPosition { reply } => {
-                        let pos = match backend.as_ref() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                .query_position::<gst::ClockTime>()
-                                // 2b (C2): under concat (adjust-base=true) query_position
-                                // re-bases per track, so it is already B-relative — no
-                                // offset subtraction needed.
-                                .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
-                                .unwrap_or(0.0),
-                            Some(PlaybackBackend::DirectAlsa { .. }) => {
-                                let frames = frames_written.load(Ordering::Relaxed);
-                                let rate = current_sample_rate.load(Ordering::Relaxed);
-                                if rate > 0 {
-                                    frames as f32 / rate as f32
-                                } else {
-                                    0.0
-                                }
-                            }
-                            None => 0.0,
-                        };
-                        reply.send(Ok(pos)).ok();
+                        reply.send(Ok(position_now!())).ok();
                     }
 
                     AudioCommand::IsFinished { reply } => {
-                        let finished =
-                            eos.load(Ordering::SeqCst) || !has_uri.load(Ordering::SeqCst);
+                        // No pipeline is finished too: a build that failed after
+                        // tearing the previous one down leaves `has_uri` set.
+                        let finished = track_ended!()
+                            || !has_uri.load(Ordering::SeqCst)
+                            || backend.is_none();
                         reply.send(Ok(finished)).ok();
                     }
 
@@ -3499,9 +3977,9 @@ impl AudioPlayer {
                         // Gated on `backend.is_some()`, not on a play/pause flag: a
                         // paused pipeline still holds an open source.
                         //
-                        // `eos` is the one exception: only the terminal EOS sets it
-                        // (an error tears the pipeline down instead), so it means the
-                        // track played to its end. The frontend's `track-finished`
+                        // A track that has ended is the one exception (`eos`, or in
+                        // DirectAlsa the writer having played it out; an error tears
+                        // the pipeline down instead). The frontend's `track-finished`
                         // listener stops it within milliseconds; rebuilding it would
                         // re-open the stream, seek to the duration, EOS again and
                         // emit a second `track-finished` — autoplay starting while
@@ -3526,33 +4004,14 @@ impl AudioPlayer {
                         }
                         let live = backend.as_ref().map(|b| b.pipeline().downgrade());
                         if let (true, Some(live)) = (route_changed, live) {
-                            if eos.load(Ordering::SeqCst) {
+                            if track_ended!() {
                                 let (stop_tx, _stop_rx) = mpsc::channel();
                                 let _ = cmd_tx_worker.send(AudioCommand::Stop {
                                     only: Some(live),
                                     reply: stop_tx,
                                 });
                             } else if let Some(uri) = current_uri.clone() {
-                                // `get_position` cannot be called here — it is an
-                                // `AudioPlayer` method, and this thread is the one
-                                // its reply would have to come back through. This is
-                                // the body of the `GetPosition` arm.
-                                let position_secs = match backend.as_ref() {
-                                    Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                        .query_position::<gst::ClockTime>()
-                                        .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
-                                        .unwrap_or(0.0),
-                                    Some(PlaybackBackend::DirectAlsa { .. }) => {
-                                        let frames = frames_written.load(Ordering::Relaxed);
-                                        let rate = current_sample_rate.load(Ordering::Relaxed);
-                                        if rate > 0 {
-                                            frames as f32 / rate as f32
-                                        } else {
-                                            0.0
-                                        }
-                                    }
-                                    None => 0.0,
-                                };
+                                let position_secs = position_now!();
                                 log::info!(
                                     "[proxy] route changed mid-track: rebuilding at {position_secs:.1}s"
                                 );
@@ -3573,6 +4032,7 @@ impl AudioPlayer {
                                                 serde_json::json!({
                                                     "kind": "playback_error",
                                                     "message": e,
+                                                    "position": position_secs,
                                                 }),
                                             )
                                             .ok();
@@ -3782,7 +4242,11 @@ impl AudioPlayer {
                     // guard makes a double-advance a no-op.
                     AudioCommand::HandleGaplessAdvance => {
                         let promoted = match next_bin.lock().ok().and_then(|mut g| g.take()) {
-                            Some(p) => p,
+                            Some(p) => {
+                                *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                                advanced_at = Some(std::time::Instant::now());
+                                p
+                            }
                             None => {
                                 // Spurious / double advance (e.g. a stray notify, or
                                 // the slot was already taken/cleared). Release the gate
@@ -3863,6 +4327,7 @@ impl AudioPlayer {
                         origin,
                         message,
                         debug,
+                        cause,
                     } => {
                         let Some(errored) = errored.upgrade() else {
                             continue;
@@ -3898,6 +4363,7 @@ impl AudioPlayer {
                                         origin,
                                         message,
                                         debug,
+                                        cause,
                                     });
                                     continue;
                                 } else if slotted {
@@ -3924,6 +4390,10 @@ impl AudioPlayer {
                                 }
                             }
                         };
+                        // Its end of stream left its queue, so concat was playing
+                        // it, whatever the slots say, and that end was held
+                        // back: nothing else will end the track.
+                        let fatal = fatal || cause == ErrorCause::EndedEarly;
                         if fatal {
                             if !tearing_down.load(Ordering::SeqCst) {
                                 let is_busy = message.contains("busy")
@@ -3931,10 +4401,30 @@ impl AudioPlayer {
                                     || message.contains("EBUSY")
                                     || debug.contains("EBUSY");
                                 let kind = if is_busy { "device_busy" } else { "playback_error" };
+                                // Where Play picks up again. Read before the
+                                // teardown below, which leaves nothing to query.
+                                // Right after a gapless advance the query
+                                // still reads the previous track's runtime.
+                                let other_branch = matches!(origin, ErrorOrigin::Branch(id)
+                                    if current_branch.as_ref().is_none_or(|(cur, ..)| *cur != id));
+                                let position = if other_branch
+                                    || advanced_at.is_some_and(|at| {
+                                        at.elapsed() < std::time::Duration::from_secs(3)
+                                    })
+                                {
+                                    0.0
+                                } else {
+                                    position_now!()
+                                };
                                 app_handle
                                     .emit(
                                         "audio-error",
-                                        serde_json::json!({ "kind": kind, "message": message }),
+                                        serde_json::json!({
+                                            "kind": kind,
+                                            "message": message,
+                                            "cause": cause.as_str(),
+                                            "position": position,
+                                        }),
                                     )
                                     .ok();
                             }
@@ -4158,6 +4648,11 @@ fn build_appsink_pipeline(
     writer_gen: Arc<AtomicU64>,
     // Set by teardown before Null, so the appsink stops waiting on the writer.
     sink_closing: Arc<AtomicBool>,
+    // Set by a seek until its flush reaches the appsink: the generation the
+    // audio after the flush belongs to.
+    seek_gen: Arc<AtomicU64>,
+    // The generation the stream was in when its EOS passed the appsink.
+    eos_gen: Arc<AtomicU64>,
     // The ALSA writer's negotiated device format. Its channel count drives the
     // stereo→Nch upmix (mix-matrix) and the capsfilter / appsink channel pin
     // when the DAC exposes only a fixed channel count (> 2).
@@ -4480,6 +4975,51 @@ fn build_appsink_pipeline(
 
     // Pad probe: intercept CAPS events for preemptive ALSA format changes (DASH renegotiation)
     let probe_tx = writer_tx.clone();
+    // A seek marks the audio queued so far stale, which frees the writer's
+    // queue and lets the old stream run on until the seek's flush gets here:
+    // more old audio, and near the end an EOS the seek is about to undo. The
+    // flush is the exact boundary, so the writer moves to the seek's generation
+    // here, and an EOS before it is dropped.
+    if let Some(sink_pad) = appsink.static_pad("sink") {
+        let flush_gen = Arc::clone(&writer_gen);
+        let flush_tx = writer_tx.clone();
+        let flush_closing = Arc::clone(&sink_closing);
+        sink_pad.add_probe(
+            gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::EVENT_FLUSH,
+            move |_pad, info| {
+                match info.event().map(|e| e.type_()) {
+                    Some(gst::EventType::FlushStop) => {
+                        let target = seek_gen.swap(0, Ordering::AcqRel);
+                        if target != 0 {
+                            flush_gen.fetch_max(target, Ordering::AcqRel);
+                            // Old audio written since the seek began.
+                            let mut cmd = WriterCommand::SeekFlush;
+                            while let Err(crossbeam_channel::SendTimeoutError::Timeout(back)) =
+                                flush_tx.send_timeout(cmd, WRITER_SEND_POLL)
+                            {
+                                if flush_closing.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                cmd = back;
+                            }
+                        }
+                    }
+                    Some(gst::EventType::Eos) => {
+                        // Read first: with no seek waiting after this, the
+                        // value is from before any seek that follows, and
+                        // marks this EOS as stale to the watcher.
+                        let generation = flush_gen.load(Ordering::Acquire);
+                        if seek_gen.load(Ordering::Acquire) != 0 {
+                            return gst::PadProbeReturn::Drop;
+                        }
+                        eos_gen.store(generation, Ordering::Release);
+                    }
+                    _ => {}
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+    }
     if let Some(sink_pad) = appsink.static_pad("sink") {
         let output_cell_for_probe = Arc::clone(&output_cell);
         sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
@@ -5604,5 +6144,77 @@ mod proxy_source_tests {
             send_chunk(&tx, test_chunk(1), &closing, WRITER_SEND_POLL),
             Err(gst::FlowError::Error)
         );
+    }
+
+    mod stream_errors {
+        use super::*;
+
+        #[test]
+        fn an_end_of_stream_is_claimed_once_until_a_seek() {
+            let eos = AtomicBool::new(false);
+            let generation = AtomicU64::new(4);
+            assert!(claim_end_of_track(&eos, &generation, 4));
+            // Re-posted by a resume at the end: not a second ending.
+            assert!(!claim_end_of_track(&eos, &generation, 4));
+            // A seek bumps the generation and clears the flag.
+            generation.store(5, Ordering::Release);
+            eos.store(false, Ordering::SeqCst);
+            assert!(claim_end_of_track(&eos, &generation, 5));
+        }
+
+        #[test]
+        fn an_end_of_stream_a_seek_overtook_is_not_the_ending() {
+            let eos = AtomicBool::new(false);
+            let generation = AtomicU64::new(5);
+            assert!(!claim_end_of_track(&eos, &generation, 4));
+            assert!(!eos.load(Ordering::SeqCst));
+            assert!(claim_end_of_track(&eos, &generation, 5));
+        }
+
+        #[test]
+        fn an_end_of_stream_short_of_the_duration_ended_early() {
+            let dur = Some(gst::ClockTime::from_seconds(600));
+            assert!(ended_early(21.0, dur));
+            assert!(!ended_early(599.0, dur));
+            assert!(!ended_early(600.4, dur));
+            assert!(!ended_early(21.0, None));
+            // A 30-second preview that plays out is not early.
+            assert!(!ended_early(29.9, Some(gst::ClockTime::from_seconds(30))));
+        }
+
+        fn element(factory: &str) -> Option<gst::Element> {
+            gst::init().ok()?;
+            gst::ElementFactory::make(factory).build().ok()
+        }
+
+        #[test]
+        fn an_error_from_the_http_source_or_inside_the_demuxer_is_a_stream_error() {
+            for factory in HTTP_SOURCE_FACTORIES {
+                if let Some(src) = element(factory) {
+                    assert!(is_stream_error(Some(src.upcast_ref()), "", ""));
+                }
+            }
+            if let Some(demux) = element("dashdemux") {
+                let bin = demux.downcast::<gst::Bin>().expect("dashdemux is a bin");
+                let inner = element("queue").unwrap();
+                bin.add(&inner).unwrap();
+                assert!(is_stream_error(Some(inner.upcast_ref()), "", ""));
+                assert!(is_stream_error(Some(bin.upcast_ref()), "", ""));
+            }
+        }
+
+        #[test]
+        fn other_errors_are_not_stream_errors() {
+            let sink = element("fakesink").expect("core elements are present");
+            assert!(!is_stream_error(Some(sink.upcast_ref()), "", ""));
+            assert!(!is_stream_error(None, "", ""));
+            if let Some(src) = element("souphttpsrc") {
+                assert!(!is_stream_error(
+                    Some(src.upcast_ref()),
+                    "Internal data stream error.",
+                    "streaming stopped, reason not-negotiated (-4)"
+                ));
+            }
+        }
     }
 }
