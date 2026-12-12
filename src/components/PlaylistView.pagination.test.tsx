@@ -207,6 +207,27 @@ describe("PlaylistView pagination", () => {
     expect(new Set(queued).size).toBe(AVAILABLE);
   });
 
+  it("a load-more on its way when the filter fetches the rest is not fetched twice", async () => {
+    await renderFirstPage();
+    const serve = getPlaylistTracksPage.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    getPlaylistTracksPage.mockImplementationOnce(async (...args) => {
+      await held;
+      return serve(...args);
+    });
+    act(() => void listProps.onLoadMore?.());
+    fireEvent.focus(screen.getByPlaceholderText(/filter playlist/i));
+    // The filter's fetch starts on the next tick, while the load-more is held.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    await act(async () => release());
+
+    await waitFor(() => expect(listProps.hasMore).toBe(false));
+    expect(offsets()).toEqual([0, 100, 200]);
+  });
+
   it("lets Shuffle page to the end with every available track once", async () => {
     const queued = await queuedAfter(/shuffle/i);
     expect(playAllFromSource.mock.calls[0][1]).toMatchObject({ shuffle: true });

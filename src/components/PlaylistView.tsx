@@ -160,6 +160,7 @@ export default function PlaylistView({
   const hasMoreRef = useRef(true);
   const [hasMore, setHasMore] = useState(false);
   const bgFetchingRef = useRef(false);
+  const loadMoreRef = useRef<Promise<void> | null>(null);
   const rawTracksRef = useRef<Track[]>([]);
 
   const RECOMMENDED_TRACKS_LABEL = "Recommended Tracks";
@@ -261,6 +262,8 @@ export default function PlaylistView({
 
     bgFetchingRef.current = true;
     try {
+      // A load-more already on its way would request the same window.
+      if (loadMoreRef.current) await loadMoreRef.current;
       while (hasMoreRef.current && generationRef.current === gen) {
         const at = offsetRef.current;
         const page = await getPlaylistTracksPage(
@@ -289,15 +292,19 @@ export default function PlaylistView({
     } catch (err) {
       console.error("Failed to background-fetch playlist tracks:", err);
     } finally {
-      bgFetchingRef.current = false;
+      // After a re-sort or a new playlist the flag belongs to the new run.
+      if (generationRef.current === gen) bgFetchingRef.current = false;
     }
   }, [playlistId, sortColumn, sortDirection]);
 
   // Manual load-more for infinite scroll
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMoreRef.current || bgFetchingRef.current) return;
+    if (loadMoreRef.current || !hasMoreRef.current || bgFetchingRef.current)
+      return;
     const gen = generationRef.current;
-
+    let done!: () => void;
+    const run = new Promise<void>((resolve) => (done = resolve));
+    loadMoreRef.current = run;
     setLoadingMore(true);
     try {
       const at = offsetRef.current;
@@ -319,9 +326,11 @@ export default function PlaylistView({
     } catch (err) {
       console.error("Failed to load more playlist tracks:", err);
     } finally {
+      if (loadMoreRef.current === run) loadMoreRef.current = null;
+      done();
       setLoadingMore(false);
     }
-  }, [loadingMore, playlistId, sortColumn, sortDirection]);
+  }, [playlistId, sortColumn, sortDirection]);
 
   const tracks = allTracks;
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, onTestFinished, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -198,5 +198,77 @@ describe("FavoritesView pagination", () => {
     ].map((t) => t.id);
     expect(queued).toHaveLength(AVAILABLE);
     expect(new Set(queued).size).toBe(AVAILABLE);
+  });
+
+  it("a load-more on its way when the filter fetches the rest is not fetched twice", async () => {
+    renderView();
+    await waitFor(() => expect(listHasMore).toBe(true));
+    const serve = getFavoriteTracks.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    getFavoriteTracks.mockImplementationOnce(async (...args) => {
+      await held;
+      return serve(...args);
+    });
+    act(() => void listLoadMore?.());
+    fireEvent.focus(screen.getByPlaceholderText(/filter on title/i));
+    // The filter's fetch starts on the next tick, while the load-more is held.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    await act(async () => release());
+
+    await waitFor(() => expect(listHasMore).toBe(false));
+    expect(getFavoriteTracks.mock.calls.map((c) => c[1])).toEqual([
+      0, 100, 200,
+    ]);
+  });
+
+  it("un-loving a loaded track starts the next window one earlier", async () => {
+    const serve = getFavoriteTracks.getMockImplementation()!;
+    onTestFinished(() => void getFavoriteTracks.mockImplementation(serve));
+    // The server's list closes up behind an un-loved track.
+    const removed = new Set<number>();
+    getFavoriteTracks.mockImplementation(async (_u, offset, limit) => {
+      const ids = Array.from({ length: TOTAL }, (_, p) => p + 1).filter(
+        (id) => !removed.has(id),
+      );
+      const items = ids
+        .slice(offset, offset + limit)
+        .filter((id) => !UNAVAILABLE.has(id - 1))
+        .map((id) => ({ id, title: `Track ${id - 1}`, duration: 200 }));
+      return { items, totalNumberOfItems: ids.length, offset, limit };
+    });
+    const store = createStore();
+    store.set(
+      favoriteTrackIdsAtom,
+      new Set(Array.from({ length: TOTAL }, (_, p) => p + 1)),
+    );
+    render(
+      <Provider store={store}>
+        <FavoritesView onBack={() => {}} />
+      </Provider>,
+    );
+    await waitFor(() => expect(listHasMore).toBe(true));
+    removed.add(1);
+    act(() =>
+      store.set(
+        favoriteTrackIdsAtom,
+        (prev) => new Set([...prev].filter((id) => id !== 1)),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^play$/i }));
+    await waitFor(() => expect(playAllFromSource).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const queued = [
+      ...playAllFromSource.mock.calls[0][0],
+      ...appendToQueue.mock.calls.flatMap((c) => c[0]),
+    ].map((t) => t.id);
+    expect(queued).toHaveLength(AVAILABLE - 1);
+    expect(new Set(queued).size).toBe(AVAILABLE - 1);
+    expect(queued).toContain(101);
   });
 });

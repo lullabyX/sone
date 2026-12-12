@@ -257,7 +257,8 @@ describe("PlaylistView remove from playlist", () => {
     act(() => intersections.forEach((cb) => cb([{ isIntersecting: true }])));
     // ...while the filter starts fetching the rest from the same offset.
     fireEvent.focus(filterInput());
-    await waitFor(() => expect(pending).toBe(2));
+    await waitFor(() => expect(pending).toBeGreaterThan(0));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
     await act(async () => {
       pageAt100[0].resolve(undefined);
       pageAt100[1].resolve(undefined);
@@ -266,5 +267,7 @@ describe("PlaylistView remove from playlist", () => {
     await filter("Song 120");
     await waitFor(() => expect(rowsTitled("Song 120")).toHaveLength(1));
     expect(within(rowsTitled("Song 120")[0]).getByText("121")).toBeTruthy();
+    // The filter waits for the scroll's request instead of repeating it.
+    expect(pending).toBe(1);
   });
 });
