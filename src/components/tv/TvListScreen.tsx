@@ -136,8 +136,9 @@ export default function TvListScreen({
       });
       return {
         items: page.items,
-        hasMore: offset + page.items.length < page.totalNumberOfItems,
+        hasMore: page.nextOffset < page.totalNumberOfItems,
         cursor: page.cursor,
+        nextOffset: page.nextOffset,
       };
     },
     [source, store, userId, folderId, sort],

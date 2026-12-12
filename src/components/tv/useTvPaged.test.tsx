@@ -213,3 +213,39 @@ it("loadAll stops at the end or on an error", async () => {
   });
   expect(failing).toHaveBeenCalledTimes(2);
 });
+
+it("steps by a page's nextOffset from the seed on, past an empty window", async () => {
+  const fp = vi
+    .fn<FetchPage<number>>()
+    .mockResolvedValueOnce({ items: [], hasMore: true, nextOffset: 200 })
+    .mockResolvedValueOnce({ items: [3], hasMore: false, nextOffset: 300 });
+  const seed = { items: [1, 2], hasMore: true, nextOffset: 100 };
+  const { result } = renderHook(() => useTvPaged(fp, "k", seed));
+  expect(result.current.offset).toBe(100);
+  await act(() => result.current.loadAll());
+  expect(fp.mock.calls.map((c) => c[0])).toEqual([100, 200]);
+  expect(result.current).toMatchObject({ items: [1, 2, 3], hasMore: false });
+});
+
+it("ends on a page that claims more without moving the offset", async () => {
+  const fp = vi
+    .fn<FetchPage<number>>()
+    .mockResolvedValue({ items: [], hasMore: true, nextOffset: 100 });
+  const seed = { items: [1], hasMore: true, nextOffset: 100 };
+  const { result } = renderHook(() => useTvPaged(fp, "k", seed));
+  await act(() => result.current.loadAll());
+  expect(fp).toHaveBeenCalledTimes(1);
+  expect(result.current.hasMore).toBe(false);
+});
+
+it("shift moves where the next page starts and keeps the rows", async () => {
+  const fp = vi
+    .fn<FetchPage<number>>()
+    .mockResolvedValue({ items: [3], hasMore: false, nextOffset: 199 });
+  const seed = { items: [1, 2], hasMore: true, nextOffset: 100 };
+  const { result } = renderHook(() => useTvPaged(fp, "k", seed));
+  act(() => result.current.shift(-1));
+  expect(result.current).toMatchObject({ items: [1, 2], offset: 99 });
+  await act(() => result.current.loadMore());
+  expect(fp).toHaveBeenLastCalledWith(99, null);
+});

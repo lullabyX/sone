@@ -120,6 +120,8 @@ interface TrackListSpec {
   heart?: boolean;
   /** The first page, or the whole list when there is no `pager`. */
   first: Track[];
+  /** Where the page after `first` starts, for a pager that steps by window. */
+  firstNext?: number;
   total: number;
   pager?: NonNullable<PlayableSource["fetchPage"]>;
   /** Rows to show; tracks it rejects stay loaded but hidden. */
@@ -194,8 +196,8 @@ async function sharpestSquare(id: string): Promise<string> {
   }
 }
 
-/** `rows`: a playlist loads at least that many rows (Infinity: all of
- *  them), so a reload keeps the rows the page had. */
+/** `rows`: a playlist loads every window below that server position
+ *  (Infinity: all of them), so a reload keeps the rows the page had. */
 async function loadList(
   view: ListView,
   userId: number | undefined,
@@ -279,6 +281,7 @@ async function loadList(
         description: details?.description?.trim() || undefined,
         image,
         first,
+        firstNext: PLAYLIST_PAGE_SIZE * (more.length + 1),
         total: page.totalNumberOfItems,
         pager: playlistTracksPager(view.uuid, sort?.order, sort?.direction),
         playlist: details ?? undefined,
@@ -336,6 +339,7 @@ async function loadList(
         // Shown as the heart tile, as in the collection and on the desktop.
         heart: true,
         first: page.items,
+        firstNext: FAVORITE_TRACKS_PAGE_SIZE,
         total: page.totalNumberOfItems,
         pager: favoriteTracksPager(userId, order, direction),
         sort,
@@ -537,11 +541,32 @@ function TrackListPage({
     : viewKey(view);
   const paged = useTvPaged(spec.pager ?? null, pagedKey, {
     items: spec.first,
-    hasMore: !!spec.pager && (spec.hasMore ?? spec.first.length < spec.total),
+    hasMore:
+      !!spec.pager &&
+      (spec.hasMore ?? (spec.firstNext ?? spec.first.length) < spec.total),
+    nextOffset: spec.firstNext,
   });
   useLayoutEffect(() => {
-    keepRows.current = paged.hasMore ? paged.items.length : Infinity;
+    keepRows.current = paged.hasMore ? paged.offset : Infinity;
   });
+  // Un-liking a loaded track moves every later one up a position on the
+  // server, so the next page starts one earlier.
+  const likedIds = useAtomValue(favoriteTrackIdsAtom);
+  const likedBefore = useRef(likedIds);
+  const { shift, hasMore: pagedHasMore, items: pagedItems } = paged;
+  useEffect(() => {
+    const before = likedBefore.current;
+    likedBefore.current = likedIds;
+    if (view.type !== "favorites" || !pagedHasMore) return;
+    const loaded = new Set(pagedItems.map((t) => t.id));
+    let gone = 0;
+    for (const id of before) {
+      if (!likedIds.has(id) && loaded.has(id)) gone++;
+    }
+    if (gone) shift(-gone);
+    // Only a like change moves the offset; new pages don't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [likedIds]);
   const inPlaylist = useMemo(
     () => new Set(paged.items.map((t) => t.id)),
     [paged.items],
