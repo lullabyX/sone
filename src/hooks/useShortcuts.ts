@@ -4,6 +4,7 @@ import {
   shortcutsAtom,
   comboKey,
   keyFromEvent,
+  isTextEditingCombo,
   ACTION_BY_ID,
   type ActionId,
 } from "../lib/shortcuts";
@@ -51,8 +52,7 @@ export function useShortcuts(dispatch: ShortcutDispatch) {
       if (meta?.repeatable === false && e.repeat) return;
 
       const inInput = isField(e.target) || isField(document.activeElement);
-      // Alt-modified combos type nothing, so they stay live inside text fields.
-      if (inInput && !combo.mod && !combo.alt) return;
+      if (inInput && isTextEditingCombo(combo)) return;
 
       const fn = dispatchRef.current[id];
       if (!fn) return;
