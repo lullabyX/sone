@@ -5,6 +5,9 @@ export type TvPage<T> = {
   items: T[];
   hasMore: boolean;
   cursor?: string | null;
+  /** Where the next page starts, for pagers that step by the window they
+   *  request (the server counts positions it leaves out of `items`). */
+  nextOffset?: number;
 };
 
 type FetchPage<T> = (
@@ -47,22 +50,27 @@ function startState<T>(
   return {
     ...base,
     items: seed.items.slice(),
-    offset: seed.items.length,
+    offset: seed.nextOffset ?? seed.items.length,
     cursor: seed.cursor ?? null,
     hasMore: hasFetcher && seed.hasMore,
   };
 }
 
-// An empty page that claims more would make loadAll spin forever.
-const hasMorePages = <T>(page: TvPage<T>) =>
-  page.hasMore && page.items.length > 0;
+const nextOffsetOf = <T>(page: TvPage<T>, offset: number) =>
+  page.nextOffset ?? offset + page.items.length;
+
+// A page that claims more without moving the offset would make loadAll spin
+// forever. An empty window from a pager that steps by window still moves it.
+const hasMorePages = <T>(page: TvPage<T>, offset: number) =>
+  page.hasMore && nextOffsetOf(page, offset) > offset;
 
 /** A list that loads page by page and keeps the rows it has when a later
  *  page fails. Without a `seed` page 0 is fetched; a `null` seed waits; a
  *  seed object is the first page (or the whole list when `fetchPage` is
  *  null). A new `key` or seed content (its `items` array, `hasMore`,
  *  `cursor`) starts over; the wrapper may be rebuilt each render.
- *  `fetchPage` must not filter within a page: offsets count `items`. */
+ *  `fetchPage` must not filter within a page: offsets count `items`, unless
+ *  the page gives its `nextOffset`. */
 export function useTvPaged<T>(
   fetchPage: FetchPage<T> | null,
   key: string,
@@ -127,9 +135,9 @@ export function useTvPaged<T>(
           commit({
             ...startState<T>(undefined, false),
             items: page.items.slice(),
-            offset: page.items.length,
+            offset: nextOffsetOf(page, 0),
             cursor: page.cursor ?? null,
-            hasMore: hasMorePages(page),
+            hasMore: hasMorePages(page, 0),
           });
         } catch (e) {
           if (!run.live) return;
@@ -177,9 +185,9 @@ export function useTvPaged<T>(
           commit({
             ...cur,
             items: cur.items.concat(page.items),
-            offset: cur.offset + page.items.length,
+            offset: cur.offset + nextOffsetOf(page, s.offset) - s.offset,
             cursor: page.cursor ?? null,
-            hasMore: hasMorePages(page),
+            hasMore: hasMorePages(page, s.offset),
             loadingMore: false,
           });
         } catch {
@@ -238,5 +246,15 @@ export function useTvPaged<T>(
     [commit],
   );
 
-  return { ...state, loadMore, loadAll, retry, remove, insert };
+  /** Moves where the next page starts, e.g. when an item before it left
+   *  the server's list while its row stays loaded. */
+  const shift = useCallback(
+    (delta: number) => {
+      const s = stateRef.current;
+      commit({ ...s, offset: s.offset + delta });
+    },
+    [commit],
+  );
+
+  return { ...state, loadMore, loadAll, retry, remove, insert, shift };
 }

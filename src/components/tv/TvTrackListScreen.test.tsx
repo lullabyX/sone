@@ -473,11 +473,31 @@ it("Loved Tracks renders the first page, hides un-liked rows and plays the rest 
   const src = vi.mocked(nav.playSource).mock.lastCall![0];
   expect(src).toMatchObject({
     meta: { type: "favorites", id: "favorites", name: "Loved Tracks" },
-    nextOffset: 3,
+    nextOffset: 99,
     hasMore: true,
   });
   expect(src.include!(c)).toBe(false);
   expect(src.dedupe).toBeUndefined();
+});
+
+it("un-liking a loaded Loved Track starts the next page one earlier", async () => {
+  api.getFavoriteTracks
+    .mockResolvedValueOnce({
+      items: range(30).map((i) => mkTrack(i + 1)),
+      totalNumberOfItems: 250,
+    })
+    .mockResolvedValue({ items: [mkTrack(500)], totalNumberOfItems: 249 });
+  const store = signedIn(42);
+  store.set(favoriteTrackIdsAtom, new Set(range(30).map((i) => i + 1)));
+  renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, { store });
+  await screen.findByText("T25");
+  act(() =>
+    store.set(favoriteTrackIdsAtom, new Set(range(29).map((i) => i + 2))),
+  );
+  act(() => rowButton("T25").focus());
+  await waitFor(() =>
+    expect(api.getFavoriteTracks.mock.calls.map((c) => c[1])).toEqual([0, 99]),
+  );
 });
 
 it("a failing second page keeps the rows, marks loading, and offers a retry", async () => {
@@ -940,6 +960,33 @@ describe("recommendations", () => {
     await act(async () => markPlaylistChanged("p"));
     await waitFor(() => expect(screen.queryByText("T2")).toBeNull());
     expect(document.activeElement).toBe(rowButton("T3"));
+  });
+
+  it("a reload keeps every loaded window when the playlist has gaps", async () => {
+    // Half of each 100-position window is unavailable: 2 windows loaded give
+    // 100 rows but reach position 200.
+    const windowAt = (at: number) => ({
+      items: range(50).map((i) => mkTrack(at + i + 1)),
+      totalNumberOfItems: 300,
+    });
+    playlist(42, [], 300);
+    api.getPlaylistTracksPage.mockImplementation(async (_p, at) =>
+      windowAt(at),
+    );
+    renderTv(<TvTrackListScreen view={{ type: "playlist", uuid: "p" }} />, {
+      store: signedIn(42),
+    });
+    await screen.findByText("T50");
+    act(() => rowButton("T50").focus());
+    await screen.findByText("T150");
+    api.getPlaylistTracksPage.mockClear();
+    await act(async () => markPlaylistChanged("p"));
+    await waitFor(() =>
+      expect(
+        api.getPlaylistTracksPage.mock.calls.map((c) => c[1]).sort(),
+      ).toEqual([0, 100]),
+    );
+    expect(screen.getByText("T150")).toBeTruthy();
   });
 
   it("a removal chosen before that reload lands reloads first", async () => {
@@ -1837,13 +1884,13 @@ describe("filtering Loved Tracks", () => {
     api.getFavoriteTracks
       .mockResolvedValueOnce({
         items: [mkTrack(1, { title: "Blue" }), mkTrack(2)],
-        totalNumberOfItems: 3,
+        totalNumberOfItems: 103,
       })
       .mockResolvedValueOnce({
         items: [
           mkTrack(3, { album: { id: 9, title: "Kind of Blue", cover: "c" } }),
         ],
-        totalNumberOfItems: 3,
+        totalNumberOfItems: 103,
       });
     const store = signedIn(42);
     store.set(favoriteTrackIdsAtom, new Set([1, 2, 3]));
@@ -1874,9 +1921,9 @@ describe("filtering Loved Tracks", () => {
 
   it("a page that adds no visible rows leaves a Load more button", async () => {
     api.getFavoriteTracks
-      .mockResolvedValueOnce({ items: [mkTrack(1)], totalNumberOfItems: 3 })
-      .mockResolvedValueOnce({ items: [mkTrack(2)], totalNumberOfItems: 3 })
-      .mockResolvedValueOnce({ items: [mkTrack(3)], totalNumberOfItems: 3 });
+      .mockResolvedValueOnce({ items: [mkTrack(1)], totalNumberOfItems: 300 })
+      .mockResolvedValueOnce({ items: [mkTrack(2)], totalNumberOfItems: 300 })
+      .mockResolvedValueOnce({ items: [mkTrack(3)], totalNumberOfItems: 300 });
     const store = signedIn(42);
     store.set(favoriteTrackIdsAtom, new Set([1, 3]));
     renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, { store });
@@ -1893,8 +1940,8 @@ describe("filtering Loved Tracks", () => {
 
   it("an empty first page with more to come offers Load more, not the empty text", async () => {
     api.getFavoriteTracks
-      .mockResolvedValueOnce({ items: [mkTrack(1)], totalNumberOfItems: 2 })
-      .mockResolvedValueOnce({ items: [mkTrack(2)], totalNumberOfItems: 2 });
+      .mockResolvedValueOnce({ items: [mkTrack(1)], totalNumberOfItems: 200 })
+      .mockResolvedValueOnce({ items: [mkTrack(2)], totalNumberOfItems: 200 });
     const store = signedIn(42);
     store.set(favoriteTrackIdsAtom, new Set([2]));
     renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, { store });
