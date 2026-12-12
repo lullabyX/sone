@@ -17,6 +17,10 @@ import { currentVideoAtom } from "../atoms/video";
 import { PROXY_SAVED_EVENT } from "../atoms/proxy";
 import type { Track, StreamInfo } from "../types";
 
+/** Re-arm the next track after the current one was rebuilt in place (a fresh
+ *  pipeline holds no next track, while the prediction is unchanged). */
+export const GAPLESS_REARM_EVENT = "sone:gapless-rearm";
+
 export type PendingNext = {
   trackId: number;
   qid: string;
@@ -153,20 +157,25 @@ export function useGaplessPrefetch(
     void refresh();
   }, [refresh]);
 
-  // A proxy save invalidates the slot rather than changing the prediction: the
-  // backend detaches the prerolled branch (it was opened under settings it no
-  // longer holds) and the predicted next track is exactly as it was, so the
-  // dedup in `refresh` would skip the re-arm and leave the gap. Drop the record
-  // of what is armed, then re-arm immediately.
-  const onProxySaved = useCallback(() => {
+  // A proxy save or an in-place replay invalidates the slot rather than
+  // changing the prediction: the backend detaches the prerolled branch (opened
+  // under settings it no longer holds) or builds a fresh pipeline without one,
+  // and the predicted next track is exactly as it was, so the dedup in
+  // `refresh` would skip the re-arm and leave the gap. Drop the record of what
+  // is armed, then re-arm immediately.
+  const onSlotLost = useCallback(() => {
     pendingNextRef.current = null;
     void refresh();
   }, [pendingNextRef, refresh]);
 
   useEffect(() => {
-    window.addEventListener(PROXY_SAVED_EVENT, onProxySaved);
-    return () => window.removeEventListener(PROXY_SAVED_EVENT, onProxySaved);
-  }, [onProxySaved]);
+    window.addEventListener(PROXY_SAVED_EVENT, onSlotLost);
+    window.addEventListener(GAPLESS_REARM_EVENT, onSlotLost);
+    return () => {
+      window.removeEventListener(PROXY_SAVED_EVENT, onSlotLost);
+      window.removeEventListener(GAPLESS_REARM_EVENT, onSlotLost);
+    };
+  }, [onSlotLost]);
 
   useEffect(() => {
     const subs = [

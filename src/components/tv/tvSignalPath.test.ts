@@ -73,6 +73,23 @@ describe("signalTone", () => {
 });
 
 describe("signalPathMenu", () => {
+  it("notes a subscription preview under the verdict", () => {
+    const preview = {
+      url: "",
+      assetPresentation: "PREVIEW",
+      previewReason: "FULL_REQUIRES_SUBSCRIPTION",
+    };
+    expect(signalPathMenu(pristine(), preview, null).verdict!.note).toBe(
+      "30-second preview · Subscription not active",
+    );
+    expect(signalPathMenu(null, preview, null).verdict!.note).toBe(
+      "30-second preview · Subscription not active",
+    );
+    expect(
+      signalPathMenu(pristine(), null, null).verdict!.note,
+    ).toBeUndefined();
+  });
+
   it("lists the stages, read-only, with the quality and DAC on top", () => {
     const menu = signalPathMenu(pristine(), null, null);
     expect(menu.title).toBe("Signal path");
