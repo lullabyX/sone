@@ -136,7 +136,8 @@ export default function LibraryViewAll({
   const hasMoreRef = useRef(true);
   const [hasMoreItems, setHasMoreItems] = useState(false);
   const bgFetchingRef = useRef(false);
-  const cancelledRef = useRef(false);
+  // Bumped on every reload and on unmount; a run whose number is gone stops.
+  const generationRef = useRef(0);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
   const playlistCursorRef = useRef<string | null>(null);
@@ -151,21 +152,21 @@ export default function LibraryViewAll({
     async (
       offset: number,
       limit: number,
+      gen: number,
     ): Promise<{
       items: any[];
       totalNumberOfItems: number;
       nextOffset: number;
-    }> => {
-      if (libraryType === "playlists" && offset === 0)
-        playlistCursorRef.current = null;
+    } | null> => {
       const page = await fetchLibraryPage(libraryType, {
         userId,
         folderId,
         sort: { order: currentSort?.order, direction: currentSort?.direction },
         offset,
         limit,
-        cursor: playlistCursorRef.current,
+        cursor: offset === 0 ? null : playlistCursorRef.current,
       });
+      if (generationRef.current !== gen) return null;
       if (libraryType === "playlists") {
         playlistCursorRef.current = page.cursor;
         playlistApiTotalRef.current = page.apiTotal;
@@ -181,7 +182,7 @@ export default function LibraryViewAll({
 
   // Load first page
   useEffect(() => {
-    cancelledRef.current = false;
+    const gen = ++generationRef.current;
     bgFetchingRef.current = false;
     playlistCursorRef.current = null;
     setItems([]);
@@ -193,8 +194,8 @@ export default function LibraryViewAll({
 
     (async () => {
       try {
-        const page = await fetchPage(0, PAGE_SIZE);
-        if (cancelledRef.current) return;
+        const page = await fetchPage(0, PAGE_SIZE, gen);
+        if (!page) return;
         setItems(page.items);
         setTotalCount(page.totalNumberOfItems);
         offsetRef.current = page.nextOffset;
@@ -203,23 +204,24 @@ export default function LibraryViewAll({
       } catch (err) {
         console.error("Failed to load library items:", err);
       } finally {
-        if (!cancelledRef.current) setLoading(false);
+        if (generationRef.current === gen) setLoading(false);
       }
     })();
 
     return () => {
-      cancelledRef.current = true;
+      generationRef.current++;
     };
   }, [fetchPage]);
 
   // Background fetch remaining
   const fetchRemaining = useCallback(async () => {
     if (bgFetchingRef.current || !hasMoreRef.current) return;
+    const gen = generationRef.current;
     bgFetchingRef.current = true;
     try {
-      while (hasMoreRef.current && !cancelledRef.current) {
-        const page = await fetchPage(offsetRef.current, PAGE_SIZE);
-        if (cancelledRef.current) return;
+      while (hasMoreRef.current && generationRef.current === gen) {
+        const page = await fetchPage(offsetRef.current, PAGE_SIZE, gen);
+        if (!page) return;
         offsetRef.current = page.nextOffset;
         hasMoreRef.current = page.nextOffset < page.totalNumberOfItems;
         const more = hasMoreRef.current;
@@ -250,17 +252,18 @@ export default function LibraryViewAll({
     } catch (err) {
       console.error("Failed to background-fetch library items:", err);
     } finally {
-      bgFetchingRef.current = false;
+      if (generationRef.current === gen) bgFetchingRef.current = false;
     }
   }, [fetchPage, libraryType]);
 
   // Load more (infinite scroll trigger)
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMoreRef.current || bgFetchingRef.current) return;
+    const gen = generationRef.current;
     setLoadingMore(true);
     try {
-      const page = await fetchPage(offsetRef.current, PAGE_SIZE);
-      if (cancelledRef.current) return;
+      const page = await fetchPage(offsetRef.current, PAGE_SIZE, gen);
+      if (!page) return;
       setItems((prev) => {
         if (libraryType === "playlists") {
           const seen = new Set((prev as PlaylistOrFolder[]).map(getItemKey));

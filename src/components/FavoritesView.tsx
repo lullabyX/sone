@@ -103,7 +103,16 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
   const [hasMore, setHasMore] = useState(false);
 
   const bgFetchingRef = useRef(false);
+  const loadMoreRef = useRef<Promise<void> | null>(null);
   const rawTracksRef = useRef<Track[]>([]);
+  // A love appears once, so a window that overlaps what is loaded adds nothing.
+  const appendRaw = (items: Track[]) => {
+    const seen = new Set(rawTracksRef.current.map((t) => t.id));
+    rawTracksRef.current = [
+      ...rawTracksRef.current,
+      ...items.filter((t) => !seen.has(t.id)),
+    ];
+  };
 
   const handleSort = useCallback(
     (column: string | null, direction: "ASC" | "DESC" | null) => {
@@ -304,6 +313,8 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
 
     bgFetchingRef.current = true;
     try {
+      // A load-more already on its way would request the same window.
+      if (loadMoreRef.current) await loadMoreRef.current;
       while (hasMoreRef.current && generationRef.current === gen) {
         const page = await getFavoriteTracks(
           userId,
@@ -316,7 +327,7 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
 
         const newItems = page.items;
         offsetRef.current += FAVORITE_TRACKS_PAGE_SIZE;
-        rawTracksRef.current = [...rawTracksRef.current, ...newItems];
+        appendRaw(newItems);
         hasMoreRef.current = offsetRef.current < page.totalNumberOfItems;
         const more = hasMoreRef.current;
         startTransition(() => {
@@ -331,16 +342,20 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
     } catch (err) {
       console.error("Failed to background-fetch favorites:", err);
     } finally {
-      bgFetchingRef.current = false;
+      // After a re-sort the flag belongs to the new run.
+      if (generationRef.current === gen) bgFetchingRef.current = false;
     }
   }, [authTokens?.user_id, sortColumn, sortDirection]);
 
   // Manual load-more (infinite scroll trigger) — also kicks off full background fetch
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMoreRef.current) return;
+    if (loadMoreRef.current || !hasMoreRef.current) return;
     if (bgFetchingRef.current) return; // background fetch already running
 
     const gen = generationRef.current;
+    let done!: () => void;
+    const run = new Promise<void>((resolve) => (done = resolve));
+    loadMoreRef.current = run;
     setLoadingMore(true);
     try {
       const userId = authTokens?.user_id;
@@ -359,15 +374,30 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
       });
       setTotalTracks(page.totalNumberOfItems);
       offsetRef.current += FAVORITE_TRACKS_PAGE_SIZE;
-      rawTracksRef.current = [...rawTracksRef.current, ...page.items];
+      appendRaw(page.items);
       hasMoreRef.current = offsetRef.current < page.totalNumberOfItems;
       setHasMore(hasMoreRef.current);
     } catch (err) {
       console.error("Failed to load more favorites:", err);
     } finally {
+      if (loadMoreRef.current === run) loadMoreRef.current = null;
+      done();
       setLoadingMore(false);
     }
-  }, [loadingMore, authTokens?.user_id, sortColumn, sortDirection]);
+  }, [authTokens?.user_id, sortColumn, sortDirection]);
+
+  // Un-loving a loaded track moves every later one up a position on the
+  // server, so the next window starts one earlier (as a playlist removal does).
+  const lovedIdsRef = useRef(favoriteTrackIds);
+  useEffect(() => {
+    const before = lovedIdsRef.current;
+    lovedIdsRef.current = favoriteTrackIds;
+    if (!hasMoreRef.current) return;
+    const loaded = new Set(rawTracksRef.current.map((t) => t.id));
+    for (const id of before) {
+      if (!favoriteTrackIds.has(id) && loaded.has(id)) offsetRef.current -= 1;
+    }
+  }, [favoriteTrackIds]);
 
   // Filter out unfavorited tracks in real-time
   const tracks = useMemo(
