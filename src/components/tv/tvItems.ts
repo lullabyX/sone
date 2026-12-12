@@ -28,6 +28,7 @@ import {
   getRewindYear,
   getTrackArtistDisplay,
   isExternalDeepLink,
+  getTaskUrl,
   isMagazineItem,
   isMyTracksItem,
   isRewindItem,
@@ -266,6 +267,18 @@ function toTvEntry(
       image: year ? getRewindCoverUrl(year, imageSize) : "",
       icon: year ? undefined : "link",
       action: { kind: "showLink", url, title },
+    };
+  }
+
+  const taskUrl = getTaskUrl(item);
+  if (taskUrl) {
+    return {
+      key: `url:${taskUrl}`,
+      title,
+      subtitle,
+      image: "",
+      icon: "link",
+      action: { kind: "showLink", url: taskUrl, title },
     };
   }
 

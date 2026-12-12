@@ -2,6 +2,7 @@ import type { SignalPath } from "../../atoms/playback";
 import type { StreamInfo, Track } from "../../types";
 import { signalSummary } from "../signal-path/flow";
 import { dacDisplayName } from "../signal-path/types";
+import { isSubscriptionPreview, PREVIEW_NOTE } from "../../lib/previewNotice";
 import type {
   TvMenuItem,
   TvMenuSpec,
@@ -75,6 +76,15 @@ function verdictFor(
   };
 }
 
+function withPreviewNote(
+  verdict: TvMenuVerdict,
+  streamInfo: StreamInfo | null,
+): TvMenuVerdict {
+  return isSubscriptionPreview(streamInfo)
+    ? { ...verdict, note: PREVIEW_NOTE }
+    : verdict;
+}
+
 /** The Signal path rail: the stages the audio passes through, on a cable
  *  that turns amber (or red, when audio bits are lost) after each change. */
 export function signalPathMenu(
@@ -92,7 +102,7 @@ export function signalPathMenu(
       title: "Signal path",
       subtitle,
       image,
-      verdict: verdictFor(sp, streamInfo, 0, 0),
+      verdict: withPreviewNote(verdictFor(sp, streamInfo, 0, 0), streamInfo),
       items: [],
     };
   }
@@ -136,7 +146,10 @@ export function signalPathMenu(
     title: "Signal path",
     subtitle,
     image,
-    verdict: verdictFor(sp, streamInfo, lossyCount, alteredCount),
+    verdict: withPreviewNote(
+      verdictFor(sp, streamInfo, lossyCount, alteredCount),
+      streamInfo,
+    ),
     items,
   };
 }

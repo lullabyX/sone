@@ -86,9 +86,10 @@ pub async fn resolve_play_uri(
     };
 
     log::debug!(
-        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}",
+        "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}, presentation={:?}, previewReason={:?}",
         track_id, stream_info.audio_quality, stream_info.bit_depth, stream_info.sample_rate,
-        stream_info.codec, stream_info.manifest.is_some()
+        stream_info.codec, stream_info.manifest.is_some(), stream_info.asset_presentation,
+        stream_info.preview_reason
     );
 
     // Capture the actual served attributes for TIDAL play-reporting.
@@ -125,6 +126,14 @@ pub async fn resolve_play_uri(
         // BTS: direct URL.
         stream_info.url.clone()
     };
+
+    if stream_info
+        .asset_presentation
+        .as_deref()
+        .is_some_and(|p| p != "FULL")
+    {
+        crate::audio::note_partial_stream(&uri);
+    }
 
     // Select replay gain + peak based on playback context (album vs mixed queue)
     let (selected_rg, selected_peak) = if use_track_gain {
@@ -198,6 +207,7 @@ pub async fn play_tidal_track(
     state: State<'_, AppState>,
     track_id: u64,
     use_track_gain: bool,
+    start_secs: Option<f32>,
 ) -> Result<StreamInfo, SoneError> {
     let (stream_info, uri, norm_gain, rg, peak, is_dash) =
         resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
@@ -224,7 +234,7 @@ pub async fn play_tidal_track(
     let player = state.audio_player.clone();
     tokio::task::spawn_blocking(move || {
         player.set_normalization_gain(norm_gain)?;
-        player.play_url(&uri, None)
+        player.play_url(&uri, start_secs)
     })
         .await
         .map_err(|e| SoneError::Audio(e.to_string()))?

@@ -26,6 +26,11 @@ import {
 import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getProxyBlockedReason } from "../lib/errorUtils";
+import {
+  setResumePoint,
+  clearResumePoint,
+  noteAudioError,
+} from "../lib/playbackPosition";
 import type { TidalVideo, Track } from "../types";
 
 // playNext drives the audio backend through invoke(); stub it so play_tidal_track
@@ -980,5 +985,132 @@ describe("tracks greyed out by their metadata", () => {
     expect(
       screen.getByText("Multiple tracks failed to play — stopped"),
     ).toBeTruthy();
+  });
+});
+
+describe("Play after a playback error", () => {
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    clearResumePoint();
+    vi.mocked(invoke).mockClear();
+    playResult = () => Promise.resolve({});
+  });
+
+  const playCalls = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "play_tidal_track")
+      .map(([, args]) => args as { startSecs?: number | null } | undefined);
+
+  it("resumes the track where the error stopped it, once", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    setResumePoint(1, 42);
+    await act(() => result.current.resumeTrack());
+    expect(playCalls()).toEqual([
+      expect.objectContaining({ trackId: 1, startSecs: 42 }),
+    ]);
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("notify_track_resumed");
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith(
+      "notify_track_started",
+      expect.anything(),
+    );
+
+    await act(() => result.current.resumeTrack());
+    expect(playCalls()[1]).toEqual(
+      expect.objectContaining({ trackId: 1, startSecs: null }),
+    );
+  });
+
+  it("keeps the resume point when the play fails", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    setResumePoint(1, 42);
+    playResult = () => Promise.reject({ kind: "Network", message: "down" });
+    await act(() => result.current.resumeTrack());
+    playResult = () => Promise.resolve({});
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([42, 42]);
+  });
+
+  it("a seek while stopped moves where Play resumes", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    setResumePoint(1, 42);
+    vi.mocked(invoke).mockImplementationOnce(() =>
+      Promise.reject("No active pipeline"),
+    );
+    await act(() => result.current.seekTo(70));
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([70]);
+  });
+
+  it("an error that beats the play reply keeps its resume point and stays stopped", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    setResumePoint(1, 42);
+    playResult = () => {
+      noteAudioError();
+      setResumePoint(1, 43);
+      return Promise.resolve({});
+    };
+    await act(() => result.current.resumeTrack());
+    expect(store.get(isPlayingAtom)).toBe(false);
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("notify_track_resumed");
+    playResult = () => Promise.resolve({});
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([42, 43]);
+  });
+
+  it("a seek while Play fetches the stream lands after it", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    setResumePoint(1, 42);
+    playResult = async () => {
+      vi.mocked(invoke).mockImplementationOnce(() =>
+        Promise.reject("No active pipeline"),
+      );
+      await result.current.seekTo(70);
+      return {};
+    };
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([42]);
+    // The first, refused while there was no pipeline; then the one after Play.
+    const seeks = vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "seek_track");
+    expect(seeks).toEqual([
+      ["seek_track", { positionSecs: 70 }],
+      ["seek_track", { positionSecs: 70 }],
+    ]);
+  });
+
+  it("Next that stops the track ends the listen, so Play starts over", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    store.set(queueAtom, [track({ id: 2 })]);
+    setResumePoint(1, 42);
+    playResult = () => Promise.reject({ kind: "Network", message: "down" });
+    await act(() => result.current.playNext({ explicit: true }));
+    playResult = () => Promise.resolve({});
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    vi.mocked(invoke).mockClear();
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([null]);
+  });
+
+  it("starts from the top for another track, the first second, or the last two", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1, duration: 100 }));
+    for (const [id, secs] of [
+      [2, 42],
+      [1, 0.5],
+      [1, 98.5],
+    ]) {
+      setResumePoint(id, secs);
+      await act(() => result.current.resumeTrack());
+    }
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([null, null, null]);
   });
 });

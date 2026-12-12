@@ -99,8 +99,10 @@ import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
 import { useFullscreenEscape } from "../hooks/useFullscreenEscape";
 import { useIdleInhibit } from "../hooks/useIdleInhibit";
 import { useToast } from "../contexts/ToastContext";
+import { nextPreviewNotice, showPreviewToast } from "../lib/previewNotice";
 import {
   checkNetworkError,
+  markNetworkErrorShown,
   savePlaybackQueue,
   loadPlaybackQueue,
   getHomePage,
@@ -149,6 +151,9 @@ import {
   destroyPositionInterpolator,
   notifySeek,
   getInterpolatedPosition,
+  setResumePoint,
+  clearResumePoint,
+  noteAudioError,
 } from "../lib/playbackPosition";
 
 const PLAYBACK_STATE_KEY = "sone.playback-state.v1";
@@ -286,6 +291,19 @@ export function AppInitializer() {
         if (info.available) store.set(updateToastSeenAtom, next);
       })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ================================================================
+  //  PREVIEW NOTICE — the stream is a 30s preview (subscription inactive)
+  // ================================================================
+  useEffect(() => {
+    let armed = true;
+    return store.sub(streamInfoAtom, () => {
+      const step = nextPreviewNotice(store.get(streamInfoAtom), armed);
+      armed = step.armed;
+      if (step.show) showPreviewToast(showToast);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1007,11 +1025,12 @@ export function AppInitializer() {
 
   // ================================================================
   //  AUTO-PLAY next track when current finishes
-  //  Listens for the "track-finished" Tauri event emitted by the GStreamer
-  //  bus thread on EOS only (errors emit "audio-error" instead).
+  //  Listens for the "track-finished" Tauri event the audio thread emits on
+  //  the pipeline's end of stream (errors emit "audio-error" instead).
   // ================================================================
   useEffect(() => {
     const unlisten = listen("track-finished", () => {
+      clearResumePoint();
       store.set(streamInfoAtom, null);
       playNext();
     });
@@ -1049,17 +1068,50 @@ export function AppInitializer() {
   //  Async GStreamer bus errors (device busy, pipeline failures, etc.)
   // ================================================================
   useEffect(() => {
-    const unlisten = listen<{ kind: string; message?: string }>(
+    const unlisten = listen<{
+      kind: string;
+      message?: string;
+      cause?: "network" | "ended_early" | "other";
+      position?: number;
+    }>(
       "audio-error",
       (event) => {
+        noteAudioError();
         store.set(isPlayingAtom, false);
-        const { kind, message } = event.payload;
+        const { kind, message, cause, position } = event.payload;
         if (kind === "device_disconnected" || kind === "playback_error") {
           store.set(streamInfoAtom, null);
+        }
+        const track = store.get(currentTrackAtom);
+        if (typeof position === "number" && track) {
+          setResumePoint(track.id, position);
+          invoke("notify_track_paused").catch(() => {});
         }
         if (kind === "device_busy") {
           showToast(
             "Audio device is busy — close other apps using it",
+            "error",
+          );
+        } else if (
+          kind === "playback_error" &&
+          (cause === "network" || cause === "ended_early")
+        ) {
+          // The requests that fail alongside the stream would follow this
+          // with a generic network toast saying the same thing.
+          markNetworkErrorShown();
+          showToast(
+            store.get(proxySettingsAtom).enabled
+              ? "Playback stopped \u2014 check your proxy settings"
+              : "Playback stopped \u2014 the stream was interrupted",
+            "error",
+          );
+        } else if (
+          kind === "playback_error" &&
+          cause === "other" &&
+          (!message || message.startsWith("Internal data stream error"))
+        ) {
+          showToast(
+            "Playback stopped \u2014 this track couldn't be played",
             "error",
           );
         } else {
@@ -1181,6 +1233,7 @@ export function AppInitializer() {
     });
     const unlistenMprisStop = listen("mpris:stop", () => {
       cancelPendingResume();
+      clearResumePoint();
       invoke("stop_track").catch(() => {});
       store.set(isPlayingAtom, false);
     });

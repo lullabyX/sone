@@ -48,7 +48,13 @@ import {
   notifySeek,
   getInterpolatedPosition,
   markPlaybackLoading,
+  clearResumePoint,
+  peekResumePoint,
+  moveResumePoint,
+  audioErrorCount,
+  currentResumePoint,
 } from "../lib/playbackPosition";
+import { GAPLESS_REARM_EVENT } from "./useGaplessPrefetch";
 import {
   isRateLimitedError,
   isTrackUnavailable,
@@ -191,13 +197,20 @@ async function invokePlayWithRetry(
   trackId: number,
   useTrackGain: boolean,
   onFirstRetry: () => void,
+  startSecs?: number,
 ): Promise<StreamInfo> {
   for (let attempt = 0; attempt <= DEVICE_MAX_RETRIES; attempt++) {
     try {
-      return await invoke<StreamInfo>("play_tidal_track", {
+      const before = currentResumePoint();
+      const info = await invoke<StreamInfo>("play_tidal_track", {
         trackId,
         useTrackGain,
+        startSecs: startSecs ?? null,
       });
+      // Changed meanwhile: an error that beat the reply set one for this very
+      // play, or a seek moved it, which the caller applies.
+      if (currentResumePoint() === before) clearResumePoint();
+      return info;
     } catch (err: unknown) {
       if (isDeviceBusy(err) && attempt < DEVICE_MAX_RETRIES) {
         if (attempt === 0) onFirstRetry();
@@ -454,6 +467,7 @@ export function usePlaybackActions() {
             // The 429 hit before the pipeline was touched, so the old track is
             // still playing; stopping it emits no track-finished.
             void invoke("stop_track").catch(() => {});
+            clearResumePoint();
             scheduleRateLimitResume(error, track, {
               contextFirst: opts.contextFirst,
             });
@@ -527,8 +541,12 @@ export function usePlaybackActions() {
 
       const isFinished = await invoke<boolean>("is_track_finished");
       if (isFinished) {
-        // Replaying a finished track from the top: gate interpolation so the bar
-        // doesn't show the stale end position during the reload.
+        // Where an error stopped the track, if it did; otherwise a replay of a
+        // finished track from the top.
+        const startSecs = peekResumePoint(track.id, track.duration);
+        const errors = audioErrorCount();
+        // Gate interpolation so the bar doesn't show the stale position
+        // during the reload.
         markPlaybackLoading(true);
         const info = await invokePlayWithRetry(
           track.id,
@@ -537,19 +555,39 @@ export function usePlaybackActions() {
             store.set(isPlayingAtom, false);
             showToast("Preparing exclusive audio…", "info");
           },
+          startSecs,
         );
+        // It failed already: the error has said so and stopped it.
+        if (audioErrorCount() !== errors) {
+          markPlaybackLoading(false);
+          return;
+        }
         store.set(streamInfoAtom, info);
-        // Replay starts at 0; clears the load gate and re-emits to the miniplayer.
-        notifySeek(0);
+        // Seeked while the stream was being fetched: go there instead.
+        let at = startSecs ?? 0;
+        const moved = currentResumePoint();
+        clearResumePoint();
+        if (moved?.trackId === track.id) {
+          at = moved.secs;
+          await invoke("seek_track", { positionSecs: at }).catch(() => {});
+        }
+        // Clears the load gate and re-emits to the miniplayer.
+        notifySeek(at);
+        window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
 
-        // Notify backend so the replay is scrobbled
-        invoke("notify_track_started", {
-          payload: buildTrackStartedPayload(
-            track,
-            true,
-            store.get(playbackSourceAtom),
-          ),
-        }).catch(() => {});
+        if (startSecs !== undefined) {
+          // The same listen, carried on from where it stopped.
+          invoke("notify_track_resumed").catch(() => {});
+        } else {
+          // Notify backend so the replay is scrobbled
+          invoke("notify_track_started", {
+            payload: buildTrackStartedPayload(
+              track,
+              true,
+              store.get(playbackSourceAtom),
+            ),
+          }).catch(() => {});
+        }
       } else {
         await invoke("resume_track");
       }
@@ -615,6 +653,7 @@ export function usePlaybackActions() {
   const advanceToTrack = useCallback(
     (track: Track, info: StreamInfo) => {
       ++playGenerationRef.current; // abort any in-flight playTrack writes
+      clearResumePoint();
       const stamped = ensureQid(normalizeTrack(track));
       preloadImage(getTidalImageUrl(stamped.album?.cover, 640));
       preloadImage(getTidalImageUrl(stamped.album?.cover, 1280));
@@ -761,9 +800,16 @@ export function usePlaybackActions() {
       await invoke("seek_track", { positionSecs });
       notifySeek(positionSecs);
     } catch (error) {
+      // Stopped by an error: Play resumes where the bar was moved to.
+      const track = store.get(currentTrackAtom);
+      if (track && currentResumePoint()?.trackId === track.id) {
+        moveResumePoint(track.id, positionSecs);
+        notifySeek(positionSecs);
+        return;
+      }
       console.error("Failed to seek:", error);
     }
-  }, []);
+  }, [store]);
 
   const addToQueue = useCallback(
     (track: Track, source?: ManualTrackSource) => {
@@ -994,6 +1040,7 @@ export function usePlaybackActions() {
               store.set(isPlayingAtom, true);
               // Restart from 0; clears the load gate and re-emits to the miniplayer.
               notifySeek(0);
+              window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
               invoke("notify_track_started", {
                 payload: buildTrackStartedPayload(
                   current,
@@ -1028,8 +1075,10 @@ export function usePlaybackActions() {
           }
         }
 
-        // Stop old pipeline to prevent stale track-finished events
+        // Stop old pipeline to prevent stale track-finished events. It also
+        // ends the listen, so there is nothing left to resume.
         await invoke("stop_track").catch(() => {});
+        clearResumePoint();
 
         // Skip-loop helpers (issue #71). Counter resets on explicit user skip
         // so mashing Next across removed tracks never trips the cap. Only real
@@ -1342,15 +1391,24 @@ export function usePlaybackActions() {
     try {
       const pos = getInterpolatedPosition();
       if (pos > 3) {
-        await seekTo(0);
+        try {
+          await invoke("seek_track", { positionSecs: 0 });
+        } catch {
+          // No pipeline (stopped, or torn down after an error): there is
+          // nothing to rewind, and Play restarts the track from the top.
+        }
+        clearResumePoint();
+        notifySeek(0);
         return;
       }
 
       // Explicit user action — clear the skip-loop counter.
       store.set(consecutiveFailCountAtom, 0);
 
-      // Stop old pipeline to prevent stale track-finished events
+      // Stop old pipeline to prevent stale track-finished events. It also
+      // ends the listen, so there is nothing left to resume.
       await invoke("stop_track").catch(() => {});
+      clearResumePoint();
 
       // Mutual exclusion: clear any background video. If the resolved previous
       // item is itself a video, startVideoSession (below) re-establishes these.

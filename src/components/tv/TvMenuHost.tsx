@@ -1346,6 +1346,11 @@ function MenuVerdict({ verdict }: { verdict: TvMenuVerdict }) {
           {verdict.facts}
         </div>
       )}
+      {verdict.note && (
+        <div className="mt-[0.33rem] text-[0.8rem] font-semibold text-th-error">
+          {verdict.note}
+        </div>
+      )}
     </div>
   );
 }

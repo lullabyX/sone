@@ -19,6 +19,7 @@ import {
   isRewindItem,
   getRewindYear,
   getRewindCoverUrl,
+  getTaskUrl,
 } from "./itemHelpers";
 
 describe("getTrackPrimaryArtist", () => {
@@ -563,5 +564,42 @@ describe("getArtistAlbumSubtitle", () => {
 
   it("returns undefined without a release date so the default subtitle is used", () => {
     expect(getArtistAlbumSubtitle(own({ type: "ALBUM" }), 42)).toBeUndefined();
+  });
+});
+
+describe("getTaskUrl", () => {
+  const task = (url: string, type = "APP_NAVIGATION") => ({
+    _itemType: "TASK",
+    title: "t",
+    actions: [{ type, url, variant: "PRIMARY", title: "" }],
+  });
+
+  it("opens pick-artists on the web", () => {
+    expect(getTaskUrl(task("tidal://pick-artists"))).toBe(
+      "https://tidal.com/pick-artists",
+    );
+  });
+
+  it("opens the migration offer instead of the API endpoint", () => {
+    expect(
+      getTaskUrl(
+        task(
+          "https://api.tidal.com/v2/onboarding/tmm/migration",
+          "EXTERNAL_URL",
+        ),
+      ),
+    ).toBe(
+      "https://offer.tidal.com/playlist/migration/26180fa2974a442282303354c30853f3",
+    );
+  });
+
+  it("ignores unknown tasks and non-task items", () => {
+    expect(getTaskUrl(task("tidal://something-else"))).toBeUndefined();
+    expect(
+      getTaskUrl({
+        _itemType: "DEEP_LINK",
+        actions: [{ url: "tidal://pick-artists" }],
+      }),
+    ).toBeUndefined();
   });
 });
