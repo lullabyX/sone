@@ -215,6 +215,10 @@ svg[stroke-width="3"] {
   animation: barBounce 1s ease-in-out infinite;
 }
 
+[data-offscreen] .playing-bar {
+  animation-play-state: paused;
+}
+
 /* Adaptive card scroll — cards fill container exactly, scroll-snap for paging */
 .card-scroll {
   container-type: inline-size;

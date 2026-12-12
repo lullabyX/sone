@@ -41,9 +41,14 @@ import { maximizedPlayerAtom } from "../atoms/ui";
 import { updateInfoAtom } from "../atoms/updates";
 import {
   bitPerfectAtom,
+  currentTrackAtom,
+  isPlayingAtom,
   preMuteVolumeAtom,
+  queueAtom,
   volumeAtom,
 } from "../atoms/playback";
+import { proxySettingsAtom } from "../atoms/proxy";
+import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
 
@@ -187,5 +192,58 @@ describe("network error toast", () => {
   it("stays away in TV mode, where each screen says so itself", async () => {
     await raise(true);
     expect(screen.queryByText(/Network error/)).toBeNull();
+  });
+});
+
+describe("a stream that ended early", () => {
+  const track = (id: number) =>
+    ({ id, title: `t${id}`, duration: 660, artist: { id: 1, name: "a" } }) as never;
+
+  const endEarly = async (proxy: boolean) => {
+    const store = createStore();
+    store.set(proxySettingsAtom, {
+      ...store.get(proxySettingsAtom),
+      enabled: proxy,
+    });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    store.set(currentTrackAtom, track(1));
+    store.set(queueAtom, [track(2)]);
+    store.set(isPlayingAtom, true);
+    vi.mocked(invoke).mockClear();
+    await act(async () =>
+      handlers["audio-error"]({
+        payload: {
+          kind: "playback_error",
+          message: "Stream ended early at 21.0s of 660.0s",
+          cause: "ended_early",
+          position: 21,
+        },
+      }),
+    );
+    return store;
+  };
+
+  afterEach(() => clearResumePoint());
+
+  it("stops with the interrupted toast and keeps the position, without moving on", async () => {
+    const store = await endEarly(false);
+    expect(screen.getByText(/the stream was interrupted/)).toBeTruthy();
+    expect(currentResumePoint()).toEqual({ trackId: 1, secs: 21 });
+    expect(store.get(isPlayingAtom)).toBe(false);
+    const commands = vi.mocked(invoke).mock.calls.map(([c]) => c);
+    expect(commands).toContain("notify_track_paused");
+    expect(commands).not.toContain("play_tidal_track");
+  });
+
+  it("points at the proxy when one is on", async () => {
+    await endEarly(true);
+    expect(screen.getByText(/check your proxy settings/)).toBeTruthy();
   });
 });

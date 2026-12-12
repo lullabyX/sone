@@ -4,6 +4,10 @@ import { atomWithStorage } from "jotai/utils";
 export const drawerOpenAtom = atom(false);
 export const drawerTabAtom = atom<string>("queue");
 export const maximizedPlayerAtom = atom(false);
+/** The drawer stays mounted while closed; this says whether anyone can see it. */
+export const drawerShowingAtom = atom(
+  (get) => get(drawerOpenAtom) && !get(maximizedPlayerAtom),
+);
 export const maximizedLyricsAtom = atom(false);
 export const sidebarCollapsedAtom = atom(false);
 export const miniplayerOpenAtom = atom(false);
