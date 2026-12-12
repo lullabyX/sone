@@ -83,6 +83,61 @@ describe("useShortcuts", () => {
     input.remove();
   });
 
+  it("leaves Ctrl+arrow word jumps to a focused text field", () => {
+    const nextTrack = vi.fn();
+    const prevTrack = vi.fn();
+    const volumeUp = vi.fn();
+    mount({ nextTrack, prevTrack, volumeUp });
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+
+    pressIn(input, { code: "ArrowRight", ctrlKey: true });
+    pressIn(input, { code: "ArrowLeft", ctrlKey: true, shiftKey: true });
+    pressIn(input, { code: "ArrowUp", ctrlKey: true });
+    expect(nextTrack).not.toHaveBeenCalled();
+    expect(prevTrack).not.toHaveBeenCalled();
+    expect(volumeUp).not.toHaveBeenCalled();
+
+    input.remove();
+    press({ code: "ArrowRight", ctrlKey: true });
+    expect(nextTrack).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a rebound clipboard combo to a focused text field", () => {
+    const likeToggle = vi.fn();
+    mount(
+      { likeToggle },
+      {
+        ...DEFAULT_BINDINGS,
+        likeToggle: { code: "KeyV", mod: true, shift: false, alt: false },
+      },
+    );
+
+    const input = document.createElement("textarea");
+    document.body.appendChild(input);
+    input.focus();
+    pressIn(input, { code: "KeyV", ctrlKey: true });
+    expect(likeToggle).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  it("keeps app-level Ctrl combos live in a text field", () => {
+    const focusSearch = vi.fn();
+    const closeWindow = vi.fn();
+    mount({ focusSearch, closeWindow });
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    pressIn(input, { code: "KeyK", ctrlKey: true });
+    pressIn(input, { code: "KeyW", ctrlKey: true });
+    expect(focusSearch).toHaveBeenCalledTimes(1);
+    expect(closeWindow).toHaveBeenCalledTimes(1);
+    input.remove();
+  });
+
   it("dispatches a fixed action on its default even when storage moved it", () => {
     const refreshData = vi.fn();
     mount(
