@@ -377,6 +377,16 @@ pub async fn get_playback_position(state: State<'_, AppState>) -> Result<f32, So
         .map_err(SoneError::Audio)
 }
 
+// Lets a reloaded webview pick up audio that kept playing in the backend.
+#[tauri::command]
+pub async fn is_audio_playing(state: State<'_, AppState>) -> Result<bool, SoneError> {
+    let player = state.audio_player.clone();
+    tokio::task::spawn_blocking(move || player.is_playing())
+        .await
+        .map_err(|e| SoneError::Audio(e.to_string()))?
+        .map_err(SoneError::Audio)
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Result<(), SoneError> {
     log::debug!("[seek_track]: position_secs={:.1}", position_secs);

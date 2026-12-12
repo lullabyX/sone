@@ -2293,6 +2293,9 @@ enum AudioCommand {
     IsFinished {
         reply: Reply<Result<bool, String>>,
     },
+    IsPlaying {
+        reply: Reply<Result<bool, String>>,
+    },
     SetExclusiveMode {
         enabled: bool,
         device: Option<String>,
@@ -3827,6 +3830,21 @@ impl AudioPlayer {
                         reply.send(Ok(finished)).ok();
                     }
 
+                    AudioCommand::IsPlaying { reply } => {
+                        let pipeline = match backend.as_ref() {
+                            Some(PlaybackBackend::Normal { pipeline, .. })
+                            | Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => Some(pipeline),
+                            None => None,
+                        };
+                        let playing = pipeline.is_some_and(|p| {
+                            let (_, cur, pending) = p.state(gst::ClockTime::ZERO);
+                            let target =
+                                if pending == gst::State::VoidPending { cur } else { pending };
+                            target == gst::State::Playing
+                        }) && !eos.load(Ordering::SeqCst);
+                        reply.send(Ok(playing)).ok();
+                    }
+
                     AudioCommand::SetExclusiveMode {
                         enabled,
                         device: dev,
@@ -4557,6 +4575,11 @@ impl AudioPlayer {
         // Generous: a timeout here fails a resume outright.
         self.query_cmd(std::time::Duration::from_secs(5), |reply| {
             AudioCommand::IsFinished { reply }
+        })
+    }
+    pub fn is_playing(&self) -> Result<bool, String> {
+        self.query_cmd(std::time::Duration::from_secs(2), |reply| {
+            AudioCommand::IsPlaying { reply }
         })
     }
     pub fn set_exclusive_mode(&self, enabled: bool, device: Option<String>) -> Result<(), String> {

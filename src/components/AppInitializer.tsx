@@ -828,7 +828,21 @@ export function AppInitializer() {
     };
 
     restore().finally(() => {
-      if (!cancelled) setupPersistence();
+      if (cancelled) return;
+      setupPersistence();
+      // After a reload the backend may still be playing the restored track.
+      invoke<boolean>("is_audio_playing")
+        .then((playing) => {
+          if (
+            playing &&
+            !cancelled &&
+            store.get(currentTrackAtom) &&
+            !store.get(isPlayingAtom)
+          ) {
+            store.set(isPlayingAtom, true);
+          }
+        })
+        .catch(() => {});
     });
 
     return () => {

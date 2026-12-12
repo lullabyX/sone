@@ -1138,6 +1138,7 @@ pub fn run() {
             commands::playback::stop_track,
             commands::playback::set_volume,
             commands::playback::get_playback_position,
+            commands::playback::is_audio_playing,
             commands::playback::seek_track,
             commands::playback::is_track_finished,
             commands::playback::save_playback_queue,
