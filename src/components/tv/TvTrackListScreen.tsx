@@ -670,6 +670,11 @@ function TrackListPage({
     });
     return q ? all.filter(({ track }) => matchesTrack(track, q)) : all;
   }, [rows, query]);
+  // Selected rows the filter hides; the banner names them.
+  const hiddenByFilter = filtering
+    ? picked.length -
+      listed.filter(({ pos }) => selection.byKey.has(keys[pos])).length
+    : 0;
   // A multi-disc album lists each disc under its own heading, numbered from
   // 1; `start` is the flat position of the disc's first row.
   const discs = useMemo(() => {
@@ -1354,6 +1359,9 @@ function TrackListPage({
               <span className="text-[0.85rem] font-bold text-th-accent">
                 {picked.length} selected
               </span>
+              {hiddenByFilter > 0 && (
+                <span>{`· ${hiddenByFilter} hidden by filter`}</span>
+              )}
               <KeyHint k="A" label="select/unselect" />
               <KeyHint k="X" label="actions" />
               <KeyHint k="B" label="done" />

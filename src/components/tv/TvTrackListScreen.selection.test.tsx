@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { allowExplicitAtom } from "../../atoms/playback";
+import { favoriteTrackIdsAtom } from "../../atoms/favorites";
 import type { Track } from "../../types";
 import TvTrackListScreen from "./TvTrackListScreen";
 import { TvScreenContext } from "./TvNavContext";
@@ -22,6 +23,7 @@ const api = vi.hoisted(() => ({
   getPlaylistDetails: vi.fn(),
   getPlaylistTracksPage: vi.fn(),
   getPlaylistRecommendations: vi.fn(async () => ({ items: [] as Track[] })),
+  getFavoriteTracks: vi.fn(),
 }));
 vi.mock("../../api/tidal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/tidal")>()),
@@ -186,6 +188,32 @@ it("back in a text field on the screen is left to the field", async () => {
   expect(pressKey(field, { key: "Backspace" }).defaultPrevented).toBe(false);
   expect(banner()).not.toBeNull();
   field.remove();
+});
+
+it("the banner counts selected songs the filter hides", async () => {
+  api.getFavoriteTracks.mockResolvedValue({
+    items: [mkTrack(1, { title: "Blue" }), b, c],
+    totalNumberOfItems: 3,
+  });
+  const store = signedIn(42);
+  store.set(favoriteTrackIdsAtom, new Set([1, 2, 3]));
+  const { nav } = renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, {
+    store,
+    nav: { prompt: vi.fn(async () => "blue") },
+  });
+  await screen.findByText("T3");
+  selectFromMenu(nav, "Blue");
+  fireEvent.click(rowButton("T2"));
+  const live = banner()!.closest("[aria-live]") as HTMLElement;
+  expect(live.textContent).not.toContain("hidden");
+
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  await screen.findByText(/Filter: “blue”/);
+  expect(banner()!.textContent).toBe("2 selected");
+  expect(live.textContent).toContain("· 1 hidden by filter");
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(live.textContent).not.toContain("hidden");
 });
 
 it("back with nothing selected is left to the app", async () => {
