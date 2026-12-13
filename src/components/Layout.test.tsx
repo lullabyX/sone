@@ -70,7 +70,11 @@ import {
   saveOffset,
   scrollKey,
 } from "../lib/scrollMemory";
-import { usePageScrollElement } from "../contexts/PageScrollContext";
+import {
+  usePageContentElement,
+  usePageOverlaySlot,
+  usePageScrollElement,
+} from "../contexts/PageScrollContext";
 
 function renderLayout(children: ReactNode = null, store = createStore()) {
   const view = render(
@@ -93,6 +97,27 @@ describe("Layout", () => {
     const scroller = container.querySelector(".custom-scrollbar");
     expect(scroller).not.toBeNull();
     expect(scroller!.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("rests the overlay slot at the scroller's bottom and sticks it there", () => {
+    let slot: HTMLElement | null = null;
+    let content: HTMLElement | null = null;
+    function Probe() {
+      slot = usePageOverlaySlot();
+      content = usePageContentElement();
+      return <div data-testid="page" />;
+    }
+    const { container, getByTestId } = renderLayout(<Probe />);
+    const scroller = container.querySelector(".custom-scrollbar")!;
+    const column = scroller.firstElementChild as HTMLElement;
+    expect(column.className).toContain("min-h-full");
+    expect(column.className).toContain("flex-col");
+    expect(column.lastElementChild).toBe(slot);
+    expect(slot!.className).toContain("mt-auto");
+    expect(slot!.className).toContain("sticky");
+    expect(slot!.className).toContain("bottom-0");
+    expect(content!.contains(getByTestId("page"))).toBe(true);
+    expect(content!.contains(slot)).toBe(false);
   });
 
   it("focuses the scroll container on mount", () => {
@@ -138,7 +163,12 @@ describe("Layout", () => {
     const { container } = renderLayout(
       <div
         ref={(el) => {
-          if (el) fakeMetrics(el.parentElement!, 4000, 500);
+          if (el)
+            fakeMetrics(
+              el.closest<HTMLElement>(".custom-scrollbar")!,
+              4000,
+              500,
+            );
         }}
       />,
       store,

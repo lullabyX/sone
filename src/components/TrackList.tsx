@@ -31,7 +31,10 @@ import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { useNavigation } from "../hooks/useNavigation";
 import { useFavorites } from "../hooks/useFavorites";
 import { useToast } from "../contexts/ToastContext";
-import { usePageScrollElement } from "../contexts/PageScrollContext";
+import {
+  usePageContentElement,
+  usePageScrollElement,
+} from "../contexts/PageScrollContext";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import { isContentBlocked } from "../lib/contentFilter";
 import { useContentPrefs } from "../hooks/useContentPrefs";
@@ -573,6 +576,7 @@ function VirtualTrackRows({
 }: VirtualTrackRowsProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const scrollEl = usePageScrollElement();
+  const contentEl = usePageContentElement();
   const [scrollMargin, setScrollMargin] = useState(0);
 
   // Maintain scrollMargin: the list's offset within the scroll container.
@@ -597,11 +601,12 @@ function VirtualTrackRows({
 
     const ro = new ResizeObserver(measure);
     ro.observe(parentRef.current);
-    if (scrollEl.firstElementChild) ro.observe(scrollEl.firstElementChild);
+    const page = contentEl ?? scrollEl.firstElementChild;
+    if (page) ro.observe(page);
     ro.observe(scrollEl);
 
     return () => ro.disconnect();
-  }, [scrollEl]);
+  }, [scrollEl, contentEl]);
 
   // Load-bearing for the page's scrollHeight: 60 = a 40px cover + 20px py-2.5.
   // If this drifts from a real row's height the scrollbar shifts under a restore.

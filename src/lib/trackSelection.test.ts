@@ -349,4 +349,46 @@ describe("TrackSelectionProvider", () => {
     a.unmount();
     expect(getActiveScope()).toBe(null);
   });
+
+  it("selecting in a second list clears the first", () => {
+    const store = createStore();
+    const mk = (scopeId: string) =>
+      function W({ children }: { children: ReactNode }) {
+        return createElement(
+          Provider,
+          { store },
+          createElement(TrackSelectionProvider, { scopeId, children }),
+        );
+      };
+    const a = renderHook(() => useTrackSelection(), { wrapper: mk("a") });
+    const b = renderHook(() => useTrackSelection(), { wrapper: mk("b") });
+    const ta = [mkTrack(1), mkTrack(2)];
+    const tb = [mkTrack(3), mkTrack(4)];
+    act(() => {
+      a.result.current.registerList("a", () => ({
+        keys: rowKeys(ta),
+        tracks: ta,
+      }));
+      b.result.current.registerList("b", () => ({
+        keys: rowKeys(tb),
+        tracks: tb,
+      }));
+    });
+
+    act(() => a.result.current.toggle("entry-1", ta[0]));
+    act(() => b.result.current.toggle("entry-3", tb[0]));
+    expect(a.result.current.count).toBe(0);
+    expect(b.result.current.count).toBe(1);
+
+    act(() => a.result.current.range("entry-2", false));
+    expect(a.result.current.count).toBe(1);
+    expect(b.result.current.count).toBe(0);
+
+    act(() => b.result.current.selectAllLoaded());
+    expect(a.result.current.count).toBe(0);
+    expect(b.result.current.count).toBe(2);
+
+    a.unmount();
+    b.unmount();
+  });
 });

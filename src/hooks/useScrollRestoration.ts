@@ -27,11 +27,12 @@ function prefersReducedMotion(): boolean {
 
 /** Page content may sit inside its own `overflow-y-auto` root, so the offset is
  *  applied to the container and to any nested scroll candidate. Candidates that
- *  turn out not to scroll are skipped when the offset is applied. */
+ *  turn out not to scroll are skipped when the offset is applied. Layout puts
+ *  the page two wrappers deep (the overlay slot's column and the content box). */
 function scrollTargets(container: HTMLElement): HTMLElement[] {
   const targets = [container];
   let el = container.firstElementChild as HTMLElement | null;
-  for (let depth = 0; el && depth < 3; depth++) {
+  for (let depth = 0; el && depth < 5; depth++) {
     const overflowY = getComputedStyle(el).overflowY;
     if (overflowY === "auto" || overflowY === "scroll") targets.push(el);
     el = el.firstElementChild as HTMLElement | null;

@@ -26,6 +26,7 @@ interface LayoutProps {
 export default function Layout({ children }: LayoutProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
+  const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const [overlayEl, setOverlayEl] = useState<HTMLElement | null>(null);
   const setScrollNode = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
@@ -144,13 +145,23 @@ export default function Layout({ children }: LayoutProps) {
             tabIndex={-1}
             className="flex-1 overflow-y-auto custom-scrollbar relative outline-none"
           >
-            <PageScrollProvider element={scrollEl} overlay={overlayEl}>
-              {children}
-            </PageScrollProvider>
-            <div
-              ref={setOverlayEl}
-              className="sticky bottom-0 z-30 pointer-events-none"
-            />
+            {/* The overlay slot rests at the scroller's bottom on short pages
+                (mt-auto) and sticks to it on long ones. */}
+            <div className="min-h-full flex flex-col">
+              <div ref={setContentEl} className="flex-none">
+                <PageScrollProvider
+                  element={scrollEl}
+                  content={contentEl}
+                  overlay={overlayEl}
+                >
+                  {children}
+                </PageScrollProvider>
+              </div>
+              <div
+                ref={setOverlayEl}
+                className="mt-auto sticky bottom-0 z-30 pointer-events-none"
+              />
+            </div>
           </div>
         </div>
       </div>

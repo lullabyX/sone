@@ -70,6 +70,8 @@ export interface TrackSelectionValue extends TrackSelectionActions {
 }
 
 const mountedScopes: string[] = [];
+/** One selection at a time: a scope that gains one clears the others. */
+const liveScopes = new Set<{ clear: () => void }>();
 let activeScope: string | null = null;
 
 /** The scope Ctrl+A belongs to: last one clicked in, else the first mounted,
@@ -137,6 +139,11 @@ function ScopeProvider({
   const actions = useMemo<TrackSelectionActions>(() => {
     const read = () => store.get(selectionAtom);
     const write = (next: Selection) => store.set(selectionAtom, next);
+    const claim = (next: Selection) => {
+      write(next);
+      if (next.order.length === 0) return;
+      for (const other of liveScopes) if (other !== scope) other.clear();
+    };
     // The playing row stays selectable like it stays clickable in TrackRow.
     const canSelect = () => {
       const prefs = readContentPrefs(store);
@@ -160,21 +167,21 @@ function ScopeProvider({
     };
     const listsChanged = () => store.set(listsAtom, store.get(listsAtom) + 1);
 
-    return {
+    const scope: TrackSelectionActions = {
       scopeId,
       selectionAtom,
       toggle: (key, track) => {
         markActive();
-        write(toggleKey(read(), key, track, canSelect()));
+        claim(toggleKey(read(), key, track, canSelect()));
       },
       range: (toKey, additive) => {
         markActive();
         const { keys, tracks } = loaded();
-        write(selectRange(read(), keys, tracks, toKey, additive, canSelect()));
+        claim(selectRange(read(), keys, tracks, toKey, additive, canSelect()));
       },
       selectAllLoaded: () => {
         const { keys, tracks } = loaded();
-        write(selectAll(read(), keys, tracks, canSelect()));
+        claim(selectAll(read(), keys, tracks, canSelect()));
       },
       clear: () => {
         const sel = read();
@@ -218,7 +225,15 @@ function ScopeProvider({
         return read().order.filter((k) => !visible.has(k)).length;
       },
     };
+    return scope;
   }, [store, selectionAtom, listsAtom, lists, scopeId]);
+
+  useEffect(() => {
+    liveScopes.add(actions);
+    return () => {
+      liveScopes.delete(actions);
+    };
+  }, [actions]);
 
   return (
     <ActionsContext.Provider value={actions}>
