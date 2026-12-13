@@ -70,6 +70,7 @@ function Pill() {
   } = useSelectionActions(options);
   useAtomValue(selection.listsAtom);
   const hidden = selection.hiddenCount();
+  const filtered = selection.isFiltered();
 
   const stripRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
@@ -141,7 +142,7 @@ function Pill() {
             {selection.count} selected
             {hidden > 0 && (
               <span className="font-normal text-th-text-muted">
-                {` · ${hidden} hidden by filter`}
+                {` · ${hidden} ${filtered ? "hidden by filter" : "not shown"}`}
               </span>
             )}
           </span>

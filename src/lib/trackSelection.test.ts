@@ -5,6 +5,7 @@ import { Provider, createStore } from "jotai";
 import { mkTrack } from "../components/tv/tvTestUtils";
 import {
   clear,
+  forget,
   isSelectable,
   rowKeys,
   selectAll,
@@ -103,6 +104,18 @@ describe("reducers", () => {
     const sel = selectRange(clear(), keys, tracks, keys[2], false);
     expect(sel.order).toEqual([keys[2]]);
     expect(sel.anchor).toBe(keys[2]);
+  });
+
+  it("forget drops keys, and the anchor when it was one of them", () => {
+    let sel = toggle(clear(), keys[0], tracks[0]);
+    sel = toggle(sel, keys[1], tracks[1]);
+    sel = toggle(sel, keys[2], tracks[2]);
+    const kept = forget(sel, [keys[0], "not-selected"]);
+    expect(kept.order).toEqual([keys[1], keys[2]]);
+    expect([...kept.byKey.keys()]).toEqual([keys[1], keys[2]]);
+    expect(kept.anchor).toBe(keys[2]);
+    expect(forget(sel, [keys[2]]).anchor).toBeNull();
+    expect(forget(sel, ["not-selected"])).toBe(sel);
   });
 
   it("toggle removes a selected row", () => {

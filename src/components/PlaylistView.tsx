@@ -683,6 +683,14 @@ export default function PlaylistView({
     ],
   );
 
+  // Once every row is loaded, a selected entry missing from them was
+  // removed (here or elsewhere) and leaves the selection.
+  const inPlaylist = useMemo(() => {
+    if (hasMore) return undefined;
+    const ids = new Set(allTracks.map((t) => t.itemUuid));
+    return (t: Track) => !t.itemUuid || ids.has(t.itemUuid);
+  }, [allTracks, hasMore]);
+
   const selectAllTotal = useMemo<SelectAllTotal | undefined>(
     () =>
       hasMore
@@ -937,6 +945,8 @@ export default function PlaylistView({
               }}
               virtualize
               selectAllTotal={isFiltering ? undefined : selectAllTotal}
+              filtered={isFiltering}
+              inCollection={inPlaylist}
             />
           </TrackSelectionProvider>
 

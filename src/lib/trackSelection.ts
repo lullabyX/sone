@@ -50,6 +50,19 @@ export function toggle(
   return { order: [...sel.order, key], byKey, anchor: key };
 }
 
+/** Drops `keys` from the selection (songs that left the list's collection). */
+export function forget(sel: Selection, keys: string[]): Selection {
+  const gone = new Set(keys.filter((k) => sel.byKey.has(k)));
+  if (gone.size === 0) return sel;
+  const byKey = new Map(sel.byKey);
+  for (const k of gone) byKey.delete(k);
+  return {
+    order: sel.order.filter((k) => !gone.has(k)),
+    byKey,
+    anchor: sel.anchor !== null && gone.has(sel.anchor) ? null : sel.anchor,
+  };
+}
+
 function addAll(
   base: Selection,
   keys: string[],

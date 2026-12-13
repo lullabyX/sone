@@ -74,12 +74,12 @@ const calls = (cmd: string) =>
 
 function setup(tracks: Track[], options: SelectionScopeOptions = {}) {
   const store = signedIn(42);
-  const tree = (list: Track[]) => (
+  const tree = (list: Track[], filtered = false) => (
     <Provider store={store}>
       <PageScrollProvider element={scroller} overlay={slot}>
         <ToastProvider>
           <TrackSelectionProvider scopeId="page" options={options}>
-            <TrackList tracks={list} onPlay={vi.fn()} />
+            <TrackList tracks={list} onPlay={vi.fn()} filtered={filtered} />
           </TrackSelectionProvider>
         </ToastProvider>
       </PageScrollProvider>
@@ -90,7 +90,8 @@ function setup(tracks: Track[], options: SelectionScopeOptions = {}) {
     utils.container.querySelector(`[data-row-key="${key}"]`) as HTMLElement;
   const pick = (...keys: string[]) =>
     keys.forEach((k) => fireEvent.click(row(k), { ctrlKey: true }));
-  const showList = (list: Track[]) => utils.rerender(tree(list));
+  const showList = (list: Track[], filtered = false) =>
+    utils.rerender(tree(list, filtered));
   return { ...utils, store, row, pick, showList };
 }
 
@@ -399,10 +400,19 @@ describe("SelectionPill", () => {
     pick("entry-1", "entry-2");
     expect(pill()!.textContent).toContain("2 selected");
     expect(pill()!.textContent).not.toContain("hidden by filter");
-    act(() => showList([tracks[0], tracks[2]]));
+    act(() => showList([tracks[0], tracks[2]], true));
     expect(pill()!.textContent).toContain("2 selected · 1 hidden by filter");
-    act(() => showList(tracks));
+    act(() => showList(tracks, true));
     expect(pill()!.textContent).not.toContain("hidden by filter");
+  });
+
+  it("pill says selected songs aren't shown, not filtered, when no filter is on", () => {
+    const tracks = [mkTrack(1), mkTrack(2), mkTrack(3)];
+    const { pick, showList } = setup(tracks);
+    pick("entry-1", "entry-2");
+    act(() => showList([tracks[0], tracks[2]]));
+    expect(pill()!.textContent).toContain("2 selected · 1 not shown");
+    expect(pill()!.textContent).not.toContain("filter");
   });
 
   it("remove is absent outside your own playlists", () => {
