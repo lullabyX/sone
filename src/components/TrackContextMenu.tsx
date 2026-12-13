@@ -7,6 +7,7 @@ import {
   Trash2,
   ListMusic,
   Link,
+  ListChecks,
 } from "lucide-react";
 import { useState, useRef, useCallback } from "react";
 import { useToast } from "../contexts/ToastContext";
@@ -25,6 +26,10 @@ import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
 import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 import { getTrack } from "../api/tidal";
+import {
+  useIsRowSelected,
+  useTrackSelectionActions,
+} from "../contexts/TrackSelectionContext";
 
 interface TrackContextMenuProps {
   track: Track;
@@ -37,6 +42,8 @@ interface TrackContextMenuProps {
   playlistId?: string;
   isUserPlaylist?: boolean;
   onTrackRemoved?: (index: number) => void;
+  /** The row's selection key; offers "Select" inside a selection scope. */
+  rowKey?: string;
 }
 
 export default function TrackContextMenu({
@@ -48,6 +55,7 @@ export default function TrackContextMenu({
   playlistId,
   isUserPlaylist,
   onTrackRemoved,
+  rowKey,
 }: TrackContextMenuProps) {
   const { addToQueue, playNextInQueue } = usePlaybackActions();
   const { favoriteTrackIds, addFavoriteTrack, removeFavoriteTrack } =
@@ -67,6 +75,10 @@ export default function TrackContextMenu({
   const contentPrefs = useContentPrefs();
   const unavailable =
     isTrackUnavailable(track) || isContentBlocked(track, contentPrefs);
+  const selection = useTrackSelectionActions();
+  const rowSelected = useIsRowSelected(rowKey ?? "");
+  const canSelect =
+    !!selection && rowKey !== undefined && (rowSelected || !unavailable);
 
   const { menuRef, style } = useContextMenu({
     cursorPosition,
@@ -197,6 +209,11 @@ export default function TrackContextMenu({
     onClose();
   }, [track.id, track.itemType, showToast, onClose]);
 
+  const handleSelect = useCallback(() => {
+    if (selection && rowKey !== undefined) selection.toggle(rowKey, track);
+    onClose();
+  }, [selection, rowKey, track, onClose]);
+
   const menuItemClass =
     "w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-text-secondary hover:text-th-text-primary";
 
@@ -227,6 +244,19 @@ export default function TrackContextMenu({
           <ListPlus size={18} className="shrink-0 text-th-text-muted" />
           <span>Add to play queue</span>
         </button>
+
+        {canSelect && (
+          <>
+            <div className="my-1 border-t border-th-inset" />
+            <button className={menuItemClass} onClick={handleSelect}>
+              <ListChecks size={18} className="shrink-0 text-th-text-muted" />
+              <span>{rowSelected ? "Deselect" : "Select"}</span>
+              <span className="ml-auto text-th-text-faint text-[12px]">
+                Ctrl+Click
+              </span>
+            </button>
+          </>
+        )}
 
         {/* Divider */}
         <div className="my-1 border-t border-th-inset" />
