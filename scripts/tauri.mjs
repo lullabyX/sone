@@ -1,36 +1,26 @@
 #!/usr/bin/env node
-// `pnpm tauri` runs the Tauri CLI through here so its built-in AppImage
-// bundler can't be used: it fails on several distros (#301) and its
-// AppImages don't run everywhere. The AppImage comes from build-scripts.
+// `pnpm tauri` runs the Tauri CLI through here so packages are only built by
+// the scripts in build-scripts/build (Tauri's own AppImage bundler fails on
+// several distros, #301). `--no-bundle` builds stay allowed (Flathub uses
+// one); the build scripts call the CLI directly with `pnpm exec tauri`.
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export function appImageRequested(args) {
-  if (args[0] !== "build" && args[0] !== "bundle") return false;
-  const values = [];
-  for (let i = 1; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--bundles" || arg === "-b") {
-      while (i + 1 < args.length && !args[i + 1].startsWith("-")) values.push(args[++i]);
-    } else if (arg.startsWith("--bundles=")) {
-      values.push(arg.slice("--bundles=".length));
-    }
-  }
-  return values
-    .flatMap((v) => v.split(","))
-    .some((v) => v.trim().toLowerCase() === "appimage");
+export function bundleRequested(args) {
+  if (args[0] === "bundle") return true;
+  return args[0] === "build" && !args.includes("--no-bundle");
 }
 
-const MESSAGE = `SONE's AppImage can't be built with \`tauri build\`.
-Build it with the script, which needs Docker:
+const MESSAGE = `SONE's packages are built by the scripts in build-scripts/build (they need Docker):
 
-  ./build-scripts/build/appimage.sh
+  pnpm build                          # every package (runs build-scripts/build/all.sh)
+  ./build-scripts/build/deb.sh        # or one: deb.sh, rpm.sh, pacman.sh, appimage.sh
 
-For native packages use \`pnpm tauri build --bundles deb,rpm\`.`;
+To compile the binary only: pnpm tauri build --no-bundle`;
 
 function main() {
   const args = process.argv.slice(2);
-  if (appImageRequested(args)) {
+  if (bundleRequested(args)) {
     console.error(MESSAGE);
     process.exit(1);
   }

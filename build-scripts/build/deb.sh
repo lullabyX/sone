@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/build/deb.sh [--no-cache]
+# Usage: ./build-scripts/build/deb.sh [--no-cache] [--yes]
 # Output: ./dist/deb/SONE_<version>_amd64.deb
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+
+# shellcheck source=preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+sone_preflight deb
 
 export DOCKER_BUILDKIT=1
 IMAGE="sone-deb-builder"

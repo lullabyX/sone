@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/build/rpm.sh [--fedora|--opensuse] [--no-cache]
+# Usage: ./build-scripts/build/rpm.sh [--fedora|--opensuse] [--no-cache] [--yes]
 #   No flag  → builds both Fedora and openSUSE RPMs
 #   --fedora → Fedora only  → dist/rpm/
 #   --opensuse → openSUSE only → dist/rpm-opensuse/
@@ -18,6 +18,7 @@ for arg in "$@"; do
         --fedora)   BUILD_FEDORA=true ;;
         --opensuse) BUILD_OPENSUSE=true ;;
         --no-cache) DOCKER_ARGS+=(--no-cache) ;;
+        --yes)      export SONE_BUILD_YES=1 ;;
         *) echo "Unknown flag: $arg"; exit 1 ;;
     esac
 done
@@ -27,6 +28,13 @@ if ! $BUILD_FEDORA && ! $BUILD_OPENSUSE; then
     BUILD_FEDORA=true
     BUILD_OPENSUSE=true
 fi
+
+# shellcheck source=preflight.sh
+source build-scripts/build/preflight.sh
+FORMATS=()
+$BUILD_FEDORA && FORMATS+=(rpm-fedora)
+$BUILD_OPENSUSE && FORMATS+=(rpm-opensuse)
+sone_preflight "${FORMATS[@]}"
 
 build_rpm() {
     local label="$1"
