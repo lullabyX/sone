@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SignalPath } from "../atoms/playback";
+import type { RawSaveForLaterPage, SaveForLaterRef } from "../lib/saveForLater";
 import type {
   AlbumDetail,
   AlbumPageCached,
@@ -101,6 +102,16 @@ function evictIfNeeded(requiredBytes: number): void {
 
 let lastNetworkErrorAt = 0;
 const NETWORK_ERROR_COOLDOWN = 30_000; // 30s between toasts
+
+/** Holds back the generic network toast for the requests failing alongside a
+ *  more specific one just shown; a later failure, such as a retry while still
+ *  offline, is toasted again. */
+export function markNetworkErrorShown(): void {
+  lastNetworkErrorAt = Math.max(
+    lastNetworkErrorAt,
+    Date.now() - NETWORK_ERROR_COOLDOWN + 5_000,
+  );
+}
 
 /** Check if an error is a network error and emit a global event (rate-limited). */
 export function checkNetworkError(err: unknown): void {
@@ -731,7 +742,9 @@ export async function getPlaylistTracksPage(
   );
 }
 
-/** Fetch recommended tracks for a playlist. Can return empty items. */
+/** Fetch recommended tracks for a playlist. Can return empty items.
+ *  Dropped with the playlist's pages, so a track added to it is not still
+ *  recommended from the cache. */
 export async function getPlaylistRecommendations(
   playlistId: string,
   offset: number = 0,
@@ -739,7 +752,7 @@ export async function getPlaylistRecommendations(
 ): Promise<PaginatedTracks> {
   return cached(
     `playlist-recs:${playlistId}:${offset}:${limit}`,
-    [`playlist-recs:${playlistId}`],
+    [`playlist-recs:${playlistId}`, `playlist:${playlistId}`],
     async () => {
       try {
         return await invoke<PaginatedTracks>("get_playlist_recommendations", {
@@ -1120,6 +1133,30 @@ export async function getAllFavoriteIds(
   return invoke<AllFavoriteIds>("get_all_favorite_ids", { userId });
 }
 
+// ==================== Save for Later ====================
+
+export async function getSaveForLaterIds(): Promise<SaveForLaterRef[]> {
+  return invoke<SaveForLaterRef[]>("get_save_for_later_ids");
+}
+
+export async function getSaveForLaterPage(
+  cursor?: string | null,
+): Promise<RawSaveForLaterPage> {
+  return invoke<RawSaveForLaterPage>("get_save_for_later_page", {
+    cursor: cursor ?? null,
+  });
+}
+
+export async function addToSaveForLater(ref: SaveForLaterRef): Promise<void> {
+  await invoke("add_to_save_for_later", { items: [ref] });
+}
+
+export async function removeFromSaveForLater(
+  ref: SaveForLaterRef,
+): Promise<void> {
+  await invoke("remove_from_save_for_later", { items: [ref] });
+}
+
 // ==================== Feed ====================
 
 /**
@@ -1214,8 +1251,9 @@ export async function hasPkceDefaults(): Promise<boolean> {
   }
 }
 
-export async function startPkceLoginWindow(): Promise<void> {
-  return invoke("start_pkce_login_window");
+/** `zoom` (TV mode): open the sign-in window maximized, its page scaled. */
+export async function startPkceLoginWindow(zoom?: number): Promise<void> {
+  return invoke("start_pkce_login_window", { zoom: zoom ?? null });
 }
 
 export async function startPkceBrowserLogin(): Promise<

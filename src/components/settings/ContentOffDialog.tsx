@@ -25,7 +25,7 @@ export default function ContentOffDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="content-off-title"
-        className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle max-w-[400px] w-[90%] p-6 settings-modal-anim"
+        className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[400px] w-[90%] p-6 settings-modal-anim"
         onClick={(e) => e.stopPropagation()}
       >
         <h3

@@ -362,7 +362,7 @@ export default function HomeSection({ section }: HomeSectionProps) {
                     <TidalImage
                       src={getTidalPromoImageUrl(promo.imageURL || promo.imageId)}
                       alt={promoTitle}
-                      className="w-full h-full object-cover transition-[width,height,margin] duration-500 group-hover:w-[105%] group-hover:h-[105%] group-hover:-mx-[2.5%] group-hover:-my-[1.8182%]"
+                      className="w-full max-w-none h-full object-cover transition-[width,height,margin] duration-500 group-hover:w-[105%] group-hover:h-[105%] group-hover:-mx-[2.5%] group-hover:-my-[1.8182%]"
                     />
                   }
                   showPlayButton={false}
@@ -527,7 +527,7 @@ function TrackListSection({
     position: { x: number; y: number };
   } | null>(null);
 
-  // Exclude the My Tracks shortcut so it never enters the playback queue
+  // Exclude the Loved Tracks shortcut so it never enters the playback queue
   // as a fake track — its id is a URI string, not a numeric track id.
   const playableItems = items.filter((t: any) => !isMyTracksItem(t));
 

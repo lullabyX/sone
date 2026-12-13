@@ -313,7 +313,7 @@ export default function ArtistPage({
     if (!radioMixId) return;
     navigateToMix(radioMixId, {
       title: `${displayName} Radio`,
-      image: picture ? getTidalArtistImageUrl(picture, 480) : undefined,
+      image: picture ? getTidalArtistImageUrl(picture, 320) : undefined,
       mixType: "ARTIST_MIX",
     });
   };
@@ -583,7 +583,7 @@ export default function ArtistPage({
             onClick={() => setShowBioModal(false)}
           >
             <div
-              className="bg-th-elevated rounded-xl shadow-2xl max-w-[700px] w-[90%] max-h-[80vh] flex flex-col overflow-hidden"
+              className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[700px] w-[90%] max-h-[80vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center gap-3 px-6 pt-5 pb-4">

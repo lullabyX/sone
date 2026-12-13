@@ -36,7 +36,9 @@ describe("normalizeHex", () => {
 
 describe("themeToFile", () => {
   it("emits the preset name when colors exactly match a preset", () => {
-    const f = themeToFile(PRESET_THEMES[3] as Theme); // Ocean
+    const f = themeToFile(
+      PRESET_THEMES.find((p) => p.name === "Ocean") as Theme,
+    );
     expect(f).toEqual({
       version: 1,
       preset: "Ocean",
@@ -260,5 +262,16 @@ describe("card edge", () => {
     expect(
       themeToCssVars(deriveTheme("#111111", "#F5F3EE"))["--th-card-edge"],
     ).toBe("rgba(0,0,0,0.12)");
+  });
+});
+
+describe("modal edge", () => {
+  it("is the subtle border on dark themes and invisible on light ones", () => {
+    const dark = deriveTheme("#3B82F6", "#0E1118");
+    expect(dark.modalEdge).toBe(dark.borderSubtle);
+    expect(deriveTheme("#111111", "#F5F3EE").modalEdge).toBe("rgba(0,0,0,0)");
+    expect(
+      themeToCssVars(deriveTheme("#111111", "#F5F3EE"))["--th-modal-edge"],
+    ).toBe("rgba(0,0,0,0)");
   });
 });

@@ -1,0 +1,59 @@
+name: Nix
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - .github/workflows/nix.yml
+  push:
+    branches:
+      - master
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - .github/workflows/nix.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pnpm-deps-hash:
+    name: pnpm deps hash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      # cache.nixos.org serves this output by its hash alone, so a stale hash
+      # still downloads the old deps and passes; --rebuild refetches from
+      # pnpm-lock.yaml and compares.
+      - name: Check pnpmDeps hash
+        shell: bash
+        run: |
+          if ! { nix build .#sone.pnpmDeps --no-link \
+                 && nix build .#sone.pnpmDeps --no-link --rebuild; } 2>&1 | tee nix.log; then
+            re='got: +(sha256-[A-Za-z0-9+/=]+)'
+            if [[ $(<nix.log) =~ $re ]]; then
+              echo "::error file=nix/package.nix::pnpmDeps hash does not match pnpm-lock.yaml. Set it to ${BASH_REMATCH[1]}"
+            fi
+            exit 1
+          fi

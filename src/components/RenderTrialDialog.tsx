@@ -86,7 +86,7 @@ export default function RenderTrialDialog() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="render-trial-title"
-        className="bg-th-elevated rounded-xl shadow-2xl border border-th-border-subtle max-w-[400px] w-[90%] p-6 settings-modal-anim"
+        className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[400px] w-[90%] p-6 settings-modal-anim"
       >
         <h3
           id="render-trial-title"

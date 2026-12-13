@@ -39,7 +39,10 @@ import {
   optimisticFollowedArtistsAtom,
   optimisticFavoriteMixesAtom,
 } from "../atoms/favorites";
+import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { currentViewAtom } from "../atoms/navigation";
+import { tvSearchQueryAtom } from "../atoms/tv";
+import { resetHomeFeed } from "./useHomeFeed";
 import { clearAllOffsets } from "../lib/scrollMemory";
 import {
   clearCache,
@@ -78,6 +81,7 @@ export function useAuth() {
   const setFavoritePlaylistUuids = useSetAtom(favoritePlaylistUuidsAtom);
   const setFollowedArtistIds = useSetAtom(followedArtistIdsAtom);
   const setFavoriteMixIds = useSetAtom(favoriteMixIdsAtom);
+  const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
   const setOptimisticFavoriteAlbums = useSetAtom(optimisticFavoriteAlbumsAtom);
   const setOptimisticFollowedArtists = useSetAtom(
     optimisticFollowedArtistsAtom,
@@ -94,6 +98,7 @@ export function useAuth() {
   const setAddedToFolder = useSetAtom(addedToFolderAtom);
   const setRenamedFolders = useSetAtom(renamedFoldersAtom);
   const setUpdatedPlaylists = useSetAtom(updatedPlaylistsAtom);
+  const setTvSearchQuery = useSetAtom(tvSearchQueryAtom);
 
   // NOTE: Auth loading effect has been moved to AppInitializer
   // to avoid running once per component that calls useAuth().
@@ -263,6 +268,7 @@ export function useAuth() {
       setFavoritePlaylistUuids(new Set());
       setFollowedArtistIds(new Set());
       setFavoriteMixIds(new Set());
+      setSaveForLaterKeys(null);
       setOptimisticFavoriteAlbums([]);
       setOptimisticFollowedArtists([]);
       setOptimisticFavoriteMixes([]);
@@ -278,9 +284,11 @@ export function useAuth() {
       setAddedToFolder(new Map());
       setRenamedFolders(new Map());
       setUpdatedPlaylists(new Map());
-      // Navigation
+      // Navigation, Home feed, TV search
       clearAllOffsets();
       setCurrentView({ type: "home" });
+      resetHomeFeed();
+      setTvSearchQuery("");
       try {
         localStorage.removeItem(PLAYBACK_STATE_KEY);
         localStorage.removeItem(VOLUME_STATE_KEY);
@@ -307,6 +315,7 @@ export function useAuth() {
     setFavoritePlaylistUuids,
     setFollowedArtistIds,
     setFavoriteMixIds,
+    setSaveForLaterKeys,
     setOptimisticFavoriteAlbums,
     setOptimisticFollowedArtists,
     setOptimisticFavoriteMixes,
@@ -321,6 +330,7 @@ export function useAuth() {
     setRenamedFolders,
     setUpdatedPlaylists,
     setCurrentView,
+    setTvSearchQuery,
   ]);
 
   const getUserPlaylists = useCallback(

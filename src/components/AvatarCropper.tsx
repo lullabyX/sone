@@ -37,7 +37,7 @@ export default function AvatarCropper({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-[520px] max-w-[94vw] bg-th-elevated rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-[520px] max-w-[94vw] bg-th-elevated rounded-2xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
           <h3 className="text-[16px] font-bold text-th-text-primary">
             Crop photo

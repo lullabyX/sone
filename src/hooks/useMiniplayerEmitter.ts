@@ -197,6 +197,7 @@ export function useMiniplayerEmitter() {
     navigateToPlaylist,
     navigateToMix,
     navigateToFavorites,
+    navigateToSaveForLater,
   } = useNavigation();
   const { showToast } = useToast();
 
@@ -325,6 +326,10 @@ export function useMiniplayerEmitter() {
                   mixType: "TRACK_MIX",
                 });
                 break;
+              case "save-for-later":
+                await focusMainWindow();
+                navigateToSaveForLater();
+                break;
               // Non-navigable sources (e.g. "playlist-recs"): no focus, no nav.
             }
             break;
@@ -371,6 +376,7 @@ export function useMiniplayerEmitter() {
     navigateToPlaylist,
     navigateToMix,
     navigateToFavorites,
+    navigateToSaveForLater,
     showToast,
   ]);
 

@@ -368,6 +368,34 @@ const MODIFIER_CODES = new Set([
   "AltRight",
 ]);
 
+const TEXT_NAV_CODES = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "Backspace",
+  "Delete",
+]);
+
+const TEXT_EDIT_CODES = new Set([
+  "KeyA",
+  "KeyC",
+  "KeyV",
+  "KeyX",
+  "KeyY",
+  "KeyZ",
+]);
+
+// Combos a focused text field handles natively: typing, word jumps and
+// selection, clipboard, undo/redo. Inside a field these go to the field.
+export function isTextEditingCombo(combo: KeyCombo): boolean {
+  if (combo.alt) return false;
+  if (!combo.mod) return true;
+  return TEXT_NAV_CODES.has(combo.code) || TEXT_EDIT_CODES.has(combo.code);
+}
+
 export function keyFromEvent(e: KeyboardEvent): KeyCombo | null {
   if (MODIFIER_CODES.has(e.code)) return null;
   return {

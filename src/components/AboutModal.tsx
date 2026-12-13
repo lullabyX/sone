@@ -4,13 +4,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { X, Heart, CircleDot } from "lucide-react";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
+import { REPO_URL } from "../lib/projectLinks";
 
 interface AboutModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const REPO_URL = "https://github.com/lullabyX/sone";
 const RELEASES_URL = `${REPO_URL}/releases`;
 const ISSUES_URL = `${REPO_URL}/issues`;
 const LICENSE_URL = `${REPO_URL}/blob/master/LICENSE`;
@@ -63,7 +63,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div
         ref={panelRef}
-        className="w-[420px] bg-th-elevated rounded-xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-[420px] bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden"
         style={{ animation: "slideUp 0.2s ease-out" }}
       >
         {/* Header */}

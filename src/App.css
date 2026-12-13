@@ -19,7 +19,7 @@
   font-weight: 400;
 
   color: var(--th-text-primary, rgba(255, 255, 255, 0.87));
-  background-color: var(--th-bg-base, #121212);
+  background-color: var(--th-bg-base, #020202);
 
   font-synthesis: none;
   text-rendering: geometricPrecision;
@@ -38,7 +38,7 @@ body {
 
 body {
   min-width: 320px;
-  background-color: var(--th-bg-base, #121212);
+  background-color: var(--th-bg-base, #020202);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -213,6 +213,10 @@ svg[stroke-width="3"] {
 .playing-bar {
   will-change: transform;
   animation: barBounce 1s ease-in-out infinite;
+}
+
+[data-offscreen] .playing-bar {
+  animation-play-state: paused;
 }
 
 /* Adaptive card scroll — cards fill container exactly, scroll-snap for paging */

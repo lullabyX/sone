@@ -66,7 +66,8 @@ pub async fn get_image_bytes(
                 .proxied_http
                 .client()
                 .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
-            let res = http_client.get(&url).send().await?;
+            // A missing size (403) must fail, not be cached as the image.
+            let res = http_client.get(&url).send().await?.error_for_status()?;
             let bytes = res.bytes().await?.to_vec();
 
             state
@@ -84,6 +85,25 @@ pub async fn get_image_bytes(
     }
 }
 
+/// Animated-cover MP4 bytes for in-memory playback. Not disk-cached.
+#[tauri::command]
+pub async fn get_video_cover_bytes(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<tauri::ipc::Response, SoneError> {
+    if !url.starts_with("https://resources.tidal.com/videos/") {
+        return Err(SoneError::Parse(format!("not a video cover url: {url}")));
+    }
+    let http_client = state
+        .proxied_http
+        .client()
+        .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
+    let res = http_client.get(&url).send().await?.error_for_status()?;
+    let bytes = res.bytes().await?.to_vec();
+    log::debug!("[get_video_cover_bytes]: fetched {} bytes", bytes.len());
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 pub async fn get_cache_stats(
     state: State<'_, AppState>,
@@ -96,6 +116,19 @@ pub async fn clear_disk_cache(state: State<'_, AppState>) -> Result<(), SoneErro
     log::info!("[clear_disk_cache]: user-initiated cache clear");
     state.disk_cache.clear().await;
     Ok(())
+}
+
+/// Whether these command-line arguments ask for the TV interface (`--tv`).
+pub fn args_request_tv_mode<S: AsRef<str>>(args: impl IntoIterator<Item = S>) -> bool {
+    args.into_iter().any(|a| a.as_ref() == "--tv")
+}
+
+/// `true` when SONE was launched with `--tv` or `SONE_TV_MODE=1`, so a media
+/// PC can autostart straight into the TV interface.
+#[tauri::command]
+pub fn get_launch_tv_mode() -> bool {
+    args_request_tv_mode(std::env::args().skip(1))
+        || std::env::var("SONE_TV_MODE").is_ok_and(|v| v == "1")
 }
 
 #[tauri::command]
@@ -111,9 +144,7 @@ pub fn set_decorations(
 ) -> Result<(), SoneError> {
     state.decorations.store(enabled, Ordering::Relaxed);
     window.set_decorations(enabled).map_err(SoneError::from)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.decorations = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.decorations = enabled)?;
     Ok(())
 }
 
@@ -125,9 +156,7 @@ pub fn get_minimize_to_tray(state: State<'_, AppState>) -> bool {
 #[tauri::command]
 pub fn set_minimize_to_tray(state: State<'_, AppState>, enabled: bool) -> Result<(), SoneError> {
     state.minimize_to_tray.store(enabled, Ordering::Relaxed);
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.minimize_to_tray = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.minimize_to_tray = enabled)?;
     Ok(())
 }
 
@@ -158,9 +187,7 @@ pub fn set_volume_normalization(
         .set_normalization_gain(norm_gain)
         .map_err(SoneError::Audio)?;
     state.signal_path.set_normalization_enabled(enabled);
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.volume_normalization = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.volume_normalization = enabled)?;
     Ok(())
 }
 
@@ -187,12 +214,12 @@ pub fn set_exclusive_mode(state: State<'_, AppState>, enabled: bool) -> Result<(
         .set_exclusive_mode(enabled, device)
         .map_err(SoneError::Audio)?;
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.exclusive_mode = enabled;
-    if !enabled {
-        settings.bit_perfect = false;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings(|s| {
+        s.exclusive_mode = enabled;
+        if !enabled {
+            s.bit_perfect = false;
+        }
+    })?;
     Ok(())
 }
 
@@ -219,12 +246,12 @@ pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), 
         .set_bit_perfect(enabled)
         .map_err(SoneError::Audio)?;
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.bit_perfect = enabled;
-    if enabled {
-        settings.exclusive_mode = true;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings(|s| {
+        s.bit_perfect = enabled;
+        if enabled {
+            s.exclusive_mode = true;
+        }
+    })?;
     Ok(())
 }
 
@@ -245,9 +272,7 @@ pub fn set_gapless(state: State<'_, AppState>, enabled: bool) -> Result<(), Sone
         .audio_player
         .set_gapless(enabled)
         .map_err(SoneError::Audio)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.gapless = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.gapless = enabled)?;
     Ok(())
 }
 
@@ -262,9 +287,7 @@ pub fn set_max_quality(state: State<'_, AppState>, quality: String) -> Result<()
         return Err(SoneError::Parse(format!("invalid max_quality: {quality}")));
     }
     *state.max_quality.lock().unwrap() = quality.clone();
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.max_quality = quality;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.max_quality = quality)?;
     Ok(())
 }
 
@@ -282,9 +305,7 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
         .audio_player
         .set_exclusive_mode(enabled, Some(device.clone()))
         .map_err(SoneError::Audio)?;
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.exclusive_device = Some(device);
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.exclusive_device = Some(device))?;
     Ok(())
 }
 
@@ -325,9 +346,7 @@ pub fn set_discord_rpc(state: State<'_, AppState>, enabled: bool) -> Result<(), 
             .discord
             .send(crate::discord::DiscordCommand::Disconnect);
     }
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.discord_rpc = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.discord_rpc = enabled)?;
     Ok(())
 }
 
@@ -344,9 +363,7 @@ pub async fn set_report_plays(state: State<'_, AppState>, enabled: bool) -> Resu
     // Persist first: if the write fails the caller sees an error and the
     // in-memory state still matches disk. Reversing this order can silently
     // discard a user's opt-out.
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.report_plays = enabled;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.report_plays = enabled)?;
 
     state.tidal_reporter.set_enabled(enabled);
     if enabled {
@@ -375,9 +392,7 @@ pub fn set_discord_status_text(state: State<'_, AppState>, text: String) -> Resu
         .discord
         .send(crate::discord::DiscordCommand::SetStatusText { text: text.clone() });
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.discord_status_text = text;
-    state.save_settings(&settings)?;
+    state.update_settings(|s| s.discord_status_text = text)?;
     Ok(())
 }
 
@@ -568,9 +583,7 @@ pub async fn set_proxy_settings(
     let outcome = persist_then_reconfigure(
         &settings,
         |s| {
-            let mut app_settings = state.load_settings().unwrap_or_default();
-            app_settings.proxy = s.clone();
-            state.save_settings(&app_settings)?;
+            state.update_settings(|app_settings| app_settings.proxy = s.clone())?;
 
             // Mirror the two non-secret fields next to the encrypted file so
             // the next launch can decide whether to scrub the proxy
@@ -630,18 +643,22 @@ pub async fn set_proxy_settings(
     outcome
 }
 
+/// Applies what the frontend wants held: `sleep` keeps the computer awake,
+/// `screen` keeps the display on. `seq` orders calls that land out of order.
 #[tauri::command]
-pub async fn inhibit_idle(
+pub async fn set_idle_inhibit(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
+    sleep: bool,
+    screen: bool,
+    seq: u64,
 ) -> Result<(), SoneError> {
-    state.idle_inhibitor.lock().await.inhibit(&window).await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn uninhibit_idle(state: State<'_, AppState>) -> Result<(), SoneError> {
-    state.idle_inhibitor.lock().await.uninhibit().await;
+    state
+        .idle_inhibitor
+        .lock()
+        .await
+        .set(seq, sleep, screen, &window)
+        .await;
     Ok(())
 }
 
@@ -1180,5 +1197,18 @@ mod tests {
             !cell.unreachable(),
             "and a cell that sent nothing has observed nothing"
         );
+    }
+}
+
+#[cfg(test)]
+mod tv_mode_tests {
+    use super::args_request_tv_mode;
+
+    #[test]
+    fn detects_tv_flag() {
+        assert!(args_request_tv_mode(["--tv"]));
+        assert!(args_request_tv_mode(["--minimized", "--tv"]));
+        assert!(!args_request_tv_mode(["--tvx", "tv"]));
+        assert!(!args_request_tv_mode(Vec::<String>::new()));
     }
 }

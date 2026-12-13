@@ -2,7 +2,6 @@ use base64::Engine;
 use rand::RngExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::fs;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -254,14 +253,14 @@ pub async fn import_session(
         tokens
     };
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(final_tokens.clone());
-    // Only persist user-provided credentials, not embedded defaults
-    if !are_embedded_defaults(&client_id, &client_secret) {
-        settings.client_id = client_id;
-        settings.client_secret = client_secret;
-    }
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(final_tokens.clone());
+        // Only persist user-provided credentials, not embedded defaults
+        if !are_embedded_defaults(&client_id, &client_secret) {
+            s.client_id = client_id;
+            s.client_secret = client_secret;
+        }
+    })?;
 
     restore_session_services(&app).await;
 
@@ -300,18 +299,18 @@ pub async fn poll_device_auth(
             }
 
             // Save tokens and credentials
-            let mut settings = state.load_settings().unwrap_or_default();
-            settings.auth_tokens = Some(tokens.clone());
-            settings.auth_method = AuthMethod::LoginCode;
-            // Only persist user-provided credentials, not embedded defaults
-            if !are_embedded_defaults(&client_id, &client_secret) {
-                settings.client_id = client_id;
-                settings.client_secret = client_secret;
-            } else {
-                settings.client_id = String::new();
-                settings.client_secret = String::new();
-            }
-            state.save_settings(&settings)?;
+            state.update_settings_or_reset(|s| {
+                s.auth_tokens = Some(tokens.clone());
+                s.auth_method = AuthMethod::LoginCode;
+                // Only persist user-provided credentials, not embedded defaults
+                if !are_embedded_defaults(&client_id, &client_secret) {
+                    s.client_id = client_id;
+                    s.client_secret = client_secret;
+                } else {
+                    s.client_id = String::new();
+                    s.client_secret = String::new();
+                }
+            })?;
 
             // restore_session_services does not lock tidal_client, so calling
             // it while `client` is still in scope is safe (no re-entrant lock).
@@ -389,21 +388,21 @@ pub async fn complete_pkce_auth(
     }
 
     // Save tokens and credentials
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-    settings.auth_method = AuthMethod::Pkce;
-    settings.legacy_auth_notice_count = 0;
-    // Only persist user-provided credentials, not embedded defaults
-    if !are_embedded_pkce_defaults(&client_id, &client_secret)
-        && !are_embedded_defaults(&client_id, &client_secret)
-    {
-        settings.client_id = client_id;
-        settings.client_secret = client_secret;
-    } else {
-        settings.client_id = String::new();
-        settings.client_secret = String::new();
-    }
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(tokens.clone());
+        s.auth_method = AuthMethod::Pkce;
+        s.legacy_auth_notice_count = 0;
+        // Only persist user-provided credentials, not embedded defaults
+        if !are_embedded_pkce_defaults(&client_id, &client_secret)
+            && !are_embedded_defaults(&client_id, &client_secret)
+        {
+            s.client_id = client_id;
+            s.client_secret = client_secret;
+        } else {
+            s.client_id = String::new();
+            s.client_secret = String::new();
+        }
+    })?;
 
     restore_session_services(&app).await;
 
@@ -434,7 +433,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
         handle.shutdown().await;
     }
 
-    // Release the idle inhibitor if a track had held it.
+    // Release the sleep and screen locks playback had held.
     state.idle_inhibitor.lock().await.uninhibit().await;
 
     // Clear the Tidal session: tokens + cached country. Preserve login
@@ -447,13 +446,17 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest
     // (audio prefs, Discord/MCP settings, mcp_token).
-    if let Some(mut settings) = state.load_settings() {
-        settings.auth_tokens = None;
-        settings.last_track_id = None;
-        settings.scrobble = Default::default();
-        state.save_settings(&settings).ok();
-    } else {
-        fs::remove_file(&state.settings_path).ok();
+    // If the tokens can't be cleared in place, move the whole file aside
+    // (kept for recovery) so the sign-out still holds on the next launch.
+    if let Err(e) = state.update_settings_or_reset(|s| {
+        s.auth_tokens = None;
+        s.last_track_id = None;
+        s.scrobble = Default::default();
+    }) {
+        log::warn!("Failed to clear the session from settings: {e}");
+        if let Err(e) = state.set_aside_settings() {
+            log::error!("Signed out, but the session is still on disk: {e}");
+        }
     }
 
     // Clear all cached data.
@@ -485,18 +488,21 @@ const LEGACY_AUTH_NOTICE_LIMIT: u8 = 3;
 
 #[tauri::command]
 pub fn consume_legacy_auth_notice(state: State<'_, AppState>) -> Result<bool, SoneError> {
-    let Some(mut settings) = state.load_settings() else {
-        return Ok(false);
+    let show = |s: &crate::Settings| {
+        s.auth_tokens.is_some()
+            && s.auth_method == AuthMethod::LoginCode
+            && s.legacy_auth_notice_count < LEGACY_AUTH_NOTICE_LIMIT
     };
-    if settings.auth_tokens.is_none()
-        || settings.auth_method != AuthMethod::LoginCode
-        || settings.legacy_auth_notice_count >= LEGACY_AUTH_NOTICE_LIMIT
-    {
+    if !state.load_settings().is_some_and(|s| show(&s)) {
         return Ok(false);
     }
-    settings.legacy_auth_notice_count = settings.legacy_auth_notice_count.saturating_add(1);
-    state.save_settings(&settings)?;
-    Ok(true)
+    state.update_settings(|s| {
+        if !show(s) {
+            return false;
+        }
+        s.legacy_auth_notice_count = s.legacy_auth_notice_count.saturating_add(1);
+        true
+    })
 }
 
 #[tauri::command]
@@ -534,6 +540,85 @@ pub fn on_pkce_window_closed(app: &AppHandle) {
     }
 }
 
+/// The TV sign-in window has no close button the remote can reach, so its
+/// Back keys navigate here and `on_navigation` closes the window instead.
+const PKCE_TV_CANCEL_URL: &str = "https://sone.invalid/tv-login-cancel";
+
+fn is_pkce_tv_cancel(url: &tauri::Url) -> bool {
+    url.as_str().split(['?', '#']).next() == Some(PKCE_TV_CANCEL_URL)
+}
+
+/// A sign-in page load that failed for a reason other than our own refusals
+/// (cancel URL, intercepted redirect) or a cancelled/blocked navigation.
+fn pkce_load_failure_is_offline(failing_uri: &str, benign: bool) -> bool {
+    if benign || failing_uri.starts_with(PKCE_TV_CANCEL_URL) {
+        return false;
+    }
+    match failing_uri.parse::<tauri::Url>() {
+        Ok(url) => !(url.host_str() == Some("tidal.com") && url.path() == "/android/login/auth"),
+        Err(_) => true,
+    }
+}
+
+/// Back keys, and (top frame only, as the app's own poller does not run in
+/// this window) a gamepad's B / Circle, which WebKitGTK reports as button 1.
+fn pkce_tv_cancel_script() -> String {
+    format!(
+        r#"window.addEventListener("keydown", function (e) {{
+  if (e.key === "Escape" || e.key === "BrowserBack" || e.key === "GoBack") {{
+    e.preventDefault();
+    location.href = "{PKCE_TV_CANCEL_URL}";
+  }}
+}}, true);
+if (window.self === window.top && typeof navigator.getGamepads === "function") {{
+  (function () {{
+    var frame = null;
+    var wasDown = false;
+    function read() {{
+      var pads = [];
+      try {{ pads = navigator.getGamepads() || []; }} catch (e) {{}}
+      var any = false, down = false;
+      for (var i = 0; i < pads.length; i++) {{
+        var p = pads[i];
+        if (!p) continue;
+        any = true;
+        if (p.buttons[1] && p.buttons[1].pressed) down = true;
+      }}
+      return {{ any: any, down: down }};
+    }}
+    function stop() {{
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      wasDown = false;
+    }}
+    function tick() {{
+      frame = null;
+      var s = read();
+      if (!s.any) return stop();
+      if (s.down && !wasDown) {{
+        stop();
+        location.href = "{PKCE_TV_CANCEL_URL}";
+        return;
+      }}
+      wasDown = s.down;
+      frame = requestAnimationFrame(tick);
+    }}
+    function start() {{
+      if (frame === null) frame = requestAnimationFrame(tick);
+    }}
+    // WebKit shows a page its pads on their first press, so the press that
+    // connects counts; a B already held when the page loads does not.
+    window.addEventListener("gamepadconnected", start);
+    var now = read();
+    if (now.any) {{
+      wasDown = now.down;
+      start();
+    }}
+  }})();
+}}"#
+    )
+}
+
 async fn finish_embedded_pkce(
     app: AppHandle,
     code: String,
@@ -555,13 +640,13 @@ async fn finish_embedded_pkce(
         log::warn!("session country refresh failed: {}", e.log_safe());
     }
 
-    let mut settings = state.load_settings().unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-    settings.auth_method = AuthMethod::Pkce;
-    settings.legacy_auth_notice_count = 0;
-    settings.client_id = String::new();
-    settings.client_secret = String::new();
-    state.save_settings(&settings)?;
+    state.update_settings_or_reset(|s| {
+        s.auth_tokens = Some(tokens.clone());
+        s.auth_method = AuthMethod::Pkce;
+        s.legacy_auth_notice_count = 0;
+        s.client_id = String::new();
+        s.client_secret = String::new();
+    })?;
 
     // Covers both the embedded-webview path and complete_pkce_browser_login.
     restore_session_services(&app).await;
@@ -575,8 +660,11 @@ async fn finish_embedded_pkce(
 /// for tokens using embedded credentials, persists them, closes the
 /// window, and emits `pkce-login-success` (or `pkce-login-error` /
 /// `pkce-login-cancelled` on failure paths).
+///
+/// `zoom` (TV mode) opens the window maximized with its page scaled up, so
+/// the sign-in form is readable from the couch.
 #[tauri::command]
-pub async fn start_pkce_login_window(app: AppHandle) -> Result<(), SoneError> {
+pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Result<(), SoneError> {
     log::debug!("[start_pkce_login_window]");
     if !crate::embedded_config::has_pkce_keys() {
         return Err(SoneError::NotConfigured(
@@ -611,13 +699,23 @@ pub async fn start_pkce_login_window(app: AppHandle) -> Result<(), SoneError> {
         .map_err(|e| SoneError::Parse(format!("invalid blank URL: {}", e)))?;
 
     let app_for_handler = app.clone();
-    let window = WebviewWindowBuilder::new(&app, "pkce-login", WebviewUrl::External(blank))
+    let mut builder = WebviewWindowBuilder::new(&app, "pkce-login", WebviewUrl::External(blank))
         .title("Sign in to TIDAL")
         .inner_size(1024.0, 768.0)
         .center()
         .resizable(true)
         .always_on_top(true)
+        .maximized(zoom.is_some())
         .on_navigation(move |url: &tauri::Url| -> bool {
+            if is_pkce_tv_cancel(url) {
+                let app = app_for_handler.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(w) = app.get_webview_window("pkce-login") {
+                        let _ = w.close();
+                    }
+                });
+                return false;
+            }
             if url.host_str() == Some("tidal.com") && url.path() == "/android/login/auth" {
                 let code = url
                     .query_pairs()
@@ -656,12 +754,22 @@ pub async fn start_pkce_login_window(app: AppHandle) -> Result<(), SoneError> {
                 );
             }
             true
-        })
+        });
+    // All frames: a key pressed inside a cross-origin iframe (e.g. a captcha)
+    // never reaches a top-frame listener.
+    if zoom.is_some() {
+        builder = builder.initialization_script_for_all_frames(pkce_tv_cancel_script());
+    }
+    let window = builder
         .build()
         .map_err(|e| SoneError::NotConfigured(format!("Failed to create login window: {}", e)))?;
 
     #[cfg(target_os = "linux")]
     crate::webview_proxy_auth::install_window(&window);
+
+    if let Some(z) = zoom {
+        let _ = window.set_zoom(z.clamp(1.0, 4.0));
+    }
 
     // The login page's DataDome bot check enumerates media devices; inside
     // Flatpak that makes WebKit request camera access via the portal. Login
@@ -670,6 +778,8 @@ pub async fn start_pkce_login_window(app: AppHandle) -> Result<(), SoneError> {
     {
         use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
         let authorize_url = url.to_string();
+        let tv = zoom.is_some();
+        let app_for_failure = app.clone();
         if let Err(e) = window.with_webview(move |webview| {
             let wv: webkit2gtk::WebView = webview.inner();
             if let Some(settings) = WebViewExt::settings(&wv) {
@@ -679,6 +789,25 @@ pub async fn start_pkce_login_window(app: AppHandle) -> Result<(), SoneError> {
                 request.deny();
                 true
             });
+            // TV only: the desktop window keeps WebKit's own error page.
+            if tv {
+                wv.connect_load_failed(move |_wv, _event, uri, err| {
+                    let benign = err.matches(webkit2gtk::NetworkError::Cancelled)
+                        || err.is::<webkit2gtk::PolicyError>();
+                    if pkce_load_failure_is_offline(uri, benign) {
+                        // Taken first, so the close does not also report a cancel.
+                        pending_pkce_slot().lock().unwrap().take();
+                        let app = app_for_failure.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Some(w) = app.get_webview_window("pkce-login") {
+                                let _ = w.close();
+                            }
+                            let _ = app.emit("pkce-login-offline", ());
+                        });
+                    }
+                    false
+                });
+            }
             wv.load_uri(&authorize_url);
         }) {
             let _ = window.close();
@@ -729,4 +858,59 @@ pub async fn get_user_profile(
     log::debug!("[get_user_profile]");
     let mut client = state.tidal_client.lock().await;
     client.get_user_profile(user_id).await
+}
+
+#[cfg(test)]
+mod pkce_tv_tests {
+    use super::*;
+
+    #[test]
+    fn recognises_only_the_cancel_url() {
+        assert!(is_pkce_tv_cancel(&PKCE_TV_CANCEL_URL.parse().unwrap()));
+        assert!(!is_pkce_tv_cancel(
+            &"https://sone.invalid/other".parse().unwrap()
+        ));
+        assert!(!is_pkce_tv_cancel(
+            &"https://tidal.com/android/login/auth?code=x"
+                .parse()
+                .unwrap()
+        ));
+    }
+
+    #[test]
+    fn script_sends_back_keys_to_the_cancel_url() {
+        let s = pkce_tv_cancel_script();
+        for k in ["Escape", "BrowserBack", "GoBack"] {
+            assert!(s.contains(k));
+        }
+        assert!(s.contains(PKCE_TV_CANCEL_URL));
+        assert!(s.contains("addEventListener(\"keydown\""));
+    }
+
+    #[test]
+    fn script_sends_gamepad_back_to_the_cancel_url_from_the_top_frame() {
+        let s = pkce_tv_cancel_script();
+        assert!(s.contains("window.self === window.top"));
+        assert!(s.contains("\"gamepadconnected\""));
+        assert!(s.contains("buttons[1]"));
+        assert!(s.contains("s.down && !wasDown"));
+        assert_eq!(s.matches(PKCE_TV_CANCEL_URL).count(), 2);
+    }
+
+    #[test]
+    fn offline_only_for_real_load_failures() {
+        assert!(pkce_load_failure_is_offline(
+            "https://login.tidal.com/authorize?x=1",
+            false
+        ));
+        assert!(!pkce_load_failure_is_offline(
+            "https://login.tidal.com/authorize?x=1",
+            true
+        ));
+        assert!(!pkce_load_failure_is_offline(PKCE_TV_CANCEL_URL, false));
+        assert!(!pkce_load_failure_is_offline(
+            "https://tidal.com/android/login/auth?code=x",
+            false
+        ));
+    }
 }

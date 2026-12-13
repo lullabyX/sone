@@ -32,6 +32,7 @@ import { userPlaylistsAtom } from "../atoms/playlists";
 import { currentViewAtom } from "../atoms/navigation";
 import { getShareUrl } from "../utils/itemHelpers";
 import { replaceView } from "../lib/scrollMemory";
+import { refForMedia } from "../lib/saveForLater";
 import {
   blockedMessage,
   contentBlockReason,
@@ -41,6 +42,7 @@ import { useContentPrefs } from "../hooks/useContentPrefs";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MoveToFolderMenu from "./MoveToFolderMenu";
 import MenuPortal from "./MenuPortal";
+import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 
 interface MediaContextMenuProps {
   item: MediaItemType;
@@ -303,6 +305,8 @@ export default function MediaContextMenu({
     showToast,
   ]);
 
+  const saveRef = refForMedia(item);
+
   const menuItemClass =
     "w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-text-secondary hover:text-th-text-primary";
 
@@ -359,7 +363,7 @@ export default function MediaContextMenu({
     <MenuPortal>
       <div
         ref={menuRef}
-        className="z-[9999] w-[240px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
+        className="z-[9999] w-[264px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
         style={style}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
@@ -496,6 +500,15 @@ export default function MediaContextMenu({
           </>
         )}
 
+        {saveRef && (
+          <SaveForLaterMenuItem
+            target={saveRef}
+            label={itemLabel}
+            className={menuItemClass}
+            onDone={onClose}
+          />
+        )}
+
         {/* Share */}
         <div className="my-1 border-t border-th-inset" />
         <button className={menuItemClass} onClick={handleShare}>
@@ -526,7 +539,7 @@ export default function MediaContextMenu({
           onClick={() => setShowDeleteConfirm(false)}
         >
           <div
-            className="bg-th-elevated rounded-xl shadow-2xl max-w-[400px] w-[90%] p-6"
+            className="bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge max-w-[400px] w-[90%] p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-th-text-primary mb-2">

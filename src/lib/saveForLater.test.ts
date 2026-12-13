@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import type { Track } from "../types";
+import { buildMediaItem, getItemImage } from "../utils/itemHelpers";
+import {
+  artworkUuid,
+  isoDurationSeconds,
+  parseSaveForLaterPage,
+  refFromKey,
+  refForMedia,
+  refForTrack,
+  saveForLaterKey,
+  type RawSaveForLaterPage,
+} from "./saveForLater";
+import { saveForLaterFixture } from "./saveForLater.fixture";
+
+const raw = saveForLaterFixture;
+
+const parsed = () => parseSaveForLaterPage(raw);
+const byKind = (kind: string) => parsed().items.find((i) => i.kind === kind)!;
+
+describe("parseSaveForLaterPage", () => {
+  it("parses one of each kind in order", () => {
+    const { items, nextCursor } = parsed();
+    expect(items.map((i) => i.kind)).toEqual(["playlist", "video", "mix", "album", "artist", "track"]);
+    expect(nextCursor).toBe("next1");
+  });
+
+  it("skips items with no included resource", () => {
+    expect(parsed().items.some((i) => i.key === "albums:999")).toBe(false);
+  });
+
+  it("maps album", () => {
+    const { raw: a } = byKind("album");
+    expect(a.id).toBe(282500342);
+    expect(a.cover).toBe("a1a1a1a1-b2b2-c3c3-d4d4-e5e5e5e5e5e5");
+    expect(a.artists[0].name).toBe("Pink Floyd");
+    expect(a.explicit).toBe(true);
+  });
+
+  it("maps track with album cover", () => {
+    const { raw: t } = byKind("track");
+    expect(t.duration).toBe(246);
+    expect(t.album.cover).toBe("99999999-8888-7777-6666-555555555555");
+    expect(t.artists.map((a: { name: string }) => a.name)).toEqual(["Halsey", "The Chainsmokers"]);
+  });
+
+  it("maps mix", () => {
+    const mix = byKind("mix");
+    expect(mix.kind).toBe("mix");
+    expect(mix.raw.mixId).toBe("0018a730b22362afee1db40a1f0d38");
+    expect(mix.raw.subTitle).toBe("Seven Lions");
+    expect(mix.raw.images.SMALL.url.endsWith("/320x320.jpg")).toBe(true);
+    expect(mix.raw.images.MEDIUM.url.endsWith("/640x640.jpg")).toBe(true);
+  });
+
+  it("maps editorial playlist creator", () => {
+    const { raw: p } = byKind("playlist");
+    expect(p.creator).toEqual({ id: 0, name: "TIDAL" });
+    expect(p.numberOfVideos).toBe(75);
+  });
+
+  it("maps artist picture", () => {
+    expect(byKind("artist").raw.picture).toBe("abcdabcd-abcd-abcd-abcd-abcdabcdabcd");
+  });
+
+  it("maps video", () => {
+    const { raw: v } = byKind("video");
+    expect(v.imageId).toBe("f00a6b6b-bca6-4d2a-8a78-5e143fb9b848");
+    expect(v.duration).toBe(188);
+    expect(v.artist.name).toBe("Melanie C");
+  });
+
+  it("mix key matches refForMedia", () => {
+    const ref = refForMedia({ type: "mix", mixId: "0018a730b22362afee1db40a1f0d38", title: "Freesol" })!;
+    expect(byKind("mix").key).toBe(saveForLaterKey(ref));
+  });
+});
+
+describe("refForTrack", () => {
+  it("refForTrack maps playlist videos", () => {
+    expect(refForTrack({ id: 5, itemType: "video" } as Track)).toEqual({ type: "videos", id: "5" });
+    expect(refForTrack({ id: 5 } as Track)).toEqual({ type: "tracks", id: "5" });
+  });
+});
+
+describe("isoDurationSeconds", () => {
+  it("isoDurationSeconds", () => {
+    expect(isoDurationSeconds("PT4M6S")).toBe(246);
+    expect(isoDurationSeconds("PT1H2M3S")).toBe(3723);
+    expect(isoDurationSeconds("PT42M56S")).toBe(2576);
+    expect(isoDurationSeconds(undefined)).toBe(0);
+  });
+});
+
+describe("artworkUuid", () => {
+  it("artworkUuid", () => {
+    expect(artworkUuid("https://resources.tidal.com/images/f00a6b6b/bca6/4d2a/8a78/5e143fb9b848/320x320.jpg")).toBe("f00a6b6b-bca6-4d2a-8a78-5e143fb9b848");
+    expect(artworkUuid("https://example.com/x.jpg")).toBeUndefined();
+  });
+});
+
+describe("compatibility with card helpers", () => {
+  it("non-track keys round-trip through buildMediaItem and refForMedia", () => {
+    const items = parsed().items.filter((i) => i.kind !== "track");
+    expect(items).toHaveLength(5);
+    for (const item of items) {
+      expect(saveForLaterKey(refForMedia(buildMediaItem(item.raw)!)!)).toBe(item.key);
+    }
+  });
+
+  it("every fixture item has an image", () => {
+    for (const item of parsed().items) expect(getItemImage(item.raw)).not.toBe("");
+  });
+});
+
+describe("edge cases", () => {
+  const page = (data: any[], included: any[]): RawSaveForLaterPage => ({ data, included, nextCursor: null });
+  const ref = (type: string, id: string) => ({ id, type, meta: { addedAt: "2026-12-03T00:00:00Z" } });
+
+  it("keeps a track whose album is not included, without album", () => {
+    const { items } = parseSaveForLaterPage(page([ref("tracks", "1")], [
+      { id: "1", type: "tracks", attributes: { title: "T", duration: "PT1M" }, relationships: { albums: { data: [{ id: "2", type: "albums" }] } } },
+    ]));
+    expect(items).toHaveLength(1);
+    expect(items[0].raw.album).toBeUndefined();
+  });
+
+  it("keeps an artist with no profileArt", () => {
+    const { items } = parseSaveForLaterPage(page([ref("artists", "3")], [{ id: "3", type: "artists", attributes: { name: "A" } }]));
+    expect(items).toHaveLength(1);
+    expect(items[0].raw.picture).toBeUndefined();
+  });
+
+  it("keeps a mix with no coverArt", () => {
+    const { items } = parseSaveForLaterPage(page([ref("playlists", "abc")], [
+      { id: "abc", type: "playlists", attributes: { name: "M", playlistType: "MIX" } },
+    ]));
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("mix");
+  });
+
+  it("empty page", () => {
+    expect(parseSaveForLaterPage(page([], []))).toEqual({ items: [], nextCursor: null });
+  });
+
+  it("skips a non-numeric album id", () => {
+    const { items } = parseSaveForLaterPage(page([ref("albums", "x1")], [{ id: "x1", type: "albums", attributes: { title: "X" } }]));
+    expect(items).toEqual([]);
+  });
+
+  it("passes playlist description through", () => {
+    const { items } = parseSaveForLaterPage(page([ref("playlists", "u1")], [
+      { id: "u1", type: "playlists", attributes: { name: "P", description: "Desc", playlistType: "USER" } },
+    ]));
+    expect(items[0].raw.description).toBe("Desc");
+  });
+
+  it("prefers an IMAGE artwork and the first parsable href", () => {
+    const { items } = parseSaveForLaterPage(page([ref("albums", "5")], [
+      { id: "5", type: "albums", attributes: { title: "A" }, relationships: { coverArt: { data: [{ id: "vid", type: "artworks" }, { id: "img", type: "artworks" }] } } },
+      { id: "vid", type: "artworks", attributes: { mediaType: "VIDEO", files: [{ href: "https://resources.tidal.com/videos/11111111/2222/3333/4444/555555555555/80x80.mp4", meta: { width: 80, height: 80 } }] } },
+      { id: "img", type: "artworks", attributes: { mediaType: "IMAGE", files: [
+        { href: "https://example.com/tiny.jpg", meta: { width: 80, height: 80 } },
+        { href: "https://resources.tidal.com/images/a1a1a1a1/b2b2/c3c3/d4d4/e5e5e5e5e5e5/320x320.jpg", meta: { width: 320, height: 320 } },
+      ] } },
+    ]));
+    expect(items[0].raw.cover).toBe("a1a1a1a1-b2b2-c3c3-d4d4-e5e5e5e5e5e5");
+  });
+});
+
+describe("refFromKey", () => {
+  it("round-trips a key back to its ref", () => {
+    expect(refFromKey(saveForLaterKey({ type: "playlists", id: "abc-123" }))).toEqual({
+      type: "playlists",
+      id: "abc-123",
+    });
+    expect(refFromKey("tracks:42")).toEqual({ type: "tracks", id: "42" });
+  });
+});

@@ -14,6 +14,12 @@ import {
   getItemId,
   buildMediaItem,
   getArtistAlbumSubtitle,
+  getDeepLinkUrl,
+  isExternalDeepLink,
+  isRewindItem,
+  getRewindYear,
+  getRewindCoverUrl,
+  getTaskUrl,
 } from "./itemHelpers";
 
 describe("getTrackPrimaryArtist", () => {
@@ -150,8 +156,28 @@ describe("getMediaQualityBadge", () => {
 describe("getArtistImage", () => {
   it("prefers picture over artworkId and uses artist CDN sizes", () => {
     expect(
-      getArtistImage({ artworkId: "aaaa-bbbb", picture: "cccc-dddd" }, 480),
-    ).toBe("https://resources.tidal.com/images/cccc/dddd/480x480.jpg");
+      getArtistImage({ artworkId: "aaaa-bbbb", picture: "cccc-dddd" }, 320),
+    ).toBe("https://resources.tidal.com/images/cccc/dddd/320x320.jpg");
+  });
+
+  // Many artist pictures (lesser-known artists especially) have no 480 square.
+  it("never asks for the 480 square, which many artist pictures lack", () => {
+    expect(getArtistImage({ picture: "cccc-dddd" }, 480)).toBe(
+      "https://resources.tidal.com/images/cccc/dddd/320x320.jpg",
+    );
+    expect(getArtistImage({ picture: "cccc-dddd" }, 400)).toBe(
+      "https://resources.tidal.com/images/cccc/dddd/320x320.jpg",
+    );
+    expect(getArtistImage({ picture: "cccc-dddd" }, 750)).toBe(
+      "https://resources.tidal.com/images/cccc/dddd/750x750.jpg",
+    );
+    // A large card asks getItemImage for 640; an artist card still gets 320.
+    expect(getItemImage({ picture: "cccc-dddd" }, 640)).toBe(
+      "https://resources.tidal.com/images/cccc/dddd/320x320.jpg",
+    );
+    expect(getArtistImage({ picture: "cccc-dddd" }, 160)).toBe(
+      "https://resources.tidal.com/images/cccc/dddd/160x160.jpg",
+    );
   });
 
   it("falls back to artworkId when there is no picture", () => {
@@ -243,6 +269,55 @@ describe("deep-link items (v2 My Tracks shortcut)", () => {
   it("is not playable media", () => {
     expect(buildMediaItem(unwrapped)).toBeNull();
     expect(buildMediaItem(wrapped)).toBeNull();
+  });
+});
+
+describe("external deep links (Rewind shortcut)", () => {
+  const rewind = {
+    _itemType: "DEEP_LINK",
+    externalUrl: true,
+    id: "rewind_url",
+    title: "Rewind 2026",
+    url: "https://rewind.tidal.com/2026/abc?src=app&lang=en_US",
+  };
+  const myTracks = {
+    _itemType: "DEEP_LINK",
+    externalUrl: false,
+    id: "tidal://my-collection/tracks",
+    title: "My Tracks",
+    url: "tidal://my-collection/tracks",
+  };
+
+  it("reads the url from a flat or wrapped deep link", () => {
+    expect(getDeepLinkUrl(rewind)).toBe(rewind.url);
+    expect(getDeepLinkUrl({ type: "DEEP_LINK", data: rewind })).toBe(
+      rewind.url,
+    );
+  });
+
+  it("treats only web urls as external", () => {
+    expect(isExternalDeepLink(rewind)).toBe(true);
+    expect(isExternalDeepLink(myTracks)).toBe(false);
+  });
+
+  it("recognises the Rewind shortcut and nothing else", () => {
+    expect(isRewindItem(rewind)).toBe(true);
+    expect(isRewindItem({ ...rewind, id: "other" })).toBe(true);
+    expect(
+      isRewindItem({ ...rewind, id: "other", url: "https://example.com/" }),
+    ).toBe(false);
+    expect(isRewindItem(myTracks)).toBe(false);
+    expect(isRewindItem({ id: "rewind_url", title: "Rewind" })).toBe(false);
+  });
+
+  it("builds the yearly cover url from the link", () => {
+    expect(getRewindYear(rewind)).toBe("2026");
+    expect(getRewindCoverUrl("2026", 160)).toBe(
+      "https://rewind.tidal.com/2026/rewind_cover_2026_267.jpg",
+    );
+    expect(getRewindCoverUrl("2026", 640)).toBe(
+      "https://rewind.tidal.com/2026/rewind_cover_2026_1024.jpg",
+    );
   });
 });
 
@@ -489,5 +564,42 @@ describe("getArtistAlbumSubtitle", () => {
 
   it("returns undefined without a release date so the default subtitle is used", () => {
     expect(getArtistAlbumSubtitle(own({ type: "ALBUM" }), 42)).toBeUndefined();
+  });
+});
+
+describe("getTaskUrl", () => {
+  const task = (url: string, type = "APP_NAVIGATION") => ({
+    _itemType: "TASK",
+    title: "t",
+    actions: [{ type, url, variant: "PRIMARY", title: "" }],
+  });
+
+  it("opens pick-artists on the web", () => {
+    expect(getTaskUrl(task("tidal://pick-artists"))).toBe(
+      "https://tidal.com/pick-artists",
+    );
+  });
+
+  it("opens the migration offer instead of the API endpoint", () => {
+    expect(
+      getTaskUrl(
+        task(
+          "https://api.tidal.com/v2/onboarding/tmm/migration",
+          "EXTERNAL_URL",
+        ),
+      ),
+    ).toBe(
+      "https://offer.tidal.com/playlist/migration/26180fa2974a442282303354c30853f3",
+    );
+  });
+
+  it("ignores unknown tasks and non-task items", () => {
+    expect(getTaskUrl(task("tidal://something-else"))).toBeUndefined();
+    expect(
+      getTaskUrl({
+        _itemType: "DEEP_LINK",
+        actions: [{ url: "tidal://pick-artists" }],
+      }),
+    ).toBeUndefined();
   });
 });

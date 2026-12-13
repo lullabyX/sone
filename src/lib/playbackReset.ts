@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { clearResumePoint } from "./playbackPosition";
 import type { createStore } from "jotai";
 import {
   contextSourceAtom,
@@ -16,6 +17,7 @@ type Store = ReturnType<typeof createStore>;
 
 export function resetPlaybackForContentChange(store: Store): void {
   invoke("stop_track").catch(() => {});
+  clearResumePoint();
   store.set(currentTrackAtom, null);
   store.set(isPlayingAtom, false);
   store.set(queueAtom, []);

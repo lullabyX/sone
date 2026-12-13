@@ -27,6 +27,7 @@ import NowPlayingDrawer from "./NowPlayingDrawer";
 import { ToastProvider } from "../contexts/ToastContext";
 import { currentTrackAtom } from "../atoms/playback";
 import { drawerOpenAtom, drawerTabAtom } from "../atoms/ui";
+import { notifySeek } from "../lib/playbackPosition";
 import type { Track } from "../types";
 
 const track = {
@@ -68,6 +69,8 @@ describe("drawer lyrics click-to-seek", () => {
   });
   afterEach(() => {
     cleanup();
+    // The position is module state; don't let one test's seek reach the next.
+    notifySeek(0);
     vi.mocked(invoke).mockClear();
   });
 

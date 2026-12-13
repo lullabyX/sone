@@ -527,7 +527,8 @@ function VirtualTrackRows({
     // Resolved once and memoised on first read, so this relies on Layout's
     // element already being attached before any virtualized list first renders.
     initialOffset: () => scrollEl?.scrollTop ?? 0,
-    getItemKey: (i) => tracks[i]?.id ?? i,
+    // Per entry, not per song: a playlist can hold the same song twice.
+    getItemKey: (i) => `${tracks[i]?.id}-${i}`,
   });
 
   const virtualItems = virtualizer.getVirtualItems();

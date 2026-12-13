@@ -13,9 +13,31 @@ import {
   getPlaylistFolders,
   normalizePlaylistFolders,
 } from "../api/tidal";
-import type { Playlist, PlaylistOrFolder } from "../types";
+import type { Playlist, PlaylistOrFolder, Track } from "../types";
 
 export type OnDupes = "FAIL" | "SKIP" | "ADD";
+
+/** Playlists last added to, newest first; "Add to playlist" lists them
+ *  first (desktop and TV). */
+const RECENT_PLAYLISTS_KEY = "sone.recent-playlists.v1";
+export const MAX_RECENT_PLAYLISTS = 8;
+
+export function getRecentPlaylistIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_PLAYLISTS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return [];
+}
+
+export function pushRecentPlaylistId(playlistId: string) {
+  const ids = getRecentPlaylistIds().filter((id) => id !== playlistId);
+  ids.unshift(playlistId);
+  if (ids.length > MAX_RECENT_PLAYLISTS) ids.length = MAX_RECENT_PLAYLISTS;
+  try {
+    localStorage.setItem(RECENT_PLAYLISTS_KEY, JSON.stringify(ids));
+  } catch {}
+}
 
 export function usePlaylists() {
   const [userPlaylists, setUserPlaylists] = useAtom(userPlaylistsAtom);
@@ -170,10 +192,20 @@ export function usePlaylists() {
   );
 
   const removeTrackFromPlaylist = useCallback(
-    async (playlistId: string, index: number): Promise<void> => {
+    async (playlistId: string, track: Track): Promise<void> => {
+      // By the entry's own id, so sorting, filtering or a second copy of the
+      // same song can't point it at another entry.
+      if (!track.itemUuid) throw new Error("Playlist entry has no id");
       updatePlaylistTrackCount(playlistId, -1);
       try {
-        await invoke("remove_track_from_playlist", { playlistId, index });
+        await invoke("remove_track_from_playlist", {
+          playlistId,
+          entry: {
+            trackId: track.id,
+            itemId: track.itemUuid,
+            itemType: track.itemType,
+          },
+        });
         invalidateCache(`playlist:${playlistId}`);
         invalidateCache(`playlist-page:${playlistId}`);
         refreshUserPlaylists();
