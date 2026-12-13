@@ -244,7 +244,7 @@ export default function UserMenu() {
               showToast(
                 next
                   ? "Exclusive output on — takes effect next track"
-                  : "Exclusive output off — takes effect next track",
+                  : "Exclusive output off",
               );
             }}
             className={menuItemClass}
