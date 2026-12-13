@@ -47,9 +47,10 @@ export interface TrackSelectionValue extends TrackSelectionActions {
 const mountedScopes: string[] = [];
 let activeScope: string | null = null;
 
-/** The scope Ctrl+A belongs to: last one clicked in, else the newest mounted. */
+/** The scope Ctrl+A belongs to: last one clicked in, else the first mounted,
+ *  so a list that mounts later on the page (recommendations) can't take it. */
 export function getActiveScope(): string | null {
-  return activeScope;
+  return activeScope ?? mountedScopes[0] ?? null;
 }
 
 const ActionsContext = createContext<TrackSelectionActions | null>(null);
@@ -73,11 +74,11 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
 
   useEffect(() => {
     mountedScopes.push(scopeId);
-    activeScope = scopeId;
+    if (activeScope === null) activeScope = scopeId;
     return () => {
       mountedScopes.splice(mountedScopes.lastIndexOf(scopeId), 1);
       if (activeScope === scopeId && !mountedScopes.includes(scopeId)) {
-        activeScope = mountedScopes[mountedScopes.length - 1] ?? null;
+        activeScope = null;
       }
     };
   }, [scopeId]);
@@ -130,7 +131,7 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
         }
       },
       markActive,
-      isActiveScope: () => activeScope === scopeId,
+      isActiveScope: () => getActiveScope() === scopeId,
       registerList: (listId, get) => {
         const entry = { get };
         lists.set(listId, entry);

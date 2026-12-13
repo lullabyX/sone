@@ -326,7 +326,7 @@ describe("TrackSelectionProvider", () => {
     expect(result.current.ctx.selectedTracks()).toHaveLength(1);
   });
 
-  it("active scope follows clicks and falls back on unmount", () => {
+  it("active scope stays with the first mount, follows clicks and falls back on unmount", () => {
     const store = createStore();
     const mk = (scopeId: string) =>
       function W({ children }: { children: ReactNode }) {
@@ -338,13 +338,15 @@ describe("TrackSelectionProvider", () => {
       };
     const a = renderHook(() => useTrackSelection(), { wrapper: mk("a") });
     const b = renderHook(() => useTrackSelection(), { wrapper: mk("b") });
+    expect(getActiveScope()).toBe("a");
+    act(() => b.result.current.markActive());
     expect(getActiveScope()).toBe("b");
-    act(() => a.result.current.markActive());
+    expect(b.result.current.isActiveScope()).toBe(true);
+    expect(a.result.current.isActiveScope()).toBe(false);
+    b.unmount();
     expect(getActiveScope()).toBe("a");
     expect(a.result.current.isActiveScope()).toBe(true);
     a.unmount();
-    expect(getActiveScope()).toBe("b");
-    b.unmount();
     expect(getActiveScope()).toBe(null);
   });
 });
