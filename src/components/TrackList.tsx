@@ -16,6 +16,7 @@ import AiBadge from "./AiBadge";
 import TidalImage from "./TidalImage";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import TrackContextMenu from "./TrackContextMenu";
+import SelectionContextMenu from "./SelectionContextMenu";
 import {
   useRef,
   useEffect,
@@ -191,6 +192,7 @@ const TrackRow = memo(function TrackRow({
 
   const [playlistMenuOpen, setPlaylistMenuOpen] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [bulkMenu, setBulkMenu] = useState(false);
   const [contextMenuCursorPos, setContextMenuCursorPos] = useState<
     { x: number; y: number } | undefined
   >(undefined);
@@ -261,6 +263,7 @@ const TrackRow = memo(function TrackRow({
     e.stopPropagation();
     setPlaylistMenuOpen(false);
     setContextMenuCursorPos(undefined);
+    setBulkMenu(false);
     setContextMenuOpen((prev) => !prev);
   };
 
@@ -269,6 +272,7 @@ const TrackRow = memo(function TrackRow({
     e.stopPropagation();
     setPlaylistMenuOpen(false);
     setContextMenuCursorPos({ x: e.clientX, y: e.clientY });
+    setBulkMenu(isSelected);
     setContextMenuOpen(true);
   };
 
@@ -482,7 +486,14 @@ const TrackRow = memo(function TrackRow({
         >
           <MoreHorizontal size={18} />
         </button>
-        {contextMenuOpen && (
+        {contextMenuOpen && bulkMenu && (
+          <SelectionContextMenu
+            anchorRef={dotsButtonRef}
+            cursorPosition={contextMenuCursorPos}
+            onClose={() => setContextMenuOpen(false)}
+          />
+        )}
+        {contextMenuOpen && !bulkMenu && (
           <TrackContextMenu
             track={track}
             index={index}
@@ -492,6 +503,7 @@ const TrackRow = memo(function TrackRow({
             playlistId={playlistId}
             isUserPlaylist={isUserPlaylist}
             onTrackRemoved={onTrackRemoved}
+            rowKey={sel ? rowKey : undefined}
           />
         )}
         {onAddToCurrentPlaylist ? (
