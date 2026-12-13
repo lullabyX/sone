@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/test/rpm.sh [path/to/SONE.rpm]
+# Usage: ./build-scripts/test/rpm.sh [path/to/SONE.rpm] [--yes]
 # Auto-finds in dist/rpm/ and dist/rpm-opensuse/
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 source build-scripts/test/common.sh
+# shellcheck source=../build/preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 
 # ── Find Fedora .rpm ──────────────────────────────────────────────────────────
 FEDORA_RPM="${1:-}"
@@ -64,13 +71,20 @@ PREPEND
 echo "$ORIG" | tail -n +3 >> "$TEST_SCRIPT"
 chmod +x "$TEST_SCRIPT"
 
+FEDORA_DISTROS=(
+    "Fedora 42|fedora:42|dnf install -y /pkg/*.rpm xorg-x11-server-Xvfb dbus-x11 xdotool"
+    "Fedora 43|fedora:43|dnf install -y /pkg/*.rpm xorg-x11-server-Xvfb dbus-x11 xdotool"
+)
+OPENSUSE_DISTROS=(
+    "openSUSE TW|opensuse/tumbleweed|zypper --non-interactive --no-gpg-checks install /pkg/*.rpm xorg-x11-server-Xvfb dbus-1-daemon dbus-1-tools xdotool"
+)
+IMAGES=()
+[[ -n "$FEDORA_RPM" ]] && mapfile -t -O 0 IMAGES < <(distro_images "${FEDORA_DISTROS[@]}")
+[[ -n "$OPENSUSE_RPM" ]] && mapfile -t -O "${#IMAGES[@]}" IMAGES < <(distro_images "${OPENSUSE_DISTROS[@]}")
+sone_image_preflight "${IMAGES[@]}"
+
 # ── Fedora tests ──────────────────────────────────────────────────────────────
 if [[ -n "$FEDORA_RPM" ]]; then
-    FEDORA_DISTROS=(
-        "Fedora 42|fedora:42|dnf install -y /pkg/*.rpm xorg-x11-server-Xvfb dbus-x11 xdotool"
-        "Fedora 43|fedora:43|dnf install -y /pkg/*.rpm xorg-x11-server-Xvfb dbus-x11 xdotool"
-    )
-
     for distro in "${FEDORA_DISTROS[@]}"; do
         IFS='|' read -r label image install_cmd <<< "$distro"
 
@@ -87,10 +101,6 @@ fi
 
 # ── openSUSE tests ────────────────────────────────────────────────────────────
 if [[ -n "$OPENSUSE_RPM" ]]; then
-    OPENSUSE_DISTROS=(
-        "openSUSE TW|opensuse/tumbleweed|zypper --non-interactive --no-gpg-checks install /pkg/*.rpm xorg-x11-server-Xvfb dbus-1-daemon dbus-1-tools xdotool"
-    )
-
     for distro in "${OPENSUSE_DISTROS[@]}"; do
         IFS='|' read -r label image install_cmd <<< "$distro"
 
