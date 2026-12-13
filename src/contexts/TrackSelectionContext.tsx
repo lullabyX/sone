@@ -53,13 +53,17 @@ export function getActiveScope(): string | null {
 
 const ActionsContext = createContext<TrackSelectionActions | null>(null);
 
-export function TrackSelectionProvider({
-  children,
-  scopeId,
-}: {
-  children: ReactNode;
-  scopeId: string;
-}) {
+type ProviderProps = { children: ReactNode; scopeId: string };
+
+export function TrackSelectionProvider({ children, scopeId }: ProviderProps) {
+  return (
+    <ScopeProvider key={scopeId} scopeId={scopeId}>
+      {children}
+    </ScopeProvider>
+  );
+}
+
+function ScopeProvider({ children, scopeId }: ProviderProps) {
   const store = useStore();
   const [selectionAtom] = useState(() => atom<Selection>(clearSelection()));
   const [lists] = useState(
@@ -115,7 +119,10 @@ export function TrackSelectionProvider({
         write(selectAll(read(), keys, tracks, canSelect()));
       },
       clear: () => {
-        if (read().order.length > 0) write(clearSelection());
+        const sel = read();
+        if (sel.order.length > 0 || sel.anchor !== null) {
+          write(clearSelection());
+        }
       },
       markActive,
       isActiveScope: () => activeScope === scopeId,

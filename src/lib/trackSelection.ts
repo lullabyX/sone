@@ -13,13 +13,16 @@ export type CanSelect = (track: Track) => boolean;
 
 const always: CanSelect = () => true;
 
-export function rowKeys(tracks: Track[]): string[] {
+/** Pass `listId` when a scope holds several lists so the same song in two
+ *  of them keys apart; playlist entry ids are unique already. */
+export function rowKeys(tracks: Track[], listId?: string): string[] {
   const seen = new Map<number, number>();
+  const prefix = listId === undefined ? "" : `${listId}:`;
   return tracks.map((t) => {
     if (t.itemUuid) return t.itemUuid;
     const n = seen.get(t.id) ?? 0;
     seen.set(t.id, n + 1);
-    return n === 0 ? `t${t.id}` : `t${t.id}#${n}`;
+    return n === 0 ? `${prefix}t${t.id}` : `${prefix}t${t.id}#${n}`;
   });
 }
 

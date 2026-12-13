@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { Provider, createStore } from "jotai";
 import { mkTrack } from "../components/tv/tvTestUtils";
@@ -16,6 +16,8 @@ import {
   getActiveScope,
   useIsRowSelected,
   useTrackSelection,
+  useTrackSelectionActions,
+  type TrackSelectionActions,
 } from "../contexts/TrackSelectionContext";
 
 const prefs = { allowExplicit: true, allowAi: true };
@@ -209,19 +211,119 @@ describe("TrackSelectionProvider", () => {
     expect(result.current.isActive).toBe(false);
   });
 
-  it("row hook only reports its own key", () => {
-    const track = mkTrack(1);
+  it("toggling a row re-renders only that row", () => {
+    const renders: Record<string, number> = { "entry-1": 0, "entry-2": 0 };
+    const counted = (key: string) => (renders[key] += 1);
+    let actions: TrackSelectionActions | null = null;
+    const grab = (a: TrackSelectionActions | null) => (actions = a);
+    function Row({
+      rowKey,
+      onRender,
+    }: {
+      rowKey: string;
+      onRender: (key: string) => void;
+    }) {
+      onRender(rowKey);
+      return createElement("span", null, String(useIsRowSelected(rowKey)));
+    }
+    function Grab({ onActions }: { onActions: typeof grab }) {
+      onActions(useTrackSelectionActions());
+      return null;
+    }
+    const { container } = render(
+      createElement(
+        Provider,
+        { store: createStore() },
+        createElement(TrackSelectionProvider, {
+          scopeId: "page",
+          children: [
+            createElement(Grab, { key: "g", onActions: grab }),
+            createElement(Row, {
+              key: "1",
+              rowKey: "entry-1",
+              onRender: counted,
+            }),
+            createElement(Row, {
+              key: "2",
+              rowKey: "entry-2",
+              onRender: counted,
+            }),
+          ],
+        }),
+      ),
+    );
+    const before = { ...renders };
+    act(() => actions!.toggle("entry-1", mkTrack(1)));
+    expect(container.textContent).toBe("truefalse");
+    expect(renders["entry-1"]).toBe(before["entry-1"] + 1);
+    expect(renders["entry-2"]).toBe(before["entry-2"]);
+  });
+
+  it("clear forgets the anchor even when nothing is selected", () => {
+    const tracks = [1, 2, 3, 4].map((id) => mkTrack(id));
+    const { result } = renderHook(() => useTrackSelection(), { wrapper });
+    act(() => {
+      result.current.registerList("list", () => ({
+        keys: rowKeys(tracks),
+        tracks,
+      }));
+    });
+    act(() => result.current.toggle("entry-1", tracks[0]));
+    act(() => result.current.toggle("entry-1", tracks[0]));
+    act(() => result.current.clear());
+    act(() => result.current.range("entry-4", false));
+    expect(result.current.selection.order).toEqual(["entry-4"]);
+  });
+
+  it("a new scope id starts with an empty selection", () => {
+    const store = createStore();
+    let ctx: ReturnType<typeof useTrackSelection> | null = null;
+    const seen = (v: ReturnType<typeof useTrackSelection>) => (ctx = v);
+    function Probe({ onValue }: { onValue: typeof seen }) {
+      onValue(useTrackSelection());
+      return null;
+    }
+    const tree = (scopeId: string) =>
+      createElement(
+        Provider,
+        { store },
+        createElement(TrackSelectionProvider, {
+          scopeId,
+          children: createElement(Probe, { onValue: seen }),
+        }),
+      );
+    const { rerender } = render(tree("a"));
+    act(() => ctx!.toggle("entry-1", mkTrack(1)));
+    expect(ctx!.count).toBe(1);
+    rerender(tree("b"));
+    expect(ctx!.scopeId).toBe("b");
+    expect(ctx!.count).toBe(0);
+  });
+
+  it("the same song in two lists of one scope keys apart", () => {
+    const d1 = [mkTrack(7, { itemUuid: undefined })];
+    const d2 = [mkTrack(7, { itemUuid: undefined })];
+    const k1 = rowKeys(d1, "d1");
+    const k2 = rowKeys(d2, "d2");
+    expect(k1[0]).not.toBe(k2[0]);
+    expect(rowKeys([mkTrack(7)], "d1")).toEqual(["entry-7"]);
+
     const { result } = renderHook(
       () => ({
         ctx: useTrackSelection(),
-        one: useIsRowSelected("entry-1"),
-        two: useIsRowSelected("entry-2"),
+        one: useIsRowSelected(k1[0]),
+        two: useIsRowSelected(k2[0]),
       }),
       { wrapper },
     );
-    act(() => result.current.ctx.toggle("entry-1", track));
+    act(() => {
+      result.current.ctx.registerList("d1", () => ({ keys: k1, tracks: d1 }));
+      result.current.ctx.registerList("d2", () => ({ keys: k2, tracks: d2 }));
+    });
+    act(() => result.current.ctx.toggle(k1[0], d1[0]));
     expect(result.current.one).toBe(true);
     expect(result.current.two).toBe(false);
+    expect(result.current.ctx.selectedTracks()).toHaveLength(1);
   });
 
   it("active scope follows clicks and falls back on unmount", () => {
