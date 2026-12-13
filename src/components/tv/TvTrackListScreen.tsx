@@ -72,7 +72,6 @@ import {
   playlistBusy,
   playlistRevision,
   playlistSettled,
-  queuePlaylistEdit,
   usePlaylistBusy,
   usePlaylistRevision,
 } from "../../lib/playlistEdits";
@@ -860,9 +859,7 @@ function TrackListPage({
     const idx = paged.remove(track);
     if (idx < 0) return;
     setCountDelta((d) => d - 1);
-    queuePlaylistEdit(uuid, () => removeTrackFromPlaylist(uuid, track), {
-      positional: true,
-    }).then(
+    removeTrackFromPlaylist(uuid, track, { positional: true }).then(
       (sent) => {
         if (sent) showToast(`Removed "${track.title}" from playlist`);
       },

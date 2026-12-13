@@ -46,7 +46,11 @@ export interface TrackSelectionActions {
   selectionAtom: PrimitiveAtom<Selection>;
   toggle: (key: string, track: Track) => void;
   range: (toKey: string, additive: boolean) => void;
-  selectAllLoaded: () => void;
+  /** Selects every selectable row of `snapshot`, else of every mounted list. */
+  selectAllLoaded: (snapshot?: ListSnapshot) => void;
+  /** Whether something is selected and every selectable row of `snapshot`
+   *  (else of every mounted list) is. */
+  allSelected: (snapshot?: ListSnapshot) => boolean;
   clear: () => void;
   markActive: () => void;
   isActiveScope: () => boolean;
@@ -179,9 +183,16 @@ function ScopeProvider({
         const { keys, tracks } = loaded();
         claim(selectRange(read(), keys, tracks, toKey, additive, canSelect()));
       },
-      selectAllLoaded: () => {
-        const { keys, tracks } = loaded();
+      selectAllLoaded: (snapshot) => {
+        const { keys, tracks } = snapshot ?? loaded();
         claim(selectAll(read(), keys, tracks, canSelect()));
+      },
+      allSelected: (snapshot) => {
+        const sel = read();
+        if (sel.order.length === 0) return false;
+        const { keys, tracks } = snapshot ?? loaded();
+        const can = canSelect();
+        return keys.every((k, i) => sel.byKey.has(k) || !can(tracks[i]));
       },
       clear: () => {
         const sel = read();

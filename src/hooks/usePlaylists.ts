@@ -222,29 +222,43 @@ export function usePlaylists() {
     [updatePlaylistTrackCount, refreshUserPlaylists],
   );
 
+  /** Queued behind the playlist's other writes. Resolves false when a
+   *  `positional` removal was dropped because an earlier write failed. */
   const removeTrackFromPlaylist = useCallback(
-    async (playlistId: string, track: Track): Promise<void> => {
+    async (
+      playlistId: string,
+      track: Track,
+      opts: { positional?: boolean } = {},
+    ): Promise<boolean> => {
       // By the entry's own id, so sorting, filtering or a second copy of the
       // same song can't point it at another entry.
       if (!track.itemUuid) throw new Error("Playlist entry has no id");
+      const itemId = track.itemUuid;
       updatePlaylistTrackCount(playlistId, -1);
+      let sent = false;
       try {
-        await invoke("remove_track_from_playlist", {
+        sent = await queuePlaylistEdit(
           playlistId,
-          entry: {
-            trackId: track.id,
-            itemId: track.itemUuid,
-            itemType: track.itemType,
+          async () => {
+            await invoke("remove_track_from_playlist", {
+              playlistId,
+              entry: { trackId: track.id, itemId, itemType: track.itemType },
+            });
           },
-        });
+          opts,
+        );
+      } catch (error: any) {
+        console.error("Failed to remove track from playlist:", error);
+        throw error;
+      } finally {
+        if (!sent) updatePlaylistTrackCount(playlistId, 1);
+      }
+      if (sent) {
         invalidateCache(`playlist:${playlistId}`);
         invalidateCache(`playlist-page:${playlistId}`);
         refreshUserPlaylists();
-      } catch (error: any) {
-        updatePlaylistTrackCount(playlistId, 1);
-        console.error("Failed to remove track from playlist:", error);
-        throw error;
       }
+      return sent;
     },
     [updatePlaylistTrackCount, refreshUserPlaylists],
   );

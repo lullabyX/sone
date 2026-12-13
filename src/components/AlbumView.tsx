@@ -25,6 +25,7 @@ import TidalVideoCover from "./TidalVideoCover";
 import CoverBanner from "./CoverBanner";
 import { getTidalImageUrl, getTidalArtistImageUrl } from "../types";
 import TrackList from "./TrackList";
+import { TrackSelectionProvider } from "../contexts/TrackSelectionContext";
 import AiBadge from "./AiBadge";
 import { TrackArtists } from "./TrackArtists";
 import MediaContextMenu from "./MediaContextMenu";
@@ -515,35 +516,38 @@ export default function AlbumView({
         {/* Track List */}
         <div className="px-8 pt-4 pb-2">
           {isMultiVolume ? (
-            (() => {
-              let flatOffset = 0;
-              return [...volumeGroups.entries()].map(([vol, volTracks]) => {
-                const startOffset = flatOffset;
-                flatOffset += volTracks.length;
-                return (
-                  <div key={vol}>
-                    <h3
-                      className={`text-md font-semibold text-th-text-primary mb-2${
-                        vol > 1 ? " mt-6" : ""
-                      }`}
-                    >
-                      Volume {vol}
-                    </h3>
-                    <TrackList
-                      tracks={volTracks}
-                      onPlay={(track, localIndex) =>
-                        handlePlayTrack(track, startOffset + localIndex)
-                      }
-                      showDateAdded={false}
-                      showArtist={true}
-                      showAlbum={false}
-                      showCover={false}
-                      context="album"
-                    />
-                  </div>
-                );
-              });
-            })()
+            <TrackSelectionProvider scopeId={`album:${albumId}`}>
+              {(() => {
+                let flatOffset = 0;
+                return [...volumeGroups.entries()].map(([vol, volTracks]) => {
+                  const startOffset = flatOffset;
+                  flatOffset += volTracks.length;
+                  return (
+                    <div key={vol}>
+                      <h3
+                        className={`text-md font-semibold text-th-text-primary mb-2${
+                          vol > 1 ? " mt-6" : ""
+                        }`}
+                      >
+                        Volume {vol}
+                      </h3>
+                      <TrackList
+                        tracks={volTracks}
+                        onPlay={(track, localIndex) =>
+                          handlePlayTrack(track, startOffset + localIndex)
+                        }
+                        showDateAdded={false}
+                        showArtist={true}
+                        showAlbum={false}
+                        showCover={false}
+                        context="album"
+                        listId={`disc-${vol}`}
+                      />
+                    </div>
+                  );
+                });
+              })()}
+            </TrackSelectionProvider>
           ) : (
             <TrackList
               tracks={tracks}
