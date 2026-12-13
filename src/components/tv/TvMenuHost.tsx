@@ -845,7 +845,7 @@ const TvMenuHost = forwardRef<
             submenu: () => playlistMenuForAll(tracks, subtitle),
           },
           {
-            label: unlove ? "Remove from favorites" : "Add to favorites",
+            label: unlove ? "Remove from Loved Tracks" : "Add to Loved Tracks",
             icon: Heart,
             checked: unlove,
             onSelect: async () => {

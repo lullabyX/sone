@@ -306,7 +306,11 @@ it("a selected row shows a tick in place of its number", async () => {
 
 it("a song that can't be played offers no Select and can't be ticked", async () => {
   api.getPlaylistTracksPage.mockResolvedValue({
-    items: [a, mkTrack(2, { explicit: true }), c],
+    items: [
+      a,
+      mkTrack(2, { streamReady: false }),
+      mkTrack(3, { explicit: true }),
+    ],
     totalNumberOfItems: 3,
   });
   const store = signedIn(42);
@@ -316,12 +320,49 @@ it("a song that can't be played offers no Select and can't be ticked", async () 
     { store },
   );
   await screen.findByText("T3");
+  fireEvent.click(rowMore("T2"));
+  expect(
+    vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
+  ).toEqual(["Remove from this playlist"]);
   selectFromMenu(nav, "T1");
   fireEvent.click(rowButton("T2"));
+  fireEvent.click(rowButton("T3"));
   expect(isTicked("T2")).toBe(false);
+  expect(isTicked("T3")).toBe(false);
   expect(banner()!.textContent).toBe("1 selected");
-  fireEvent.click(rowMore("T3"));
-  expect(vi.mocked(nav.tracksMenu)).toHaveBeenCalled();
+  // A blocked row still opens the selection's actions.
+  menuForElement(rowButton("T3"))!();
+  expect(vi.mocked(nav.tracksMenu).mock.lastCall![0]).toEqual([a]);
+});
+
+it("a remove where some were already gone says how many went", async () => {
+  mockInvoke({
+    remove_playlist_entries: () => ({
+      removed: [{ trackId: 1, itemType: null, addedAt: null, index: 0 }],
+      skipped: 1,
+      error: null,
+    }),
+    get_playlist_folders: () => ({
+      items: [],
+      totalNumberOfItems: 0,
+      cursor: null,
+    }),
+  });
+  const { nav } = await openPlaylist();
+  selectFromMenu(nav, "T1");
+  fireEvent.click(rowButton("T2"));
+  menuForElement(rowButton("T2"))!();
+  const extra = vi.mocked(nav.tracksMenu).mock.lastCall![1]!;
+  const confirm = (await item(extra, "Remove from this playlist")!
+    .submenu!()) as TvMenuSpec;
+  await act(async () => {
+    await item(confirm, "Remove")!.onSelect!();
+  });
+  expect(await screen.findByText("Removed 1 of 2 songs")).toBeTruthy();
+  expect(screen.queryByText("T1")).toBeNull();
+  expect(screen.queryByText("T2")).toBeNull();
+  // Not a failure: no reload.
+  expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(1);
 });
 
 it("leaving the screen ends selecting", async () => {
