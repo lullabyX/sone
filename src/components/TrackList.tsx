@@ -779,9 +779,17 @@ function SortIndicator({ direction }: { direction: "ASC" | "DESC" }) {
 export default memo(function TrackList(props: TrackListProps) {
   const outer = useTrackSelectionActions();
   const id = useId();
+  const { playlistId, isUserPlaylist } = props;
+  const options = useMemo(
+    () => ({ playlistId, isUserPlaylist }),
+    [playlistId, isUserPlaylist],
+  );
   if (outer || props.selectable === false) return <TrackListBody {...props} />;
   return (
-    <TrackSelectionProvider scopeId={`list:${id}:${props.playlistId ?? ""}`}>
+    <TrackSelectionProvider
+      scopeId={`list:${id}:${playlistId ?? ""}`}
+      options={options}
+    >
       <TrackListBody {...props} />
     </TrackSelectionProvider>
   );
@@ -824,7 +832,8 @@ function TrackListBody({
   const snapshotRef = useRef({ keys, tracks });
   useLayoutEffect(() => {
     snapshotRef.current = { keys, tracks };
-  }, [keys, tracks]);
+    sel?.listsChanged();
+  }, [keys, tracks, sel]);
   useEffect(() => {
     if (!sel) return;
     return sel.registerList(registeredListId, () => snapshotRef.current);

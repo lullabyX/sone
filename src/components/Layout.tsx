@@ -26,6 +26,7 @@ interface LayoutProps {
 export default function Layout({ children }: LayoutProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
+  const [overlayEl, setOverlayEl] = useState<HTMLElement | null>(null);
   const setScrollNode = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
     setScrollEl(el);
@@ -143,9 +144,13 @@ export default function Layout({ children }: LayoutProps) {
             tabIndex={-1}
             className="flex-1 overflow-y-auto custom-scrollbar relative outline-none"
           >
-            <PageScrollProvider element={scrollEl}>
+            <PageScrollProvider element={scrollEl} overlay={overlayEl}>
               {children}
             </PageScrollProvider>
+            <div
+              ref={setOverlayEl}
+              className="sticky bottom-0 z-30 pointer-events-none"
+            />
           </div>
         </div>
       </div>
