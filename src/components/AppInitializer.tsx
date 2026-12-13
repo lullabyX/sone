@@ -1473,7 +1473,7 @@ export function AppInitializer() {
           setBitPerfect(false);
         }
         invoke("set_exclusive_mode", { enabled: false }).catch(() => {});
-        showToast("Exclusive output off — takes effect next track");
+        showToast("Exclusive output off");
       } else {
         store.set(exclusiveModeAtom, true);
         invoke("set_exclusive_mode", { enabled: true }).catch(() => {});

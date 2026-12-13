@@ -1535,6 +1535,31 @@ fn configure_alsa_hwparams(
 }
 
 #[cfg(target_os = "linux")]
+const RESERVED_OPEN_RETRIES: u32 = 40;
+
+#[cfg(target_os = "linux")]
+fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<alsa::PCM> {
+    let mut retries = busy_retries;
+    loop {
+        match alsa::PCM::new(device, alsa::Direction::Playback, false) {
+            Err(e) if e.errno() == libc::EBUSY && retries > 0 => {
+                retries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => {
+                if busy_retries > 0 && result.is_ok() {
+                    log::debug!(
+                        "[alsa-writer] opened {device} after {} busy retries",
+                        busy_retries - retries
+                    );
+                }
+                return result;
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 #[allow(clippy::too_many_arguments)]
 fn spawn_alsa_writer(
     device: &str,
@@ -1559,15 +1584,30 @@ fn spawn_alsa_writer(
     let initial_format = initial_format.clone();
     let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(256);
 
-    // Open device eagerly to detect EBUSY immediately
-    let pcm = alsa::PCM::new(&device, alsa::Direction::Playback, false).map_err(|e| {
-        let msg = e.to_string();
-        if msg.contains("busy") || msg.contains("EBUSY") {
-            "device_busy".to_string()
-        } else {
-            format!("Failed to open ALSA device: {e}")
+    // Declared before `pcm` so every early return closes the device first.
+    let reservation = crate::device_reserve::CardReservation::acquire(&device, Arc::clone(&stop));
+
+    // Open device eagerly to detect EBUSY immediately. The sound server
+    // answers the release request before it has closed the device, so a
+    // reserved card gets a moment to come free rather than being handed back.
+    let busy_retries = if reservation.as_ref().is_some_and(|r| r.just_taken()) {
+        RESERVED_OPEN_RETRIES
+    } else {
+        0
+    };
+    let pcm = match open_pcm_retrying(&device, busy_retries) {
+        Ok(pcm) => pcm,
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("busy") || msg.contains("EBUSY") {
+                // Possibly SONE's previous writer, still closing: handing the
+                // card back now would have the sound server open it busy.
+                drop(reservation.map(crate::device_reserve::CardReservation::linger));
+                return Err("device_busy".to_string());
+            }
+            return Err(format!("Failed to open ALSA device: {e}"));
         }
-    })?;
+    };
 
     let supported_gst_formats = probe_supported_gst_formats(&pcm);
     log::debug!("[alsa-writer] DAC supported GStreamer formats: {:?}", supported_gst_formats);
@@ -1620,9 +1660,16 @@ fn spawn_alsa_writer(
     }
 
     let signal_path_thread = Arc::clone(&signal_path);
+    // One capture, so a thread that never starts still closes the device
+    // before handing the card back (tuple fields drop in order).
+    let opened = (pcm, reservation);
     let handle = std::thread::Builder::new()
         .name("alsa-writer".into())
         .spawn(move || {
+            let (pcm, reservation) = opened;
+            // Dropped after `pcm`: the card goes back to the sound server only
+            // once the device is closed.
+            let _reservation = reservation.map(crate::device_reserve::CardReservation::linger);
             let sp = signal_path_thread;
             let mut pcm = pcm; // rebind as mutable for format-change reopen
             let mut current_fmt = initial_format;
@@ -2214,6 +2261,44 @@ fn claim_end_of_track(eos: &AtomicBool, writer_gen: &AtomicU64, generation: u64)
     true
 }
 
+/// Rebuilds the live track at `position_secs` by re-issuing `PlayUrl` on the
+/// worker's own channel: there is no `PlayUrl` function to call, the arm is an
+/// inline closure. The reply is watched off-thread purely so a refusal reaches
+/// the user rather than stopping playback in silence. A paused track comes
+/// back paused (see `PlayUrl`).
+fn requeue_track(
+    cmd_tx: &mpsc::Sender<AudioCommand>,
+    app_handle: &tauri::AppHandle,
+    live: gst::glib::WeakRef<gst::Pipeline>,
+    uri: String,
+    position_secs: f32,
+    context: &'static str,
+) {
+    let (rebuilt_tx, rebuilt_rx) = mpsc::channel::<Result<(), String>>();
+    let app_handle = app_handle.clone();
+    std::thread::spawn(move || {
+        if let Ok(Err(e)) = rebuilt_rx.recv() {
+            log::warn!("{context}: {e}");
+            app_handle
+                .emit(
+                    "audio-error",
+                    serde_json::json!({
+                        "kind": "playback_error",
+                        "message": e,
+                        "position": position_secs,
+                    }),
+                )
+                .ok();
+        }
+    });
+    let _ = cmd_tx.send(AudioCommand::PlayUrl {
+        uri,
+        start_secs: Some(position_secs),
+        replaces: Some(live),
+        reply: rebuilt_tx,
+    });
+}
+
 /// Flushing seek on a DirectAlsa pipeline. `frames_written` is the only
 /// position this backend reports, and the writer has to be unpaused to take
 /// the Flush and to keep draining the appsink while the seek waits on the
@@ -2250,7 +2335,8 @@ enum AudioCommand {
         uri: String,
         /// Where the new pipeline should start. `None` starts at the top; `Some`
         /// resumes where an earlier pipeline stopped: a rebuild after a route
-        /// change, or Play after an error tore the track down.
+        /// change or after leaving exclusive mode, or Play after an error tore
+        /// the track down.
         start_secs: Option<f32>,
         /// A rebuild names the pipeline it replaces and is skipped once that
         /// pipeline is gone: whatever replaced it is the user's newer choice.
@@ -2347,6 +2433,11 @@ enum AudioCommand {
     },
     /// The executor finished taking a branch out of this pipeline.
     BranchDetached {
+        pipeline: gst::glib::WeakRef<gst::Pipeline>,
+    },
+    /// A Normal pipeline built to resume mid-track prerolls paused, so its
+    /// opening is never heard; this follows once its seek has landed.
+    PlayRebuilt {
         pipeline: gst::glib::WeakRef<gst::Pipeline>,
     },
     ListDevices {
@@ -2755,15 +2846,19 @@ impl AudioPlayer {
                         // here, not when the rebuild was queued: a Pause or
                         // Resume handled in between is the newer intent.
                         let start_paused = replaces.is_some() && !want_playing;
+                        let mut start_secs = start_secs;
                         if let Some(replaces) = replaces {
                             if !is_live(&replaces, &backend) {
                                 // Rebuilding a pipeline that has since been stopped
                                 // or replaced would restart playback nobody asked
                                 // for. Ok, so the rebuild watcher stays silent.
-                                log::debug!("[proxy] rebuild skipped: its pipeline is gone");
+                                log::debug!("[audio] rebuild skipped: its pipeline is gone");
                                 reply.send(Ok(())).ok();
                                 continue;
                             }
+                            // Likewise the position: a Seek handled since the
+                            // rebuild was queued moved the track.
+                            start_secs = Some(position_now!());
                         }
                         start_token += 1;
                         let token = start_token;
@@ -2839,6 +2934,22 @@ impl AudioPlayer {
                             eos.store(false, Ordering::SeqCst);
                             has_uri.store(true, Ordering::SeqCst);
                             frames_written.store(0, Ordering::Relaxed);
+
+                            // Leaving exclusive output frees the DAC before
+                            // anything below can refuse the track.
+                            if !exclusive && !bit_perfect {
+                                lingering_writers.extend(shutdown_writer(
+                                    writer_tx.take(),
+                                    writer_thread.take(),
+                                    writer_stop.take(),
+                                    &paused,
+                                    WRITER_SHUTDOWN_TIMEOUT,
+                                ));
+                                // The sound server can't take a DAC an old writer still holds.
+                                reap_lingering_writers(&mut lingering_writers, WRITER_REAP_TIMEOUT);
+                                #[cfg(target_os = "linux")]
+                                crate::device_reserve::release_parked();
+                            }
 
                             *decoded_cell_thread.lock().unwrap() = None;
                             *output_cell_thread.lock().unwrap() = None;
@@ -3114,17 +3225,6 @@ impl AudioPlayer {
                                 }
                             } else {
                                 // ── Normal path (unchanged) ──
-                                // Shut down any lingering ALSA writer from a mode switch
-                                lingering_writers.extend(shutdown_writer(
-                                    writer_tx.take(),
-                                    writer_thread.take(),
-                                    writer_stop.take(),
-                                    &paused,
-                                    WRITER_SHUTDOWN_TIMEOUT,
-                                ));
-                                // The sound server can't take a DAC an old writer still holds.
-                                reap_lingering_writers(&mut lingering_writers, WRITER_REAP_TIMEOUT);
-
                                 let pipe = gst::Pipeline::new();
                                 watch_pipeline_sources(&pipe, route);
                                 // 2b: legacy `uridecodebin` per branch. `concat` does the
@@ -3445,7 +3545,14 @@ impl AudioPlayer {
                                     });
                                 }
 
-                                if let Err(e) = pipe.set_state(gst::State::Playing) {
+                                // A resume prerolls paused: playing at once would
+                                // let the track's opening be heard before its seek.
+                                let start_state = if start_secs.is_some() {
+                                    gst::State::Paused
+                                } else {
+                                    gst::State::Playing
+                                };
+                                if let Err(e) = pipe.set_state(start_state) {
                                     pipe.set_state(gst::State::Null).ok();
                                     return Err(format!("Failed to start playback: {e}"));
                                 }
@@ -3468,7 +3575,7 @@ impl AudioPlayer {
                             // passes `None` and reaches none of this.
                             //
                             // The wait is the load-bearing half. Both paths above
-                            // call `set_state(Playing)` and fall straight through,
+                            // start the pipeline and fall straight through,
                             // and a seek issued against a pipeline that has not
                             // prerolled is silently dropped — measured, not
                             // assumed — which looks exactly like this feature
@@ -3574,7 +3681,16 @@ impl AudioPlayer {
                                         // the NULL the worker already drove it to —
                                         // where the seek is a refused no-op.
                                         let pipeline = pipeline.clone();
-                                        std::thread::spawn(move || seek_to(&pipeline));
+                                        let cmd_tx_play = cmd_tx_worker.clone();
+                                        std::thread::spawn(move || {
+                                            seek_to(&pipeline);
+                                            // The seek re-prerolls; play once it has.
+                                            let _ =
+                                                pipeline.state(gst::ClockTime::from_seconds(10));
+                                            let _ = cmd_tx_play.send(AudioCommand::PlayRebuilt {
+                                                pipeline: pipeline.downgrade(),
+                                            });
+                                        });
                                     }
                                     Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                                         // The generation is bumped here, on the
@@ -3635,7 +3751,7 @@ impl AudioPlayer {
                             want_playing = true;
                             if start_paused {
                                 if let Err(e) = pause_playback!() {
-                                    log::warn!("[proxy] rebuilt track did not pause: {e}");
+                                    log::warn!("[audio] rebuilt track did not pause: {e}");
                                 }
                             }
                         }
@@ -3673,6 +3789,12 @@ impl AudioPlayer {
                         // pipeline; a track the user started since then stays.
                         let stale = only.is_some_and(|only| !is_live(&only, &backend));
                         let result = if stale { Ok(()) } else { stop_playback!() };
+                        // A stop in exclusive mode is usually a track change; the
+                        // card stays reserved for the next writer.
+                        #[cfg(target_os = "linux")]
+                        if !exclusive && !bit_perfect {
+                            crate::device_reserve::release_parked();
+                        }
                         reply.send(result).ok();
                     }
 
@@ -3862,6 +3984,47 @@ impl AudioPlayer {
                         if let Ok(mut cell) = exclusive_device_thread.lock() {
                             *cell = if enabled { device.clone() } else { None };
                         }
+                        // Leaving exclusive mode hands the DAC back now, not at
+                        // the next track: the writer holds it open even while
+                        // paused. A track still being heard is rebuilt on the
+                        // normal output where it stands. Once the writer has
+                        // played it out (or nothing is playing) it is only
+                        // holding the DAC, and is shut down directly.
+                        if !exclusive && !bit_perfect {
+                            let live = match backend.as_ref() {
+                                Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
+                                    Some(pipeline.downgrade())
+                                }
+                                _ => None,
+                            };
+                            match (live, current_uri.clone()) {
+                                (Some(live), Some(uri)) if !track_ended!() => {
+                                    let position_secs = position_now!();
+                                    log::info!(
+                                        "[audio] exclusive off: moving the track to the normal output at {position_secs:.1}s"
+                                    );
+                                    requeue_track(
+                                        &cmd_tx_worker,
+                                        &app_handle,
+                                        live,
+                                        uri,
+                                        position_secs,
+                                        "[audio] rebuild after leaving exclusive mode",
+                                    );
+                                }
+                                _ => {
+                                    lingering_writers.extend(shutdown_writer(
+                                        writer_tx.take(),
+                                        writer_thread.take(),
+                                        writer_stop.take(),
+                                        &paused,
+                                        WRITER_SHUTDOWN_TIMEOUT,
+                                    ));
+                                    #[cfg(target_os = "linux")]
+                                    crate::device_reserve::release_parked();
+                                }
+                            }
+                        }
                         // 2b-A3 (detach matrix): enabling exclusive invalidates any
                         // Normal-pipeline next bin. Detach it (gated on !next_active).
                         if enabled && !next_active.load(Ordering::Acquire) {
@@ -4033,39 +4196,18 @@ impl AudioPlayer {
                                 log::info!(
                                     "[proxy] route changed mid-track: rebuilding at {position_secs:.1}s"
                                 );
-                                // There is no `PlayUrl` function to call — the arm
-                                // is an inline closure — so re-issue it as a command
-                                // on the self-sender. The reply is watched off-thread
-                                // purely so a refusal under the new settings reaches
-                                // the user rather than stopping playback in silence.
-                                let (rebuilt_tx, rebuilt_rx) =
-                                    mpsc::channel::<Result<(), String>>();
-                                let app_handle_rebuild = app_handle.clone();
-                                std::thread::spawn(move || {
-                                    if let Ok(Err(e)) = rebuilt_rx.recv() {
-                                        log::warn!("[proxy] rebuild after route change: {e}");
-                                        app_handle_rebuild
-                                            .emit(
-                                                "audio-error",
-                                                serde_json::json!({
-                                                    "kind": "playback_error",
-                                                    "message": e,
-                                                    "position": position_secs,
-                                                }),
-                                            )
-                                            .ok();
-                                    }
-                                });
                                 // A paused track is torn down like any other (it
                                 // holds an open source), but it must not come back
                                 // playing: the frontend still says paused, and the
                                 // two would disagree out loud.
-                                let _ = cmd_tx_worker.send(AudioCommand::PlayUrl {
+                                requeue_track(
+                                    &cmd_tx_worker,
+                                    &app_handle,
+                                    live,
                                     uri,
-                                    start_secs: Some(position_secs),
-                                    replaces: Some(live),
-                                    reply: rebuilt_tx,
-                                });
+                                    position_secs,
+                                    "[proxy] rebuild after route change",
+                                );
                             }
                         }
 
@@ -4452,6 +4594,10 @@ impl AudioPlayer {
                             if let Err(e) = stop_playback!() {
                                 log::warn!("[audio] teardown after error: {e}");
                             }
+                            #[cfg(target_os = "linux")]
+                            if !exclusive && !bit_perfect {
+                                crate::device_reserve::release_parked();
+                            }
                         } else {
                             log::warn!("[audio] non-fatal error ({origin:?}), playback continues: {message}");
                             if let Some(PlaybackBackend::Normal { pipeline, .. }) = backend.as_ref() {
@@ -4480,6 +4626,18 @@ impl AudioPlayer {
                         {
                             if &detached == live {
                                 reapply_wanted_state(live, want_playing);
+                            }
+                        }
+                    }
+
+                    AudioCommand::PlayRebuilt { pipeline } => {
+                        // A Pause, Stop or newer track since then is the newer intent.
+                        if want_playing && is_live(&pipeline, &backend) {
+                            if let Some(PlaybackBackend::Normal { pipeline, .. }) = backend.as_ref()
+                            {
+                                if let Err(e) = pipeline.set_state(gst::State::Playing) {
+                                    log::warn!("[audio] resumed track did not start: {e}");
+                                }
                             }
                         }
                     }
