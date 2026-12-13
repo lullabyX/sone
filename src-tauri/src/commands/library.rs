@@ -675,9 +675,9 @@ pub async fn remove_playlist_entries(
         playlist_id,
         entries.len()
     );
-    let mut client = state.tidal_client.lock().await;
-    let outcome = client.remove_playlist_entries(&playlist_id, &entries).await;
-    drop(client);
+    let outcome =
+        crate::tidal_api::remove_playlist_entries(&state.tidal_client, &playlist_id, &entries)
+            .await;
     after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
 }
 
@@ -692,11 +692,9 @@ pub async fn restore_playlist_entries(
         playlist_id,
         removed.len()
     );
-    let mut client = state.tidal_client.lock().await;
-    let outcome = client
-        .restore_playlist_entries(&playlist_id, &removed)
-        .await;
-    drop(client);
+    let outcome =
+        crate::tidal_api::restore_playlist_entries(&state.tidal_client, &playlist_id, &removed)
+            .await;
     after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
 }
 

@@ -311,6 +311,8 @@ pub struct RemovedEntry {
 #[serde(rename_all = "camelCase")]
 pub struct RemoveOutcome {
     pub removed: Vec<RemovedEntry>,
+    /// Selected entries that were no longer in the playlist.
+    pub skipped: usize,
     pub error: Option<SoneError>,
 }
 
@@ -407,13 +409,15 @@ fn playlist_items_insert_body(items: &[RemovedEntry], position_before: Option<&s
 
 /// Groups `removed` by the entry each must be inserted before, so that
 /// reinserting the groups in order puts every entry back at its own index.
+/// `current_ids` holds one slot per playlist entry; `None` keeps the place of
+/// an entry whose id is unknown.
 fn plan_restore(
     removed: &[RemovedEntry],
-    current_ids: &[String],
+    current_ids: &[Option<String>],
 ) -> Vec<(Option<String>, Vec<RemovedEntry>)> {
     let mut sorted = removed.to_vec();
     sorted.sort_by_key(|e| e.index);
-    let mut list: Vec<Option<&str>> = current_ids.iter().map(|id| Some(id.as_str())).collect();
+    let mut list: Vec<Option<&str>> = current_ids.iter().map(|id| id.as_deref()).collect();
     let mut plan: Vec<(Option<String>, Vec<RemovedEntry>)> = Vec::new();
     for entry in sorted {
         let at = (entry.index as usize).min(list.len());
@@ -455,11 +459,54 @@ where
     (landed, None)
 }
 
+/// One raw playlist entry, in custom order. Every entry the API lists gets a
+/// slot, even one it sent without an item, so positions stay true.
+#[derive(Debug, Clone, Default)]
+struct PlaylistSlot {
+    item_id: Option<String>,
+    date_added: Option<String>,
+}
+
+struct PlaylistSlotsPage {
+    slots: Vec<PlaylistSlot>,
+    total: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistItemsResponse {
+    items: Vec<Value>,
+    total_number_of_items: u32,
+    #[serde(default)]
+    offset: u32,
+    #[serde(default)]
+    limit: u32,
+}
+
+fn playlist_slots(items: &[Value]) -> Vec<PlaylistSlot> {
+    items
+        .iter()
+        .map(|entry| {
+            let field = |name: &str| {
+                entry
+                    .get("item")
+                    .and_then(|item| item.get(name))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+            };
+            PlaylistSlot {
+                item_id: field("itemUuid"),
+                date_added: field("dateAdded"),
+            }
+        })
+        .collect()
+}
+
 /// The playlist calls bulk remove/restore needs, so the flow can be tested
 /// without HTTP.
 trait PlaylistItemsApi {
     /// One page of the playlist in its custom order.
-    async fn page(&mut self, offset: u32, limit: u32) -> Result<PaginatedTracks, SoneError>;
+    async fn page(&self, offset: u32, limit: u32) -> Result<PlaylistSlotsPage, SoneError>;
     async fn delete(&self, entries: &[PlaylistEntryRef]) -> Result<(), SoneError>;
     async fn insert(
         &self,
@@ -471,23 +518,23 @@ trait PlaylistItemsApi {
 /// Pages the custom order from the start; `more` sees each page and says
 /// whether another is needed.
 async fn fetch_custom_order<A: PlaylistItemsApi>(
-    api: &mut A,
-    mut more: impl FnMut(&[TidalTrack]) -> bool,
-) -> Result<Vec<TidalTrack>, SoneError> {
-    let mut items: Vec<TidalTrack> = Vec::new();
+    api: &A,
+    mut more: impl FnMut(&[PlaylistSlot]) -> bool,
+) -> Result<Vec<PlaylistSlot>, SoneError> {
+    let mut slots: Vec<PlaylistSlot> = Vec::new();
     loop {
-        let page = api.page(items.len() as u32, PLAYLIST_SNAPSHOT_PAGE).await?;
-        let fetched = page.items.len();
-        let wants_more = more(&page.items);
-        items.extend(page.items);
-        if !wants_more || fetched == 0 || items.len() as u32 >= page.total_number_of_items {
-            return Ok(items);
+        let page = api.page(slots.len() as u32, PLAYLIST_SNAPSHOT_PAGE).await?;
+        let fetched = page.slots.len();
+        let wants_more = more(&page.slots);
+        slots.extend(page.slots);
+        if !wants_more || fetched == 0 || slots.len() as u32 >= page.total {
+            return Ok(slots);
         }
     }
 }
 
 async fn remove_entries_via<A: PlaylistItemsApi>(
-    api: &mut A,
+    api: &A,
     entries: &[PlaylistEntryRef],
 ) -> RemoveOutcome {
     let mut seen = std::collections::HashSet::new();
@@ -497,6 +544,7 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
         .cloned()
         .collect();
 
+    let mut skipped = 0;
     let mut unresolved: std::collections::HashSet<String> = entries
         .iter()
         .filter(|e| e.index.is_none())
@@ -505,8 +553,8 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
     if !unresolved.is_empty() {
         // One snapshot before any DELETE: removing first would shift indices.
         let snapshot = fetch_custom_order(api, |page| {
-            for t in page {
-                if let Some(id) = &t.item_uuid {
+            for slot in page {
+                if let Some(id) = &slot.item_id {
                     unresolved.remove(id);
                 }
             }
@@ -518,6 +566,7 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
             Err(e) => {
                 return RemoveOutcome {
                     removed: Vec::new(),
+                    skipped: 0,
                     error: Some(e),
                 }
             }
@@ -525,12 +574,13 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
         let positions: std::collections::HashMap<&str, (u32, Option<&String>)> = snapshot
             .iter()
             .enumerate()
-            .filter_map(|(i, t)| {
-                t.item_uuid
+            .filter_map(|(i, slot)| {
+                slot.item_id
                     .as_deref()
-                    .map(|id| (id, (i as u32, t.date_added.as_ref())))
+                    .map(|id| (id, (i as u32, slot.date_added.as_ref())))
             })
             .collect();
+        let before = entries.len();
         entries.retain_mut(|e| {
             if e.index.is_some() {
                 return true;
@@ -544,9 +594,9 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
             }
             true
         });
+        skipped = before - entries.len();
     }
 
-    let api: &A = api;
     let (landed, error) = run_chunks(chunked(&entries, PLAYLIST_WRITE_CHUNK), |chunk| {
         api.delete(chunk)
     })
@@ -560,11 +610,15 @@ async fn remove_entries_via<A: PlaylistItemsApi>(
             index: e.index.unwrap_or_default(),
         })
         .collect();
-    RemoveOutcome { removed, error }
+    RemoveOutcome {
+        removed,
+        skipped,
+        error,
+    }
 }
 
 async fn restore_entries_via<A: PlaylistItemsApi>(
-    api: &mut A,
+    api: &A,
     removed: &[RemovedEntry],
 ) -> RestoreOutcome {
     let Some(max_index) = removed.iter().map(|e| e.index).max() else {
@@ -589,9 +643,8 @@ async fn restore_entries_via<A: PlaylistItemsApi>(
             }
         }
     };
-    let current_ids: Vec<String> = current.into_iter().filter_map(|t| t.item_uuid).collect();
+    let current_ids: Vec<Option<String>> = current.into_iter().map(|s| s.item_id).collect();
 
-    let api: &A = api;
     let mut restored = 0;
     for (position_before, group) in plan_restore(removed, &current_ids) {
         let before = position_before.as_deref();
@@ -610,20 +663,26 @@ async fn restore_entries_via<A: PlaylistItemsApi>(
     }
 }
 
+/// Takes the client lock per request, so playback isn't held up for the
+/// length of a bulk edit.
 struct PlaylistItemsClient<'a> {
-    client: &'a mut TidalClient,
+    client: &'a tokio::sync::Mutex<TidalClient>,
     playlist_id: &'a str,
 }
 
 impl PlaylistItemsApi for PlaylistItemsClient<'_> {
-    async fn page(&mut self, offset: u32, limit: u32) -> Result<PaginatedTracks, SoneError> {
+    async fn page(&self, offset: u32, limit: u32) -> Result<PlaylistSlotsPage, SoneError> {
         self.client
-            .get_playlist_tracks_page(self.playlist_id, offset, limit, None, None)
+            .lock()
+            .await
+            .get_playlist_slots_page(self.playlist_id, offset, limit)
             .await
     }
 
     async fn delete(&self, entries: &[PlaylistEntryRef]) -> Result<(), SoneError> {
         self.client
+            .lock()
+            .await
             .playlist_items_request(
                 reqwest::Method::DELETE,
                 self.playlist_id,
@@ -638,6 +697,8 @@ impl PlaylistItemsApi for PlaylistItemsClient<'_> {
         position_before: Option<&str>,
     ) -> Result<(), SoneError> {
         self.client
+            .lock()
+            .await
             .playlist_items_request(
                 reqwest::Method::POST,
                 self.playlist_id,
@@ -645,6 +706,33 @@ impl PlaylistItemsApi for PlaylistItemsClient<'_> {
             )
             .await
     }
+}
+
+/// Removes many entries, DELETE-ing 50 at a time and stopping at the first
+/// failed chunk; `removed` lists only what landed.
+pub async fn remove_playlist_entries(
+    client: &tokio::sync::Mutex<TidalClient>,
+    playlist_id: &str,
+    entries: &[PlaylistEntryRef],
+) -> RemoveOutcome {
+    let api = PlaylistItemsClient {
+        client,
+        playlist_id,
+    };
+    remove_entries_via(&api, entries).await
+}
+
+/// Puts removed entries back at their original custom-order positions.
+pub async fn restore_playlist_entries(
+    client: &tokio::sync::Mutex<TidalClient>,
+    playlist_id: &str,
+    removed: &[RemovedEntry],
+) -> RestoreOutcome {
+    let api = PlaylistItemsClient {
+        client,
+        playlist_id,
+    };
+    restore_entries_via(&api, removed).await
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -2523,33 +2611,6 @@ impl TidalClient {
         .await
     }
 
-    /// Removes many entries, DELETE-ing 50 at a time and stopping at the first
-    /// failed chunk; `removed` lists only what landed.
-    pub async fn remove_playlist_entries(
-        &mut self,
-        playlist_id: &str,
-        entries: &[PlaylistEntryRef],
-    ) -> RemoveOutcome {
-        let mut api = PlaylistItemsClient {
-            client: self,
-            playlist_id,
-        };
-        remove_entries_via(&mut api, entries).await
-    }
-
-    /// Puts removed entries back at their original custom-order positions.
-    pub async fn restore_playlist_entries(
-        &mut self,
-        playlist_id: &str,
-        removed: &[RemovedEntry],
-    ) -> RestoreOutcome {
-        let mut api = PlaylistItemsClient {
-            client: self,
-            playlist_id,
-        };
-        restore_entries_via(&mut api, removed).await
-    }
-
     async fn playlist_items_request(
         &self,
         method: reqwest::Method,
@@ -2789,19 +2850,7 @@ impl TidalClient {
                 &params,
             )
             .await?;
-
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct ItemsResponse {
-            items: Vec<Value>,
-            total_number_of_items: u32,
-            #[serde(default)]
-            offset: u32,
-            #[serde(default)]
-            limit: u32,
-        }
-
-        let data: ItemsResponse = serde_json::from_str(&body)
+        let data: PlaylistItemsResponse = serde_json::from_str(&body)
             .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
         let items = parse_playlist_items(data.items)?;
         Ok(PaginatedTracks {
@@ -2809,6 +2858,34 @@ impl TidalClient {
             total_number_of_items: data.total_number_of_items,
             offset: data.offset,
             limit: data.limit,
+        })
+    }
+
+    /// One page of raw entries in custom order, for position bookkeeping.
+    async fn get_playlist_slots_page(
+        &mut self,
+        playlist_id: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<PlaylistSlotsPage, SoneError> {
+        let cc = self.country_code.clone();
+        let limit_str = limit.to_string();
+        let offset_str = offset.to_string();
+        let body = self
+            .api_get_body(
+                &format!("/playlists/{}/items", playlist_id),
+                &[
+                    ("countryCode", &cc),
+                    ("limit", &limit_str),
+                    ("offset", &offset_str),
+                ],
+            )
+            .await?;
+        let data: PlaylistItemsResponse = serde_json::from_str(&body)
+            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        Ok(PlaylistSlotsPage {
+            slots: playlist_slots(&data.items),
+            total: data.total_number_of_items,
         })
     }
 
@@ -7226,10 +7303,15 @@ mod home_tab_tests {
             .collect()
     }
 
+    fn cur(v: &[&str]) -> Vec<Option<String>> {
+        v.iter().map(|s| Some(s.to_string())).collect()
+    }
+
     #[derive(Default)]
     struct StubPlaylist {
-        entries: Vec<TidalTrack>,
+        entries: Vec<Value>,
         fail_delete_call: Option<usize>,
+        fail_insert_call: Option<usize>,
         log: std::sync::Mutex<Vec<String>>,
         deleted: std::sync::Mutex<Vec<Vec<String>>>,
         inserted: std::sync::Mutex<Vec<(Option<String>, Vec<u64>)>>,
@@ -7239,12 +7321,11 @@ mod home_tab_tests {
         fn with_entries(n: usize) -> Self {
             let entries = (0..n)
                 .map(|i| {
-                    serde_json::from_value(json!({
+                    json!({ "type": "track", "item": {
                         "id": 1000 + i, "title": "T", "duration": 1,
                         "itemUuid": format!("u{}", i),
                         "dateAdded": "2024-05-01T10:00:00.000+0000"
-                    }))
-                    .unwrap()
+                    }})
                 })
                 .collect();
             StubPlaylist {
@@ -7252,32 +7333,42 @@ mod home_tab_tests {
                 ..Default::default()
             }
         }
+
+        fn calls(&self, prefix: &str) -> usize {
+            let log = self.log.lock().unwrap();
+            log.iter().filter(|l| l.starts_with(prefix)).count()
+        }
+    }
+
+    fn rate_limited() -> SoneError {
+        SoneError::Api {
+            status: 429,
+            body: String::new(),
+        }
     }
 
     impl super::PlaylistItemsApi for StubPlaylist {
-        async fn page(&mut self, offset: u32, limit: u32) -> Result<PaginatedTracks, SoneError> {
+        async fn page(
+            &self,
+            offset: u32,
+            limit: u32,
+        ) -> Result<super::PlaylistSlotsPage, SoneError> {
             self.log.lock().unwrap().push(format!("page {}", offset));
             let start = (offset as usize).min(self.entries.len());
             let end = (start + limit as usize).min(self.entries.len());
-            Ok(PaginatedTracks {
-                items: self.entries[start..end].to_vec(),
-                total_number_of_items: self.entries.len() as u32,
-                offset,
-                limit,
+            Ok(super::PlaylistSlotsPage {
+                slots: super::playlist_slots(&self.entries[start..end]),
+                total: self.entries.len() as u32,
             })
         }
 
         async fn delete(&self, entries: &[super::PlaylistEntryRef]) -> Result<(), SoneError> {
-            let call = {
-                let mut log = self.log.lock().unwrap();
-                log.push(format!("delete {}", entries.len()));
-                log.iter().filter(|l| l.starts_with("delete")).count()
-            };
-            if self.fail_delete_call == Some(call) {
-                return Err(SoneError::Api {
-                    status: 429,
-                    body: String::new(),
-                });
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("delete {}", entries.len()));
+            if self.fail_delete_call == Some(self.calls("delete")) {
+                return Err(rate_limited());
             }
             self.deleted
                 .lock()
@@ -7291,6 +7382,13 @@ mod home_tab_tests {
             items: &[super::RemovedEntry],
             position_before: Option<&str>,
         ) -> Result<(), SoneError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("insert {}", items.len()));
+            if self.fail_insert_call == Some(self.calls("insert")) {
+                return Err(rate_limited());
+            }
             self.inserted.lock().unwrap().push((
                 position_before.map(str::to_string),
                 items.iter().map(|e| e.track_id).collect(),
@@ -7360,7 +7458,7 @@ mod home_tab_tests {
     fn restore_plan_reinserts_at_original_indices() {
         // original [x, a, y, z, b, c]
         let gone = vec![removed(30, 3), removed(10, 0), removed(20, 2)];
-        let plan = super::plan_restore(&gone, &ids(&["a", "b", "c"]));
+        let plan = super::plan_restore(&gone, &cur(&["a", "b", "c"]));
         assert_eq!(
             plan_ids(&plan),
             vec![
@@ -7374,7 +7472,7 @@ mod home_tab_tests {
     fn restore_plan_appends_past_the_end() {
         // original [a, b, x, y]
         let gone = vec![removed(10, 2), removed(20, 3)];
-        let plan = super::plan_restore(&gone, &ids(&["a", "b"]));
+        let plan = super::plan_restore(&gone, &cur(&["a", "b"]));
         assert_eq!(plan_ids(&plan), vec![(None, vec![(10, 2), (20, 3)])]);
     }
 
@@ -7387,13 +7485,13 @@ mod home_tab_tests {
 
     #[tokio::test]
     async fn repeated_entries_are_sent_once() {
-        let mut stub = StubPlaylist::default();
+        let stub = StubPlaylist::default();
         let refs = vec![
             entry_ref(1, "e1", Some(0)),
             entry_ref(2, "e2", Some(1)),
             entry_ref(1, "e1", Some(0)),
         ];
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         assert!(outcome.error.is_none());
         assert_eq!(outcome.removed.len(), 2);
         assert_eq!(*stub.deleted.lock().unwrap(), vec![ids(&["e1", "e2"])]);
@@ -7413,8 +7511,8 @@ mod home_tab_tests {
         assert_eq!(data[0]["meta"]["itemId"], "copy-1");
         assert_eq!(data[1]["meta"]["itemId"], "copy-2");
 
-        let mut stub = StubPlaylist::default();
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let stub = StubPlaylist::default();
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         let idx: Vec<u32> = outcome.removed.iter().map(|r| r.index).collect();
         assert_eq!(idx, [0, 4]);
         assert_eq!(
@@ -7427,7 +7525,7 @@ mod home_tab_tests {
     fn restore_plan_puts_each_copy_back_in_its_own_place() {
         // original [s, a, s, b]
         let gone = vec![removed(7, 2), removed(7, 0)];
-        let plan = super::plan_restore(&gone, &ids(&["a", "b"]));
+        let plan = super::plan_restore(&gone, &cur(&["a", "b"]));
         assert_eq!(
             plan_ids(&plan),
             vec![(Some("a"), vec![(7, 0)]), (Some("b"), vec![(7, 2)])]
@@ -7436,14 +7534,14 @@ mod home_tab_tests {
 
     #[tokio::test]
     async fn partial_failure_reports_what_landed() {
-        let mut stub = StubPlaylist {
+        let stub = StubPlaylist {
             fail_delete_call: Some(2),
             ..Default::default()
         };
         let refs: Vec<_> = (0..120)
             .map(|i| entry_ref(i, &format!("u{}", i), Some(i as u32)))
             .collect();
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         assert_eq!(outcome.removed.len(), 50);
         assert!(outcome.error.is_some());
         let log = stub.log.lock().unwrap().clone();
@@ -7456,9 +7554,9 @@ mod home_tab_tests {
 
     #[tokio::test]
     async fn indices_come_from_one_snapshot() {
-        let mut stub = StubPlaylist::with_entries(150);
+        let stub = StubPlaylist::with_entries(150);
         let refs = vec![entry_ref(1120, "u120", None), entry_ref(1010, "u10", None)];
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         assert!(outcome.error.is_none());
         assert_eq!(
             *stub.log.lock().unwrap(),
@@ -7477,34 +7575,35 @@ mod home_tab_tests {
         );
 
         // Stops paging once every entry is found; unknown entries are dropped.
-        let mut stub = StubPlaylist::with_entries(150);
+        let stub = StubPlaylist::with_entries(150);
         let refs = vec![entry_ref(1005, "u5", None), entry_ref(1, "gone", Some(3))];
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         assert_eq!(*stub.log.lock().unwrap(), ["page 0", "delete 2"]);
         assert_eq!(outcome.removed.len(), 2);
 
-        let mut stub = StubPlaylist::with_entries(150);
+        let stub = StubPlaylist::with_entries(150);
         let refs = vec![entry_ref(1, "missing", None), entry_ref(1005, "u5", None)];
-        let outcome = super::remove_entries_via(&mut stub, &refs).await;
+        let outcome = super::remove_entries_via(&stub, &refs).await;
         assert_eq!(
             *stub.log.lock().unwrap(),
             ["page 0", "page 100", "delete 1"]
         );
         assert_eq!(outcome.removed.len(), 1);
         assert_eq!(outcome.removed[0].track_id, 1005);
+        assert_eq!(outcome.skipped, 1);
     }
 
     #[tokio::test]
     async fn restore_posts_each_group_before_its_neighbour() {
         // original [u0, x, u1, y, z, u2..]; current has x, y, z removed.
-        let mut stub = StubPlaylist::with_entries(5);
+        let stub = StubPlaylist::with_entries(5);
         let gone = vec![
             removed(10, 1),
             removed(20, 3),
             removed(30, 4),
             removed(40, 9),
         ];
-        let outcome = super::restore_entries_via(&mut stub, &gone).await;
+        let outcome = super::restore_entries_via(&stub, &gone).await;
         assert!(outcome.error.is_none());
         assert_eq!(outcome.restored, 4);
         assert_eq!(
@@ -7515,6 +7614,88 @@ mod home_tab_tests {
                 (None, vec![40]),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn entries_without_an_item_keep_their_place() {
+        // Entry 50 comes back without `item`; later positions must not shift
+        // and the next page must start at the raw offset.
+        let mut stub = StubPlaylist::with_entries(150);
+        stub.entries[50] = json!({ "type": "track" });
+        let refs = vec![entry_ref(1120, "u120", None), entry_ref(1, "u-none", None)];
+        let outcome = super::remove_entries_via(&stub, &refs).await;
+        assert_eq!(
+            *stub.log.lock().unwrap(),
+            ["page 0", "page 100", "delete 1"]
+        );
+        let got: Vec<(u64, u32)> = outcome
+            .removed
+            .iter()
+            .map(|r| (r.track_id, r.index))
+            .collect();
+        assert_eq!(got, [(1120, 120)]);
+        assert_eq!(outcome.skipped, 1);
+
+        // Restore counts the item-less entry too: index 52 goes before u52.
+        let mut stub = StubPlaylist::with_entries(60);
+        stub.entries[50] = json!({ "type": "track" });
+        let outcome = super::restore_entries_via(&stub, &[removed(7, 52)]).await;
+        assert_eq!(outcome.restored, 1);
+        assert_eq!(
+            *stub.inserted.lock().unwrap(),
+            vec![(Some("u52".to_string()), vec![7])]
+        );
+    }
+
+    #[test]
+    fn restore_plan_keeps_unknown_entries_in_place() {
+        let current = vec![Some("a".to_string()), None, Some("b".to_string())];
+        let plan = super::plan_restore(&[removed(7, 2)], &current);
+        assert_eq!(plan_ids(&plan), vec![(Some("b"), vec![(7, 2)])]);
+    }
+
+    #[tokio::test]
+    async fn restore_failing_midway_reports_what_landed() {
+        // original [x, a, y, b, z, c] -> current [a, b, c]: three groups.
+        let mut stub = StubPlaylist::with_entries(3);
+        stub.fail_insert_call = Some(2);
+        let gone = vec![removed(10, 0), removed(20, 2), removed(30, 4)];
+        let outcome = super::restore_entries_via(&stub, &gone).await;
+        assert_eq!(outcome.restored, 1);
+        assert!(outcome.error.is_some());
+        assert_eq!(stub.calls("insert"), 2, "group 3 must never be sent");
+        assert_eq!(
+            *stub.inserted.lock().unwrap(),
+            vec![(Some("u0".to_string()), vec![10])]
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_input_sends_nothing() {
+        let stub = StubPlaylist::with_entries(3);
+        let outcome = super::remove_entries_via(&stub, &[]).await;
+        assert!(outcome.removed.is_empty());
+        assert_eq!(outcome.skipped, 0);
+        assert!(outcome.error.is_none());
+        let outcome = super::restore_entries_via(&stub, &[]).await;
+        assert_eq!(outcome.restored, 0);
+        assert!(outcome.error.is_none());
+        assert!(stub.log.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn large_restore_group_is_chunked_in_order() {
+        // 120 entries that all sat before u0.
+        let stub = StubPlaylist::with_entries(1);
+        let gone: Vec<_> = (0..120).map(|i| removed(i as u64, i)).collect();
+        let outcome = super::restore_entries_via(&stub, &gone).await;
+        assert_eq!(outcome.restored, 120);
+        let inserted = stub.inserted.lock().unwrap().clone();
+        let sizes: Vec<usize> = inserted.iter().map(|(_, ids)| ids.len()).collect();
+        assert_eq!(sizes, [50, 50, 20]);
+        assert!(inserted.iter().all(|(pos, _)| pos.as_deref() == Some("u0")));
+        let order: Vec<u64> = inserted.into_iter().flat_map(|(_, ids)| ids).collect();
+        assert_eq!(order, (0..120).collect::<Vec<u64>>());
     }
 }
 
