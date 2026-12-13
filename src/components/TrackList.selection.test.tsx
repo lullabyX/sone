@@ -157,6 +157,31 @@ describe("TrackList selection", () => {
     expect(selected()).toEqual([]);
   });
 
+  it("ctrl+a stays on the first list until a row in a later one is clicked", () => {
+    const store = createStore();
+    const main = [track(1), track(2)];
+    const recs = [track(3), track(4)];
+    const onPlay = vi.fn();
+    const page = (withRecs: boolean) => (
+      <Provider store={store}>
+        <TrackList tracks={main} onPlay={onPlay} />
+        {withRecs && <TrackList tracks={recs} onPlay={onPlay} />}
+      </Provider>
+    );
+    const { rerender, container, getByText } = render(page(false));
+    rerender(page(true));
+    const selected = () =>
+      Array.from(container.querySelectorAll("[data-selected='true']")).map(
+        (r) => r.textContent?.match(/Track (\d+)/)?.[1],
+      );
+    ctrlA();
+    expect(selected()).toEqual(["1", "2"]);
+    fireEvent.click(getByText("Track 3"));
+    expect(onPlay).toHaveBeenCalledWith(recs[0], 0);
+    ctrlA();
+    expect(selected()).toEqual(["1", "2", "3", "4"]);
+  });
+
   it("esc closes an open menu before clearing selection", async () => {
     const { row, selected, queryByText } = setup([track(1), track(2)]);
     fireEvent.click(row(1), { ctrlKey: true });
