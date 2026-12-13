@@ -145,10 +145,12 @@ export default function Layout({ children }: LayoutProps) {
             tabIndex={-1}
             className="flex-1 overflow-y-auto custom-scrollbar relative outline-none"
           >
-            {/* The overlay slot rests at the scroller's bottom on short pages
-                (mt-auto) and sticks to it on long ones. */}
-            <div className="min-h-full flex flex-col">
-              <div ref={setContentEl} className="flex-none">
+            {/* Row 1 (the page) fills whatever the slot leaves, so h-full page
+                roots still fill the viewport; the slot (empty = 0 px) rests at
+                the scroller's bottom on short pages and sticks there on long
+                ones. minmax(0,1fr): a nowrap line can't widen the page. */}
+            <div className="min-h-full grid grid-rows-[1fr_auto] grid-cols-[minmax(0,1fr)]">
+              <div ref={setContentEl}>
                 <PageScrollProvider
                   element={scrollEl}
                   content={contentEl}
@@ -159,7 +161,7 @@ export default function Layout({ children }: LayoutProps) {
               </div>
               <div
                 ref={setOverlayEl}
-                className="mt-auto sticky bottom-0 z-30 pointer-events-none"
+                className="sticky bottom-0 z-30 pointer-events-none"
               />
             </div>
           </div>

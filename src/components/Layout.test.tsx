@@ -111,9 +111,10 @@ describe("Layout", () => {
     const scroller = container.querySelector(".custom-scrollbar")!;
     const column = scroller.firstElementChild as HTMLElement;
     expect(column.className).toContain("min-h-full");
-    expect(column.className).toContain("flex-col");
+    expect(column.className).toContain("grid-rows-[1fr_auto]");
+    expect(column.className).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(column.firstElementChild).toBe(content);
     expect(column.lastElementChild).toBe(slot);
-    expect(slot!.className).toContain("mt-auto");
     expect(slot!.className).toContain("sticky");
     expect(slot!.className).toContain("bottom-0");
     expect(content!.contains(getByTestId("page"))).toBe(true);
