@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Provider } from "jotai";
 import { ToastProvider } from "../contexts/ToastContext";
+import { getActiveScope } from "../contexts/TrackSelectionContext";
 import type { Track } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
@@ -62,6 +69,10 @@ describe("AlbumView selection", () => {
       </Provider>,
     );
     await screen.findByText("Song 4");
+    // The rows render from a promise outside act, so their effects (the
+    // scope, list registration, row subscriptions, Ctrl+A) run a tick later;
+    // under load the text shows up first.
+    await waitFor(() => expect(getActiveScope()).toBe("album:9"));
     const row = (n: number) =>
       screen.getByText(`Song ${n}`).closest("[data-row-key]") as HTMLElement;
 
