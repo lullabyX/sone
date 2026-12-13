@@ -18,6 +18,7 @@ import { currentTrackAtom } from "../atoms/playback";
 import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
 import {
   clear as clearSelection,
+  forget as forgetKeys,
   isSelectable,
   selectAll,
   selectRange,
@@ -26,7 +27,12 @@ import {
 } from "../lib/trackSelection";
 import SelectionPill from "../components/SelectionPill";
 
-export type ListSnapshot = { keys: string[]; tracks: Track[] };
+export type ListSnapshot = {
+  keys: string[];
+  tracks: Track[];
+  /** A text filter hides some of the list's rows. */
+  filtered?: boolean;
+};
 
 /** What the scope's bulk actions act on (the pill, the "N songs" menu). */
 export interface SelectionScopeOptions {
@@ -52,6 +58,8 @@ export interface TrackSelectionActions {
    *  (else of every mounted list) is. */
   allSelected: (snapshot?: ListSnapshot) => boolean;
   clear: () => void;
+  /** Deselects songs that left the list (removed, unloved). */
+  forget: (keys: string[]) => void;
   markActive: () => void;
   isActiveScope: () => boolean;
   /** Read the snapshot through a ref and register once per listId: an
@@ -65,6 +73,8 @@ export interface TrackSelectionActions {
   selectedTracks: () => Track[];
   /** Selected keys outside `visibleKeys`; defaults to every registered list's keys. */
   hiddenCount: (visibleKeys?: Set<string>) => number;
+  /** Whether a text filter hides rows of a registered list. */
+  isFiltered: () => boolean;
 }
 
 export interface TrackSelectionValue extends TrackSelectionActions {
@@ -200,6 +210,11 @@ function ScopeProvider({
           write(clearSelection());
         }
       },
+      forget: (keys) => {
+        const sel = read();
+        const next = forgetKeys(sel, keys);
+        if (next !== sel) write(next);
+      },
       markActive,
       isActiveScope: () => getActiveScope() === scopeId,
       registerList: (listId, get) => {
@@ -235,6 +250,8 @@ function ScopeProvider({
         const visible = visibleKeys ?? new Set(loaded().keys);
         return read().order.filter((k) => !visible.has(k)).length;
       },
+      isFiltered: () =>
+        [...lists.values()].some((entry) => entry.get().filtered === true),
     };
     return scope;
   }, [store, selectionAtom, listsAtom, lists, scopeId]);

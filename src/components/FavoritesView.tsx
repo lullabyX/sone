@@ -411,6 +411,11 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
     [allTracks, favoriteTrackIds],
   );
 
+  const isLoved = useCallback(
+    (t: Track) => favoriteTrackIds.has(t.id),
+    [favoriteTrackIds],
+  );
+
   // Local search / filter (debounce handled inside DebouncedFilterInput)
   const [searchQuery, setSearchQuery] = useState("");
   const isFiltering = searchQuery.trim().length > 0;
@@ -708,6 +713,8 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
             sortLoading={sortLoading}
             virtualize
             selectAllTotal={selectAllTotal}
+            filtered={isFiltering}
+            inCollection={isLoved}
           />
 
           {/* End of list */}

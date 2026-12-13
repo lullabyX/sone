@@ -175,7 +175,10 @@ export default function TrackContextMenu({
     if (!playlistId) return;
     // Optimistic: a failed write makes the page reload its rows. An entry
     // without an id is never sent, so it stays.
-    if (track.itemUuid) onTrackRemoved?.(index);
+    if (track.itemUuid) {
+      if (rowKey) selection?.forget([rowKey]);
+      onTrackRemoved?.(index);
+    }
     try {
       await removeTrackFromPlaylist(playlistId, track);
       showToast(`Removed "${trackLabel}" from playlist`);
@@ -191,6 +194,8 @@ export default function TrackContextMenu({
     trackLabel,
     removeTrackFromPlaylist,
     onTrackRemoved,
+    rowKey,
+    selection,
     showToast,
     onClose,
   ]);

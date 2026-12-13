@@ -88,6 +88,11 @@ interface TrackListProps {
   listId?: string;
   /** Offers to select every song once all loaded rows are selected. */
   selectAllTotal?: SelectAllTotal;
+  /** A text filter hides some rows (the selection pill says so). */
+  filtered?: boolean;
+  /** Whether a selected song is still in the list's collection: one that
+   *  left it (unloved, deleted elsewhere) leaves the selection. */
+  inCollection?: (track: Track) => boolean;
 }
 
 export interface SelectAllTotal {
@@ -919,6 +924,8 @@ function TrackListBody({
   selectable = true,
   listId,
   selectAllTotal,
+  filtered = false,
+  inCollection,
 }: TrackListProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -928,15 +935,23 @@ function TrackListBody({
   const autoListId = useId();
   const registeredListId = listId ?? autoListId;
   const keys = useMemo(() => rowKeys(tracks, listId), [tracks, listId]);
-  const snapshotRef = useRef({ keys, tracks });
+  const snapshotRef = useRef({ keys, tracks, filtered });
   useLayoutEffect(() => {
-    snapshotRef.current = { keys, tracks };
+    snapshotRef.current = { keys, tracks, filtered };
     sel?.listsChanged();
-  }, [keys, tracks, sel]);
+  }, [keys, tracks, filtered, sel]);
   useEffect(() => {
     if (!sel) return;
     return sel.registerList(registeredListId, () => snapshotRef.current);
   }, [sel, registeredListId]);
+  useEffect(() => {
+    if (!sel || !inCollection) return;
+    const { byKey } = store.get(sel.selectionAtom);
+    const gone = [...byKey]
+      .filter(([, track]) => !inCollection(track))
+      .map(([key]) => key);
+    if (gone.length > 0) sel.forget(gone);
+  }, [sel, store, inCollection]);
 
   const selectingAtom = useMemo(
     () =>

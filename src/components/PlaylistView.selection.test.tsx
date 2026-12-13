@@ -559,6 +559,34 @@ describe("PlaylistView selection", () => {
     await waitFor(() => expect(pageOffsets().slice(-1)).toEqual([200]));
   });
 
+  it("a selected song removed through its own menu leaves the selection", async () => {
+    serve(range(150).map((i) => song(i + 1, `Song ${i}`)));
+    renderPlaylist();
+    await ready("Song 2");
+    pick("entry-2", "entry-3");
+    expect(selectedCount()).toBe("2 selected");
+
+    fireEvent.click(within(rowFor("entry-2")).getByTitle("More options"));
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Remove from playlist"));
+    });
+    await waitFor(() => expect(screen.queryByText("Song 1")).toBeNull());
+    expect(selectedCount()).toBe("1 selected");
+  });
+
+  it("a selected song deleted elsewhere leaves the selection when the rows reload", async () => {
+    serve([song(1, "Alpha"), song(2, "Beta"), song(3, "Gamma")]);
+    renderPlaylist();
+    await ready("Beta");
+    const { markPlaylistChanged } = await import("../lib/playlistEdits");
+    pick("entry-2", "entry-3");
+
+    server = server.filter((t) => t.itemUuid !== "entry-2");
+    act(() => markPlaylistChanged("p"));
+    await waitFor(() => expect(screen.queryByText("Beta")).toBeNull());
+    expect(selectedCount()).toBe("1 selected");
+  });
+
   it("select all says when some songs can't be selected", async () => {
     serve(
       range(150).map((i) =>
