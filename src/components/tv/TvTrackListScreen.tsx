@@ -639,7 +639,9 @@ function TrackListPage({
   }
   const tick = (key: string, track: Track) =>
     setSelection((s) => toggle(s, key, track, canSelect));
-  const onListKeyDown = (e: React.KeyboardEvent) => {
+  // On the whole screen, so Back from the side panel ends selecting too.
+  // Menus and prompts render outside it.
+  const onScreenKeyDown = (e: React.KeyboardEvent) => {
     if (!selecting || e.ctrlKey || e.altKey || e.metaKey) return;
     if (!BACK_KEYS.has(e.key)) return;
     if (e.key === "Backspace" && isTextField(e.target)) return;
@@ -1192,7 +1194,7 @@ function TrackListPage({
   // is a side panel for the spatial navigation: Left from any track reaches
   // it (landing on the button used last), Right goes back to the tracks.
   return (
-    <div className="flex h-full">
+    <div className="flex h-full" onKeyDown={onScreenKeyDown}>
       <aside
         ref={(el) => {
           sideRef.current = el;
@@ -1361,7 +1363,6 @@ function TrackListPage({
         <div
           ref={listRef}
           onFocus={(e) => noteRow(e.target)}
-          onKeyDown={onListKeyDown}
           data-tv-remember
           data-tv-scroll-root
           data-tv-loading={paged.loadingMore || loadingAll || undefined}

@@ -161,6 +161,33 @@ it("back clears the selection before leaving", async () => {
   );
 });
 
+it("back ends selecting from the side panel too", async () => {
+  const { nav } = await openPlaylist();
+  selectFromMenu(nav, "T1");
+  for (const name of ["Play", "Shuffle"]) {
+    if (!banner()) selectFromMenu(nav, "T1");
+    const e = pressKey(screen.getByRole("button", { name }), { key: "Escape" });
+    expect(e.defaultPrevented).toBe(true);
+    expect(banner()).toBeNull();
+    expect(isTicked("T1")).toBe(false);
+  }
+  // Nothing selected: Back from the panel goes on to the app.
+  expect(
+    pressKey(screen.getByRole("button", { name: "Play" }), { key: "Escape" })
+      .defaultPrevented,
+  ).toBe(false);
+});
+
+it("back in a text field on the screen is left to the field", async () => {
+  const { nav } = await openPlaylist();
+  selectFromMenu(nav, "T1");
+  const field = document.createElement("input");
+  screen.getByRole("button", { name: "Play" }).after(field);
+  expect(pressKey(field, { key: "Backspace" }).defaultPrevented).toBe(false);
+  expect(banner()).not.toBeNull();
+  field.remove();
+});
+
 it("back with nothing selected is left to the app", async () => {
   await openPlaylist();
   expect(
