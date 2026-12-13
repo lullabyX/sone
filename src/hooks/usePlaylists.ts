@@ -14,7 +14,7 @@ import {
   normalizePlaylistFolders,
 } from "../api/tidal";
 import type { Playlist, PlaylistOrFolder, Track } from "../types";
-import { queuePlaylistEdit } from "../components/tv/tvPlaylistEdits";
+import { queuePlaylistEdit } from "../lib/playlistEdits";
 
 export type OnDupes = "FAIL" | "SKIP" | "ADD";
 

@@ -4,7 +4,7 @@ import { useToast } from "../../contexts/ToastContext";
 import { type OnDupes, usePlaylists } from "../../hooks/usePlaylists";
 import type { Track } from "../../types";
 import type { TvMenuSpec } from "./tvMenu";
-import { queuePlaylistEdit } from "./tvPlaylistEdits";
+import { queuePlaylistEdit } from "../../lib/playlistEdits";
 
 /** Names in menu titles and toasts, cut at 32 characters. */
 export const menuLabel = (text: string) =>

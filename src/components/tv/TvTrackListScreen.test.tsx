@@ -17,7 +17,10 @@ import { allPlaylistsAtom } from "../../atoms/playlists";
 import type { Playlist, Track } from "../../types";
 import TvTrackListScreen from "./TvTrackListScreen";
 import { TvScreenContext, type TvNav } from "./TvNavContext";
-import { markPlaylistChanged, queuePlaylistEdit } from "./tvPlaylistEdits";
+import {
+  markPlaylistChanged,
+  queuePlaylistEdit,
+} from "../../lib/playlistEdits";
 import { menuForElement } from "./tvMenu";
 import {
   deferred,

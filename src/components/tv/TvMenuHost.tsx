@@ -96,7 +96,7 @@ import {
   shareMenu,
 } from "./tvMenu";
 import { menuLabel as label, useTvPlaylistAdd } from "./tvPlaylistAdd";
-import { playlistSettled, queuePlaylistEdit } from "./tvPlaylistEdits";
+import { playlistSettled, queuePlaylistEdit } from "../../lib/playlistEdits";
 import type { TvPromptRequest } from "./TvPrompt";
 import { TvQrCode } from "./TvQrCode";
 import { useTvPlayback } from "./useTvPlayback";

@@ -50,7 +50,7 @@ import {
   playlistTracksPager,
   type PlayableSource,
 } from "../lib/trackSources";
-import { markPlaylistChanged } from "../components/tv/tvPlaylistEdits";
+import { markPlaylistChanged } from "../lib/playlistEdits";
 import type { Track, Playlist, PlaylistOrFolder } from "../types";
 
 async function playableForSource(

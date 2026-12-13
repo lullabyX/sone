@@ -29,7 +29,7 @@ import { TvNavContext, TvScreenContext, type TvNav } from "./TvNavContext";
 import TvMenuHost, { type TvMenuHostHandle } from "./TvMenuHost";
 import type { TvPromptRequest } from "./TvPrompt";
 import type { TvView } from "./tvItems";
-import { __resetPlaylistEditsForTests } from "./tvPlaylistEdits";
+import { __resetPlaylistEditsForTests } from "../../lib/playlistEdits";
 
 export type TvStore = ReturnType<typeof createStore>;
 

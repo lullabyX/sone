@@ -79,7 +79,7 @@ import { DEFAULT_BINDINGS, shortcutsAtom } from "../../lib/shortcuts";
 import type { Playlist } from "../../types";
 import TvApp from "./TvApp";
 import { TvScreenContext, useTvNav, type TvNav } from "./TvNavContext";
-import { queuePlaylistEdit } from "./tvPlaylistEdits";
+import { queuePlaylistEdit } from "../../lib/playlistEdits";
 import {
   deferred,
   pressKey,

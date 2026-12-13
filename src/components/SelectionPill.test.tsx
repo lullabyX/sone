@@ -18,7 +18,7 @@ import {
 } from "../contexts/TrackSelectionContext";
 import { manualQueueAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
-import { __resetPlaylistEditsForTests } from "./tv/tvPlaylistEdits";
+import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
 import type { Track } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
