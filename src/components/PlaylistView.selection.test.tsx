@@ -72,10 +72,13 @@ const song = (id: number, title: string, itemUuid = `entry-${id}`): Track =>
 /** The playlist on the server, in its own order; edits change it. */
 let server: Track[];
 const graveyard = new Map<number, Track>();
+/** Every entry the server ever listed, by entry id. */
+const known = new Map<string, Track>();
 
 /** Every response brings new objects, as the real one does. */
 function serve(entries: Track[]) {
   server = entries;
+  for (const t of entries) if (t.itemUuid) known.set(t.itemUuid, t);
   api.getPlaylistTracksPage.mockImplementation(
     (_id: string, offset: number, limit: number) =>
       Promise.resolve({
@@ -87,7 +90,7 @@ function serve(entries: Track[]) {
   );
 }
 
-type Entry = { trackId: number; itemId: string };
+type Entry = { trackId: number; itemId: string; index?: number };
 type Removed = { trackId: number; index: number };
 
 /** Removals land on the server once `deleteGate` (if set) resolves. */
@@ -98,13 +101,26 @@ function editOnServer() {
     const a = args as Record<string, unknown>;
     if (cmd === "remove_playlist_entries") {
       if (deleteGate) await deleteGate;
-      const removed = (a.entries as Entry[]).map((e) => {
-        const index = server.findIndex((t) => t.itemUuid === e.itemId);
-        graveyard.set(e.trackId, server[index]);
-        server = server.filter((_, i) => i !== index);
-        return { trackId: e.trackId, itemType: "track", addedAt: "x", index };
+      // As the backend: a position the caller gives is trusted (the server
+      // ignores an entry id it no longer has); without one it looks the
+      // entry up and skips one that is gone.
+      const entries = (a.entries as Entry[]).map((e) => ({
+        ...e,
+        index: e.index ?? server.findIndex((t) => t.itemUuid === e.itemId),
+      }));
+      const found = entries.filter((e) => e.index >= 0);
+      const removed = found.map((e) => {
+        graveyard.set(e.trackId, known.get(e.itemId)!);
+        return {
+          trackId: e.trackId,
+          itemType: "track",
+          addedAt: "x",
+          index: e.index,
+        };
       });
-      return { removed, skipped: 0, error: null };
+      const gone = new Set(found.map((e) => e.itemId));
+      server = server.filter((t) => !gone.has(t.itemUuid!));
+      return { removed, skipped: entries.length - found.length, error: null };
     }
     if (cmd === "restore_playlist_entries") {
       const removed = [...(a.removed as Removed[])].sort(
@@ -196,6 +212,7 @@ describe("PlaylistView selection", () => {
     vi.mocked(invoke).mockImplementation(() => Promise.resolve(undefined));
     __resetPlaylistEditsForTests();
     graveyard.clear();
+    known.clear();
     deleteGate = null;
     intersections = [];
     scroller = document.createElement("div");
@@ -239,7 +256,7 @@ describe("PlaylistView selection", () => {
     expect(calls("remove_playlist_entries")).toEqual([
       {
         playlistId: "p",
-        entries: [{ trackId: 7, itemId: "second-copy", index: 3 }],
+        entries: [{ trackId: 7, itemId: "second-copy" }],
       },
     ]);
     await waitFor(() => expect(rowsTitled("Dup Song")).toHaveLength(1));
@@ -255,7 +272,7 @@ describe("PlaylistView selection", () => {
     store.set(trackSortPrefsAtom, { p: { order: "NAME", direction: "ASC" } });
     // Custom order Gamma, Alpha, Beta; the page shows it sorted by title.
     const custom = [song(2, "Gamma"), song(1, "Alpha"), song(3, "Beta")];
-    server = custom;
+    serve(custom);
     api.getPlaylistTracksPage.mockImplementation(
       (_id: string, offset: number, limit: number) => {
         const sorted = [...server].sort((a, b) =>
@@ -278,7 +295,7 @@ describe("PlaylistView selection", () => {
     expect(calls("remove_playlist_entries")).toEqual([
       {
         playlistId: "p",
-        entries: [{ trackId: 3, itemId: "entry-3", index: undefined }],
+        entries: [{ trackId: 3, itemId: "entry-3" }],
       },
     ]);
     await waitFor(() => expect(screen.queryByText("Beta")).toBeNull());
@@ -356,8 +373,8 @@ describe("PlaylistView selection", () => {
       {
         playlistId: "p",
         entries: [
-          { trackId: 6, itemId: "entry-6", index: 5 },
-          { trackId: 7, itemId: "entry-7", index: 6 },
+          { trackId: 6, itemId: "entry-6" },
+          { trackId: 7, itemId: "entry-7" },
         ],
       },
     ]);
@@ -425,7 +442,7 @@ describe("PlaylistView selection", () => {
     expect(calls("remove_playlist_entries")).toEqual([
       {
         playlistId: "p",
-        entries: [{ trackId: 3, itemId: "entry-3", index: 2 }],
+        entries: [{ trackId: 3, itemId: "entry-3" }],
       },
     ]);
     await waitFor(() => expect(screen.queryByText("Gamma")).toBeNull());
@@ -611,6 +628,25 @@ describe("PlaylistView selection", () => {
     await removeSelected();
     await screen.findByText("Delta");
     expect(screen.queryByText("Alpha")).toBeNull();
+  });
+
+  it("a song deleted elsewhere isn't counted as removed, and undo doesn't bring it back", async () => {
+    serve([song(1, "Alpha"), song(2, "Beta"), song(3, "Gamma")]);
+    renderPlaylist();
+    await ready("Beta");
+
+    // Deleted on another device; this page doesn't know yet.
+    server = server.filter((t) => t.itemUuid !== "entry-2");
+    pick("entry-2", "entry-3");
+    await removeSelected();
+    await screen.findByText("Removed 1 song from P; 1 was already gone");
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    });
+    await waitFor(() =>
+      expect(server.map((t) => t.title)).toEqual(["Alpha", "Gamma"]),
+    );
   });
 
   it("select all says when some songs can't be selected", async () => {

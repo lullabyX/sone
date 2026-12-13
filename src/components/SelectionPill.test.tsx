@@ -217,7 +217,6 @@ describe("SelectionPill", () => {
       isUserPlaylist: true,
       onRemoved,
       onRestored,
-      indicesFor: (ts) => ts.map((t) => tracks.indexOf(t)),
     });
     pick("entry-3", "entry-1");
     fireEvent.click(button("Remove"));
@@ -233,14 +232,12 @@ describe("SelectionPill", () => {
             trackId: 1,
             itemId: "entry-1",
             itemType: "track",
-            index: 0,
             addedAt: "a1",
           },
           {
             trackId: 3,
             itemId: "entry-3",
             itemType: "track",
-            index: 2,
             addedAt: "a3",
           },
         ],

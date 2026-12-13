@@ -277,18 +277,15 @@ export function usePlaylists() {
    *  what was removed; throws a PlaylistEditError (with what landed) when the
    *  server stopped part-way or refused. */
   const removePlaylistEntries = useCallback(
-    async (
-      playlistId: string,
-      tracks: Track[],
-      indices?: (number | undefined)[],
-    ): Promise<RemovedEntry[]> => {
-      const entries = tracks.map((t, i) => {
+    async (playlistId: string, tracks: Track[]): Promise<RemovedEntry[]> => {
+      // Positions are left to the backend, which finds them in one snapshot
+      // and skips entries that are gone.
+      const entries = tracks.map((t) => {
         if (!t.itemUuid) throw new Error("Playlist entry has no id");
         return {
           trackId: t.id,
           itemId: t.itemUuid,
           itemType: t.itemType,
-          index: indices?.[i],
           addedAt: t.dateAdded,
         };
       });
