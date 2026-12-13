@@ -37,6 +37,7 @@ it("navMenus forwards the menu context to the host", () => {
     back: vi.fn(),
     close: vi.fn(),
     trackMenu: vi.fn(),
+    tracksMenu: vi.fn(),
     mediaMenu: vi.fn(() => ({ title: "", items: [] })),
   };
   const item = { type: "playlist" as const, uuid: "p", title: "P" };

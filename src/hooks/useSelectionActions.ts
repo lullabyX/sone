@@ -23,7 +23,7 @@ export function songs(n: number): string {
 
 const isVideo = (t: Track) => t.itemType === "video";
 
-function trackSource(track: Track) {
+export function trackSource(track: Track) {
   return track.album
     ? {
         type: "album" as const,
@@ -35,7 +35,7 @@ function trackSource(track: Track) {
 }
 
 /** Each item once (two copies of one song are one favorite / one add). */
-function uniqueItems(tracks: Track[]): Track[] {
+export function uniqueItems(tracks: Track[]): Track[] {
   const seen = new Set<string>();
   return tracks.filter((t) => {
     const k = `${isVideo(t) ? "v" : "t"}${t.id}`;
@@ -47,7 +47,7 @@ function uniqueItems(tracks: Track[]): Track[] {
 
 const LOVE_CONCURRENCY = 4;
 
-async function runAll(
+export async function runAll(
   items: Track[],
   run: (t: Track) => Promise<void>,
 ): Promise<number> {
