@@ -2,7 +2,9 @@ use std::path::Path;
 
 use tauri::State;
 
-use crate::render_mode::{self, ActiveTrial, EffectivePath, EnvPreset, RenderMode, Resolution};
+use crate::render_mode::{
+    self, ActiveTrial, EffectivePath, EnvPreset, RenderDevice, RenderMode, Resolution,
+};
 use crate::AppState;
 use crate::SoneError;
 
@@ -26,7 +28,11 @@ pub fn reason_for(status: &Resolution, mode: RenderMode) -> String {
     } else {
         "default"
     };
-    reason.to_string()
+    match status.device {
+        RenderDevice::Offload(node) if reason == "default" => node.vendor.label().to_string(),
+        RenderDevice::Offload(node) => format!("{reason}, {}", node.vendor.label()),
+        _ => reason.to_string(),
+    }
 }
 
 fn config_dir(state: &AppState) -> Result<&Path, SoneError> {
@@ -48,12 +54,8 @@ pub fn get_render_status() -> RenderStatus {
     let (resolution, mode) = render_mode::launch_info()
         .map(|i| (i.resolution, i.mode))
         .unwrap_or_else(|| {
-            let no_env = EnvPreset {
-                dmabuf_disabled: false,
-                compositing_disabled: false,
-            };
             (
-                render_mode::resolve(RenderMode::Auto, no_env, false),
+                render_mode::resolve(RenderMode::Auto, EnvPreset::default(), false, None),
                 RenderMode::Auto,
             )
         });
@@ -145,6 +147,7 @@ mod tests {
             path: EffectivePath::Cpu,
             env_override: false,
             nvidia: true,
+            device: RenderDevice::Default,
         };
         assert_eq!(reason_for(&r, RenderMode::Auto), "NVIDIA detected");
         assert_eq!(
@@ -164,11 +167,32 @@ mod tests {
                     nvidia: false,
                     action: EnvAction::Leave,
                     path: EffectivePath::Gpu,
-                    env_override: false
+                    env_override: false,
+                    device: RenderDevice::Default
                 },
                 RenderMode::Auto
             ),
             "default"
+        );
+    }
+
+    #[test]
+    fn reason_names_the_other_gpu() {
+        use crate::render_mode::*;
+        let r = Resolution {
+            action: EnvAction::Leave,
+            path: EffectivePath::Gpu,
+            env_override: false,
+            nvidia: true,
+            device: RenderDevice::Offload(RenderNode {
+                minor: 129,
+                vendor: GpuVendor::Amd,
+            }),
+        };
+        assert_eq!(reason_for(&r, RenderMode::Auto), "AMD GPU");
+        assert_eq!(
+            reason_for(&r, RenderMode::Gpu),
+            "chosen in Settings, AMD GPU"
         );
     }
 }
