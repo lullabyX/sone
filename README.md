@@ -385,6 +385,8 @@ pnpm tauri dev             # Development mode
 pnpm tauri build --bundles deb,rpm   # Release build (.deb, .rpm)
 ```
 
+`pnpm tauri build` makes `.deb` and `.rpm` only. The AppImage comes from `./build-scripts/build/appimage.sh` below; `pnpm tauri build --bundles appimage` is refused.
+
 **Using build scripts:**
 
 Docker-based build scripts are provided in `build-scripts/build/` to produce distro-specific packages in isolated environments. Requires Docker.
