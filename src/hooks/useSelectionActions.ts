@@ -189,8 +189,13 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
 
     try {
       const removed = await removePlaylistEntries(playlistId, tracks, indices);
+      // Entry ids are unique, so whatever didn't land was already gone.
+      const gone = n - removed.length;
       showToast(
-        `Removed ${songs(n)} from ${playlistName}`,
+        `Removed ${songs(removed.length)} from ${playlistName}` +
+          (gone > 0
+            ? `; ${gone} ${gone === 1 ? "was" : "were"} already gone`
+            : ""),
         "info",
         8000,
         removed.length > 0 ? undo(removed) : undefined,

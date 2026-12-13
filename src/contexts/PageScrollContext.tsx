@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 const PageScrollContext = createContext<HTMLElement | null>(null);
+const PageContentContext = createContext<HTMLElement | null>(null);
 const PageOverlayContext = createContext<HTMLElement | null>(null);
 
 /**
@@ -9,25 +10,29 @@ const PageOverlayContext = createContext<HTMLElement | null>(null);
  * scroll — a consumer that walks the DOM for an `overflow-y` ancestor finds one
  * of those instead and silently does nothing useful.
  *
- * `overlay` is a sticky last child of that element, for things that float
- * over the bottom of the page and scroll with nothing (the selection pill).
- * A sticky element inside a page root would stick to the page root, which
- * never scrolls.
+ * `content` wraps the page itself (its height is the page's height).
+ * `overlay` is a sticky slot after it, resting at the bottom of the viewport,
+ * for things that float over the page (the selection pill). A sticky element
+ * inside a page root would stick to the page root, which never scrolls.
  */
 export function PageScrollProvider({
   element,
+  content = null,
   overlay = null,
   children,
 }: {
   element: HTMLElement | null;
+  content?: HTMLElement | null;
   overlay?: HTMLElement | null;
   children: ReactNode;
 }) {
   return (
     <PageScrollContext.Provider value={element}>
-      <PageOverlayContext.Provider value={overlay}>
-        {children}
-      </PageOverlayContext.Provider>
+      <PageContentContext.Provider value={content}>
+        <PageOverlayContext.Provider value={overlay}>
+          {children}
+        </PageOverlayContext.Provider>
+      </PageContentContext.Provider>
     </PageScrollContext.Provider>
   );
 }
@@ -39,6 +44,11 @@ export function PageScrollProvider({
  */
 export function usePageScrollElement(): HTMLElement | null {
   return useContext(PageScrollContext);
+}
+
+/** The element wrapping the page's content; null outside Layout. */
+export function usePageContentElement(): HTMLElement | null {
+  return useContext(PageContentContext);
 }
 
 /** The page's bottom overlay slot; null until it attaches or outside Layout. */

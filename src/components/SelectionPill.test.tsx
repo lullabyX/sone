@@ -254,6 +254,57 @@ describe("SelectionPill", () => {
     ]);
   });
 
+  it("remove counts what landed and names what was already gone", async () => {
+    onInvoke({
+      remove_playlist_entries: () => ({
+        removed: [
+          { trackId: 1, itemType: "track", addedAt: null, index: 0 },
+          { trackId: 2, itemType: "track", addedAt: null, index: 1 },
+        ],
+        skipped: 1,
+        error: null,
+      }),
+    });
+    const { pick } = setup([mkTrack(1), mkTrack(2), mkTrack(3)], {
+      playlistId: "p",
+      playlistName: "Road trip",
+      isUserPlaylist: true,
+      onRemoved: vi.fn(),
+    });
+    pick("entry-1", "entry-2", "entry-3");
+    fireEvent.click(button("Remove"));
+    await screen.findByText(
+      "Removed 2 songs from Road trip; 1 was already gone",
+    );
+    expect(undo()).toBeTruthy();
+  });
+
+  it("selecting in a second list on the page clears the first: one pill", () => {
+    const store = signedIn(42);
+    const first = [mkTrack(1), mkTrack(2)];
+    const second = [mkTrack(3), mkTrack(4)];
+    const { container } = render(
+      <Provider store={store}>
+        <PageScrollProvider element={scroller} overlay={slot}>
+          <ToastProvider>
+            <TrackList tracks={first} onPlay={vi.fn()} />
+            <TrackList tracks={second} onPlay={vi.fn()} />
+          </ToastProvider>
+        </PageScrollProvider>
+      </Provider>,
+    );
+    const row = (key: string) =>
+      container.querySelector(`[data-row-key="${key}"]`) as HTMLElement;
+    fireEvent.click(row("entry-1"), { ctrlKey: true });
+    fireEvent.click(row("entry-3"), { ctrlKey: true });
+    expect(slot.querySelectorAll("[data-selection-pill]")).toHaveLength(1);
+    expect(row("entry-1").getAttribute("data-selected")).toBeNull();
+    expect(row("entry-3").getAttribute("data-selected")).toBe("true");
+    fireEvent.click(row("entry-2"), { ctrlKey: true });
+    expect(slot.querySelectorAll("[data-selection-pill]")).toHaveLength(1);
+    expect(row("entry-3").getAttribute("data-selected")).toBeNull();
+  });
+
   it("remove failure reloads and shows an error", async () => {
     onInvoke({
       remove_playlist_entries: () => ({
