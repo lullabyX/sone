@@ -676,13 +676,7 @@ export default function PlaylistView({
       onRemoved: dropEntries,
       onRestored: reloadIfChanged,
     }),
-    [
-      playlistId,
-      displayTitle,
-      isUserPlaylist,
-      dropEntries,
-      reloadIfChanged,
-    ],
+    [playlistId, displayTitle, isUserPlaylist, dropEntries, reloadIfChanged],
   );
 
   // Once every row is loaded, a selected entry missing from them was
