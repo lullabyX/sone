@@ -7,6 +7,7 @@ import {
   ChevronUp,
   ChevronDown,
   Video,
+  Check,
 } from "lucide-react";
 import { type Track, getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import ExplicitBadge from "./ExplicitBadge";
@@ -21,9 +22,10 @@ import {
   useState,
   memo,
   useMemo,
+  useId,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useAtomValue, atom } from "jotai";
+import { useAtomValue, useStore, atom } from "jotai";
 import { currentTrackAtom, isPlayingAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { useNavigation } from "../hooks/useNavigation";
@@ -34,6 +36,16 @@ import { isTrackUnavailable } from "../lib/trackAvailability";
 import { isContentBlocked } from "../lib/contentFilter";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { TrackArtists } from "./TrackArtists";
+import {
+  TrackSelectionProvider,
+  useIsRowSelected,
+  useTrackSelectionActions,
+} from "../contexts/TrackSelectionContext";
+import { rowKeys } from "../lib/trackSelection";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
+import { isKeyClaimed } from "../lib/keyClaim";
+import { comboKey, shortcutsAtom } from "../lib/shortcuts";
 
 interface TrackListProps {
   tracks: Track[];
@@ -64,6 +76,24 @@ interface TrackListProps {
   /** When true, rows render through @tanstack/react-virtual. Only paginated
    * callers (Loved tracks, Playlists) use this. */
   virtualize?: boolean;
+  /** Ctrl/Shift-click, Ctrl+A and Esc select rows. Defaults to true. */
+  selectable?: boolean;
+  /** Required when several lists share one selection scope (album discs). */
+  listId?: string;
+}
+
+const CTRL_A = comboKey({ code: "KeyA", mod: true, shift: false, alt: false });
+const noSelectionAtom = atom(false);
+
+function isEditable(el: EventTarget | null): boolean {
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  return (
+    el instanceof HTMLElement &&
+    (el.isContentEditable ||
+      el.closest('[contenteditable]:not([contenteditable="false"])') !== null)
+  );
 }
 
 function formatDuration(seconds: number): string {
@@ -107,6 +137,10 @@ interface TrackRowProps {
   isUserPlaylist?: boolean;
   onTrackRemoved?: (index: number) => void;
   onAddToCurrentPlaylist?: (track: Track) => void;
+  rowKey: string;
+  selectable: boolean;
+  /** True while the scope holds any selection. */
+  selecting: boolean;
 }
 
 const TrackRow = memo(function TrackRow({
@@ -124,6 +158,9 @@ const TrackRow = memo(function TrackRow({
   isUserPlaylist,
   onTrackRemoved,
   onAddToCurrentPlaylist,
+  rowKey,
+  selectable,
+  selecting,
 }: TrackRowProps) {
   const favoriteTrackIds = useAtomValue(favoriteTrackIdsAtom);
   const favoriteVideoIds = useAtomValue(favoriteVideoIdsAtom);
@@ -172,6 +209,11 @@ const TrackRow = memo(function TrackRow({
   const isUnavailable = !isVideo && isTrackUnavailable(track) && !isActive;
   const isInactive = isBlocked || isUnavailable;
 
+  const selectionActions = useTrackSelectionActions();
+  const sel = selectable ? selectionActions : null;
+  const rowSelected = useIsRowSelected(rowKey);
+  const isSelected = sel !== null && rowSelected;
+
   const isFav = isVideo
     ? favoriteVideoIds.has(track.id)
     : favoriteTrackIds.has(track.id);
@@ -216,27 +258,70 @@ const TrackRow = memo(function TrackRow({
     setContextMenuOpen(true);
   };
 
+  // Capture phase so a modified click on an artist or album link selects
+  // instead of navigating. Menus portal out of the row, so check the DOM.
+  const handleClickCapture = (e: React.MouseEvent) => {
+    if (!sel || isBlocked) return;
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    const additive = e.ctrlKey || e.metaKey;
+    if (!additive && !e.shiftKey) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.shiftKey) {
+      window.getSelection()?.removeAllRanges();
+      sel.range(rowKey, additive);
+    } else {
+      sel.toggle(rowKey, track);
+    }
+  };
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (isBlocked) return;
+    if (sel && selecting) {
+      if (!e.currentTarget.contains(e.target as Node)) return;
+      if (isUnavailable && !isSelected) {
+        showToast("Track unavailable", "info");
+        return;
+      }
+      sel.toggle(rowKey, track);
+      return;
+    }
+    if (isUnavailable) {
+      showToast("Track unavailable", "info");
+      return;
+    }
+    sel?.markActive();
+    onPlay(track, index);
+  };
+
+  const rowState = isInactive
+    ? "opacity-40 cursor-default"
+    : `cursor-pointer group ${
+        isSelected ? "" : isActive ? "bg-th-hl-faint" : "hover:bg-th-hl-faint"
+      }`;
+
   return (
     <div
-      onClick={() => {
-        if (isBlocked) return;
-        if (isUnavailable) {
-          showToast("Track unavailable", "info");
-          return;
-        }
-        onPlay(track, index);
-      }}
+      data-row-key={rowKey}
+      data-selected={isSelected ? "true" : undefined}
+      onClickCapture={handleClickCapture}
+      onClick={handleClick}
       onContextMenu={isBlocked ? undefined : handleRowContextMenu}
-      className={`grid gap-4 px-4 py-2.5 rounded-md transition-colors items-center ${
-        isInactive
-          ? "opacity-40 cursor-default"
-          : `cursor-pointer group ${isActive ? "bg-th-hl-faint" : "hover:bg-th-hl-faint"}`
-      }`}
+      className={`grid gap-4 px-4 py-2.5 rounded-md transition-colors items-center ${rowState}${
+        isSelected ? " bg-th-accent/10" : ""
+      }${selecting ? " select-none" : ""}`}
       style={{ gridTemplateColumns: gridCols }}
     >
       {/* Track Number / Playing Indicator */}
       <div className="flex items-center justify-end">
-        {playing ? (
+        {isSelected ? (
+          <span
+            aria-label="Selected"
+            className="flex items-center justify-center w-[18px] h-[18px] rounded-[4px] bg-th-accent text-black"
+          >
+            <Check size={13} strokeWidth={3} />
+          </span>
+        ) : playing ? (
           <div className="flex items-end gap-[3px] h-4">
             <span className="w-[3px] h-full bg-th-accent rounded-full playing-bar" />
             <span
@@ -460,6 +545,9 @@ interface VirtualTrackRowsProps {
   onLoadMore?: () => void;
   hasMore?: boolean;
   loadingMore?: boolean;
+  rowKeys: string[];
+  selectable: boolean;
+  selecting: boolean;
 }
 
 function VirtualTrackRows({
@@ -479,6 +567,9 @@ function VirtualTrackRows({
   onLoadMore,
   hasMore,
   loadingMore,
+  rowKeys: keys,
+  selectable,
+  selecting,
 }: VirtualTrackRowsProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const scrollEl = usePageScrollElement();
@@ -602,6 +693,9 @@ function VirtualTrackRows({
                 isUserPlaylist={isUserPlaylist}
                 onTrackRemoved={onTrackRemoved}
                 onAddToCurrentPlaylist={onAddToCurrentPlaylist}
+                rowKey={keys[v.index]}
+                selectable={selectable}
+                selecting={selecting}
               />
             </div>
           );
@@ -682,7 +776,18 @@ function SortIndicator({ direction }: { direction: "ASC" | "DESC" }) {
 
 // ─── TrackList ─────────────────────────────────────────────────────────────
 
-export default memo(function TrackList({
+export default memo(function TrackList(props: TrackListProps) {
+  const outer = useTrackSelectionActions();
+  const id = useId();
+  if (outer || props.selectable === false) return <TrackListBody {...props} />;
+  return (
+    <TrackSelectionProvider scopeId={`list:${id}:${props.playlistId ?? ""}`}>
+      <TrackListBody {...props} />
+    </TrackSelectionProvider>
+  );
+});
+
+function TrackListBody({
   tracks,
   onPlay,
   showDateAdded = false,
@@ -705,8 +810,52 @@ export default memo(function TrackList({
   defaultSortColumn,
   sortLoading = false,
   virtualize = false,
+  selectable = true,
+  listId,
 }: TrackListProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const selectionActions = useTrackSelectionActions();
+  const sel = selectable ? selectionActions : null;
+  const store = useStore();
+  const autoListId = useId();
+  const registeredListId = listId ?? autoListId;
+  const keys = useMemo(() => rowKeys(tracks, listId), [tracks, listId]);
+  const snapshotRef = useRef({ keys, tracks });
+  useLayoutEffect(() => {
+    snapshotRef.current = { keys, tracks };
+  }, [keys, tracks]);
+  useEffect(() => {
+    if (!sel) return;
+    return sel.registerList(registeredListId, () => snapshotRef.current);
+  }, [sel, registeredListId]);
+
+  const selectingAtom = useMemo(
+    () =>
+      sel
+        ? atom((get) => get(sel.selectionAtom).order.length > 0)
+        : noSelectionAtom,
+    [sel],
+  );
+  const selecting = useAtomValue(selectingAtom);
+  useEscapeDismiss(selecting, () => sel?.clear(), DISMISS_PRIORITY.selection);
+
+  useEffect(() => {
+    if (!sel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isKeyClaimed(e)) return;
+      if (e.code !== "KeyA" || !(e.ctrlKey || e.metaKey)) return;
+      if (e.shiftKey || e.altKey) return;
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (!sel.isActiveScope()) return;
+      const bindings = Object.values(store.get(shortcutsAtom));
+      if (bindings.some((c) => comboKey(c) === CTRL_A)) return;
+      e.preventDefault();
+      sel.selectAllLoaded();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sel, store]);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
   useEffect(() => {
@@ -918,6 +1067,9 @@ export default memo(function TrackList({
             onLoadMore={onLoadMore}
             hasMore={hasMore}
             loadingMore={loadingMore}
+            rowKeys={keys}
+            selectable={sel !== null}
+            selecting={selecting}
           />
         ) : (
           tracks.map((track, index) => (
@@ -937,6 +1089,9 @@ export default memo(function TrackList({
               isUserPlaylist={isUserPlaylist}
               onTrackRemoved={onTrackRemoved}
               onAddToCurrentPlaylist={onAddToCurrentPlaylist}
+              rowKey={keys[index]}
+              selectable={sel !== null}
+              selecting={selecting}
             />
           ))
         )}
@@ -995,4 +1150,4 @@ export default memo(function TrackList({
       )}
     </div>
   );
-});
+}

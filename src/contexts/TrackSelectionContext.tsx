@@ -8,7 +8,8 @@ import {
 } from "react";
 import { atom, useAtomValue, useStore, type PrimitiveAtom } from "jotai";
 import type { Track } from "../types";
-import { readContentPrefs } from "../lib/contentFilter";
+import { currentTrackAtom } from "../atoms/playback";
+import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
 import {
   clear as clearSelection,
   isSelectable,
@@ -84,9 +85,13 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
   const actions = useMemo<TrackSelectionActions>(() => {
     const read = () => store.get(selectionAtom);
     const write = (next: Selection) => store.set(selectionAtom, next);
+    // The playing row stays selectable like it stays clickable in TrackRow.
     const canSelect = () => {
       const prefs = readContentPrefs(store);
-      return (t: Track) => isSelectable(t, prefs);
+      const playingId = store.get(currentTrackAtom)?.id;
+      return (t: Track) =>
+        isSelectable(t, prefs) ||
+        (t.id === playingId && !isContentBlocked(t, prefs));
     };
     const loaded = (): ListSnapshot => {
       const keys: string[] = [];
