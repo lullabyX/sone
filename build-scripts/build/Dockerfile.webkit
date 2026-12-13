@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Builder for the AppImage's patched webkit2gtk-4.1 (see webkit.sh). Same
+# pinned image and Arch archive date as Dockerfile.appimage, so the package
+# links against the sonames the AppImage bundles.
+ARG ARCH_IMAGE_DIGEST
+FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST}
+
+ARG ARCH_ARCHIVE_DATE
+SHELL ["/bin/bash", "-c"]
+
+COPY PKGBUILD /tmp/PKGBUILD
+RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syyu --noconfirm \
+    && source /tmp/PKGBUILD \
+    && pacman -S --noconfirm --needed base-devel ccache "${depends[@]}" "${makedepends[@]}" \
+    && pacman -Scc --noconfirm \
+    && rm /tmp/PKGBUILD
