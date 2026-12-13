@@ -40,7 +40,18 @@ if grep -q '^pub const RELEASE_PUBKEY: &str = "RELEASE_PUBKEY_NOT_CONFIGURED";' 
     elif [[ "${SONE_ALLOW_PLACEHOLDER_KEY:-}" == 1 ]]; then
         echo "WARNING: building with the placeholder release key (SONE_ALLOW_PLACEHOLDER_KEY=1); this AppImage cannot self-update."
     else
-        echo "ERROR: RELEASE_PUBKEY in src-tauri/src/updater.rs is still the placeholder; set the real minisign key, or SONE_ALLOW_PLACEHOLDER_KEY=1 for a local build that cannot self-update." >&2
+        cat >&2 <<'EOF'
+ERROR: the AppImage's release signing key isn't set up yet (RELEASE_PUBKEY in
+src-tauri/src/updater.rs is still the placeholder), so it couldn't verify updates.
+
+  For a local test build that won't self-update:
+    SONE_ALLOW_PLACEHOLDER_KEY=1 pnpm build        (or ... ./build-scripts/build/appimage.sh)
+
+  To set up the real key (once):
+    minisign -G -p sone.pub -s ~/.minisign/sone.key
+    then put the second line of sone.pub into RELEASE_PUBKEY and commit it.
+    Back up ~/.minisign/sone.key and never commit it.
+EOF
         exit 1
     fi
 fi
