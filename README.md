@@ -404,6 +404,8 @@ Docker-based build scripts are provided in `build-scripts/build/` to produce dis
 
 Output goes to `dist/<format>/`. Pass `--no-cache` to force a clean Docker build.
 
+`pnpm smoke` then installs and starts every built package in clean containers of the distros it targets (`./build-scripts/test/all.sh`; `--omit deb,rpm` skips formats, `./build-scripts/test/<format>.sh` runs one). Each test pulls its distro images first.
+
 ## Usage
 
 1. Launch the app
