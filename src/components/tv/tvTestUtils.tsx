@@ -74,6 +74,10 @@ export function makeTvNav(over: Partial<TvNav> = {}): TvNav {
       title: t.title,
       items: extra,
     })),
+    tracksMenu: vi.fn((ts: Track[], extra = []) => ({
+      title: `${ts.length} songs`,
+      items: extra,
+    })),
     mediaMenu: vi.fn(() => ({ title: "", items: [] })),
     prompt: vi.fn(async () => null),
     openMoreSettings: vi.fn(),
