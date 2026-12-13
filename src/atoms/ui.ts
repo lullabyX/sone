@@ -28,3 +28,6 @@ export const hideTitleBarAtom = atomWithStorage("sone.hideTitleBar.v1", false);
 // now-playing art; falls back to static art when off or unavailable. Default ON.
 // Frontend-only preference (localStorage).
 export const videoCoversAtom = atomWithStorage("sone.videoCovers.v1", true);
+
+/** Selection pills on screen; toasts lift above them while any is. */
+export const selectionPillsAtom = atom(0);

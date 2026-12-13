@@ -12,8 +12,9 @@ interface UseContextMenuOptions {
   cursorPosition?: { x: number; y: number };
   anchorRef?: RefObject<HTMLElement | null>;
   anchorGap?: number;
-  // "side" opens beside the anchor (submenus), flipping left near the right edge
-  placement?: "below" | "side";
+  // "side" opens beside the anchor (submenus), flipping left near the right edge;
+  // "above" opens over the anchor (bars at the bottom of the page)
+  placement?: "below" | "side" | "above";
   ignoreRefs?: RefObject<HTMLElement | null>[];
   suppressClose?: boolean;
   onClose: () => void;
@@ -62,6 +63,10 @@ export function useContextMenu({
         if (left + menuWidth > viewW - pad) {
           left = rect.left / zoom - menuWidth - anchorGap;
         }
+      } else if (anchorRef?.current && placement === "above") {
+        const rect = anchorRef.current.getBoundingClientRect();
+        top = rect.top / zoom - menuHeight - anchorGap;
+        left = rect.right / zoom - menuWidth;
       } else if (anchorRef?.current) {
         const rect = anchorRef.current.getBoundingClientRect();
         top = rect.bottom / zoom + anchorGap;

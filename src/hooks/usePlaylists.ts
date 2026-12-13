@@ -14,8 +14,39 @@ import {
   normalizePlaylistFolders,
 } from "../api/tidal";
 import type { Playlist, PlaylistOrFolder, Track } from "../types";
+import { queuePlaylistEdit } from "../components/tv/tvPlaylistEdits";
 
 export type OnDupes = "FAIL" | "SKIP" | "ADD";
+
+/** A removed playlist entry, as much as is needed to put it back. */
+export interface RemovedEntry {
+  trackId: number;
+  itemType?: string | null;
+  addedAt?: string | null;
+  index: number;
+}
+
+interface RemoveOutcome {
+  removed: RemovedEntry[];
+  skipped: number;
+  error: unknown;
+}
+
+interface RestoreOutcome {
+  restored: number;
+  error: unknown;
+}
+
+/** A bulk playlist edit that failed; `removed` is what landed before it did.
+ *  `cause` is the raw SoneError — never render it directly. */
+export class PlaylistEditError extends Error {
+  constructor(
+    readonly removed: RemovedEntry[],
+    readonly cause: unknown,
+  ) {
+    super("Playlist edit failed");
+  }
+}
 
 /** Playlists last added to, newest first; "Add to playlist" lists them
  *  first (desktop and TV). */
@@ -218,6 +249,82 @@ export function usePlaylists() {
     [updatePlaylistTrackCount, refreshUserPlaylists],
   );
 
+  /** Removes the entries by their own ids, in one queued write. Resolves with
+   *  what was removed; throws a PlaylistEditError (with what landed) when the
+   *  server stopped part-way or refused. */
+  const removePlaylistEntries = useCallback(
+    async (
+      playlistId: string,
+      tracks: Track[],
+      indices?: (number | undefined)[],
+    ): Promise<RemovedEntry[]> => {
+      const entries = tracks.map((t, i) => {
+        if (!t.itemUuid) throw new Error("Playlist entry has no id");
+        return {
+          trackId: t.id,
+          itemId: t.itemUuid,
+          itemType: t.itemType,
+          index: indices?.[i],
+          addedAt: t.dateAdded,
+        };
+      });
+      updatePlaylistTrackCount(playlistId, -entries.length);
+      let removed: RemovedEntry[] = [];
+      try {
+        await queuePlaylistEdit(playlistId, async () => {
+          const outcome = await invoke<RemoveOutcome>(
+            "remove_playlist_entries",
+            { playlistId, entries },
+          );
+          removed = outcome.removed;
+          if (outcome.error)
+            throw new PlaylistEditError(removed, outcome.error);
+        });
+      } catch (error) {
+        console.error("Failed to remove playlist entries:", error);
+        throw error instanceof PlaylistEditError
+          ? error
+          : new PlaylistEditError(removed, error);
+      } finally {
+        if (removed.length !== entries.length) {
+          updatePlaylistTrackCount(playlistId, entries.length - removed.length);
+        }
+        invalidateCache(`playlist:${playlistId}`);
+        invalidateCache(`playlist-page:${playlistId}`);
+        refreshUserPlaylists();
+      }
+      return removed;
+    },
+    [updatePlaylistTrackCount, refreshUserPlaylists],
+  );
+
+  /** Puts removed entries back at their old positions, in one queued write. */
+  const restorePlaylistEntries = useCallback(
+    async (playlistId: string, removed: RemovedEntry[]): Promise<void> => {
+      if (removed.length === 0) return;
+      let restored = 0;
+      try {
+        await queuePlaylistEdit(playlistId, async () => {
+          const outcome = await invoke<RestoreOutcome>(
+            "restore_playlist_entries",
+            { playlistId, removed },
+          );
+          restored = outcome.restored;
+          if (outcome.error) throw new PlaylistEditError([], outcome.error);
+        });
+      } catch (error) {
+        console.error("Failed to restore playlist entries:", error);
+        throw error;
+      } finally {
+        if (restored > 0) updatePlaylistTrackCount(playlistId, restored);
+        invalidateCache(`playlist:${playlistId}`);
+        invalidateCache(`playlist-page:${playlistId}`);
+        refreshUserPlaylists();
+      }
+    },
+    [updatePlaylistTrackCount, refreshUserPlaylists],
+  );
+
   const deletePlaylist = useCallback(
     async (playlistId: string): Promise<void> => {
       if (!authTokens?.user_id) throw new Error("Not authenticated");
@@ -294,6 +401,8 @@ export function usePlaylists() {
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
+    removePlaylistEntries,
+    restorePlaylistEntries,
     addTracksToPlaylist,
   };
 }

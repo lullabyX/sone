@@ -6,7 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { atom, useAtomValue, useStore, type PrimitiveAtom } from "jotai";
+import {
+  atom,
+  useAtomValue,
+  useStore,
+  type Atom,
+  type PrimitiveAtom,
+} from "jotai";
 import type { Track } from "../types";
 import { currentTrackAtom } from "../atoms/playback";
 import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
@@ -18,8 +24,22 @@ import {
   toggle as toggleKey,
   type Selection,
 } from "../lib/trackSelection";
+import SelectionPill from "../components/SelectionPill";
 
 export type ListSnapshot = { keys: string[]; tracks: Track[] };
+
+/** What the scope's bulk actions act on (the pill, the "N songs" menu). */
+export interface SelectionScopeOptions {
+  playlistId?: string;
+  playlistName?: string;
+  isUserPlaylist?: boolean;
+  /** Original playlist positions of `tracks`, read before `onRemoved`. */
+  indicesFor?: (tracks: Track[]) => (number | undefined)[];
+  /** Optimistically drop these entries from the list. */
+  onRemoved?: (tracks: Track[]) => void;
+  /** Reload the list from the server (after Undo or a failed remove). */
+  onRestored?: () => void;
+}
 
 export interface TrackSelectionActions {
   scopeId: string;
@@ -33,9 +53,14 @@ export interface TrackSelectionActions {
   /** Read the snapshot through a ref and register once per listId: an
    *  unregister + register moves the list to the end of the mount order. */
   registerList: (listId: string, get: () => ListSnapshot) => () => void;
+  /** Call after a list's snapshot changed (filter, sort, new page). */
+  listsChanged: () => void;
+  /** Bumped by registerList, its unregister and listsChanged. */
+  listsAtom: Atom<number>;
   /** Selected tracks in list order, then those no mounted list shows. */
   selectedTracks: () => Track[];
-  hiddenCount: (visibleKeys: Set<string>) => number;
+  /** Selected keys outside `visibleKeys`; defaults to every registered list's keys. */
+  hiddenCount: (visibleKeys?: Set<string>) => number;
 }
 
 export interface TrackSelectionValue extends TrackSelectionActions {
@@ -54,20 +79,46 @@ export function getActiveScope(): string | null {
 }
 
 const ActionsContext = createContext<TrackSelectionActions | null>(null);
+const OptionsContext = createContext<SelectionScopeOptions>({});
 
-type ProviderProps = { children: ReactNode; scopeId: string };
+type ProviderProps = {
+  children: ReactNode;
+  scopeId: string;
+  options?: SelectionScopeOptions;
+};
 
-export function TrackSelectionProvider({ children, scopeId }: ProviderProps) {
+/** Also renders the scope's selection pill into the page's overlay slot. */
+export function TrackSelectionProvider({
+  children,
+  scopeId,
+  options,
+}: ProviderProps) {
   return (
     <ScopeProvider key={scopeId} scopeId={scopeId}>
-      {children}
+      <OptionsContext.Provider value={options ?? noOptions}>
+        {children}
+        <SelectionPill />
+      </OptionsContext.Provider>
     </ScopeProvider>
   );
 }
 
-function ScopeProvider({ children, scopeId }: ProviderProps) {
+const noOptions: SelectionScopeOptions = {};
+
+export function useSelectionScopeOptions(): SelectionScopeOptions {
+  return useContext(OptionsContext);
+}
+
+function ScopeProvider({
+  children,
+  scopeId,
+}: {
+  children: ReactNode;
+  scopeId: string;
+}) {
   const store = useStore();
   const [selectionAtom] = useState(() => atom<Selection>(clearSelection()));
+  const [listsAtom] = useState(() => atom(0));
   const [lists] = useState(
     () => new Map<string, { get: () => ListSnapshot }>(),
   );
@@ -107,6 +158,7 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
     const markActive = () => {
       activeScope = scopeId;
     };
+    const listsChanged = () => store.set(listsAtom, store.get(listsAtom) + 1);
 
     return {
       scopeId,
@@ -135,10 +187,16 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
       registerList: (listId, get) => {
         const entry = { get };
         lists.set(listId, entry);
+        listsChanged();
         return () => {
-          if (lists.get(listId) === entry) lists.delete(listId);
+          if (lists.get(listId) === entry) {
+            lists.delete(listId);
+            listsChanged();
+          }
         };
       },
+      listsChanged,
+      listsAtom,
       selectedTracks: () => {
         const sel = read();
         const out: Track[] = [];
@@ -155,10 +213,12 @@ function ScopeProvider({ children, scopeId }: ProviderProps) {
         }
         return out;
       },
-      hiddenCount: (visibleKeys) =>
-        read().order.filter((k) => !visibleKeys.has(k)).length,
+      hiddenCount: (visibleKeys) => {
+        const visible = visibleKeys ?? new Set(loaded().keys);
+        return read().order.filter((k) => !visible.has(k)).length;
+      },
     };
-  }, [store, selectionAtom, lists, scopeId]);
+  }, [store, selectionAtom, listsAtom, lists, scopeId]);
 
   return (
     <ActionsContext.Provider value={actions}>
