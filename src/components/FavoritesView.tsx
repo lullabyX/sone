@@ -680,6 +680,7 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
             sortColumn={sortColumn}
             sortDirection={sortDirection}
             onSort={handleSort}
+            defaultSortColumn="DATE"
             sortLoading={sortLoading}
             virtualize
           />

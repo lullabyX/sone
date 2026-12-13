@@ -58,6 +58,8 @@ interface TrackListProps {
   sortColumn?: string | null;
   sortDirection?: "ASC" | "DESC" | null;
   onSort?: (column: string | null, direction: "ASC" | "DESC" | null) => void;
+  /** Column the list falls back to when the sort is cleared; it toggles instead of clearing. */
+  defaultSortColumn?: string;
   sortLoading?: boolean;
   /** When true, rows render through @tanstack/react-virtual. Only paginated
    * callers (Loved tracks, Playlists) use this. */
@@ -700,6 +702,7 @@ export default memo(function TrackList({
   sortColumn,
   sortDirection,
   onSort,
+  defaultSortColumn,
   sortLoading = false,
   virtualize = false,
 }: TrackListProps) {
@@ -748,6 +751,10 @@ export default memo(function TrackList({
   const handleHeaderClick = (column: string) => {
     if (!onSort) return;
     if (sortColumn === column) {
+      if (column === defaultSortColumn) {
+        onSort(column, sortDirection === "ASC" ? "DESC" : "ASC");
+        return;
+      }
       // Cycle ASC -> DESC -> unsorted (the playlist's saved/custom order)
       if (sortDirection === "DESC") {
         onSort(null, null);
