@@ -1196,6 +1196,7 @@ pub fn run() {
             commands::utility::open_log_folder,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
+            commands::utility::get_webkit_version,
             commands::utility::set_decorations,
             #[cfg(target_os = "linux")]
             window_state::is_window_fullscreen,

@@ -1,9 +1,12 @@
 import { expect, it, vi } from "vitest";
 import {
   dispatchTvKey,
+  faceButtons,
   heldKeys,
   padKeys,
   readPads,
+  STANDARD_FACE_BUTTONS,
+  type FaceButtons,
   type PadInput,
 } from "./tvGamepad";
 import { setupTvTest } from "./tvTestUtils";
@@ -116,9 +119,35 @@ it("emulates activation for an unhandled Enter, not a handled one", () => {
   b.remove();
 });
 
-it("Y / Triangle (WebKitGTK's 2) plays and pauses, X / Square (its 3) opens the action menu", () => {
-  expect(steps(pad([2]))).toEqual([{ down: ["MediaPlayPause"], up: [] }]);
-  expect(steps(pad([3]))).toEqual([{ down: ["ContextMenu"], up: [] }]);
+it("reads the face buttons in the standard order from WebKitGTK 2.54.3 on", () => {
+  const swapped = { top: 2, left: 3 };
+  expect(faceButtons([2, 52, 6])).toEqual(swapped);
+  expect(faceButtons([2, 53, 92])).toEqual(swapped);
+  expect(faceButtons([2, 54, 2])).toEqual(swapped);
+  expect(faceButtons([2, 54, 3])).toEqual(STANDARD_FACE_BUTTONS);
+  expect(faceButtons([2, 54, 4])).toEqual(STANDARD_FACE_BUTTONS);
+  expect(faceButtons([2, 55, 1])).toEqual(STANDARD_FACE_BUTTONS);
+  expect(faceButtons([3, 0, 0])).toEqual(STANDARD_FACE_BUTTONS);
+  expect(STANDARD_FACE_BUTTONS).toEqual({ top: 3, left: 2 });
+});
+it("falls back to the standard order for an unreadable version", () => {
+  for (const v of [undefined, null, "2.52.6", [2, 52], [2, "52", 6]]) {
+    expect(faceButtons(v)).toEqual(STANDARD_FACE_BUTTONS);
+  }
+});
+it("top (Y / Triangle) plays and pauses, left (X / Square) opens the action menu", () => {
+  const press = (i: number, face: FaceButtons | null) => [
+    ...heldKeys(pad([i]), new Set(), face),
+  ];
+  const old = faceButtons([2, 52, 6]);
+  expect(press(2, old)).toEqual(["MediaPlayPause"]);
+  expect(press(3, old)).toEqual(["ContextMenu"]);
+  const fixed = faceButtons([2, 54, 4]);
+  expect(press(3, fixed)).toEqual(["MediaPlayPause"]);
+  expect(press(2, fixed)).toEqual(["ContextMenu"]);
+});
+it("ignores the top and left face buttons until their order is known", () => {
+  expect(steps(pad([2]), pad([3]))).toEqual([none, none]);
 });
 
 it("the Create / View button opens the rail", () => {

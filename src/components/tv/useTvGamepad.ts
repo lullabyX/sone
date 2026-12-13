@@ -1,5 +1,14 @@
 import { useEffect, useRef } from "react";
-import { dispatchTvKey, heldKeys, padKeys, readPads } from "./tvGamepad";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  dispatchTvKey,
+  faceButtons,
+  heldKeys,
+  padKeys,
+  readPads,
+  STANDARD_FACE_BUTTONS,
+  type FaceButtons,
+} from "./tvGamepad";
 
 const TV_PAD_REPEAT_DELAY_MS = 400;
 const TV_PAD_REPEAT_MS = 110;
@@ -25,6 +34,11 @@ export function useTvGamepad(enabled: boolean): void {
   useEffect(() => {
     if (!enabled || typeof navigator.getGamepads !== "function") return;
     let frame: number | null = null;
+    let face: FaceButtons | null = null;
+    Promise.resolve()
+      .then(() => invoke<unknown>("get_webkit_version"))
+      .then(faceButtons, () => STANDARD_FACE_BUTTONS)
+      .then((f) => (face = f));
     const pads = () => navigator.getGamepads?.() ?? [];
 
     const release = () => {
@@ -38,6 +52,7 @@ export function useTvGamepad(enabled: boolean): void {
       const next = heldKeys(
         readPads(pads(), triggerAxes.current),
         held.current,
+        face,
       );
       const { down, up } = padKeys(held.current, next);
       held.current = next;
