@@ -39,8 +39,6 @@ export interface SelectionScopeOptions {
   playlistId?: string;
   playlistName?: string;
   isUserPlaylist?: boolean;
-  /** Original playlist positions of `tracks`, read before `onRemoved`. */
-  indicesFor?: (tracks: Track[]) => (number | undefined)[];
   /** Optimistically drop these entries from the list. */
   onRemoved?: (tracks: Track[]) => void;
   /** Reload the list from the server (after Undo or a failed remove). */

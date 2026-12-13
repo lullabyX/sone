@@ -98,7 +98,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     return items.length > 0 && items.every(isLoved);
   }, [selection.selection, isLoved]);
 
-  const { playlistId, isUserPlaylist, onRemoved, onRestored, indicesFor } = ctx;
+  const { playlistId, isUserPlaylist, onRemoved, onRestored } = ctx;
   const canRemove = !!playlistId && !!isUserPlaylist;
   const playlistName =
     ctx.playlistName ??
@@ -169,7 +169,6 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     const tracks = selectedTracks().filter((t) => t.itemUuid);
     if (tracks.length === 0) return;
     const n = tracks.length;
-    const indices = indicesFor?.(tracks);
     onRemoved?.(tracks);
     clear();
 
@@ -188,7 +187,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     });
 
     try {
-      const removed = await removePlaylistEntries(playlistId, tracks, indices);
+      const removed = await removePlaylistEntries(playlistId, tracks);
       // Entry ids are unique, so whatever didn't land was already gone.
       const gone = n - removed.length;
       showToast(
@@ -219,7 +218,6 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     playlistId,
     playlistName,
     selectedTracks,
-    indicesFor,
     onRemoved,
     onRestored,
     clear,

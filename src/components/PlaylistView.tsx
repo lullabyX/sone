@@ -673,18 +673,6 @@ export default function PlaylistView({
       playlistId,
       playlistName: displayTitle,
       isUserPlaylist,
-      // Positions in the playlist's own order; a sorted page leaves them to
-      // the server. By entry id: a reload since they were selected brings
-      // new objects for the same entries.
-      indicesFor: (picked) => {
-        if (sortColumn !== null) return picked.map(() => undefined);
-        const at = new Map<Track | string, number>();
-        rawTracksRef.current.forEach((t, i) => {
-          at.set(t, i);
-          if (t.itemUuid) at.set(t.itemUuid, i);
-        });
-        return picked.map((t) => at.get(t) ?? at.get(t.itemUuid ?? ""));
-      },
       onRemoved: dropEntries,
       onRestored: reloadIfChanged,
     }),
@@ -692,7 +680,6 @@ export default function PlaylistView({
       playlistId,
       displayTitle,
       isUserPlaylist,
-      sortColumn,
       dropEntries,
       reloadIfChanged,
     ],
