@@ -14,7 +14,7 @@ import { ToastProvider } from "../contexts/ToastContext";
 import { PageScrollProvider } from "../contexts/PageScrollContext";
 import { trackSortPrefsAtom } from "../atoms/favorites";
 import type { Track } from "../types";
-import { mkTrack, range, signedIn } from "./tv/tvTestUtils";
+import { deferred, mkTrack, range, signedIn } from "./tv/tvTestUtils";
 import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -90,10 +90,14 @@ function serve(entries: Track[]) {
 type Entry = { trackId: number; itemId: string };
 type Removed = { trackId: number; index: number };
 
+/** Removals land on the server once `deleteGate` (if set) resolves. */
+let deleteGate: Promise<void> | null;
+
 function editOnServer() {
   vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     const a = args as Record<string, unknown>;
     if (cmd === "remove_playlist_entries") {
+      if (deleteGate) await deleteGate;
       const removed = (a.entries as Entry[]).map((e) => {
         const index = server.findIndex((t) => t.itemUuid === e.itemId);
         graveyard.set(e.trackId, server[index]);
@@ -192,6 +196,7 @@ describe("PlaylistView selection", () => {
     vi.mocked(invoke).mockImplementation(() => Promise.resolve(undefined));
     __resetPlaylistEditsForTests();
     graveyard.clear();
+    deleteGate = null;
     intersections = [];
     scroller = document.createElement("div");
     slot = document.createElement("div");
@@ -424,5 +429,155 @@ describe("PlaylistView selection", () => {
       },
     ]);
     await waitFor(() => expect(screen.queryByText("Gamma")).toBeNull());
+  });
+
+  it("scrolling on while a removal is on its way pages from after it lands", async () => {
+    serve(range(250).map((i) => song(i + 1, `Song ${i}`)));
+    renderPlaylist();
+    await ready("Song 0");
+    const gate = deferred();
+    deleteGate = gate.promise;
+
+    pick("entry-6", "entry-7");
+    await removeSelected();
+    scrollToEnd();
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    // The page waits: asked now, the server would still hold both songs.
+    expect(pageOffsets()).toEqual([0]);
+
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 98]));
+    const input = screen.getByPlaceholderText(
+      "Filter playlist on title, artist or album",
+    );
+    fireEvent.change(input, { target: { value: "Song 100" } });
+    await waitFor(() => expect(rowsTitled("Song 100")).toHaveLength(1));
+    fireEvent.change(input, { target: { value: "Song 99" } });
+    await waitFor(() => expect(rowsTitled("Song 99")).toHaveLength(1));
+  });
+
+  it("the filter's fetch of the rest waits for a removal on its way", async () => {
+    serve(range(150).map((i) => song(i + 1, `Song ${i}`)));
+    renderPlaylist();
+    await ready("Song 0");
+    const gate = deferred();
+    deleteGate = gate.promise;
+
+    pick("entry-1");
+    await removeSelected();
+    const input = screen.getByPlaceholderText(
+      "Filter playlist on title, artist or album",
+    );
+    fireEvent.focus(input);
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    expect(pageOffsets()).toEqual([0]);
+
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 99]));
+    fireEvent.change(input, { target: { value: "Song 100" } });
+    await waitFor(() => expect(rowsTitled("Song 100")).toHaveLength(1));
+  });
+
+  it("scrolling on while the rows reload waits for them", async () => {
+    serve(range(250).map((i) => song(i + 1, `Song ${i}`)));
+    renderPlaylist();
+    await ready("Song 0");
+    const firstPage = deferred();
+    const plain = api.getPlaylistTracksPage.getMockImplementation()!;
+    api.getPlaylistTracksPage.mockImplementation(
+      async (id: string, offset: number, limit: number) => {
+        if (offset === 0) await firstPage.promise;
+        return plain(id, offset, limit);
+      },
+    );
+    const { markPlaylistChanged } = await import("../lib/playlistEdits");
+
+    act(() => markPlaylistChanged("p"));
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 0]));
+    scrollToEnd();
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(pageOffsets()).toEqual([0, 0]);
+    // The old rows stay up meanwhile.
+    expect(screen.getByText("Song 0")).toBeTruthy();
+
+    await act(async () => firstPage.resolve());
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 0, 100]));
+    expect(rowsTitled("Song 0")).toHaveLength(1);
+  });
+
+  it("a removal made while the rows reload isn't brought back by them", async () => {
+    serve([song(1, "Alpha"), song(2, "Beta"), song(3, "Gamma")]);
+    renderPlaylist();
+    await ready("Beta");
+    const reloadPage = deferred();
+    const plain = api.getPlaylistTracksPage.getMockImplementation()!;
+    api.getPlaylistTracksPage.mockImplementationOnce(
+      async (id: string, offset: number, limit: number) => {
+        const page = await plain(id, offset, limit);
+        await reloadPage.promise;
+        return page;
+      },
+    );
+    const { markPlaylistChanged } = await import("../lib/playlistEdits");
+
+    act(() => markPlaylistChanged("p"));
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 0]));
+    pick("entry-2");
+    await removeSelected();
+    await act(async () => reloadPage.resolve());
+
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 0, 0]));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(screen.queryByText("Beta")).toBeNull();
+    expect(screen.getByText("Gamma")).toBeTruthy();
+  });
+
+  it("a reload after undo keeps as many rows as were loaded", async () => {
+    serve(range(350).map((i) => song(i + 1, `Song ${i}`)));
+    renderPlaylist();
+    await ready("Song 0");
+    scrollToEnd();
+    await waitFor(() => expect(pageOffsets()).toEqual([0, 100]));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+
+    pick("entry-1");
+    await removeSelected();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    });
+
+    await waitFor(() =>
+      expect(
+        pageOffsets()
+          .slice(2)
+          .sort((a, b) => a - b),
+      ).toEqual([0, 100]),
+    );
+    await screen.findByText("Song 0");
+    // 200 rows back: the next page starts after them.
+    scrollToEnd();
+    await waitFor(() => expect(pageOffsets().slice(-1)).toEqual([200]));
+  });
+
+  it("select all says when some songs can't be selected", async () => {
+    serve(
+      range(150).map((i) =>
+        i === 120
+          ? mkTrack(i + 1, { title: `Song ${i}`, streamReady: false })
+          : song(i + 1, `Song ${i}`),
+      ),
+    );
+    renderPlaylist();
+    await ready("Song 0");
+
+    fireEvent.keyDown(document.body, { key: "a", code: "KeyA", ctrlKey: true });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Select all 150 songs in P" }),
+      );
+    });
+
+    await waitFor(() => expect(selectedCount()).toBe("149 selected"));
+    await screen.findByText("Selected 149 of 150 songs; 1 isn't available");
   });
 });

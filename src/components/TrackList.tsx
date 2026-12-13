@@ -816,6 +816,7 @@ function SelectAllBanner({
     [sel, keys, tracks],
   );
   const selected = useAtomValue(allAtom);
+  const store = useStore();
   const [loading, setLoading] = useState(false);
   const { showToast } = useToast();
   if (selected === 0) return null;
@@ -824,10 +825,18 @@ function SelectAllBanner({
     setLoading(true);
     try {
       const everything = await offer.loadAll();
-      sel.selectAllLoaded({
-        keys: rowKeys(everything, listId),
-        tracks: everything,
-      });
+      const allKeys = rowKeys(everything, listId);
+      sel.selectAllLoaded({ keys: allKeys, tracks: everything });
+      // The total counts songs that can't be played (or aren't listed).
+      const { byKey } = store.get(sel.selectionAtom);
+      const n = allKeys.filter((k) => byKey.has(k)).length;
+      const missing = offer.total - n;
+      if (missing > 0) {
+        showToast(
+          `Selected ${n.toLocaleString()} of ${offer.total.toLocaleString()} songs; ` +
+            `${missing.toLocaleString()} ${missing === 1 ? "isn't" : "aren't"} available`,
+        );
+      }
     } catch {
       showToast(`Couldn't load the rest of ${offer.label}`, "error");
     } finally {

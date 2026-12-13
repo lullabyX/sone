@@ -96,7 +96,7 @@ import {
   shareMenu,
 } from "./tvMenu";
 import { menuLabel as label, useTvPlaylistAdd } from "./tvPlaylistAdd";
-import { playlistSettled, queuePlaylistEdit } from "../../lib/playlistEdits";
+import { playlistSettled } from "../../lib/playlistEdits";
 import type { TvPromptRequest } from "./TvPrompt";
 import { TvQrCode } from "./TvQrCode";
 import { useTvPlayback } from "./useTvPlayback";
@@ -169,18 +169,8 @@ const TvMenuHost = forwardRef<
   const fav = useFavorites();
   const { save, unsave } = useSaveForLater();
   const { createPlaylist, updatePlaylist, deletePlaylist } = usePlaylists();
-  // Behind the playlist's other writes; its rows stay as they are.
-  const editPlaylist = useCallback(
-    (uuid: string, title: string, description: string, access: string) =>
-      queuePlaylistEdit(
-        uuid,
-        async () => {
-          await updatePlaylist(uuid, title, description, access);
-        },
-        { details: true },
-      ),
-    [updatePlaylist],
-  );
+  // Queued behind the playlist's other writes; its rows stay as they are.
+  const editPlaylist = updatePlaylist;
   const { createFolder, movePlaylistTo } = useFolders();
   const userId = useAtomValue(authTokensAtom)?.user_id;
   const setAllPlaylists = useSetAtom(allPlaylistsAtom);

@@ -109,12 +109,20 @@ export function usePlaylists() {
       accessType: string,
     ): Promise<Playlist> => {
       try {
-        const updated = await invoke<Playlist>("update_playlist", {
+        // Behind the playlist's other writes; its tracks stay as they are.
+        let updated!: Playlist;
+        await queuePlaylistEdit(
           playlistId,
-          title,
-          description,
-          accessType,
-        });
+          async () => {
+            updated = await invoke<Playlist>("update_playlist", {
+              playlistId,
+              title,
+              description,
+              accessType,
+            });
+          },
+          { details: true },
+        );
         // Merge only defined fields from the response to avoid overwriting
         // existing data (image, numberOfTracks) with undefined from 204 response
         const merged = { ...updated };
@@ -209,7 +217,9 @@ export function usePlaylists() {
     async (playlistId: string, trackId: number): Promise<void> => {
       updatePlaylistTrackCount(playlistId, 1);
       try {
-        await invoke("add_track_to_playlist", { playlistId, trackId });
+        await queuePlaylistEdit(playlistId, async () => {
+          await invoke("add_track_to_playlist", { playlistId, trackId });
+        });
         invalidateCache(`playlist:${playlistId}`);
         invalidateCache(`playlist-page:${playlistId}`);
         refreshUserPlaylists();
@@ -382,10 +392,13 @@ export function usePlaylists() {
       onDupes: OnDupes = "SKIP",
     ): Promise<number[]> => {
       try {
-        const added = await invoke<number[]>("add_tracks_to_playlist", {
-          playlistId,
-          trackIds,
-          onDupes,
+        let added: number[] = [];
+        await queuePlaylistEdit(playlistId, async () => {
+          added = await invoke<number[]>("add_tracks_to_playlist", {
+            playlistId,
+            trackIds,
+            onDupes,
+          });
         });
         if (added.length > 0) {
           updatePlaylistTrackCount(playlistId, added.length);
