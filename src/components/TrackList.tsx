@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Video,
   Check,
+  Loader2,
 } from "lucide-react";
 import { type Track, getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import ExplicitBadge from "./ExplicitBadge";
@@ -43,6 +44,7 @@ import {
   TrackSelectionProvider,
   useIsRowSelected,
   useTrackSelectionActions,
+  type TrackSelectionActions,
 } from "../contexts/TrackSelectionContext";
 import { rowKeys } from "../lib/trackSelection";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
@@ -83,6 +85,15 @@ interface TrackListProps {
   selectable?: boolean;
   /** Required when several lists share one selection scope (album discs). */
   listId?: string;
+  /** Offers to select every song once all loaded rows are selected. */
+  selectAllTotal?: SelectAllTotal;
+}
+
+export interface SelectAllTotal {
+  total: number;
+  label: string;
+  /** Resolves with every song of the list, in list order. */
+  loadAll: () => Promise<Track[]>;
 }
 
 const CTRL_A = comboKey({ code: "KeyA", mod: true, shift: false, alt: false });
@@ -601,7 +612,7 @@ function VirtualTrackRows({
 
     const ro = new ResizeObserver(measure);
     ro.observe(parentRef.current);
-    const page = contentEl ?? scrollEl.firstElementChild;
+    const page = (contentEl ?? scrollEl).firstElementChild;
     if (page) ro.observe(page);
     ro.observe(scrollEl);
 
@@ -779,6 +790,67 @@ function SortIndicator({ direction }: { direction: "ASC" | "DESC" }) {
   );
 }
 
+// ─── Select-all banner ─────────────────────────────────────────────────────
+
+function SelectAllBanner({
+  sel,
+  keys,
+  tracks,
+  listId,
+  offer,
+}: {
+  sel: TrackSelectionActions;
+  keys: string[];
+  tracks: Track[];
+  listId?: string;
+  offer: SelectAllTotal;
+}) {
+  // How many loaded rows are selected, once every selectable one is.
+  const allAtom = useMemo(
+    () =>
+      atom((get) => {
+        const selection = get(sel.selectionAtom);
+        if (!sel.allSelected({ keys, tracks })) return 0;
+        return keys.filter((k) => selection.byKey.has(k)).length;
+      }),
+    [sel, keys, tracks],
+  );
+  const selected = useAtomValue(allAtom);
+  const [loading, setLoading] = useState(false);
+  const { showToast } = useToast();
+  if (selected === 0) return null;
+
+  const selectEverything = async () => {
+    setLoading(true);
+    try {
+      const everything = await offer.loadAll();
+      sel.selectAllLoaded({
+        keys: rowKeys(everything, listId),
+        tracks: everything,
+      });
+    } catch {
+      showToast(`Couldn't load the rest of ${offer.label}`, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 mb-2 rounded-md bg-th-hl-faint text-[13px] text-th-text-secondary">
+      <span>All {selected.toLocaleString()} loaded songs are selected.</span>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => void selectEverything()}
+        className="inline-flex items-center gap-1.5 font-semibold text-th-accent hover:underline disabled:opacity-60"
+      >
+        {loading && <Loader2 size={13} className="animate-spin" />}
+        Select all {offer.total.toLocaleString()} songs in {offer.label}
+      </button>
+    </div>
+  );
+}
+
 // ─── TrackList ─────────────────────────────────────────────────────────────
 
 export default memo(function TrackList(props: TrackListProps) {
@@ -825,6 +897,7 @@ function TrackListBody({
   virtualize = false,
   selectable = true,
   listId,
+  selectAllTotal,
 }: TrackListProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -1020,6 +1093,16 @@ function TrackListBody({
         </span>
         <span /> {/* Actions column header */}
       </div>
+
+      {sel && selectAllTotal && selectAllTotal.total > tracks.length && (
+        <SelectAllBanner
+          sel={sel}
+          keys={keys}
+          tracks={tracks}
+          listId={listId}
+          offer={selectAllTotal}
+        />
+      )}
 
       {/* Track Rows */}
       <div className="flex flex-col">

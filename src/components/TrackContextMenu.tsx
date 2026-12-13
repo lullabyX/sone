@@ -161,9 +161,11 @@ export default function TrackContextMenu({
 
   const handleRemoveFromPlaylist = useCallback(async () => {
     if (!playlistId) return;
+    // Optimistic: a failed write makes the page reload its rows. An entry
+    // without an id is never sent, so it stays.
+    if (track.itemUuid) onTrackRemoved?.(index);
     try {
       await removeTrackFromPlaylist(playlistId, track);
-      onTrackRemoved?.(index);
       showToast(`Removed "${trackLabel}" from playlist`);
     } catch (err) {
       console.error("Failed to remove track from playlist:", err);

@@ -72,10 +72,18 @@ vi.mock("../contexts/ToastContext", () => ({
 /** The latest `hasMore` and `onLoadMore` FavoritesView handed to its track list. */
 let listHasMore: boolean | undefined;
 let listLoadMore: (() => void) | undefined;
+let listSelectAll:
+  | { total: number; label: string; loadAll: () => Promise<Track[]> }
+  | undefined;
 vi.mock("./TrackList", () => ({
-  default: (props: { hasMore?: boolean; onLoadMore?: () => void }) => {
+  default: (props: {
+    hasMore?: boolean;
+    onLoadMore?: () => void;
+    selectAllTotal?: typeof listSelectAll;
+  }) => {
     listHasMore = props.hasMore;
     listLoadMore = props.onLoadMore;
+    listSelectAll = props.selectAllTotal;
     return null;
   },
 }));
@@ -126,6 +134,7 @@ afterEach(() => {
   appendToQueue.mockClear();
   listHasMore = undefined;
   listLoadMore = undefined;
+  listSelectAll = undefined;
 });
 
 function renderView() {
@@ -143,6 +152,30 @@ function renderView() {
 }
 
 describe("FavoritesView pagination", () => {
+  it("select all loads every remaining page and hands back each loved track once", async () => {
+    renderView();
+    await waitFor(() => expect(listSelectAll).toBeDefined());
+    expect(listSelectAll!.total).toBe(TOTAL);
+    expect(listSelectAll!.label).toBe("Loved Tracks");
+
+    // A load-more already on its way is waited for, not repeated.
+    act(() => {
+      void listLoadMore?.();
+    });
+    let all: Track[] = [];
+    await act(async () => {
+      all = await listSelectAll!.loadAll();
+    });
+
+    expect(getFavoriteTracks.mock.calls.map((c) => c[1])).toEqual([
+      0, 100, 200,
+    ]);
+    expect(all).toHaveLength(AVAILABLE);
+    expect(new Set(all.map((t) => t.id)).size).toBe(AVAILABLE);
+    // Everything is loaded: nothing more to offer.
+    await waitFor(() => expect(listSelectAll).toBeUndefined());
+  });
+
   it("advances by the requested window and stops at the total when pages come back short", async () => {
     renderView();
     await waitFor(() => expect(getFavoriteTracks).toHaveBeenCalledTimes(1));
