@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/test/deb.sh [path/to/SONE.deb]
+# Usage: ./build-scripts/test/deb.sh [path/to/SONE.deb] [--yes]
 # Auto-finds in dist/deb/ or src-tauri/target/release/bundle/deb/
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 source build-scripts/test/common.sh
+# shellcheck source=../build/preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 
 # ── Find .deb ─────────────────────────────────────────────────────────────────
 DEB="${1:-}"
@@ -38,6 +45,8 @@ DISTROS=(
     "Ubuntu 24.04|ubuntu:24.04|apt-get update && dpkg -i /pkg/*.deb || true && apt-get install -f -y && apt-get install -y xvfb dbus-x11 xdotool"
     "Debian 12|debian:12|apt-get update && dpkg -i /pkg/*.deb || true && apt-get install -f -y && apt-get install -y xvfb dbus-x11 xdotool"
 )
+mapfile -t IMAGES < <(distro_images "${DISTROS[@]}")
+sone_image_preflight "${IMAGES[@]}"
 
 # Write native-package test script (runs /usr/bin/sone, adds package registry check)
 TEST_SCRIPT=$(mktemp /tmp/sone-test-XXXXXX.sh)

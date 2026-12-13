@@ -608,3 +608,12 @@ print_summary() {
         exit 1
     fi
 }
+
+# Images from "label|image|..." distro entries.
+distro_images() {
+    local entry label image
+    for entry in "$@"; do
+        IFS='|' read -r label image _ <<< "$entry"
+        echo "$image"
+    done
+}

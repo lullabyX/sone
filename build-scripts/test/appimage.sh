@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/test/appimage.sh [path/to/SONE_*_x86_64.AppImage]
+# Usage: ./build-scripts/test/appimage.sh [path/to/SONE_*_x86_64.AppImage] [--yes]
 # Auto-finds in dist/appimage/. Containers get only Xvfb, dbus, xdotool and a font
 # with fontconfig: no GStreamer, WebKitGTK or FUSE, so the bundle and the no-FUSE
 # fallback are tested.
@@ -7,6 +7,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 source build-scripts/test/common.sh
+# shellcheck source=../build/preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 
 # ── Find AppImage ─────────────────────────────────────────────────────────────
 APPIMAGE="${1:-}"
@@ -37,6 +44,8 @@ DISTROS=(
     "Ubuntu 26.04|ubuntu:26.04|$APT|"
     "Alpine (musl)|alpine:latest|apk add --no-cache bash xvfb dbus dbus-x11 xdotool fontconfig font-dejavu|info"
 )
+mapfile -t IMAGES < <(distro_images "${DISTROS[@]}")
+sone_image_preflight "${IMAGES[@]}"
 
 echo "=== SONE AppImage Multi-Distro Test ==="
 echo "AppImage: $APPIMAGE"
