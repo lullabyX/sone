@@ -75,7 +75,7 @@ import {
   queuePlaylistEdit,
   usePlaylistBusy,
   usePlaylistRevision,
-} from "./tvPlaylistEdits";
+} from "../../lib/playlistEdits";
 import { useTvGrowOnFocus } from "./useTvGrowOnFocus";
 import { useTvLoader } from "./useTvLoader";
 import { useTvPaged } from "./useTvPaged";
@@ -142,7 +142,7 @@ interface TrackListSpec {
   albumMode?: boolean;
   /** The stored sort the rows were loaded in (null: the list's own order). */
   sort?: SortOrder | null;
-  /** The playlist's revision (tvPlaylistEdits) the rows were loaded at. */
+  /** The playlist's revision (playlistEdits) the rows were loaded at. */
   revision?: number;
 }
 
@@ -504,7 +504,7 @@ function TrackListPage({
   const sideRef = useRef<HTMLElement>(null);
   const { showToast } = useToast();
   const { active } = useContext(TvScreenContext);
-  // A playlist's writes are shared by every page and menu (tvPlaylistEdits).
+  // A playlist's writes are shared by every page and menu (playlistEdits).
   // Removals go out one at a time, each naming its entry by its own id. The
   // rows match the server while its revision is the
   // one they loaded at plus this page's own removals: any other write (from

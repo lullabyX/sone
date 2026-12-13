@@ -13,7 +13,7 @@ import {
 } from "../../atoms/playlists";
 import type { Playlist } from "../../types";
 import { linkMenu, navMenus, type TvMenuSpec } from "./tvMenu";
-import { playlistRevision, queuePlaylistEdit } from "./tvPlaylistEdits";
+import { playlistRevision, queuePlaylistEdit } from "../../lib/playlistEdits";
 import {
   deferred,
   mkTrack,

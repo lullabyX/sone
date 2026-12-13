@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ invalidateCache: vi.fn() }));
-vi.mock("../../api/tidal", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../api/tidal")>()),
+vi.mock("../api/tidal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/tidal")>()),
   ...api,
 }));
 
@@ -11,8 +11,8 @@ import {
   playlistRevision,
   playlistSettled,
   queuePlaylistEdit,
-} from "./tvPlaylistEdits";
-import { deferred, setupTvTest } from "./tvTestUtils";
+} from "./playlistEdits";
+import { deferred, setupTvTest } from "../components/tv/tvTestUtils";
 
 setupTvTest();
 
