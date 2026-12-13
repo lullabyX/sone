@@ -382,14 +382,15 @@ git clone https://github.com/lullabyX/sone.git
 cd sone
 pnpm install
 pnpm tauri dev             # Development mode
-pnpm tauri build --bundles deb,rpm   # Release build (.deb, .rpm)
+pnpm build                 # Every package via Docker (runs build-scripts/build/all.sh)
+pnpm tauri build --no-bundle   # Release binary only (src-tauri/target/release/sone)
 ```
 
-`pnpm tauri build` makes `.deb` and `.rpm` only. The AppImage comes from `./build-scripts/build/appimage.sh` below; `pnpm tauri build --bundles appimage` is refused.
+Packages (`.deb`, `.rpm`, pacman, AppImage) are built with the scripts below; `pnpm tauri build` without `--no-bundle` refuses and points to them. `pnpm build:web` builds only the web frontend.
 
 **Using build scripts:**
 
-Docker-based build scripts are provided in `build-scripts/build/` to produce distro-specific packages in isolated environments. Requires Docker.
+Docker-based build scripts are provided in `build-scripts/build/` to produce distro-specific packages in isolated environments. Requires Docker. The first build of a format downloads its base image and build tools and keeps a builder image of about 3–5 GB (about 17 GB for every format); the scripts say what they will download and ask before that first build (`--yes` skips the question). `pnpm build:clean` removes the images again.
 
 ```bash
 ./build-scripts/build/all.sh              # Build all packages in parallel (deb, rpm, pacman, appimage)

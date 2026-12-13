@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Usage: [SONE_ALLOW_PLACEHOLDER_KEY=1] ./build-scripts/build/appimage.sh [--no-cache]
+# Usage: [SONE_ALLOW_PLACEHOLDER_KEY=1] ./build-scripts/build/appimage.sh [--no-cache] [--yes]
 # Output: ./dist/appimage/SONE_<version>_x86_64.AppImage and .zsync
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+
+# shellcheck source=preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+sone_preflight appimage
 
 export DOCKER_BUILDKIT=1
 IMAGE="sone-appimage-builder"

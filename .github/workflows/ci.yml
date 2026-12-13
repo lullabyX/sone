@@ -99,7 +99,7 @@ jobs:
       # generate_context! embeds ../dist at compile time, so the crate does not
       # build at all without a frontend bundle present.
       - name: Build frontend
-        run: pnpm build
+        run: pnpm build:web
 
       - name: Run tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked

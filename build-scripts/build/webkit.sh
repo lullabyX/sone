@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./build-scripts/build/webkit.sh [--force]
+# Usage: ./build-scripts/build/webkit.sh [--force] [--yes]
 # Builds the AppImage's webkit2gtk-4.1: Arch's PKGBUILD plus the WebKit bug
 # 324546 backport (build-scripts/build/patches/), in the same pinned Arch image
 # and archive date as appimage.sh. Caches the package outside git and pins its
@@ -10,6 +10,14 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+
+# shellcheck source=preflight.sh
+source build-scripts/build/preflight.sh
+ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --yes ]]; then export SONE_BUILD_YES=1; else ARGS+=("$arg"); fi
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 
 export DOCKER_BUILDKIT=1
 IMAGE="sone-webkit-builder"
@@ -32,6 +40,7 @@ if [[ "${1:-}" != "--force" && -f "$CACHE/pkg/$PKG" && "${WEBKIT_PKG:-}" == "$PK
     exit 0
 fi
 
+sone_preflight webkit
 echo "=== Building $PKG (Arch archive $ARCH_ARCHIVE_DATE, $JOBS jobs) ==="
 docker build --build-arg "ARCH_IMAGE_DIGEST=$ARCH_IMAGE_DIGEST" \
     --build-arg "ARCH_ARCHIVE_DATE=$ARCH_ARCHIVE_DATE" \

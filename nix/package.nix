@@ -67,7 +67,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   ];
 
   # The frontend is built by `cargo tauri build` via tauri.conf.json's
-  # beforeBuildCommand ("pnpm build"); cargo-tauri.hook then unpacks the
+  # beforeBuildCommand ("pnpm build:web"); cargo-tauri.hook then unpacks the
   # bundle (binary, desktop entry, icons, tidal:// scheme) into $out.
 
   meta = {

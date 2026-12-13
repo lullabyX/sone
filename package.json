@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "./build-scripts/build/all.sh",
+    "build:web": "tsc && vite build",
+    "build:clean": "./build-scripts/build/clean.sh",
     "preview": "vite preview",
     "tauri": "node scripts/tauri.mjs",
     "version": "node sync-version.mjs && cargo update --manifest-path src-tauri/Cargo.toml --workspace && git add src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock build-scripts/build/PKGBUILD data/io.github.lullabyX.sone.metainfo.xml",
