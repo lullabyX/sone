@@ -1411,7 +1411,7 @@ describe("several songs", () => {
       "Play next",
       "Add to queue",
       "Add to playlist",
-      "Add to favorites",
+      "Add to Loved Tracks",
       "Stop selecting",
     ]);
     expect(ref.current!.tracksMenu(tracks.slice(0, 2)).subtitle).toBe("T1, T2");
@@ -1435,7 +1435,7 @@ describe("several songs", () => {
     const { ref } = renderMenuHost({ store });
     const menu = ref.current!.tracksMenu(tracks);
     await act(async () => {
-      await pick(menu, "Add to favorites").onSelect!();
+      await pick(menu, "Add to Loved Tracks").onSelect!();
     });
     expect(
       vi
@@ -1445,7 +1445,7 @@ describe("several songs", () => {
     ).toEqual([1, 3]);
     expect(await screen.findByText("Loved 2 songs")).toBeTruthy();
     const again = ref.current!.tracksMenu(tracks);
-    expect(pick(again, "Remove from favorites").checked).toBe(true);
+    expect(pick(again, "Remove from Loved Tracks").checked).toBe(true);
   });
 
   it("adds every song to a playlist once and says how many were already there", async () => {
