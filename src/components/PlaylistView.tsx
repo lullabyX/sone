@@ -114,6 +114,8 @@ export default function PlaylistView({
   // The playlist revision (playlistEdits) the rows match: the one they were
   // loaded at plus this page's own removals.
   const rowsRevisionRef = useRef({ id: "", revision: 0 });
+  // The rows loading: pages further down wait for them.
+  const firstPageRef = useRef<Promise<void> | null>(null);
 
   // Fetch playlist metadata when the navigation hint doesn't already tell us
   // whether this is the user's own playlist (e.g. deep link, or "Playing from"
@@ -235,33 +237,61 @@ export default function PlaylistView({
       setSortLoading(true);
     }
 
-    offsetRef.current = 0;
-    rawTracksRef.current = [];
-    hasMoreRef.current = true;
+    // A quiet reload keeps the rows on screen until the new ones arrive, and
+    // loads as many as were loaded (all of them once the list was complete),
+    // so the list and its scroll position stay where they were.
+    const keepRows = !isReload
+      ? PLAYLIST_PAGE_SIZE
+      : hasMoreRef.current
+        ? Math.max(PLAYLIST_PAGE_SIZE, offsetRef.current)
+        : Infinity;
+    if (!isReload) {
+      offsetRef.current = 0;
+      rawTracksRef.current = [];
+      hasMoreRef.current = true;
+    }
+
+    const pageAt = (offset: number) =>
+      getPlaylistTracksPage(
+        playlistId,
+        offset,
+        PLAYLIST_PAGE_SIZE,
+        sortColumn ?? undefined,
+        sortDirection ?? undefined,
+      );
 
     const loadFirstPage = async () => {
       try {
-        // Writes still on their way (an undo, say) land first.
-        await playlistSettled(playlistId);
-        if (generationRef.current !== gen) return;
-        rowsRevisionRef.current = {
-          id: playlistId,
-          revision: playlistRevision(playlistId),
-        };
-        const firstPage = await getPlaylistTracksPage(
-          playlistId,
-          0,
-          PLAYLIST_PAGE_SIZE,
-          sortColumn ?? undefined,
-          sortDirection ?? undefined,
-        );
-        if (generationRef.current !== gen) return;
+        let pages: Awaited<ReturnType<typeof pageAt>>[];
+        let revision: number;
+        do {
+          // Writes still on their way (an undo, say) land first; one made
+          // while the rows load (a removal) makes them load again.
+          await playlistSettled(playlistId);
+          if (generationRef.current !== gen) return;
+          revision = playlistRevision(playlistId);
+          rowsRevisionRef.current = { id: playlistId, revision };
+          const first = await pageAt(0);
+          const more = [];
+          const upTo = Math.min(keepRows, first.totalNumberOfItems);
+          for (
+            let at = PLAYLIST_PAGE_SIZE;
+            at < upTo;
+            at += PLAYLIST_PAGE_SIZE
+          ) {
+            more.push(pageAt(at));
+          }
+          pages = [first, ...(await Promise.all(more))];
+          if (generationRef.current !== gen) return;
+        } while (playlistRevision(playlistId) !== revision);
 
-        setAllTracks(firstPage.items);
-        setTotalTracks(firstPage.totalNumberOfItems);
-        offsetRef.current = PLAYLIST_PAGE_SIZE;
-        rawTracksRef.current = firstPage.items;
-        hasMoreRef.current = PLAYLIST_PAGE_SIZE < firstPage.totalNumberOfItems;
+        const items = pages.flatMap((p) => p.items);
+        const total = pages[0].totalNumberOfItems;
+        setAllTracks(items);
+        setTotalTracks(total);
+        offsetRef.current = PLAYLIST_PAGE_SIZE * pages.length;
+        rawTracksRef.current = items;
+        hasMoreRef.current = offsetRef.current < total;
         setHasMore(hasMoreRef.current);
       } catch (err: any) {
         if (generationRef.current !== gen) return;
@@ -278,7 +308,7 @@ export default function PlaylistView({
       }
     };
 
-    loadFirstPage();
+    firstPageRef.current = loadFirstPage();
   }, [playlistId, sortColumn, sortDirection, reloadTick]);
 
   const revision = usePlaylistRevision(playlistId);
@@ -286,6 +316,12 @@ export default function PlaylistView({
     const rows = rowsRevisionRef.current;
     if (rows.id === playlistId && rows.revision !== revision) reload();
   }, [playlistId, revision, reload]);
+  // After an undo: unless a reload already caught up with it.
+  const reloadIfChanged = useCallback(() => {
+    if (rowsRevisionRef.current.revision !== playlistRevision(playlistId)) {
+      reload();
+    }
+  }, [playlistId, reload]);
 
   // Fetch all remaining pages in the background; a call while it runs
   // waits for it.
@@ -299,9 +335,13 @@ export default function PlaylistView({
     let done!: () => void;
     bgFetchRef.current = new Promise<void>((resolve) => (done = resolve));
     try {
+      await firstPageRef.current;
       // A load-more already on its way would request the same window.
       if (loadMoreRef.current) await loadMoreRef.current;
       while (hasMoreRef.current && generationRef.current === gen) {
+        // A removal still on its way would shift the window.
+        await playlistSettled(playlistId);
+        if (generationRef.current !== gen) return;
         const at = offsetRef.current;
         const page = await getPlaylistTracksPage(
           playlistId,
@@ -345,6 +385,11 @@ export default function PlaylistView({
     loadMoreRef.current = run;
     setLoadingMore(true);
     try {
+      // Page from where the rows (reloading) and removals (on their way)
+      // leave the list.
+      await firstPageRef.current;
+      await playlistSettled(playlistId);
+      if (generationRef.current !== gen || !hasMoreRef.current) return;
       const at = offsetRef.current;
       const page = await getPlaylistTracksPage(
         playlistId,
@@ -626,9 +671,16 @@ export default function PlaylistView({
         return picked.map((t) => at.get(t) ?? at.get(t.itemUuid ?? ""));
       },
       onRemoved: dropEntries,
-      onRestored: reload,
+      onRestored: reloadIfChanged,
     }),
-    [playlistId, displayTitle, isUserPlaylist, sortColumn, dropEntries, reload],
+    [
+      playlistId,
+      displayTitle,
+      isUserPlaylist,
+      sortColumn,
+      dropEntries,
+      reloadIfChanged,
+    ],
   );
 
   const selectAllTotal = useMemo<SelectAllTotal | undefined>(

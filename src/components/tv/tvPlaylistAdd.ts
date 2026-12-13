@@ -4,7 +4,6 @@ import { useToast } from "../../contexts/ToastContext";
 import { type OnDupes, usePlaylists } from "../../hooks/usePlaylists";
 import type { Track } from "../../types";
 import type { TvMenuSpec } from "./tvMenu";
-import { queuePlaylistEdit } from "../../lib/playlistEdits";
 
 /** Names in menu titles and toasts, cut at 32 characters. */
 export const menuLabel = (text: string) =>
@@ -23,10 +22,7 @@ export function useTvPlaylistAdd(openMenu: (spec: TvMenuSpec) => void) {
   /** Resolves false when the track was already there and skipped. */
   const addToPlaylist = useCallback(
     async (uuid: string, trackId: number, onDupes: OnDupes = "SKIP") => {
-      let added: number[] = [];
-      await queuePlaylistEdit(uuid, async () => {
-        added = await addTracksToPlaylist(uuid, [trackId], onDupes);
-      });
+      const added = await addTracksToPlaylist(uuid, [trackId], onDupes);
       return added.length > 0;
     },
     [addTracksToPlaylist],
