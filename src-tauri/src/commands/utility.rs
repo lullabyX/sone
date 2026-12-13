@@ -131,6 +131,23 @@ pub fn get_launch_tv_mode() -> bool {
         || std::env::var("SONE_TV_MODE").is_ok_and(|v| v == "1")
 }
 
+/// The WebKitGTK the webview runs on, `[major, minor, micro]`; the page can't
+/// see it (the user agent is frozen).
+#[tauri::command]
+pub fn get_webkit_version() -> [u32; 3] {
+    // SAFETY: plain getters for the loaded library's version numbers.
+    unsafe {
+        use webkit2gtk::ffi::{
+            webkit_get_major_version, webkit_get_micro_version, webkit_get_minor_version,
+        };
+        [
+            webkit_get_major_version(),
+            webkit_get_minor_version(),
+            webkit_get_micro_version(),
+        ]
+    }
+}
+
 #[tauri::command]
 pub fn get_decorations(state: State<'_, AppState>) -> bool {
     state.decorations.load(Ordering::Relaxed)
@@ -1210,5 +1227,12 @@ mod tv_mode_tests {
         assert!(args_request_tv_mode(["--minimized", "--tv"]));
         assert!(!args_request_tv_mode(["--tvx", "tv"]));
         assert!(!args_request_tv_mode(Vec::<String>::new()));
+    }
+
+    #[test]
+    fn reads_the_loaded_webkitgtk_version() {
+        let [major, minor, _] = super::get_webkit_version();
+        assert_eq!(major, 2);
+        assert!(minor >= 40, "WebKitGTK 2.{minor}");
     }
 }

@@ -3,16 +3,40 @@ export interface PadInput {
   axes: number[];
 }
 
-// Standard mapping, in button-index order: A / Cross opens, B / Circle goes
-// back, Y / Triangle plays and pauses, X / Square opens the action menu.
-// WebKitGTK reports the top face button as 2 and the left one as 3, the
-// standard's other way round, for every pad: libmanette sends the top button
-// as BTN_X (the kernel's BTN_NORTH) and WebKit reads BTN_X as the left "X".
+export interface FaceButtons {
+  top: number;
+  left: number;
+}
+
+/** The standard gamepad: the left face button is 2, the top one 3. */
+export const STANDARD_FACE_BUTTONS: FaceButtons = { top: 3, left: 2 };
+
+// Before 2.54.3 (2.55.1 on its development line) WebKitGTK reports top as 2
+// and left as 3 for every pad: libmanette sends the top button as BTN_X (the
+// kernel's BTN_NORTH) and WebKit read BTN_X as the left "X".
+// https://bugs.webkit.org/show_bug.cgi?id=328765
+const STANDARD_SINCE = [2, 54, 3];
+
+/** Where WebKitGTK `[major, minor, micro]` reports the top and left face buttons. */
+export function faceButtons(version: unknown): FaceButtons {
+  if (
+    !Array.isArray(version) ||
+    version.length !== 3 ||
+    !version.every(Number.isInteger)
+  ) {
+    return STANDARD_FACE_BUTTONS;
+  }
+  const i = version.findIndex((n, k) => n !== STANDARD_SINCE[k]);
+  return i < 0 || version[i] > STANDARD_SINCE[i]
+    ? STANDARD_FACE_BUTTONS
+    : { top: 2, left: 3 };
+}
+
+// A / Cross opens, B / Circle goes back; the top face button (Y / Triangle)
+// plays and pauses, the left one (X / Square) opens the action menu.
 const BUTTON_KEYS: [number, string][] = [
   [0, "Enter"],
   [1, "BrowserBack"],
-  [2, "MediaPlayPause"],
-  [3, "ContextMenu"],
   [4, "MediaTrackPrevious"],
   [5, "MediaTrackNext"],
   [6, "AudioVolumeDown"],
@@ -73,10 +97,19 @@ export function readPads(
   return input;
 }
 
-/** The keys the pad holds down; the left stick needs less to stay held than to press. */
-export function heldKeys(input: PadInput, prev: Set<string>): Set<string> {
+/**
+ * The keys the pad holds down; the left stick needs less to stay held than to
+ * press. The top and left face buttons count once `face` says which is which.
+ */
+export function heldKeys(
+  input: PadInput,
+  prev: Set<string>,
+  face: FaceButtons | null = null,
+): Set<string> {
   const next = new Set<string>();
   for (const [i, key] of BUTTON_KEYS) if (input.buttons[i]) next.add(key);
+  if (face && input.buttons[face.top]) next.add("MediaPlayPause");
+  if (face && input.buttons[face.left]) next.add("ContextMenu");
   const stick = (v: number, neg: string, pos: string) => {
     const key = v < 0 ? neg : pos;
     if (Math.abs(v) >= (prev.has(key) ? STICK_HOLD : STICK_PRESS))
