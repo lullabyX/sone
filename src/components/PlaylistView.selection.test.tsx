@@ -587,6 +587,32 @@ describe("PlaylistView selection", () => {
     expect(selectedCount()).toBe("1 selected");
   });
 
+  it("a failed reload keeps the rows, says so, and the next change reloads them", async () => {
+    serve([song(1, "Alpha"), song(2, "Beta"), song(3, "Gamma")]);
+    renderPlaylist();
+    await ready("Beta");
+    const { markPlaylistChanged } = await import("../lib/playlistEdits");
+
+    // Another device adds a song; the reload it brings fails.
+    server = [...server, song(4, "Delta")];
+    api.getPlaylistTracksPage.mockRejectedValueOnce({
+      code: "Api",
+      message: { status: 503, body: "offline" },
+    });
+    act(() => markPlaylistChanged("p"));
+    await screen.findByText("Couldn't refresh the playlist");
+    expect(screen.queryByText("Couldn't load playlist")).toBeNull();
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Gamma")).toBeTruthy();
+    expect(screen.queryByText("Delta")).toBeNull();
+
+    // The rows are stale: the next edit made here reloads them.
+    pick("entry-1");
+    await removeSelected();
+    await screen.findByText("Delta");
+    expect(screen.queryByText("Alpha")).toBeNull();
+  });
+
   it("select all says when some songs can't be selected", async () => {
     serve(
       range(150).map((i) =>
