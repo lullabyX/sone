@@ -18,6 +18,11 @@ describe("RenderingSection", () => {
     fireEvent.click(screen.getByText("Restart"));
     expect(invoke).toHaveBeenCalledWith("set_render_mode", { mode: "gpu" });
   });
+  it("names the other GPU it renders on", async () => {
+    invoke.mockImplementation(async (cmd) => cmd === "get_render_status" ? { mode: "auto", path: "gpu", envOverride: false, nvidia: true, reason: "AMD GPU" } : undefined);
+    render(<RenderingSection />);
+    await waitFor(() => screen.getByText("Currently: GPU (AMD GPU)"));
+  });
   it("re-selecting the current mode does nothing", async () => {
     render(<RenderingSection />);
     await waitFor(() => screen.getByText("Currently: CPU (NVIDIA detected)"));

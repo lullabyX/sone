@@ -12,12 +12,12 @@ const RENDER_MODES: { id: RenderMode; label: string; spec: string }[] = [
   {
     id: "auto",
     label: "Auto",
-    spec: "Picks the safe path for your GPU. NVIDIA uses the CPU path.",
+    spec: "Picks the fastest safe path for your system.",
   },
   {
     id: "gpu",
     label: "GPU",
-    spec: "Hardware rendering. Smoothest, but some NVIDIA setups show a blank window.",
+    spec: "Hardware rendering. Usually the lightest; on NVIDIA it can use more CPU.",
   },
   {
     id: "cpu",

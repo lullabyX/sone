@@ -4,7 +4,7 @@
 fn main() {
     #[cfg(target_os = "linux")]
     {
-        use tauri_app_lib::render_mode::{self, EnvAction};
+        use tauri_app_lib::render_mode::{self, EnvAction, RenderDevice};
 
         let launch_env: Vec<_> = std::env::vars_os().collect();
         tauri_app_lib::updater::remember_launch_appimage();
@@ -68,41 +68,87 @@ fn main() {
         }
 
         let preset = render_mode::env_preset(&launch_env);
+        let shm_preset = launch_env
+            .iter()
+            .any(|(k, _)| k == render_mode::FORCE_SHM_VAR);
         let sandboxed = launch_env
             .iter()
             .any(|(k, _)| k == "SNAP" || k == "FLATPAK_ID");
-        render_mode::remember_launch_env(launch_env);
 
         let nvidia = render_mode::nvidia_present();
+        // Only GTK's X11 backend maps the other GPU's buffers on the CPU
+        // itself; under Wayland GTK imports them into its own EGL display,
+        // which may be NVIDIA's, and that cross-GPU import is unverified.
+        let x11 = nvidia && {
+            let default_socket = std::env::var_os("XDG_RUNTIME_DIR")
+                .is_some_and(|dir| std::path::Path::new(&dir).join("wayland-0").exists());
+            render_mode::gtk_backend_is_x11(&launch_env, default_socket)
+        };
+        // Measured cheaper than the CPU path only with the AppImage's patched
+        // WebKitGTK; with Ubuntu's 2.52 it cost about twice the CPU.
+        let offload = if x11 && tauri_app_lib::updater::active_appimage().is_some() {
+            render_mode::offload_node()
+        } else {
+            None
+        };
+        render_mode::remember_launch_env(launch_env);
         let render_dir = tauri_app_lib::config_dir_for_env();
         let before = render_dir
             .as_deref()
             .map(render_mode::read_sidecar)
             .unwrap_or_default();
         let plan = render_mode::plan_launch(before, sandboxed, |m| {
-            render_mode::resolve(m, preset, nvidia).path
+            render_mode::resolve(m, preset, nvidia, offload).path
         });
-        let resolution = render_mode::resolve(plan.apply, preset, nvidia);
+        let resolution = render_mode::resolve(plan.apply, preset, nvidia, offload);
 
         // WebKitGTK's DMA-BUF renderer is unreliable on the NVIDIA proprietary
         // driver on both X11 and Wayland (WebKit Bugzilla #261874, #260654,
         // tauri-apps/tauri#9394).
         // TODO: revisit when WebKitGTK fixes it (upstream #262607 is WONTFIX).
         if nvidia {
-            match resolution.action {
-                EnvAction::SetDisableDmabuf => eprintln!(
-                    "[sone] NVIDIA detected; render mode {} sets \
-                     WEBKIT_DISABLE_DMABUF_RENDERER=1 to avoid WebKitGTK GBM \
-                     allocation failure and video corruption.",
-                    plan.apply.as_str()
+            match offload {
+                Some(node) => eprintln!(
+                    "[sone] NVIDIA detected; another GPU can render: {} ({}).",
+                    node.path(),
+                    node.vendor.label()
                 ),
-                EnvAction::RemoveBoth => eprintln!(
-                    "[sone] NVIDIA detected; render mode gpu keeps the \
-                     WebKitGTK DMA-BUF renderer enabled."
+                None if !x11 => eprintln!(
+                    "[sone] NVIDIA detected; another GPU is only used under \
+                     GTK's X11 backend."
                 ),
-                EnvAction::Leave => eprintln!(
-                    "[sone] NVIDIA detected; leaving the WEBKIT_DISABLE_* \
-                     variables from the launch environment as set."
+                None if tauri_app_lib::updater::active_appimage().is_none() => {
+                    eprintln!("[sone] NVIDIA detected; another GPU is only used by the AppImage.")
+                }
+                None => eprintln!("[sone] NVIDIA detected; no usable AMD or Intel render node."),
+            }
+            let mode = plan.apply.as_str();
+            match (resolution.action, resolution.device) {
+                (EnvAction::SetDisableDmabuf, _) => eprintln!(
+                    "[sone] render mode {mode} sets WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+                     to avoid WebKitGTK GBM allocation failure and video corruption."
+                ),
+                (_, RenderDevice::Offload(node)) => eprintln!(
+                    "[sone] render mode {mode} renders on {} via {}.",
+                    node.path(),
+                    render_mode::RENDER_DEVICE_VAR
+                ),
+                (_, RenderDevice::Preset) => eprintln!(
+                    "[sone] render mode {mode} leaves {} as set.",
+                    render_mode::RENDER_DEVICE_VAR
+                ),
+                (EnvAction::RemoveBoth, RenderDevice::Default) => eprintln!(
+                    "[sone] render mode {mode} renders on NVIDIA with shared-memory \
+                     frame transport ({}).",
+                    if shm_preset {
+                        "WEBKIT_DMABUF_RENDERER_FORCE_SHM left as set"
+                    } else {
+                        "WEBKIT_DMABUF_RENDERER_FORCE_SHM=1"
+                    }
+                ),
+                (EnvAction::Leave, RenderDevice::Default) => eprintln!(
+                    "[sone] leaving the WEBKIT_DISABLE_* variables from the \
+                     launch environment as set."
                 ),
             }
         }
@@ -116,6 +162,12 @@ fn main() {
                 std::env::remove_var("WEBKIT_DISABLE_DMABUF_RENDERER");
                 std::env::remove_var("WEBKIT_DISABLE_COMPOSITING_MODE");
             }
+        }
+        if render_mode::force_shm(resolution, shm_preset) {
+            std::env::set_var(render_mode::FORCE_SHM_VAR, "1");
+        }
+        if let RenderDevice::Offload(node) = resolution.device {
+            std::env::set_var(render_mode::RENDER_DEVICE_VAR, node.path());
         }
 
         // A trial the sidecar does not record would never be rolled back or
