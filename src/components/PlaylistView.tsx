@@ -116,6 +116,8 @@ export default function PlaylistView({
   const rowsRevisionRef = useRef({ id: "", revision: 0 });
   // The rows loading: pages further down wait for them.
   const firstPageRef = useRef<Promise<void> | null>(null);
+  // A quiet reload failed: the rows on screen are out of date.
+  const rowsStaleRef = useRef(false);
 
   // Fetch playlist metadata when the navigation hint doesn't already tell us
   // whether this is the user's own playlist (e.g. deep link, or "Playing from"
@@ -293,11 +295,16 @@ export default function PlaylistView({
         rawTracksRef.current = items;
         hasMoreRef.current = offsetRef.current < total;
         setHasMore(hasMoreRef.current);
+        rowsStaleRef.current = false;
       } catch (err: any) {
         if (generationRef.current !== gen) return;
         console.error("Failed to load playlist:", err);
         if (getApiStatus(err) === 404) {
           setNotFound(true);
+        } else if (isReload) {
+          // Keep the rows up; the next change or edit loads them again.
+          rowsStaleRef.current = true;
+          showToast("Couldn't refresh the playlist", "error");
         } else {
           setError(safeErrorMessage(err, "Failed to load playlist"));
         }
@@ -314,11 +321,19 @@ export default function PlaylistView({
   const revision = usePlaylistRevision(playlistId);
   useEffect(() => {
     const rows = rowsRevisionRef.current;
-    if (rows.id === playlistId && rows.revision !== revision) reload();
+    if (
+      rows.id === playlistId &&
+      (rows.revision !== revision || rowsStaleRef.current)
+    ) {
+      reload();
+    }
   }, [playlistId, revision, reload]);
   // After an undo: unless a reload already caught up with it.
   const reloadIfChanged = useCallback(() => {
-    if (rowsRevisionRef.current.revision !== playlistRevision(playlistId)) {
+    if (
+      rowsStaleRef.current ||
+      rowsRevisionRef.current.revision !== playlistRevision(playlistId)
+    ) {
       reload();
     }
   }, [playlistId, reload]);
