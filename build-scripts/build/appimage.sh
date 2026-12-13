@@ -42,6 +42,23 @@ done < "$PINS"
 # shellcheck source=appimage-pins.env
 source "$PINS"
 
+# The bundled WebKitGTK is SONE's own build (webkit.sh), never the snapshot's.
+WEBKIT_DIR="${SONE_WEBKIT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/sone-build/webkit}/pkg"
+if [[ -z "${WEBKIT_PKG:-}" || -z "${WEBKIT_PKG_SHA256:-}" ]] \
+    || ! echo "$WEBKIT_PKG_SHA256  $WEBKIT_DIR/$WEBKIT_PKG" | sha256sum -c --status - 2>/dev/null; then
+    echo "ERROR: the patched WebKitGTK package ${WEBKIT_PKG:-(not pinned)} is missing from $WEBKIT_DIR or does not match WEBKIT_PKG_SHA256 in $PINS." >&2
+    echo "       Build it first: ./build-scripts/build/webkit.sh" >&2
+    exit 1
+fi
+if [[ "${WEBKIT_PKG_ARCHIVE_DATE:-}" != "$ARCH_ARCHIVE_DATE" ]]; then
+    echo "ERROR: $WEBKIT_PKG was built against Arch archive ${WEBKIT_PKG_ARCHIVE_DATE:-(unknown)}, the AppImage uses $ARCH_ARCHIVE_DATE." >&2
+    echo "       Rebuild it: ./build-scripts/build/webkit.sh --force" >&2
+    exit 1
+fi
+WEBKIT_VERSION=${WEBKIT_PKG#webkit2gtk-4.1-}
+WEBKIT_VERSION=${WEBKIT_VERSION%%+*}
+DOCKER_ARGS+=(--build-context "webkit=$WEBKIT_DIR")
+
 echo "=== Building AppImage in Docker (pinned Arch) ==="
 echo ""
 
@@ -68,7 +85,7 @@ NAME=$(basename "$APPIMAGE")
 echo ""
 echo "=== Build checks (bare pinned Arch, no GStreamer or WebKitGTK) ==="
 CHECKS_RC=0
-docker run --rm -v "$PWD/$STAGING:/out:ro" -e NAME="$NAME" \
+docker run --rm -v "$PWD/$STAGING:/out:ro" -e NAME="$NAME" -e WEBKIT_VERSION="$WEBKIT_VERSION" \
     "ghcr.io/pkgforge-dev/archlinux@$ARCH_IMAGE_DIGEST" bash -c '
 set -uo pipefail
 FAILED=0
@@ -134,7 +151,7 @@ if [[ -z "$wklib" ]]; then
     echo "libwebkit2gtk-4.1 missing"
     wk=1
 else
-    wkpaths=$(grep -aoE "/(usr/(local/)?lib(exec|64)?|tmp/[A-Za-z0-9_]+)/webkit2gtk-4\.1" "$wklib" | sort -u)
+    wkpaths=$(grep -aoE "/(usr/(local/)?lib(exec|64)?|tmp/[A-Za-z0-9_=-]+)/webkit2gtk-4\.1" "$wklib" | sort -u)
     echo "webkit helper dirs:" $wkpaths
     host=$(grep -v "^/tmp/" <<< "$wkpaths")
     [[ -z "$host" ]] || { echo "unpatched host path: $host"; wk=1; }
@@ -147,6 +164,31 @@ else
     done
 fi
 result webkit_paths "$wk"
+
+# The bundled WebKitGTK must be the patched build: its version, and an import
+# only the bug 324546 backport adds (stock 2.54.3 and 2.54.4 never call it).
+wp=1
+if [[ -n "$wklib" ]]; then
+    ver=""
+    for part in major minor micro; do
+        addr=$(objdump -T "$wklib" | awk -v s="webkit_get_${part}_version" "\$NF == s { print \$1 }")
+        n=""
+        [[ -n "$addr" ]] && n=$(objdump -d --start-address="0x$addr" --stop-address=$((0x$addr + 16)) "$wklib" \
+            | grep -oE "mov +\\\$0x[0-9a-f]+,%eax" | head -n 1 | grep -oE "0x[0-9a-f]+")
+        ver+="$((${n:-0}))."
+    done
+    ver=${ver%.}
+    echo "bundled WebKitGTK: $ver (expected $WEBKIT_VERSION)"
+    imports=$(nm -D --undefined-only "$wklib")
+    if grep -qw gtk_widget_queue_draw_area <<< "$imports"; then
+        damage=yes
+    else
+        damage=no
+    fi
+    echo "bug 324546 backport (gtk_widget_queue_draw_area import): $damage"
+    [[ "$ver" == "$WEBKIT_VERSION" && "$damage" == yes ]] && wp=0
+fi
+result webkit_patched "$wp"
 
 fc=1
 fonts_conf="$ROOT/etc/fonts/sone-fonts.conf"

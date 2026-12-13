@@ -1,0 +1,71 @@
+[GTK3] Invalidate only the damaged area of the web view
+
+Backport to WebKitGTK 2.54.4 of upstream WebKit commit
+f7505306416230e85964dc95c1e20ba30ee3e254 (321589@main, 2026-09-22, in 2.55.1),
+https://bugs.webkit.org/show_bug.cgi?id=324546
+by Thomas Devoogdt <thomas.devoogdt@barco.com>, reviewed by Carlos Garcia Campos.
+
+On GTK3 every frame invalidated the whole web view, so the shared-memory
+(non-composited) path repainted and pushed a full-size image to the X server
+per frame. Invalidate the frame's damage rects instead.
+
+Code is unchanged from upstream; only the AcceleratedBackingStore.h hunk
+context differs (2.54 declares frame()/didDestroyBuffer() with
+RendererBufferIdentifier instead of uint64_t).
+
+--- a/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.cpp
++++ b/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.cpp
+@@ -39,6 +39,7 @@
+ #include "WebPageProxy.h"
+ #include "WebProcessProxy.h"
+ #include <WebCore/DMABufBuffer.h>
++#include <WebCore/FloatRect.h>
+ #include <WebCore/GLContext.h>
+ #include <WebCore/IntRect.h>
+ #include <WebCore/NativeImage.h>
+@@ -217,12 +218,34 @@
+     : m_webPage(webPage)
+     , m_fenceMonitor([this] {
+         if (m_webPage)
+-            gtk_widget_queue_draw(m_webPage->viewWidget());
++            queuePendingDamageDraw();
+     })
+     , m_legacyMainFrameProcess(webPage.legacyMainFrameProcess())
+ {
+ }
+ 
++void AcceleratedBackingStore::queuePendingDamageDraw()
++{
++    auto* viewWidget = m_webPage->viewWidget();
++
++#if !USE(GTK4)
++    // GTK4 hands the damage to the texture builder, but on GTK3 the widget has to be
++    // invalidated per rect, otherwise every frame repaints and uploads the whole view.
++    if (!m_pendingDamageRects.isEmpty() && m_committedBuffer) {
++        auto deviceScaleFactor = m_webPage->deviceScaleFactor();
++        for (const auto& rect : m_pendingDamageRects) {
++            FloatRect scaledRect(rect);
++            scaledRect.scale(1 / deviceScaleFactor);
++            auto widgetRect = enclosingIntRect(scaledRect);
++            gtk_widget_queue_draw_area(viewWidget, widgetRect.x(), widgetRect.y(), widgetRect.width(), widgetRect.height());
++        }
++        return;
++    }
++#endif
++
++    gtk_widget_queue_draw(viewWidget);
++}
++
+ AcceleratedBackingStore::~AcceleratedBackingStore()
+ {
+     if (m_surfaceID) {
+--- a/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.h
++++ b/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.h
+@@ -98,6 +98,7 @@
+     void didDestroyBuffer(RendererBufferIdentifier);
+     void frame(RendererBufferIdentifier, Rects&&, WTF::UnixFileDescriptor&&);
+     void frameDone();
++    void queuePendingDamageDraw();
+ 
+     void ensureGLContext();
+     bool swapBuffersIfNeeded();

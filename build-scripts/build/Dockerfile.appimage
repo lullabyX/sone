@@ -7,16 +7,23 @@ ARG QUICK_SHARUN_COMMIT
 ARG QUICK_SHARUN_SHA256
 ARG URUNTIME_VERSION
 ARG URUNTIME_SHA256
+ARG WEBKIT_PKG
+ARG WEBKIT_PKG_SHA256
+ARG WEBKIT_PKG_ARCHIVE_DATE
 
 # ── Layer 1: System deps from a dated Arch archive snapshot ─────────────────
 # Full webkit2gtk-4.1 kept: the debloated -mini (2026-11-26) gave 228.6 MB vs
 # 236.3 MB, and is untested manually. libheif backs the bundled glycin-heif.
-RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
+# webkit2gtk-4.1 is not the snapshot's: it is the "webkit" build context, built
+# by webkit.sh (Arch's 2.54.4 plus the WebKit bug 324546 backport).
+RUN --mount=type=bind,from=webkit,target=/webkit \
+    [ "$WEBKIT_PKG_ARCHIVE_DATE" = "$ARCH_ARCHIVE_DATE" ] \
+    && echo "${WEBKIT_PKG_SHA256}  /webkit/${WEBKIT_PKG}" | sha256sum -c - \
+    && echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
         > /etc/pacman.d/mirrorlist \
     && pacman -Syyu --noconfirm && pacman -S --noconfirm --needed \
     base-devel pkgconf curl wget file patchelf \
     xorg-server-xvfb dbus squashfs-tools zsync \
-    webkit2gtk-4.1 \
     gtk3 \
     libayatana-appindicator \
     librsvg \
@@ -34,6 +41,9 @@ RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$re
     xdg-utils \
     nodejs npm \
     rustup \
+    && pacman -U --noconfirm "/webkit/${WEBKIT_PKG}" \
+    && WEBKIT_VER=${WEBKIT_PKG#webkit2gtk-4.1-} \
+    && [ "$(pacman -Q webkit2gtk-4.1)" = "webkit2gtk-4.1 ${WEBKIT_VER%-x86_64.pkg.tar.zst}" ] \
     && pacman -Scc --noconfirm
 
 # ── Layer 2: Rust stable ─────────────────────────────────────────────────────

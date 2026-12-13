@@ -219,6 +219,8 @@ chmod +x SONE_*_x86_64.AppImage
 
 No FUSE needed. The AppImage updates itself from inside the app; Gear Lever and AppImageUpdate also work.
 
+The AppImage bundles WebKitGTK (LGPL) 2.54.4 with one upstream fix backported ([WebKit bug 324546](https://bugs.webkit.org/show_bug.cgi?id=324546)); its source is the release tarball plus `build-scripts/build/patches/`, built by `build-scripts/build/webkit.sh`.
+
 **Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_0.24.0_x86_64.AppImage.config/`. SONE then keeps its settings in that folder instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. The folder also holds your login, encrypted, and can hold the key that unlocks it, so keep it private.
 
 ### Snap Store
@@ -392,6 +394,7 @@ Docker-based build scripts are provided in `build-scripts/build/` to produce dis
 ./build-scripts/build/deb.sh              # Build .deb only (Ubuntu 22.04)
 ./build-scripts/build/rpm.sh              # Build .rpm only (Fedora)
 ./build-scripts/build/pacman.sh           # Build pacman package only (Arch)
+./build-scripts/build/webkit.sh           # Build the AppImage's patched WebKitGTK (once, ~20 min; appimage.sh needs it)
 ./build-scripts/build/appimage.sh         # Build the AppImage only (pinned Arch)
 ./build-scripts/build/all.sh --omit rpm   # Build all except rpm
 ```
