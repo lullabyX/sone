@@ -125,7 +125,7 @@ function Pill() {
         data-selection-pill
         role="toolbar"
         aria-label="Selected songs"
-        className="pointer-events-auto flex items-center gap-0.5 h-11 pl-4 pr-1.5 max-w-full rounded-full bg-th-elevated border border-th-border-popover shadow-md shadow-black/30"
+        className="pointer-events-auto flex items-center gap-0.5 h-11 pl-4 pr-1.5 max-w-full rounded-full bg-th-elevated border border-th-border-popover"
       >
         {compact ? (
           <span
