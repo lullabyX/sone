@@ -15,9 +15,16 @@
 //! passed through unchanged, and if the refresh rate cannot be determined the
 //! original error is returned, so WebKit keeps its own 60 Hz timer.
 //!
-//! Set `SONE_DISABLE_VBLANK_SHIM` to turn the fallback off.
+//! WebKitGTK 2.54.4 also finds the monitor's DRM connector by the name GTK
+//! reports for it (`gdk_screen_get_monitor_plug_name`, e.g. "HDMI-A-2"),
+//! and falls back to the 60 Hz timer when none matches. Mutter names HDMI-A
+//! connectors "HDMI-N", so on GNOME no HDMI display ever matches. The binary
+//! exports that function too and renames such outputs to the kernel's name
+//! when a connector by that name exists.
+//!
+//! Set `SONE_DISABLE_VBLANK_SHIM` to turn both off.
 
-use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CStr};
+use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CStr, CString};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
@@ -271,9 +278,87 @@ pub unsafe extern "C" fn drmWaitVBlank(fd: c_int, vbl: *mut DrmVBlank) -> c_int 
     }
 }
 
+/// Connector type names Mutter uses where the kernel (and libdrm's
+/// `drmModeGetConnectorTypeName`) uses another.
+const CONNECTOR_TYPE_ALIASES: [(&str, &str); 2] = [("HDMI", "HDMI-A"), ("None", "Unknown")];
+
+/// The kernel's name for an output GTK named with a Mutter alias, if a
+/// connector by that name exists.
+fn kernel_connector_name(name: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let (kind, id) = name.rsplit_once('-')?;
+    id.parse::<u32>().ok()?;
+    let (_, kernel_kind) = CONNECTOR_TYPE_ALIASES.iter().find(|(alias, _)| *alias == kind)?;
+    let renamed = format!("{kernel_kind}-{id}");
+    exists(&renamed).then_some(renamed)
+}
+
+/// Whether /sys/class/drm has a `card<N>-<name>` connector.
+fn drm_connector_exists(name: &str) -> bool {
+    let suffix = format!("-{name}");
+    std::fs::read_dir("/sys/class/drm").is_ok_and(|dir| {
+        dir.flatten().any(|entry| {
+            let file = entry.file_name();
+            let file = file.to_string_lossy();
+            file.starts_with("card") && file.ends_with(&suffix)
+        })
+    })
+}
+
+type PlugNameFn = unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_char;
+
+fn real_plug_name() -> Option<PlugNameFn> {
+    static REAL: OnceLock<usize> = OnceLock::new();
+    let ptr = *REAL.get_or_init(|| unsafe {
+        lookup(libc::RTLD_NEXT, c"gdk_screen_get_monitor_plug_name") as usize
+    });
+    (ptr != 0).then(|| unsafe { std::mem::transmute::<usize, PlugNameFn>(ptr) })
+}
+
+/// # Safety
+/// Same contract as GTK 3's `gdk_screen_get_monitor_plug_name`.
+#[no_mangle]
+pub unsafe extern "C" fn gdk_screen_get_monitor_plug_name(
+    screen: *mut c_void,
+    monitor_num: c_int,
+) -> *mut c_char {
+    let Some(real) = real_plug_name() else {
+        return std::ptr::null_mut();
+    };
+    let name = real(screen, monitor_num);
+    if name.is_null() || shim_disabled() {
+        return name;
+    }
+    let renamed = CStr::from_ptr(name)
+        .to_str()
+        .ok()
+        .and_then(|s| kernel_connector_name(s, drm_connector_exists))
+        .and_then(|s| CString::new(s).ok());
+    match renamed {
+        Some(renamed) => {
+            gtk::glib::ffi::g_free(name as *mut c_void);
+            gtk::glib::ffi::g_strdup(renamed.as_ptr())
+        }
+        None => name,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mutter_hdmi_names_map_to_the_kernel_connector() {
+        let present = |n: &str| n == "HDMI-A-2" || n == "Unknown-1";
+        assert_eq!(kernel_connector_name("HDMI-2", present).as_deref(), Some("HDMI-A-2"));
+        assert_eq!(kernel_connector_name("None-1", present).as_deref(), Some("Unknown-1"));
+        // No such connector: leave GTK's name alone.
+        assert_eq!(kernel_connector_name("HDMI-3", present), None);
+        // Already the kernel's name, or not an alias.
+        assert_eq!(kernel_connector_name("HDMI-A-2", present), None);
+        assert_eq!(kernel_connector_name("DP-1", |_| true), None);
+        assert_eq!(kernel_connector_name("HDMI", |_| true), None);
+        assert_eq!(kernel_connector_name("HDMI-x", |_| true), None);
+    }
 
     #[test]
     fn crtc_index_decodes_the_request_type() {
