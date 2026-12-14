@@ -24,6 +24,8 @@ mod theme_config;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(target_os = "linux")]
+mod webkit_features;
+#[cfg(target_os = "linux")]
 mod window_state;
 mod tidal_api;
 mod save_for_later;
@@ -976,6 +978,16 @@ pub fn run() {
                                 );
                                 settings.set_enable_webgl(true);
                                 settings.set_enable_smooth_scrolling(true);
+                                // Run rendering updates at the display's own
+                                // rate. On by default, this picks the divisor
+                                // of the refresh rate closest to 60 fps (e.g.
+                                // 72 on a 144 Hz monitor), so scrolling and
+                                // animations never use a high-refresh display.
+                                webkit_features::set_feature_enabled(
+                                    &settings,
+                                    "PreferPageRenderingUpdatesNear60FPS",
+                                    false,
+                                );
                             }
                         })
                         .ok();
