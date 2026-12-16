@@ -2,14 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
 vi.mock("@tauri-apps/api/app", () => ({
   getVersion: vi.fn(() => Promise.resolve("1.2.3")),
 }));
 
 import { renderTv, setupTvTest } from "./tvTestUtils";
 import { TvAboutSection } from "./TvAbout";
-import { updateInfoAtom } from "../../atoms/updates";
+import { appimageUpdateStateAtom, updateInfoAtom } from "../../atoms/updates";
 
 setupTvTest();
 
@@ -27,10 +32,59 @@ describe("TvAboutSection", () => {
       current: "1.2.3",
       latest: "1.3.0",
       url: "https://github.com/x/releases/tag/v1.3.0",
+      appimageUpdatable: false,
     });
     renderTv(<TvAboutSection />, { store });
     expect(await screen.findByText(/update available.*1\.3\.0/i)).toBeTruthy();
     expect(screen.getByRole("img", { name: /release page/i })).toBeTruthy();
+  });
+
+  it("an AppImage update installs from the row and then restarts", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "install_appimage_update" ? "1.3.0" : undefined,
+    );
+    const store = createStore();
+    store.set(updateInfoAtom, {
+      available: true,
+      current: "1.2.3",
+      latest: "1.3.0",
+      url: "https://github.com/x/releases/tag/v1.3.0",
+      appimageUpdatable: true,
+    });
+    renderTv(<TvAboutSection />, { store });
+    const row = await screen.findByRole("button", {
+      name: /update available.*1\.3\.0/i,
+    });
+    expect(screen.queryByRole("img", { name: /release page/i })).toBeNull();
+    expect(row.textContent).toContain("Update");
+    await act(async () => fireEvent.click(row));
+    expect(invoke).toHaveBeenCalledWith("install_appimage_update");
+    expect(store.get(appimageUpdateStateAtom)).toEqual({
+      phase: "installed",
+      version: "1.3.0",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /sone v1\.3\.0 is installed/i }),
+    );
+    expect(invoke).toHaveBeenCalledWith("restart_after_update");
+  });
+
+  it("shows AppImage download progress", async () => {
+    const store = createStore();
+    store.set(updateInfoAtom, {
+      available: true,
+      current: "1.2.3",
+      latest: "1.3.0",
+      url: "u",
+      appimageUpdatable: true,
+    });
+    store.set(appimageUpdateStateAtom, {
+      phase: "downloading",
+      downloaded: 1,
+      total: 2,
+    });
+    renderTv(<TvAboutSection />, { store });
+    expect(await screen.findByText("Downloading… 50%")).toBeTruthy();
   });
 
   it("every About line can take focus, so the remote scrolls it into view", async () => {
@@ -40,6 +94,7 @@ describe("TvAboutSection", () => {
       current: "1.2.3",
       latest: "1.3.0",
       url: "https://github.com/x/releases/tag/v1.3.0",
+      appimageUpdatable: false,
     });
     renderTv(<TvAboutSection />, { store });
     await screen.findByText("1.2.3");

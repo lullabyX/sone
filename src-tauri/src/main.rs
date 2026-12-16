@@ -4,45 +4,151 @@
 fn main() {
     #[cfg(target_os = "linux")]
     {
-        use tauri_app_lib::render_mode::{self, EnvAction};
+        use tauri_app_lib::render_mode::{self, EnvAction, RenderDevice};
 
         let launch_env: Vec<_> = std::env::vars_os().collect();
+        tauri_app_lib::updater::remember_launch_appimage();
+
+        // Must happen here, while the process is still single-threaded: this is
+        // the only sound place to mutate the environment, because glib/GTK
+        // threads read it back via g_getenv once they exist. The audio worker
+        // used to do it after spawning, which was unsound.
+        {
+            let plugin_path_1_0 = std::env::var("GST_PLUGIN_PATH_1_0").ok();
+            let appdir = std::env::var("APPDIR").ok();
+            let plugin_path = std::env::var("GST_PLUGIN_PATH").ok();
+            let existing_dirs: Vec<&str> = GST_PLUGIN_DIR_CANDIDATES
+                .into_iter()
+                .filter(|dir| std::path::Path::new(dir).is_dir())
+                .collect();
+
+            if let Some(chosen) = gst_plugin_path_choice(
+                plugin_path_1_0.as_deref(),
+                appdir.as_deref(),
+                plugin_path.as_deref(),
+                &existing_dirs,
+            ) {
+                std::env::set_var("GST_PLUGIN_PATH", chosen);
+            }
+        }
+
+        let fontconfig_file = std::env::var_os("FONTCONFIG_FILE").map(std::path::PathBuf::from);
+        let appdir = std::env::var_os("APPDIR").map(std::path::PathBuf::from);
+        if let Some(conf) = fontconfig_file_choice(
+            fontconfig_file.as_deref(),
+            appdir.as_deref(),
+            std::path::Path::is_file,
+        ) {
+            std::env::set_var("FONTCONFIG_FILE", conf);
+        }
+
+        if let Some(registry) = tauri_app_lib::gst_selfcheck::private_registry_path(
+            tauri_app_lib::updater::active_appimage().as_deref(),
+            dirs::cache_dir().as_deref(),
+        ) {
+            if std::env::var_os("GST_REGISTRY_1_0").is_none() {
+                if let Some(parent) = registry.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        eprintln!(
+                            "[sone] could not create the GStreamer registry folder {}: {e}",
+                            parent.display()
+                        );
+                    }
+                }
+                std::env::set_var("GST_REGISTRY_1_0", registry);
+            }
+        }
+
+        // Ahead of render mode, which writes its sidecar and would use up a pending trial.
+        if std::env::args_os().any(|a| a == "--gst-selfcheck") {
+            std::process::exit(tauri_app_lib::gst_selfcheck::run());
+        }
+        if std::env::args_os().any(|a| a == "--gst-playcheck") {
+            std::process::exit(tauri_app_lib::gst_selfcheck::playcheck());
+        }
+
         let preset = render_mode::env_preset(&launch_env);
+        let shm_preset = launch_env
+            .iter()
+            .any(|(k, _)| k == render_mode::FORCE_SHM_VAR);
         let sandboxed = launch_env
             .iter()
             .any(|(k, _)| k == "SNAP" || k == "FLATPAK_ID");
-        render_mode::remember_launch_env(launch_env);
 
         let nvidia = render_mode::nvidia_present();
+        // Only GTK's X11 backend maps the other GPU's buffers on the CPU
+        // itself; under Wayland GTK imports them into its own EGL display,
+        // which may be NVIDIA's, and that cross-GPU import is unverified.
+        let x11 = nvidia && {
+            let default_socket = std::env::var_os("XDG_RUNTIME_DIR")
+                .is_some_and(|dir| std::path::Path::new(&dir).join("wayland-0").exists());
+            render_mode::gtk_backend_is_x11(&launch_env, default_socket)
+        };
+        // Measured cheaper than the CPU path only with the AppImage's patched
+        // WebKitGTK; with Ubuntu's 2.52 it cost about twice the CPU.
+        let offload = if x11 && tauri_app_lib::updater::active_appimage().is_some() {
+            render_mode::offload_node()
+        } else {
+            None
+        };
+        render_mode::remember_launch_env(launch_env);
         let render_dir = tauri_app_lib::config_dir_for_env();
         let before = render_dir
             .as_deref()
             .map(render_mode::read_sidecar)
             .unwrap_or_default();
         let plan = render_mode::plan_launch(before, sandboxed, |m| {
-            render_mode::resolve(m, preset, nvidia).path
+            render_mode::resolve(m, preset, nvidia, offload).path
         });
-        let resolution = render_mode::resolve(plan.apply, preset, nvidia);
+        let resolution = render_mode::resolve(plan.apply, preset, nvidia, offload);
 
         // WebKitGTK's DMA-BUF renderer is unreliable on the NVIDIA proprietary
         // driver on both X11 and Wayland (WebKit Bugzilla #261874, #260654,
         // tauri-apps/tauri#9394).
         // TODO: revisit when WebKitGTK fixes it (upstream #262607 is WONTFIX).
         if nvidia {
-            match resolution.action {
-                EnvAction::SetDisableDmabuf => eprintln!(
-                    "[sone] NVIDIA detected; render mode {} sets \
-                     WEBKIT_DISABLE_DMABUF_RENDERER=1 to avoid WebKitGTK GBM \
-                     allocation failure and video corruption.",
-                    plan.apply.as_str()
+            match offload {
+                Some(node) => eprintln!(
+                    "[sone] NVIDIA detected; another GPU can render: {} ({}).",
+                    node.path(),
+                    node.vendor.label()
                 ),
-                EnvAction::RemoveBoth => eprintln!(
-                    "[sone] NVIDIA detected; render mode gpu keeps the \
-                     WebKitGTK DMA-BUF renderer enabled."
+                None if !x11 => eprintln!(
+                    "[sone] NVIDIA detected; another GPU is only used under \
+                     GTK's X11 backend."
                 ),
-                EnvAction::Leave => eprintln!(
-                    "[sone] NVIDIA detected; leaving the WEBKIT_DISABLE_* \
-                     variables from the launch environment as set."
+                None if tauri_app_lib::updater::active_appimage().is_none() => {
+                    eprintln!("[sone] NVIDIA detected; another GPU is only used by the AppImage.")
+                }
+                None => eprintln!("[sone] NVIDIA detected; no usable AMD or Intel render node."),
+            }
+            let mode = plan.apply.as_str();
+            match (resolution.action, resolution.device) {
+                (EnvAction::SetDisableDmabuf, _) => eprintln!(
+                    "[sone] render mode {mode} sets WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+                     to avoid WebKitGTK GBM allocation failure and video corruption."
+                ),
+                (_, RenderDevice::Offload(node)) => eprintln!(
+                    "[sone] render mode {mode} renders on {} via {}.",
+                    node.path(),
+                    render_mode::RENDER_DEVICE_VAR
+                ),
+                (_, RenderDevice::Preset) => eprintln!(
+                    "[sone] render mode {mode} leaves {} as set.",
+                    render_mode::RENDER_DEVICE_VAR
+                ),
+                (EnvAction::RemoveBoth, RenderDevice::Default) => eprintln!(
+                    "[sone] render mode {mode} renders on NVIDIA with shared-memory \
+                     frame transport ({}).",
+                    if shm_preset {
+                        "WEBKIT_DMABUF_RENDERER_FORCE_SHM left as set"
+                    } else {
+                        "WEBKIT_DMABUF_RENDERER_FORCE_SHM=1"
+                    }
+                ),
+                (EnvAction::Leave, RenderDevice::Default) => eprintln!(
+                    "[sone] leaving the WEBKIT_DISABLE_* variables from the \
+                     launch environment as set."
                 ),
             }
         }
@@ -56,6 +162,12 @@ fn main() {
                 std::env::remove_var("WEBKIT_DISABLE_DMABUF_RENDERER");
                 std::env::remove_var("WEBKIT_DISABLE_COMPOSITING_MODE");
             }
+        }
+        if render_mode::force_shm(resolution, shm_preset) {
+            std::env::set_var(render_mode::FORCE_SHM_VAR, "1");
+        }
+        if let RenderDevice::Offload(node) = resolution.device {
+            std::env::set_var(render_mode::RENDER_DEVICE_VAR, node.path());
         }
 
         // A trial the sidecar does not record would never be rolled back or
@@ -136,29 +248,6 @@ fn main() {
 
             for v in tauri_app_lib::proxy::SCRUBBED_PROXY_ENV_VARS {
                 std::env::remove_var(v);
-            }
-        }
-
-        // Must happen here, while the process is still single-threaded: this is
-        // the only sound place to mutate the environment, because glib/GTK
-        // threads read it back via g_getenv once they exist. The audio worker
-        // used to do it after spawning, which was unsound.
-        {
-            let plugin_path_1_0 = std::env::var("GST_PLUGIN_PATH_1_0").ok();
-            let appdir = std::env::var("APPDIR").ok();
-            let plugin_path = std::env::var("GST_PLUGIN_PATH").ok();
-            let existing_dirs: Vec<&str> = GST_PLUGIN_DIR_CANDIDATES
-                .into_iter()
-                .filter(|dir| std::path::Path::new(dir).is_dir())
-                .collect();
-
-            if let Some(chosen) = gst_plugin_path_choice(
-                plugin_path_1_0.as_deref(),
-                appdir.as_deref(),
-                plugin_path.as_deref(),
-                &existing_dirs,
-            ) {
-                std::env::set_var("GST_PLUGIN_PATH", chosen);
             }
         }
 
@@ -258,6 +347,30 @@ fn gst_plugin_path_choice(
     existing_dirs.first().map(|dir| dir.to_string())
 }
 
+/// The bundle's own font config, whose only cache is private: the bundled
+/// fontconfig's cache format differs from the host's, and reading or writing a
+/// shared cache can hang the web process or break the host's fontconfig.
+///
+/// A `FONTCONFIG_FILE` the user set is kept, except sharun's fallback to the
+/// bundle's stock fonts.conf, which it sets over any user value anyway.
+#[cfg(target_os = "linux")]
+fn fontconfig_file_choice(
+    current: Option<&std::path::Path>,
+    appdir: Option<&std::path::Path>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> Option<std::path::PathBuf> {
+    let fonts = appdir?.join("etc/fonts");
+    let ours = fonts.join("sone-fonts.conf");
+    if !is_file(&ours) {
+        return None;
+    }
+    match current {
+        None => Some(ours),
+        Some(c) if c == fonts.join("fonts.conf") => Some(ours),
+        Some(_) => None,
+    }
+}
+
 /// Video decoders of GStreamer's `nvcodec` plugin, under the names used by
 /// 1.22 (`*sldec`), 1.24 and 1.26 (`nvautogpu*`). Unknown names are ignored.
 #[cfg(target_os = "linux")]
@@ -311,9 +424,61 @@ fn gst_feature_rank_choice(existing: Option<&str>) -> String {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::{
-        gst_feature_rank_choice, gst_plugin_path_choice, should_record_launch_bypass,
-        should_scrub_proxy_env, NVCODEC_VIDEO_DECODERS,
+        fontconfig_file_choice, gst_feature_rank_choice, gst_plugin_path_choice,
+        should_record_launch_bypass, should_scrub_proxy_env, NVCODEC_VIDEO_DECODERS,
     };
+    use std::path::{Path, PathBuf};
+
+    const APPDIR: &str = "/tmp/.mount_sone";
+    const SONE_FONTS: &str = "/tmp/.mount_sone/etc/fonts/sone-fonts.conf";
+
+    #[test]
+    fn a_bundle_with_its_font_config_uses_it() {
+        assert_eq!(
+            fontconfig_file_choice(None, Some(Path::new(APPDIR)), |p| p
+                == Path::new(SONE_FONTS)),
+            Some(PathBuf::from(SONE_FONTS))
+        );
+    }
+
+    #[test]
+    fn a_font_config_the_user_set_is_kept() {
+        assert_eq!(
+            fontconfig_file_choice(
+                Some(Path::new("/home/u/fonts.conf")),
+                Some(Path::new(APPDIR)),
+                |_| true
+            ),
+            None
+        );
+    }
+
+    /// sharun points FONTCONFIG_FILE at the bundle's stock fonts.conf when the
+    /// host has none, and that one caches in the shared AppImage cache.
+    #[test]
+    fn the_bundles_stock_font_config_is_replaced() {
+        assert_eq!(
+            fontconfig_file_choice(
+                Some(Path::new("/tmp/.mount_sone/etc/fonts/fonts.conf")),
+                Some(Path::new(APPDIR)),
+                |_| true
+            ),
+            Some(PathBuf::from(SONE_FONTS))
+        );
+    }
+
+    #[test]
+    fn outside_a_bundle_fontconfig_is_left_alone() {
+        assert_eq!(fontconfig_file_choice(None, None, |_| true), None);
+    }
+
+    #[test]
+    fn a_bundle_without_the_font_config_is_left_alone() {
+        assert_eq!(
+            fontconfig_file_choice(None, Some(Path::new(APPDIR)), |_| false),
+            None
+        );
+    }
 
     #[test]
     fn nvidia_video_decoders_are_ranked_out() {

@@ -1,3 +1,4 @@
+pub mod appimage_update;
 pub mod auth;
 pub mod feed;
 pub mod library;

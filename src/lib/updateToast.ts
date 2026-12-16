@@ -5,6 +5,7 @@ export interface UpdateInfo {
   current: string;
   latest: string;
   url: string;
+  appimageUpdatable: boolean;
 }
 
 export interface SeenUpdate {

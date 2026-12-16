@@ -14,10 +14,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseTidalUrl } from "../lib/tidalUrl";
-import { updateInfoAtom, updateToastSeenAtom } from "../atoms/updates";
+import { updateToastSeenAtom } from "../atoms/updates";
 import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
+import { recordUpdateCheck, showUpdateToast } from "../lib/appimageUpdate";
 import { refreshApp } from "../lib/refreshApp";
 
 // Atoms — write-only setters (no re-render from reading)
@@ -273,22 +273,19 @@ export function AppInitializer() {
   // ================================================================
   // Check GitHub for a newer release on launch; toast up to 3x per version.
   useEffect(() => {
-    invoke<UpdateInfo>("check_for_update")
-      .then((info) => {
-        store.set(updateInfoAtom, info);
-        const { show, next } = shouldShowUpdateToast(
-          info,
-          store.get(updateToastSeenAtom),
-        );
-        if (show) {
-          showToast(`Update available: SONE v${info.latest}`, "info", 30000, {
-            label: "View release",
-            onClick: () => {
-              openUrl(info.url).catch(() => {});
-            },
-          });
-        }
-        if (info.available) store.set(updateToastSeenAtom, next);
+    invoke<boolean>("get_update_check_on_launch")
+      .catch(() => true)
+      .then((enabled) => {
+        if (enabled === false) return;
+        return invoke<UpdateInfo>("check_for_update").then((info) => {
+          recordUpdateCheck(store, info);
+          const { show, next } = shouldShowUpdateToast(
+            info,
+            store.get(updateToastSeenAtom),
+          );
+          if (show) showUpdateToast(info, store, showToast);
+          if (info.available) store.set(updateToastSeenAtom, next);
+        });
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps

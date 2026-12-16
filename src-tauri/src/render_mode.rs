@@ -142,11 +142,14 @@ fn write_sidecar_file(path: &Path, body: &str) -> std::io::Result<()> {
     f.set_permissions(std::fs::Permissions::from_mode(0o600))
 }
 
+pub const RENDER_DEVICE_VAR: &str = "WEBKIT_WEB_RENDER_DEVICE_FILE";
+
 /// Whether each variable was present at launch, whatever its value.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct EnvPreset {
     pub dmabuf_disabled: bool,
     pub compositing_disabled: bool,
+    pub render_device: bool,
 }
 
 pub fn env_preset(env: &[(OsString, OsString)]) -> EnvPreset {
@@ -154,7 +157,110 @@ pub fn env_preset(env: &[(OsString, OsString)]) -> EnvPreset {
     EnvPreset {
         dmabuf_disabled: has("WEBKIT_DISABLE_DMABUF_RENDERER"),
         compositing_disabled: has("WEBKIT_DISABLE_COMPOSITING_MODE"),
+        render_device: has(RENDER_DEVICE_VAR),
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GpuVendor {
+    Amd,
+    Intel,
+}
+
+impl GpuVendor {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Amd => "AMD GPU",
+            Self::Intel => "Intel GPU",
+        }
+    }
+}
+
+/// A Mesa-driven GPU that can render the web view instead of NVIDIA.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RenderNode {
+    pub minor: u32,
+    pub vendor: GpuVendor,
+}
+
+impl RenderNode {
+    pub fn path(self) -> String {
+        format!("/dev/dri/renderD{}", self.minor)
+    }
+}
+
+fn vendor_for_driver(driver: &str) -> Option<GpuVendor> {
+    match driver {
+        "amdgpu" | "radeon" => Some(GpuVendor::Amd),
+        "i915" | "xe" => Some(GpuVendor::Intel),
+        _ => None,
+    }
+}
+
+/// Takes `(node name, kernel driver)` pairs, e.g. `("renderD129", "amdgpu")`,
+/// and picks the lowest-numbered usable AMD or Intel node.
+pub fn offload_node_from<'a>(
+    nodes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    usable: impl Fn(&str) -> bool,
+) -> Option<RenderNode> {
+    nodes
+        .into_iter()
+        .filter_map(|(name, driver)| {
+            let minor = name.strip_prefix("renderD")?.parse().ok()?;
+            let vendor = vendor_for_driver(driver)?;
+            usable(name).then_some(RenderNode { minor, vendor })
+        })
+        .min_by_key(|n| n.minor)
+}
+
+pub fn offload_node() -> Option<RenderNode> {
+    let nodes: Vec<(String, String)> = std::fs::read_dir("/dev/dri")
+        .ok()?
+        .filter_map(|e| {
+            let name = e.ok()?.file_name().into_string().ok()?;
+            if !name.starts_with("renderD") {
+                return None;
+            }
+            let link = std::fs::read_link(format!("/sys/class/drm/{name}/device/driver")).ok()?;
+            let driver = link.file_name()?.to_str()?.to_owned();
+            Some((name, driver))
+        })
+        .collect();
+    offload_node_from(
+        nodes.iter().map(|(n, d)| (n.as_str(), d.as_str())),
+        |name| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(format!("/dev/dri/{name}"))
+                .is_ok()
+        },
+    )
+}
+
+/// Mirrors GTK 3's backend pick (`gdk_display_manager_open_display` walks
+/// `GDK_BACKEND`, default `*` = Wayland before X11; `wl_display_connect(NULL)`
+/// falls back to `$XDG_RUNTIME_DIR/wayland-0`). Unreachable entries are skipped
+/// as GTK skips backends that fail to open.
+pub fn gtk_backend_is_x11(env: &[(OsString, OsString)], default_wayland_socket: bool) -> bool {
+    let get = |name: &str| {
+        env.iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.to_string_lossy().into_owned())
+    };
+    let x11 = get("DISPLAY").is_some_and(|v| !v.is_empty());
+    let wayland = get("WAYLAND_SOCKET").is_some()
+        || get("WAYLAND_DISPLAY").map_or(default_wayland_socket, |v| !v.is_empty());
+    let backends = get("GDK_BACKEND").unwrap_or_else(|| "*".to_string());
+    for backend in backends.split(',') {
+        match backend {
+            "*" => return x11 && !wayland,
+            "wayland" if wayland => return false,
+            "x11" if x11 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,30 +270,85 @@ pub enum EnvAction {
     RemoveBoth,
 }
 
+/// The GPU WebKit renders with on the GPU path.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RenderDevice {
+    /// WebKit's own pick: the device behind GTK's EGL display.
+    Default,
+    /// SONE sets `WEBKIT_WEB_RENDER_DEVICE_FILE` to this node.
+    Offload(RenderNode),
+    /// `WEBKIT_WEB_RENDER_DEVICE_FILE` came from the launch environment.
+    Preset,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Resolution {
     pub action: EnvAction,
     pub path: EffectivePath,
     pub env_override: bool,
     pub nvidia: bool,
+    pub device: RenderDevice,
 }
 
-pub fn resolve(mode: RenderMode, env: EnvPreset, nvidia: bool) -> Resolution {
-    let (action, path, env_override) = match mode {
+/// `offload` is another GPU to render on when NVIDIA is present: rendering on
+/// NVIDIA itself needs the shared-memory transport, which costs more CPU than
+/// the CPU path, while the other GPU's DMA-BUFs work as they are.
+pub fn resolve(
+    mode: RenderMode,
+    env: EnvPreset,
+    nvidia: bool,
+    offload: Option<RenderNode>,
+) -> Resolution {
+    use EffectivePath::{Cpu, Gpu};
+    let offload = offload.filter(|_| nvidia && !env.render_device);
+    let gpu_device = match offload {
+        _ if env.render_device => RenderDevice::Preset,
+        Some(node) => RenderDevice::Offload(node),
+        None => RenderDevice::Default,
+    };
+    let (action, path, env_override, device) = match mode {
         RenderMode::Auto if env.dmabuf_disabled || env.compositing_disabled => {
-            (EnvAction::Leave, EffectivePath::Cpu, true)
+            (EnvAction::Leave, Cpu, true, RenderDevice::Default)
         }
-        RenderMode::Auto if nvidia => (EnvAction::SetDisableDmabuf, EffectivePath::Cpu, false),
-        RenderMode::Auto => (EnvAction::Leave, EffectivePath::Gpu, false),
-        RenderMode::Gpu => (EnvAction::RemoveBoth, EffectivePath::Gpu, false),
-        RenderMode::Cpu => (EnvAction::SetDisableDmabuf, EffectivePath::Cpu, false),
+        RenderMode::Auto if env.render_device => (EnvAction::Leave, Gpu, true, gpu_device),
+        RenderMode::Auto if offload.is_some() => (EnvAction::Leave, Gpu, false, gpu_device),
+        RenderMode::Auto if nvidia => (
+            EnvAction::SetDisableDmabuf,
+            Cpu,
+            false,
+            RenderDevice::Default,
+        ),
+        RenderMode::Auto => (EnvAction::Leave, Gpu, false, gpu_device),
+        RenderMode::Gpu => (EnvAction::RemoveBoth, Gpu, false, gpu_device),
+        RenderMode::Cpu => (
+            EnvAction::SetDisableDmabuf,
+            Cpu,
+            false,
+            RenderDevice::Default,
+        ),
     };
     Resolution {
         action,
         path,
         env_override,
         nvidia,
+        device,
     }
+}
+
+pub const FORCE_SHM_VAR: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
+
+/// GTK3 WebKitGTK hands DMA-BUFs over as LINEAR buffers created and imported
+/// with GBM_BO_USE_RENDERING, which NVIDIA's GBM rejects, leaving the view
+/// blank. Debian/Ubuntu patch WebKit to use shared memory on NVIDIA; upstream
+/// builds, like the AppImage's, need this variable for the same result. Only
+/// for WebKit's default device: an offload GPU takes the buffers, and a preset
+/// device is the user's call.
+pub fn force_shm(resolution: Resolution, shm_preset: bool) -> bool {
+    resolution.nvidia
+        && resolution.action == EnvAction::RemoveBoth
+        && resolution.device == RenderDevice::Default
+        && !shm_preset
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -458,25 +619,28 @@ mod tests {
         let none = EnvPreset {
             dmabuf_disabled: false,
             compositing_disabled: false,
+            render_device: false,
         };
         assert_eq!(
-            resolve(RenderMode::Auto, none, false),
+            resolve(RenderMode::Auto, none, false, None),
             Resolution {
                 action: EnvAction::Leave,
                 path: EffectivePath::Gpu,
                 env_override: false,
-                nvidia: false
+                nvidia: false,
+                device: RenderDevice::Default
             }
         );
         assert_eq!(
-            resolve(RenderMode::Auto, none, true).action,
+            resolve(RenderMode::Auto, none, true, None).action,
             EnvAction::SetDisableDmabuf
         );
         let comp = EnvPreset {
             dmabuf_disabled: false,
             compositing_disabled: true,
+            render_device: false,
         };
-        let r = resolve(RenderMode::Auto, comp, false);
+        let r = resolve(RenderMode::Auto, comp, false, None);
         assert_eq!(
             (r.action, r.path, r.env_override),
             (EnvAction::Leave, EffectivePath::Cpu, true)
@@ -488,8 +652,9 @@ mod tests {
         let both = EnvPreset {
             dmabuf_disabled: true,
             compositing_disabled: true,
+            render_device: false,
         };
-        let r = resolve(RenderMode::Gpu, both, true);
+        let r = resolve(RenderMode::Gpu, both, true, None);
         assert_eq!(
             (r.action, r.path, r.env_override),
             (EnvAction::RemoveBoth, EffectivePath::Gpu, false)
@@ -497,13 +662,41 @@ mod tests {
     }
 
     #[test]
+    fn gpu_on_nvidia_forces_shared_memory_unless_preset() {
+        let none = EnvPreset {
+            dmabuf_disabled: false,
+            compositing_disabled: false,
+            render_device: false,
+        };
+        assert!(force_shm(resolve(RenderMode::Gpu, none, true, None), false));
+        assert!(!force_shm(resolve(RenderMode::Gpu, none, true, None), true));
+        assert!(!force_shm(
+            resolve(RenderMode::Gpu, none, false, None),
+            false
+        ));
+        assert!(!force_shm(
+            resolve(RenderMode::Auto, none, true, None),
+            false
+        ));
+        assert!(!force_shm(
+            resolve(RenderMode::Auto, none, false, None),
+            false
+        ));
+        assert!(!force_shm(
+            resolve(RenderMode::Cpu, none, true, None),
+            false
+        ));
+    }
+
+    #[test]
     fn explicit_cpu_sets_disable() {
         let none = EnvPreset {
             dmabuf_disabled: false,
             compositing_disabled: false,
+            render_device: false,
         };
         assert_eq!(
-            resolve(RenderMode::Cpu, none, false).action,
+            resolve(RenderMode::Cpu, none, false, None).action,
             EnvAction::SetDisableDmabuf
         );
     }
@@ -728,7 +921,8 @@ mod tests {
             env_preset(&env),
             EnvPreset {
                 dmabuf_disabled: false,
-                compositing_disabled: true
+                compositing_disabled: true,
+                render_device: false
             }
         );
     }
@@ -743,5 +937,204 @@ mod tests {
             plan_launch(before, true, |_| EffectivePath::Gpu).trial,
             None
         );
+    }
+
+    const AMD: RenderNode = RenderNode {
+        minor: 129,
+        vendor: GpuVendor::Amd,
+    };
+
+    #[test]
+    fn offload_picks_the_first_usable_amd_or_intel_node() {
+        let nodes = [
+            ("renderD128", "nvidia"),
+            ("renderD130", "i915"),
+            ("renderD129", "amdgpu"),
+        ];
+        assert_eq!(offload_node_from(nodes, |_| true), Some(AMD));
+        assert_eq!(
+            offload_node_from(nodes, |n| n != "renderD129"),
+            Some(RenderNode {
+                minor: 130,
+                vendor: GpuVendor::Intel
+            })
+        );
+        assert_eq!(
+            offload_node_from([("renderD128", "xe"), ("renderD129", "radeon")], |_| true)
+                .map(|n| (n.path(), n.vendor)),
+            Some(("/dev/dri/renderD128".to_string(), GpuVendor::Intel))
+        );
+    }
+
+    #[test]
+    fn offload_skips_nvidia_virtual_and_unknown_nodes() {
+        let nodes = [
+            ("renderD128", "nvidia"),
+            ("renderD129", "nouveau"),
+            ("renderD130", "virtio_gpu"),
+            ("renderD131", "vmwgfx"),
+            ("renderD132", "vgem"),
+            ("card0", "amdgpu"),
+            ("renderDx", "amdgpu"),
+        ];
+        assert_eq!(offload_node_from(nodes, |_| true), None);
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+        pairs
+            .iter()
+            .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+            .collect()
+    }
+
+    #[test]
+    fn gtk_backend_follows_gdk_backend_then_wayland_then_x11() {
+        assert!(gtk_backend_is_x11(&env(&[("DISPLAY", ":0")]), false));
+        assert!(!gtk_backend_is_x11(&env(&[("DISPLAY", ":0")]), true));
+        assert!(!gtk_backend_is_x11(
+            &env(&[("DISPLAY", ":0"), ("WAYLAND_DISPLAY", "wayland-0")]),
+            false
+        ));
+        assert!(gtk_backend_is_x11(
+            &env(&[("DISPLAY", ":0"), ("WAYLAND_DISPLAY", "")]),
+            true
+        ));
+        assert!(!gtk_backend_is_x11(
+            &env(&[("DISPLAY", ":0"), ("WAYLAND_SOCKET", "5")]),
+            false
+        ));
+        assert!(gtk_backend_is_x11(
+            &env(&[
+                ("DISPLAY", ":0"),
+                ("WAYLAND_DISPLAY", "wayland-0"),
+                ("GDK_BACKEND", "x11")
+            ]),
+            true
+        ));
+        assert!(!gtk_backend_is_x11(
+            &env(&[
+                ("DISPLAY", ":0"),
+                ("WAYLAND_DISPLAY", "wayland-0"),
+                ("GDK_BACKEND", "wayland,x11")
+            ]),
+            false
+        ));
+        assert!(gtk_backend_is_x11(
+            &env(&[("DISPLAY", ":0"), ("GDK_BACKEND", "wayland,x11")]),
+            false
+        ));
+        assert!(!gtk_backend_is_x11(&env(&[("GDK_BACKEND", "x11")]), false));
+        assert!(!gtk_backend_is_x11(&env(&[]), false));
+    }
+
+    #[test]
+    fn auto_on_nvidia_renders_on_the_other_gpu() {
+        let r = resolve(RenderMode::Auto, EnvPreset::default(), true, Some(AMD));
+        assert_eq!(
+            r,
+            Resolution {
+                action: EnvAction::Leave,
+                path: EffectivePath::Gpu,
+                env_override: false,
+                nvidia: true,
+                device: RenderDevice::Offload(AMD)
+            }
+        );
+        assert!(!force_shm(r, false));
+    }
+
+    #[test]
+    fn offload_only_applies_with_nvidia() {
+        let r = resolve(RenderMode::Auto, EnvPreset::default(), false, Some(AMD));
+        assert_eq!(
+            (r.action, r.path, r.device),
+            (EnvAction::Leave, EffectivePath::Gpu, RenderDevice::Default)
+        );
+        let r = resolve(RenderMode::Gpu, EnvPreset::default(), false, Some(AMD));
+        assert_eq!(r.device, RenderDevice::Default);
+    }
+
+    #[test]
+    fn explicit_gpu_on_nvidia_prefers_the_other_gpu() {
+        let r = resolve(RenderMode::Gpu, EnvPreset::default(), true, Some(AMD));
+        assert_eq!(
+            (r.action, r.path, r.device),
+            (
+                EnvAction::RemoveBoth,
+                EffectivePath::Gpu,
+                RenderDevice::Offload(AMD)
+            )
+        );
+        assert!(!force_shm(r, false));
+    }
+
+    #[test]
+    fn explicit_cpu_stays_on_the_cpu_with_another_gpu() {
+        let r = resolve(RenderMode::Cpu, EnvPreset::default(), true, Some(AMD));
+        assert_eq!(
+            (r.action, r.path, r.device),
+            (
+                EnvAction::SetDisableDmabuf,
+                EffectivePath::Cpu,
+                RenderDevice::Default
+            )
+        );
+    }
+
+    #[test]
+    fn launch_env_wins_over_the_other_gpu() {
+        let dmabuf = EnvPreset {
+            dmabuf_disabled: true,
+            ..Default::default()
+        };
+        let r = resolve(RenderMode::Auto, dmabuf, true, Some(AMD));
+        assert_eq!(
+            (r.action, r.path, r.env_override, r.device),
+            (
+                EnvAction::Leave,
+                EffectivePath::Cpu,
+                true,
+                RenderDevice::Default
+            )
+        );
+
+        let device = EnvPreset {
+            render_device: true,
+            ..Default::default()
+        };
+        let r = resolve(RenderMode::Auto, device, true, Some(AMD));
+        assert_eq!(
+            (r.action, r.path, r.env_override, r.device),
+            (
+                EnvAction::Leave,
+                EffectivePath::Gpu,
+                true,
+                RenderDevice::Preset
+            )
+        );
+        let r = resolve(RenderMode::Gpu, device, true, Some(AMD));
+        assert_eq!(r.device, RenderDevice::Preset);
+        assert!(!force_shm(r, false));
+    }
+
+    #[test]
+    fn env_preset_sees_a_render_device() {
+        let preset = env_preset(&env(&[(RENDER_DEVICE_VAR, "/dev/dri/renderD128")]));
+        assert!(preset.render_device);
+        assert!(!env_preset(&env(&[])).render_device);
+    }
+
+    #[test]
+    fn auto_moving_onto_the_other_gpu_is_a_trial() {
+        let before = Sidecar {
+            mode: RenderMode::Auto,
+            last: Some(EffectivePath::Cpu),
+            ..Default::default()
+        };
+        let p = plan_launch(before, false, |m| {
+            resolve(m, EnvPreset::default(), true, Some(AMD)).path
+        });
+        assert!(p.trial.unwrap().unprompted);
+        assert_eq!(p.sidecar_after.last, Some(EffectivePath::Gpu));
     }
 }

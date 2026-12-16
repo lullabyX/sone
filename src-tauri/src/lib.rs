@@ -32,6 +32,8 @@ pub mod overlay;
 mod http_util;
 pub mod proxy;
 pub mod render_mode;
+pub mod gst_selfcheck;
+pub mod updater;
 mod proxy_http;
 
 pub use error::SoneError;
@@ -196,6 +198,8 @@ pub struct Settings {
     /// Settings → Scrobbling.
     #[serde(default = "defaults::yes")]
     pub report_plays: bool,
+    #[serde(default = "defaults::yes")]
+    pub update_check_on_launch: bool,
 }
 
 impl Default for Settings {
@@ -228,6 +232,7 @@ impl Default for Settings {
             overlay_port: 5578,
             overlay_host: "127.0.0.1".to_string(),
             report_plays: true,
+            update_check_on_launch: true,
         }
     }
 }
@@ -693,6 +698,21 @@ pub fn run() {
             }
 
             app.manage(AppState::new(app.handle().clone()));
+
+            if let Some(appimage) = updater::active_appimage() {
+                if let Some(dir) = app.state::<AppState>().settings_path.parent() {
+                    updater::cleanup_previous(dir, &appimage, env!("CARGO_PKG_VERSION"));
+                }
+                updater::clear_interrupted_downloads(&appimage);
+            }
+
+            if updater::is_rehearsal_build()
+                && std::env::args_os().any(|a| a == "--self-update-now")
+            {
+                tauri::async_runtime::spawn(commands::appimage_update::self_update_now(
+                    app.handle().clone(),
+                ));
+            }
 
             if let Some(trial) = render_mode::launch_info().and_then(|i| i.trial) {
                 let deadline_ms = now_ms() + 40_000;
@@ -1178,6 +1198,7 @@ pub fn run() {
             commands::utility::open_log_folder,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
+            commands::utility::get_webkit_version,
             commands::utility::set_decorations,
             #[cfg(target_os = "linux")]
             window_state::is_window_fullscreen,
@@ -1226,6 +1247,11 @@ pub fn run() {
             commands::utility::refresh_signal_path,
             // updates
             commands::updates::check_for_update,
+            commands::updates::get_update_check_on_launch,
+            commands::updates::set_update_check_on_launch,
+            commands::updates::get_appimage_updater_active,
+            commands::appimage_update::install_appimage_update,
+            commands::appimage_update::restart_after_update,
             // rendering
             commands::render::get_render_status,
             commands::render::set_render_mode,
@@ -1263,5 +1289,12 @@ mod settings_tests {
         assert!(Settings::default().report_plays);
         let upgraded: Settings = serde_json::from_str("{}").unwrap();
         assert!(upgraded.report_plays);
+    }
+
+    #[test]
+    fn settings_default_checks_on_launch() {
+        assert!(Settings::default().update_check_on_launch);
+        let upgraded: Settings = serde_json::from_str("{}").unwrap();
+        assert!(upgraded.update_check_on_launch);
     }
 }

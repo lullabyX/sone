@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setupTvTest } from "./tvTestUtils";
+import { invoke } from "@tauri-apps/api/core";
+import { mockInvoke, setupTvTest } from "./tvTestUtils";
 import { useTvGamepad } from "./useTvGamepad";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 setupTvTest();
 const padObj = (pressed: number[]) => ({
@@ -88,4 +91,36 @@ it("does nothing without gamepad support", () => {
   renderHook(() => useTvGamepad(true));
   expect(add).not.toHaveBeenCalledWith("gamepadconnected", expect.anything());
   add.mockRestore();
+});
+
+async function pressOnce(button: number): Promise<string[]> {
+  renderHook(() => useTvGamepad(true));
+  await act(async () => {});
+  current = padObj([button]);
+  act(() => {
+    window.dispatchEvent(new Event("gamepadconnected"));
+    vi.advanceTimersByTime(20);
+  });
+  return seen.filter(([type]) => type === "keydown").map(([, key]) => key);
+}
+it("asks for the WebKitGTK version once per session", async () => {
+  mockInvoke({ get_webkit_version: () => [2, 52, 6] });
+  await pressOnce(0);
+  expect(vi.mocked(invoke).mock.calls).toEqual([["get_webkit_version"]]);
+});
+it("plays and pauses from the top face button on WebKitGTK 2.52 (its 2)", async () => {
+  mockInvoke({ get_webkit_version: () => [2, 52, 6] });
+  expect(await pressOnce(2)).toEqual(["MediaPlayPause"]);
+});
+it("opens the action menu from the left face button on WebKitGTK 2.52 (its 3)", async () => {
+  mockInvoke({ get_webkit_version: () => [2, 52, 6] });
+  expect(await pressOnce(3)).toEqual(["ContextMenu"]);
+});
+it("plays and pauses from the top face button on WebKitGTK 2.54.4 (standard 3)", async () => {
+  mockInvoke({ get_webkit_version: () => [2, 54, 4] });
+  expect(await pressOnce(3)).toEqual(["MediaPlayPause"]);
+});
+it("uses the standard order when the version can't be read", async () => {
+  mockInvoke({});
+  expect(await pressOnce(3)).toEqual(["MediaPlayPause"]);
 });
