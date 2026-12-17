@@ -75,6 +75,7 @@ import { themeAtom } from "../atoms/theme";
 import { tvModeAtom, tvVolumeOnTvAtom } from "../atoms/tv";
 import { TV_VOLUME_STEP } from "./tv/tvKeys";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
+import { privateSessionAtom } from "../atoms/session";
 import {
   syncThemeToFile,
   applyExternalThemeFile,
@@ -369,6 +370,9 @@ export function AppInitializer() {
           .catch(() => {});
         invoke<ProxySettings>("get_proxy_settings")
           .then((v) => store.set(proxySettingsAtom, v))
+          .catch(() => {});
+        invoke<boolean>("get_private_session")
+          .then((v) => store.set(privateSessionAtom, v))
           .catch(() => {});
 
         // Playlists (via folders endpoint)

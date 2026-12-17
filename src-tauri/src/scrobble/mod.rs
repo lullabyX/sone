@@ -340,6 +340,12 @@ impl ScrobbleManager {
         }
     }
 
+    /// Forget the current track without scrobbling it, so private mode can't
+    /// report it later
+    pub async fn cancel_current(&self) {
+        *self.current_track.lock().await = None;
+    }
+
     /// Shutdown: scrobble current if threshold met, persist queue.
     pub async fn flush(&self) {
         // Try to scrobble current track with a 2s timeout
