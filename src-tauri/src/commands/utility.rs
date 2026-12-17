@@ -384,13 +384,35 @@ pub async fn set_report_plays(state: State<'_, AppState>, enabled: bool) -> Resu
 
     state.tidal_reporter.set_enabled(enabled);
     if enabled {
-        // Flush any offline backlog now that reporting is on.
-        state.tidal_reporter.drain_queue().await;
+        // Flush the backlog now that reporting is back on, unless we're in a
+        // private session
+        if !state.private_session.load(Ordering::Relaxed) {
+            state.tidal_reporter.drain_queue().await;
+        }
     } else {
         // Drop the in-flight session: every lifecycle hook is gated on
         // `enabled`, so an orphaned session would keep accruing wall-clock time
         // and get reported on the next enable.
         state.tidal_reporter.clear_session().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_private_session(state: State<'_, AppState>) -> bool {
+    state.private_session.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub async fn set_private_session(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), SoneError> {
+    state.private_session.store(enabled, Ordering::Relaxed);
+    if enabled {
+        // Forget whatever is already playing so this track can't be reported later
+        state.tidal_reporter.clear_session().await;
+        state.scrobble_manager.cancel_current().await;
     }
     Ok(())
 }

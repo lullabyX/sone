@@ -285,6 +285,9 @@ pub struct AppState {
     pub overlay_handle: Mutex<Option<crate::overlay::OverlayHandle>>,
     pub signal_path: Arc<SignalPathTracker>,
     pub render_trial: std::sync::Mutex<Option<render_mode::ActiveTrial>>,
+    /// Off-the-record mode for the current app session, nothing is persisted
+    /// no scrobbling and no TIDAL play reports while it's on
+    pub private_session: AtomicBool,
 }
 
 /// The config directory, resolvable before `AppState` exists — `main.rs` needs
@@ -534,6 +537,7 @@ impl AppState {
             overlay_handle: Mutex::new(None),
             signal_path,
             render_trial: std::sync::Mutex::new(None),
+            private_session: AtomicBool::new(false),
         }
     }
 
@@ -865,6 +869,9 @@ pub fn run() {
                     let handle = handle.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = handle.state::<AppState>();
+                        if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
                         state.scrobble_manager.try_scrobble_finished().await;
                         state.tidal_reporter.try_finish().await;
                     });
@@ -901,6 +908,9 @@ pub fn run() {
                     let handle = handle.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = handle.state::<AppState>();
+                        if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
                         state.scrobble_manager.try_scrobble_finished().await;
                         state.tidal_reporter.try_finish().await;
                     });
@@ -1222,6 +1232,8 @@ pub fn run() {
             commands::utility::set_discord_rpc,
             commands::utility::get_report_plays,
             commands::utility::set_report_plays,
+            commands::utility::get_private_session,
+            commands::utility::set_private_session,
             commands::utility::get_discord_status_text,
             commands::utility::set_discord_status_text,
             commands::utility::install_current_webview_proxy_auth,

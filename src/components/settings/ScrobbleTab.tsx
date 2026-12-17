@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { Loader2, ExternalLink } from "lucide-react";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import { tvModeAtom } from "../../atoms/tv";
+import { privateSessionAtom } from "../../atoms/session";
 import { focusElement } from "../../lib/spatialNav";
 import { TvQrCode } from "../tv/TvQrCode";
 
@@ -119,6 +120,7 @@ export default function ScrobbleTab() {
   const [queueSize, setQueueSize] = useState(0);
   const [loading, setLoading] = useState(true);
   const [reportPlays, setReportPlays] = useState(true);
+  const [privateSession, setPrivateSession] = useAtom(privateSessionAtom);
 
   const [lastfm, setLastfm] = useState<AudioscrobblerState>({
     step: "idle",
@@ -165,7 +167,10 @@ export default function ScrobbleTab() {
     invoke<boolean>("get_report_plays")
       .then(setReportPlays)
       .catch(() => {});
-  }, []);
+    invoke<boolean>("get_private_session")
+      .then(setPrivateSession)
+      .catch(() => {});
+  }, [setPrivateSession]);
 
   const getStatus = (name: string): ProviderStatus | undefined =>
     statuses.find((s) => s.name === name);
@@ -360,8 +365,28 @@ export default function ScrobbleTab() {
       </p>
       <div className="rounded-xl bg-th-base border border-th-border-subtle overflow-hidden mb-5">
         <SettingRow
+          title="Private session"
+          subtitle="Don't scrobble or report plays to TIDAL until you turn this off (resets when SONE closes)"
+        >
+          <button
+            onClick={() => {
+              const next = !privateSession;
+              setPrivateSession(next);
+              invoke("set_private_session", { enabled: next }).catch(() => {
+                setPrivateSession(!next);
+              });
+            }}
+          >
+            <Toggle on={privateSession} />
+          </button>
+        </SettingRow>
+        <SettingRow
           title="Report plays to TIDAL"
-          subtitle="Add plays to your TIDAL listening history"
+          subtitle={
+            privateSession
+              ? "Paused while private session is on"
+              : "Add plays to your TIDAL listening history"
+          }
         >
           <button
             onClick={() => {
@@ -376,6 +401,12 @@ export default function ScrobbleTab() {
           </button>
         </SettingRow>
       </div>
+      {privateSession && (
+        <p className="text-[11.5px] text-th-text-muted -mt-3 mb-5">
+          Private session is on: listening isn't scrobbled and won't be reported
+          to TIDAL.
+        </p>
+      )}
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-3">
         Scrobbling
