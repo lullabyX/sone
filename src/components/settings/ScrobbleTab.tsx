@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { Loader2, ExternalLink } from "lucide-react";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import { tvModeAtom } from "../../atoms/tv";
+import { privateSessionAtom } from "../../atoms/session";
 import { focusElement } from "../../lib/spatialNav";
 import { TvQrCode } from "../tv/TvQrCode";
 
@@ -103,6 +104,30 @@ const LISTENBRAINZ_GLYPH = (
 
 /** In TV mode the Connect button unmounts once the sign-in link is ready, so
  *  focus moves to "I've authorized" instead of dropping out of the row. */
+function ScrobblingAs({
+  username,
+  paused,
+}: {
+  username?: string | null;
+  paused: boolean;
+}) {
+  if (paused) {
+    return (
+      <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-muted">
+        <span className="w-[7px] h-[7px] rounded-full bg-th-text-faint shrink-0" />
+        Paused while private session is on
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
+      <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
+      Scrobbling as{" "}
+      <span className="text-th-text-primary font-semibold">{username}</span>
+    </div>
+  );
+}
+
 function useFocusWhenAuthorized(step: AuthStep, tvMode: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -119,6 +144,7 @@ export default function ScrobbleTab() {
   const [queueSize, setQueueSize] = useState(0);
   const [loading, setLoading] = useState(true);
   const [reportPlays, setReportPlays] = useState(true);
+  const [privateSession, setPrivateSession] = useAtom(privateSessionAtom);
 
   const [lastfm, setLastfm] = useState<AudioscrobblerState>({
     step: "idle",
@@ -165,7 +191,10 @@ export default function ScrobbleTab() {
     invoke<boolean>("get_report_plays")
       .then(setReportPlays)
       .catch(() => {});
-  }, []);
+    invoke<boolean>("get_private_session")
+      .then(setPrivateSession)
+      .catch(() => {});
+  }, [setPrivateSession]);
 
   const getStatus = (name: string): ProviderStatus | undefined =>
     statuses.find((s) => s.name === name);
@@ -266,13 +295,10 @@ export default function ScrobbleTab() {
               {displayName}
             </div>
             {connected ? (
-              <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
-                <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
-                Scrobbling as{" "}
-                <span className="text-th-text-primary font-semibold">
-                  {status?.username}
-                </span>
-              </div>
+              <ScrobblingAs
+                username={status?.username}
+                paused={privateSession}
+              />
             ) : state.step === "waiting" ? (
               <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
                 <Loader2 size={12} className="animate-spin" />
@@ -360,8 +386,28 @@ export default function ScrobbleTab() {
       </p>
       <div className="rounded-xl bg-th-base border border-th-border-subtle overflow-hidden mb-5">
         <SettingRow
+          title="Private session"
+          subtitle="Keep plays out of your scrobbles and TIDAL history until SONE closes"
+        >
+          <button
+            onClick={() => {
+              const next = !privateSession;
+              setPrivateSession(next);
+              invoke("set_private_session", { enabled: next }).catch(() => {
+                setPrivateSession(!next);
+              });
+            }}
+          >
+            <Toggle on={privateSession} />
+          </button>
+        </SettingRow>
+        <SettingRow
           title="Report plays to TIDAL"
-          subtitle="Add plays to your TIDAL listening history"
+          subtitle={
+            privateSession
+              ? "Paused while private session is on"
+              : "Add plays to your TIDAL listening history"
+          }
         >
           <button
             onClick={() => {
@@ -427,13 +473,10 @@ export default function ScrobbleTab() {
                   ListenBrainz
                 </div>
                 {lbConnected ? (
-                  <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
-                    <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
-                    Scrobbling as{" "}
-                    <span className="text-th-text-primary font-semibold">
-                      {lbStatus?.username}
-                    </span>
-                  </div>
+                  <ScrobblingAs
+                    username={lbStatus?.username}
+                    paused={privateSession}
+                  />
                 ) : (
                   <div className="text-[11.5px] text-th-text-muted mt-0.5">
                     Paste token to connect

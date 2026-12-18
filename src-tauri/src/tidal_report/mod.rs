@@ -362,6 +362,12 @@ impl TidalReporter {
         self.pending_meta.lock().await.clear();
     }
 
+    /// Private session: drop the in-flight session but keep staged stream
+    /// metadata, which tracks prefetched now still need once it ends.
+    pub async fn drop_current(&self) {
+        *self.current.lock().await = None;
+    }
+
     /// Logout: drop everything pending.
     pub async fn clear(&self) {
         self.clear_session().await;
