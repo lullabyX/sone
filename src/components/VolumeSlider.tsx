@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from "react";
 import { useAtomValue, useStore } from "jotai";
 import { Volume2, VolumeX, Volume1 } from "lucide-react";
 import { toggleMute, volumeAtom } from "../atoms/playback";
+import { activeDeviceAtom } from "../atoms/tidalConnect";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useVolumeLocked } from "../hooks/useVolumeLocked";
 
@@ -22,7 +23,12 @@ const VolumeSlider = memo(function VolumeSlider({
   const volume = useAtomValue(volumeAtom);
   const store = useStore();
   const { setVolume } = usePlaybackActions();
-  const locked = useVolumeLocked();
+  const activeDevice = useAtomValue(activeDeviceAtom);
+  // Remote casting receivers (e.g. WiiM Amp DAC) perform hardware
+  // attenuation, so they stay fully controllable even in bit-perfect mode
+  // (PR #282): the lock only covers the local DAC path.
+  const isRemote = !!activeDevice && !activeDevice.isLocal;
+  const locked = useVolumeLocked() && !isRemote;
   const displayVolume = locked ? 1 : volume;
 
   const containerRef = useRef<HTMLDivElement>(null);
