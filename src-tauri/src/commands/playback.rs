@@ -93,34 +93,28 @@ pub async fn resolve_play_uri(
     );
 
     // Capture the actual served attributes for TIDAL play-reporting.
-    // Don't stage TIDAL metadata while we're off the record (need to be tested on more than one week to proof it's good)
-    if !state
-        .private_session
-        .load(std::sync::atomic::Ordering::Relaxed)
-    {
-        state
-            .tidal_reporter
-            .note_stream_resolved(
-                track_id,
-                crate::tidal_report::StreamMeta {
-                    actual_product_id: stream_info.track_id,
-                    quality: stream_info
-                        .audio_quality
-                        .clone()
-                        .unwrap_or_else(|| "LOSSLESS".into()),
-                    audio_mode: stream_info
-                        .audio_mode
-                        .clone()
-                        .unwrap_or_else(|| "STEREO".into()),
-                    presentation: stream_info
-                        .asset_presentation
-                        .clone()
-                        .unwrap_or_else(|| "FULL".into()),
-                    at_ms: (crate::now_secs() as i64) * 1000,
-                },
-            )
-            .await;
-    }
+    state
+        .tidal_reporter
+        .note_stream_resolved(
+            track_id,
+            crate::tidal_report::StreamMeta {
+                actual_product_id: stream_info.track_id,
+                quality: stream_info
+                    .audio_quality
+                    .clone()
+                    .unwrap_or_else(|| "LOSSLESS".into()),
+                audio_mode: stream_info
+                    .audio_mode
+                    .clone()
+                    .unwrap_or_else(|| "STEREO".into()),
+                presentation: stream_info
+                    .asset_presentation
+                    .clone()
+                    .unwrap_or_else(|| "FULL".into()),
+                at_ms: (crate::now_secs() as i64) * 1000,
+            },
+        )
+        .await;
 
     let is_dash = stream_info.manifest.is_some();
     let uri = if let Some(ref mpd) = stream_info.manifest {
