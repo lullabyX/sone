@@ -1280,6 +1280,10 @@ pub fn run() {
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;
+                    if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                        state.scrobble_manager.cancel_current().await;
+                        state.tidal_reporter.drop_current().await;
+                    }
                     state.scrobble_manager.flush().await;
                     state.tidal_reporter.flush().await;
                 });

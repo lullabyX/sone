@@ -409,11 +409,10 @@ pub async fn set_private_session(
     enabled: bool,
 ) -> Result<(), SoneError> {
     state.private_session.store(enabled, Ordering::Relaxed);
-    if enabled {
-        // Forget whatever is already playing so this track can't be reported later
-        state.tidal_reporter.clear_session().await;
-        state.scrobble_manager.cancel_current().await;
-    }
+    // Forget whatever is tracked on either edge, so no play that overlapped
+    // the private stretch is reported later
+    state.tidal_reporter.drop_current().await;
+    state.scrobble_manager.cancel_current().await;
     Ok(())
 }
 
