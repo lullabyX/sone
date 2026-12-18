@@ -49,6 +49,23 @@ pub enum PlaybackCommand {
     SetMute { mute: bool },
 }
 
+/// Receiver-owned playback probed at selection time (`getPlayerStatus`).
+/// The LinkPlay path cannot adopt the receiver's own queue into a Sone cast
+/// (its source may not even be TIDAL), but a selected receiver must not be
+/// shown as idle while it is playing external content: this payload is
+/// emitted once after selection so the renderer can surface it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceiverNowPlaying {
+    /// "play" or "pause" (the probe only fires for those two states).
+    pub status: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub position_secs: f64,
+    pub duration_secs: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteMediaInfo {
