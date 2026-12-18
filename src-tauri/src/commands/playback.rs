@@ -1024,7 +1024,7 @@ pub async fn resume_track(app: tauri::AppHandle, state: State<'_, AppState>) -> 
             // rolls back to a stopped UI and the retry is a fresh command.
             match tokio::time::timeout(
                 std::time::Duration::from_secs(25),
-                play_tidal_track(app, state.clone(), track_id, true, None, None, None, None),
+                play_tidal_track(app, state.clone(), track_id, true, None, None, None, None, None),
             )
             .await
             {
