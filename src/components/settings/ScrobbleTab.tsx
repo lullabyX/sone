@@ -104,6 +104,30 @@ const LISTENBRAINZ_GLYPH = (
 
 /** In TV mode the Connect button unmounts once the sign-in link is ready, so
  *  focus moves to "I've authorized" instead of dropping out of the row. */
+function ScrobblingAs({
+  username,
+  paused,
+}: {
+  username?: string | null;
+  paused: boolean;
+}) {
+  if (paused) {
+    return (
+      <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-muted">
+        <span className="w-[7px] h-[7px] rounded-full bg-th-text-faint shrink-0" />
+        Paused while private session is on
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
+      <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
+      Scrobbling as{" "}
+      <span className="text-th-text-primary font-semibold">{username}</span>
+    </div>
+  );
+}
+
 function useFocusWhenAuthorized(step: AuthStep, tvMode: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -271,13 +295,10 @@ export default function ScrobbleTab() {
               {displayName}
             </div>
             {connected ? (
-              <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
-                <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
-                Scrobbling as{" "}
-                <span className="text-th-text-primary font-semibold">
-                  {status?.username}
-                </span>
-              </div>
+              <ScrobblingAs
+                username={status?.username}
+                paused={privateSession}
+              />
             ) : state.step === "waiting" ? (
               <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
                 <Loader2 size={12} className="animate-spin" />
@@ -366,7 +387,7 @@ export default function ScrobbleTab() {
       <div className="rounded-xl bg-th-base border border-th-border-subtle overflow-hidden mb-5">
         <SettingRow
           title="Private session"
-          subtitle="Don't scrobble or report plays to TIDAL until you turn this off (resets when SONE closes)"
+          subtitle="Keep plays out of your scrobbles and TIDAL history until SONE closes"
         >
           <button
             onClick={() => {
@@ -401,12 +422,6 @@ export default function ScrobbleTab() {
           </button>
         </SettingRow>
       </div>
-      {privateSession && (
-        <p className="text-[11.5px] text-th-text-muted -mt-3 mb-5">
-          Private session is on: listening isn't scrobbled and won't be reported
-          to TIDAL.
-        </p>
-      )}
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-3">
         Scrobbling
@@ -458,13 +473,10 @@ export default function ScrobbleTab() {
                   ListenBrainz
                 </div>
                 {lbConnected ? (
-                  <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
-                    <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
-                    Scrobbling as{" "}
-                    <span className="text-th-text-primary font-semibold">
-                      {lbStatus?.username}
-                    </span>
-                  </div>
+                  <ScrobblingAs
+                    username={lbStatus?.username}
+                    paused={privateSession}
+                  />
                 ) : (
                   <div className="text-[11.5px] text-th-text-muted mt-0.5">
                     Paste token to connect
