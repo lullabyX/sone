@@ -11,10 +11,8 @@ import {
   Maximize2,
   MoreHorizontal,
   PictureInPicture2,
-  EyeOff,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
 import { getTidalImageUrl, getTrackDisplayTitle, type Track } from "../types";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
@@ -38,7 +36,6 @@ import {
 } from "../atoms/video";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { maximizedPlayerAtom } from "../atoms/ui";
-import { privateSessionAtom } from "../atoms/session";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useVideoPlayback } from "../hooks/useVideoPlayback";
 import { useProgressScrub } from "../hooks/useProgressScrub";
@@ -635,43 +632,6 @@ const TransportControls = memo(function TransportControls() {
   );
 });
 
-// ─── PrivateSessionButton ────────────────────────────────────────────────
-
-export const PrivateSessionButton = memo(function PrivateSessionButton() {
-  const [privateSession, setPrivateSession] = useAtom(privateSessionAtom);
-
-  const toggle = () => {
-    const next = !privateSession;
-    setPrivateSession(next);
-    invoke("set_private_session", { enabled: next }).catch(() => {
-      setPrivateSession(!next);
-    });
-  };
-
-  return (
-    <button
-      onClick={toggle}
-      className={`relative transition-colors duration-150 ${
-        privateSession
-          ? "text-th-accent"
-          : "text-th-text-faint hover:text-th-text-primary"
-      }`}
-      title={
-        privateSession
-          ? "Private session is on (not scrobbling, not reporting to TIDAL). Click to turn off."
-          : "Private session (don't scrobble or report to TIDAL)"
-      }
-      aria-pressed={privateSession}
-      aria-label="Private session"
-    >
-      <EyeOff size={16} strokeWidth={2} />
-      {privateSession && (
-        <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-th-accent" />
-      )}
-    </button>
-  );
-});
-
 // ─── DrawerButtons ─────────────────────────────────────────────────────────
 
 const DrawerButtons = memo(function DrawerButtons() {
@@ -693,7 +653,6 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <PrivateSessionButton />
       <VolumeSlider />
       <button
         onClick={() => toggleDrawerTab("queue")}
