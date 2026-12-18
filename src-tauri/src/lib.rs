@@ -1231,6 +1231,7 @@ pub fn run() {
             commands::utility::test_proxy_connection,
             commands::utility::probe_proxy_reachability,
             commands::utility::set_idle_inhibit,
+            commands::utility::report_user_activity,
             // mcp
             commands::mcp::mcp_get_connection_info,
             commands::mcp::mcp_publish_state,

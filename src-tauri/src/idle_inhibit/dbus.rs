@@ -10,6 +10,7 @@ use std::os::fd::OwnedFd;
 trait ScreenSaver {
     fn inhibit(&self, application_name: &str, reason: &str) -> zbus::Result<u32>;
     fn un_inhibit(&self, cookie: u32) -> zbus::Result<()>;
+    fn simulate_user_activity(&self) -> zbus::Result<()>;
 }
 
 #[zbus::proxy(
@@ -54,6 +55,21 @@ trait PortalInhibit {
 )]
 trait PortalRequest {
     fn close(&self) -> zbus::Result<()>;
+}
+
+/// Resets the desktop's idle timer, as a key press would. KDE implements it;
+/// GNOME answers NotSupported.
+pub async fn simulate_user_activity(conn: &zbus::Connection) -> bool {
+    let Ok(proxy) = ScreenSaverProxy::new(conn).await else {
+        return false;
+    };
+    match proxy.simulate_user_activity().await {
+        Ok(()) => true,
+        Err(e) => {
+            log::debug!("ScreenSaver SimulateUserActivity unavailable: {e}");
+            false
+        }
+    }
 }
 
 // ── DbusInhibitor ────────────────────────────────────────────────────────
