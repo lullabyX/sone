@@ -61,6 +61,7 @@ pub struct IdleInhibitor {
     dbus: dbus::DbusInhibitor,
     x11: Option<x11::X11Inhibitor>,
     wayland: Option<wayland::WaylandInhibitor>,
+    activity_bus: Option<zbus::Connection>,
 }
 
 impl IdleInhibitor {
@@ -72,6 +73,7 @@ impl IdleInhibitor {
             dbus: dbus::DbusInhibitor::new(),
             x11: None,
             wayland: None,
+            activity_bus: None,
         }
     }
 
@@ -148,6 +150,23 @@ impl IdleInhibitor {
         }
         self.dbus.release_screen().await;
         log::info!("screen inhibit released");
+    }
+
+    /// Tells the desktop the user is active, for input it can't see itself
+    /// (gamepads).
+    pub async fn report_activity(&mut self) {
+        let x11 = DisplayServer::detect() == DisplayServer::X11
+            && tokio::task::spawn_blocking(x11::reset_idle)
+                .await
+                .unwrap_or(false);
+        if self.activity_bus.is_none() {
+            self.activity_bus = zbus::Connection::session().await.ok();
+        }
+        let dbus = match &self.activity_bus {
+            Some(conn) => dbus::simulate_user_activity(conn).await,
+            None => false,
+        };
+        log::debug!("user activity reported: x11={x11} dbus={dbus}");
     }
 
     /// Releases both (logout, exit).

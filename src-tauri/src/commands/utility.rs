@@ -700,6 +700,13 @@ pub async fn set_idle_inhibit(
     Ok(())
 }
 
+/// Counts as user activity for the desktop's idle timer.
+#[tauri::command]
+pub async fn report_user_activity(state: State<'_, AppState>) -> Result<(), SoneError> {
+    state.idle_inhibitor.lock().await.report_activity().await;
+    Ok(())
+}
+
 /// The client the "Test connection" button must use, or the reason there is
 /// none. Split out from the command so the refusals can be tested without
 /// touching the network.
