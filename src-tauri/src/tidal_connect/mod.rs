@@ -47,7 +47,7 @@ pub use client::TidalConnectClient;
 pub use discovery::DiscoveryEngine;
 pub use linkplay::{CastStatus, LinkPlayClient, PlayerStatusRaw, PollOutcome};
 pub use manifest_server::ManifestServer;
-pub use models::{ConnectDevice, PlaybackCommand, PlaybackState};
+pub use models::{ConnectDevice, PlaybackCommand, PlaybackState, ReceiverNowPlaying};
 
 /// Percent-encode a track title for use as a URL path segment. The receiver
 /// displays the hex-decoded push URL as its now-playing title, so keep it

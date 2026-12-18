@@ -19,7 +19,7 @@ import {
 } from "../atoms/tidalConnect";
 import { currentTrackAtom, isPlayingAtom, userPausedAtom } from "../atoms/playback";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
-import { pausedHandoffPendingAtom } from "../atoms/tidalConnect";
+import { pausedHandoffPendingAtom, receiverNowPlayingAtom } from "../atoms/tidalConnect";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 
 export const TidalConnectModal = memo(function TidalConnectModal() {
@@ -31,6 +31,7 @@ export const TidalConnectModal = memo(function TidalConnectModal() {
   const isPlaying = useAtomValue(isPlayingAtom);
   const userPaused = useAtomValue(userPausedAtom);
   const [, setPausedHandoffPending] = useAtom(pausedHandoffPendingAtom);
+  const receiverNowPlaying = useAtomValue(receiverNowPlayingAtom);
   const { playTrack } = usePlaybackActions();
 
   const refreshDevices = async () => {
@@ -187,6 +188,24 @@ export const TidalConnectModal = memo(function TidalConnectModal() {
             );
           })}
         </div>
+
+        {/* Receiver-state adoption probe: the selected receiver was already
+            playing its own content when selected. Sone cannot adopt the
+            receiver's own queue on the LinkPlay path; start playback from
+            Sone to take over. Hidden once a Sone track is loaded because
+            playback then routes through the normal cast path. */}
+        {receiverNowPlaying && !currentTrack && !activeDevice.isLocal && (
+          <div className="mt-3 px-3 py-2 rounded-lg bg-th-surface border border-th-border-subtle text-[11px] text-th-text-faint leading-relaxed">
+            <span className="text-th-text-primary font-medium">
+              {activeDevice.name}
+            </span>{" "}
+            is {receiverNowPlaying.status === "play" ? "playing" : "paused on"}{" "}
+            {receiverNowPlaying.title
+              ? `${receiverNowPlaying.title}${receiverNowPlaying.artist ? ` — ${receiverNowPlaying.artist}` : ""}`
+              : "another source"}
+            . Start playback from Sone to take over.
+          </div>
+        )}
 
         {/* Footer info */}
         <div className="mt-4 pt-3 border-t border-th-border-subtle text-[11px] text-th-text-faint flex items-center justify-between">

@@ -1,6 +1,7 @@
 use tauri::State;
 use crate::AppState;
-use crate::tidal_connect::models::{ConnectDevice, PlaybackCommand};
+use crate::tidal_connect::linkplay::PlayerStatusRaw;
+use crate::tidal_connect::models::{ConnectDevice, PlaybackCommand, ReceiverNowPlaying};
 
 #[tauri::command]
 pub async fn tidal_connect_start_discovery(state: State<'_, AppState>) -> Result<(), String> {
@@ -57,6 +58,42 @@ pub async fn tidal_connect_select_device(
                 .await?;
 
             let _ = state.audio_player.stop();
+
+            // Receiver-state adoption probe (juanluisbaptiste report,
+            // 2026-11-25): selecting a receiver that is already playing its
+            // own content used to look idle to Sone. The LinkPlay path cannot
+            // adopt the receiver's own queue into a cast (its source may not
+            // even be TIDAL), but Sone must not pretend the receiver is
+            // idle: probe once and surface the now-playing state. Best
+            // effort: non-LinkPlay receivers (no httpapi on 443, e.g. the
+            // Samsung HW-Q990H report) fail the probe silently and selection
+            // proceeds unaffected.
+            if let Ok(body) = state
+                .tidal_connect
+                .linkplay
+                .raw(target_host, "getPlayerStatus")
+                .await
+            {
+                if let Ok(raw) = serde_json::from_str::<PlayerStatusRaw>(&body) {
+                    if raw.status == "play" || raw.status == "pause" {
+                        let payload = ReceiverNowPlaying {
+                            status: raw.status,
+                            title: raw.title,
+                            artist: raw.artist,
+                            album: raw.album,
+                            // `curpos` may be microsecond-scaled and frozen
+                            // after a receiver seek (A98 firmware quirk);
+                            // clamp into the track so a bogus reading cannot
+                            // display as past-the-end.
+                            position_secs: (raw.curpos as f64 / 1000.0)
+                                .clamp(0.0, raw.totlen as f64 / 1000.0),
+                            duration_secs: raw.totlen as f64 / 1000.0,
+                        };
+                        use tauri::Emitter;
+                        let _ = app.emit("tidal-connect:receiver-now-playing", &payload);
+                    }
+                }
+            }
 
             let mut active = state.tidal_connect.active_device.write().await;
             *active = Some(dev);

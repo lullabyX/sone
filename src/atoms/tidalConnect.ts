@@ -29,6 +29,21 @@ export const activeDeviceAtom = atom<ConnectDevice>(localDevice);
 // the renderer pauses through its normal path only when this flag is up
 // (a pause sent during priming reads as a jam to the cast watchdog).
 export const pausedHandoffPendingAtom = atom(false);
+
+/** Receiver-owned playback probed at selection (`getPlayerStatus`): the
+ * backend emits `tidal-connect:receiver-now-playing` right after a device
+ * selection when the receiver is already playing/paused its own content.
+ * The LinkPlay path cannot adopt the receiver's own queue into a Sone cast,
+ * but the selection must not pretend an already-playing receiver is idle. */
+export interface ReceiverNowPlaying {
+  status: string;
+  title: string;
+  artist: string;
+  album: string;
+  positionSecs: number;
+  durationSecs: number;
+}
+export const receiverNowPlayingAtom = atom<ReceiverNowPlaying | null>(null);
 /**
  * True whenever playback routes to a TIDAL Connect receiver instead of the
  * local DAC. Derived purely from the selection: with a receiver selected,

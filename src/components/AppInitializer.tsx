@@ -79,7 +79,9 @@ import {
   activeDeviceAtom,
   localDevice,
   pausedHandoffPendingAtom,
+  receiverNowPlayingAtom,
   type ConnectDevice,
+  type ReceiverNowPlaying,
 } from "../atoms/tidalConnect";
 import {
   syncThemeToFile,
@@ -1106,9 +1108,15 @@ export function AppInitializer() {
     const unlistenDisc = listen("tidal-connect:disconnected", () => {
       invoke<ConnectDevice | null>("tidal_connect_get_active_device")
         .then((dev) => {
-          if (!dev || dev.isLocal) store.set(activeDeviceAtom, localDevice);
+          if (!dev || dev.isLocal) {
+            store.set(activeDeviceAtom, localDevice);
+            store.set(receiverNowPlayingAtom, null);
+          }
         })
-        .catch(() => store.set(activeDeviceAtom, localDevice));
+        .catch(() => {
+          store.set(activeDeviceAtom, localDevice);
+          store.set(receiverNowPlayingAtom, null);
+        });
     });
 
     // Paused handoff handshake: the backend arms this by waiting for the
@@ -1130,12 +1138,23 @@ export function AppInitializer() {
       },
     );
 
+    // Receiver-state adoption probe (PR #282 comment, 2026-11-25): emitted
+    // right after a selection when the receiver is already playing its own
+    // content. Cleared on every fresh selection (the backend emits
+    // device-selected before its probe) so a stale line never outlives the
+    // receiver state it describes.
+    const unlistenReceiverNowPlaying = listen<ReceiverNowPlaying>(
+      "tidal-connect:receiver-now-playing",
+      (e) => store.set(receiverNowPlayingAtom, e.payload),
+    );
+
     // 2b. Backend-driven selection (SONE_CAST_DEVICE autoselect): the modal
     // sets the atom locally on RPC select, but a backend select must mirror
     // into the renderer or set_volume keeps targeting the local DAC.
     const unlistenSel = listen<ConnectDevice>(
       "tidal-connect:device-selected",
       (e) => {
+        store.set(receiverNowPlayingAtom, null);
         if (e.payload && !e.payload.isLocal) {
           store.set(activeDeviceAtom, e.payload);
         }
@@ -1202,6 +1221,7 @@ export function AppInitializer() {
       unlistenEnded.then((fn) => fn());
       unlistenAdvanced.then((fn) => fn());
       unlistenPauseHandoff.then((fn) => fn());
+      unlistenReceiverNowPlaying.then((fn) => fn());
     };
   }, [store, playNext, advanceCastTrack]);
 
