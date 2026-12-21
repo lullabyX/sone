@@ -24,7 +24,8 @@ RUN pacman -Syu --noconfirm && pacman -S --noconfirm \
     && pacman -Scc --noconfirm
 
 # ── Layer 2: Rust stable via rustup ──────────────────────────────────────────
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh \
+RUN curl --proto '=https' --tlsv1.2 -sSf --retry 5 --retry-all-errors --retry-delay 3 \
+        https://sh.rustup.rs -o /tmp/rustup.sh \
     && sh /tmp/rustup.sh -y --profile minimal \
     && rm /tmp/rustup.sh \
     && /root/.cargo/bin/cargo --version
