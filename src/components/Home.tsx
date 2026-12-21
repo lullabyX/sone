@@ -22,6 +22,7 @@ import {
 import PageContainer from "./PageContainer";
 import RewindArt from "./RewindArt";
 import AiBadge from "./AiBadge";
+import { cardScrollRef } from "../lib/containerColumns";
 
 export default function Home() {
   const {
@@ -277,7 +278,7 @@ export default function Home() {
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="mb-8">
               <div className="h-7 w-48 bg-th-surface-hover rounded animate-pulse mb-4" />
-              <div className="card-scroll">
+              <div className="card-scroll" ref={cardScrollRef}>
                 <div className="card-scroll-track">
                   {Array.from({ length: 10 }).map((_, j) => (
                     <div key={j} className="card-scroll-item">
@@ -415,7 +416,7 @@ export default function Home() {
               {Array.from({ length: 2 }).map((_, i) => (
                 <div key={i} className="mb-8">
                   <div className="h-7 w-48 bg-th-surface-hover rounded animate-pulse mb-4" />
-                  <div className="card-scroll">
+                  <div className="card-scroll" ref={cardScrollRef}>
                     <div className="card-scroll-track">
                       {Array.from({ length: 10 }).map((_, j) => (
                         <div key={j} className="card-scroll-item">
