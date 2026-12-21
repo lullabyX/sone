@@ -95,6 +95,11 @@ mod tests {
     // One test: WebKit is not safe to drive from parallel test threads.
     #[test]
     fn toggles_features_by_identifier() {
+        // WebKit needs a display; CI runners have none.
+        if gtk::init().is_err() {
+            eprintln!("skipped: no display");
+            return;
+        }
         let settings = new_settings();
         assert!(set_feature_enabled(&settings, EVALUATION_TIME_ZOOM, true));
         assert_eq!(feature_enabled(&settings, EVALUATION_TIME_ZOOM), Some(true));
