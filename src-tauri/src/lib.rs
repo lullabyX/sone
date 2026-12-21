@@ -649,6 +649,8 @@ impl AppState {
 }
 
 #[cfg(target_os = "linux")]
+mod webkit_zoom;
+#[cfg(target_os = "linux")]
 mod webview_proxy_auth;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -679,6 +681,14 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // The main webview is already loading: this runs before the
+            // event loop turns, so ahead of the page's first style pass.
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.with_webview(|webview| {
+                    webkit_zoom::disable_evaluation_time_zoom(&webview.inner());
+                });
+            }
             // Single-instance: focus existing window if launched again
             app.handle().plugin(
                 tauri_plugin_single_instance::init(|app, args, _cwd| {
