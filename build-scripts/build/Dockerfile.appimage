@@ -27,6 +27,32 @@ RUN case "$(pacman -Q gtk3)" in "gtk3 1:${GTK3_VERSION}-"*) ;; *) echo "GTK3_VER
     && diff <(syms "/usr/lib/$LIB") <(syms "build/gdk/$LIB") \
     && install -Dm755 -s "build/gdk/$LIB" "/out/$LIB"
 
+# ── libatk-bridge with SONE's crash patch ─────────────────────────────────────
+# Same version as the snapshot's at-spi2-core; only libatk-bridge-2.0 is replaced.
+FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST} AS atk-bridge
+ARG ARCH_ARCHIVE_DATE
+ARG ATSPI_VERSION
+ARG ATSPI_SHA256
+RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syyu --noconfirm && pacman -S --noconfirm --needed \
+    base-devel meson glib2-devel libxml2 at-spi2-core
+SHELL ["/bin/bash", "-c"]
+WORKDIR /atspi
+COPY build-scripts/build/patches/at-spi2-core-no-bus-crash.patch /atspi/
+RUN case "$(pacman -Q at-spi2-core)" in "at-spi2-core ${ATSPI_VERSION}-"*) ;; *) echo "ATSPI_VERSION is not the snapshot's: $(pacman -Q at-spi2-core)"; exit 1 ;; esac \
+    && curl -fsSL -o atspi.tar.xz "https://download.gnome.org/sources/at-spi2-core/${ATSPI_VERSION%.*}/at-spi2-core-${ATSPI_VERSION}.tar.xz" \
+    && echo "${ATSPI_SHA256}  atspi.tar.xz" | sha256sum -c - \
+    && tar xf atspi.tar.xz && cd "at-spi2-core-${ATSPI_VERSION}" \
+    && patch -Np1 -i ../at-spi2-core-no-bus-crash.patch \
+    && CFLAGS="-O2" meson setup build --prefix=/usr --libdir=lib --buildtype=plain \
+        -Ddefault_bus=dbus-daemon -Dgtk2_atk_adaptor=false -Dintrospection=disabled \
+    && ninja -C build && DESTDIR=/dest meson install -C build --no-rebuild --strip \
+    && LIB=$(basename "$(readlink -f /usr/lib/libatk-bridge-2.0.so.0)") \
+    && syms() { nm -D --defined-only "$1" | awk '{print $NF}' | sort; } \
+    && diff <(syms "/usr/lib/$LIB") <(syms "/dest/usr/lib/$LIB") \
+    && install -Dm755 "/dest/usr/lib/$LIB" "/out/$LIB"
+
 FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST}
 
 ARG ARCH_ARCHIVE_DATE
@@ -75,6 +101,7 @@ RUN --mount=type=bind,from=webkit,target=/webkit \
     && pacman -Scc --noconfirm
 
 COPY --from=gdk /out/ /usr/lib/
+COPY --from=atk-bridge /out/ /usr/lib/
 
 # ── Layer 2: Rust stable ─────────────────────────────────────────────────────
 RUN rustup set profile minimal && rustup default stable
