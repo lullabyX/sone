@@ -434,6 +434,9 @@ const ACTIVE_CLS = "text-th-text-primary font-black";
 const PAST_CLS = "text-th-text-primary opacity-30";
 const FUTURE_CLS = "text-th-text-primary opacity-40";
 
+const LYRICS_FADE =
+  "linear-gradient(to bottom, transparent 0%, black 50%, transparent 100%)";
+
 function getLineBaseCls(tier: Tier) {
   return `${TIER_CONFIG[tier].fontCls} font-semibold transition-[color,opacity,transform] duration-500 ease-out origin-left`;
 }
@@ -589,10 +592,8 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
       <div
         className="relative h-full overflow-hidden"
         style={{
-          maskImage:
-            "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
-          WebkitMaskImage:
-            "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
+          maskImage: LYRICS_FADE,
+          WebkitMaskImage: LYRICS_FADE,
         }}
       >
         <div className="h-1/2 shrink-0" />
@@ -631,10 +632,8 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
       className="relative h-full overflow-y-auto pointer-events-none no-scrollbar"
       dir={isRtl ? "rtl" : "ltr"}
       style={{
-        maskImage:
-          "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
-        WebkitMaskImage:
-          "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
+        maskImage: LYRICS_FADE,
+        WebkitMaskImage: LYRICS_FADE,
       }}
     >
       <div className="h-1/2 shrink-0" />
