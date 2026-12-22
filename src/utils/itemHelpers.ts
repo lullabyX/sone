@@ -581,6 +581,8 @@ export function getAudioQualityBadge(
       return { label: "HI-RES LOSSLESS", tier: "max" };
     case "LOSSLESS":
       return { label: "LOSSLESS", tier: "hifi" };
+    case "LOW":
+      return { label: "LOW", tier: "high" };
     default:
       return { label: "HIGH", tier: "high" };
   }

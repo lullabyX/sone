@@ -10,6 +10,7 @@ import {
   formatsEquivalent,
   gainFactorToDb,
 } from "./types";
+import { getAudioQualityBadge } from "../../utils/itemHelpers";
 
 export type CableState = "pristine" | "altered" | "lossy";
 
@@ -80,7 +81,9 @@ export function buildSignalFlow(
   const sourceBits = streamInfo?.bitDepth ?? null;
   const sourceRate = streamInfo?.sampleRate ?? null;
   const sourceQuality =
-    streamInfo?.audioQuality || currentTrack?.audioQuality || null;
+    getAudioQualityBadge(
+      streamInfo?.audioQuality || currentTrack?.audioQuality,
+    )?.label ?? null;
 
   const trackTitle = currentTrack?.title ?? null;
   // Prefer the full `artists` list when present (Tidal sets both, with `artist`

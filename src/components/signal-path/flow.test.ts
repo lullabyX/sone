@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DacHwParams, SignalPath } from "../../atoms/playback";
 import { signalSummary } from "./flow";
+import { outputModeFacts } from "./types";
 
 const dac: DacHwParams = {
   cardIndex: 1,
@@ -107,5 +108,50 @@ describe("signalSummary", () => {
       null,
     );
     expect(s.verdict).toBe("pristine");
+  });
+
+  it("shows the source quality as a readable label", () => {
+    const s = signalSummary(
+      shared(96000),
+      {
+        url: "",
+        codec: "flac",
+        bitDepth: 24,
+        sampleRate: 96000,
+        audioQuality: "HI_RES_LOSSLESS",
+      },
+      null,
+    );
+    expect(s.sourceQuality).toBe("HI-RES LOSSLESS");
+    expect(s.nodes[0].tertiary).toBe("HI-RES LOSSLESS");
+  });
+});
+
+describe("outputModeFacts", () => {
+  const base = {
+    backend: "Normal",
+    exclusiveMode: false,
+    bitPerfect: false,
+  } as never;
+  it("names normal output and its sound server", () => {
+    expect(
+      outputModeFacts({
+        ...(base as object),
+        osMixer: { server: "PipeWire" },
+      } as never),
+    ).toEqual(["Normal", "PipeWire"]);
+  });
+  it("names exclusive bit-perfect ALSA output without raw backend ids", () => {
+    expect(
+      outputModeFacts({
+        ...(base as object),
+        backend: "DirectAlsa",
+        exclusiveMode: true,
+        bitPerfect: true,
+      } as never),
+    ).toEqual(["Exclusive", "Bit-perfect", "ALSA direct"]);
+  });
+  it("is empty while idle", () => {
+    expect(outputModeFacts(null)).toEqual([]);
   });
 });
