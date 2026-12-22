@@ -1,14 +1,18 @@
-//! WebKitGTK 2.54 turned on `EvaluationTimeZoom`, the standardized CSS
-//! `zoom`: rem inside a zoomed element and vw/vh under the root zoom get
-//! multiplied by it. The UI zoom and the TV scaling are written for the old
-//! behaviour, so the main webview turns it off. It must be set before the
-//! page's first style pass: a later change does not restyle the page.
+//! WebKitGTK feature flags the `webkit2gtk` crate doesn't bind. They must be
+//! set before the page's first style pass: later changes have no effect.
 
 use std::ffi::{c_char, c_void, CStr};
 
 use webkit2gtk::glib::translate::ToGlibPtr;
 
+/// On since 2.54: the standardized CSS `zoom`, where rem inside a zoomed
+/// element and vw/vh under the root zoom get multiplied by it. The UI zoom and
+/// the TV scaling are written for the old behaviour.
 const EVALUATION_TIME_ZOOM: &str = "EvaluationTimeZoom";
+
+/// On by default: divides an even multiple of 60 Hz back down, so a 120 or
+/// 240 Hz monitor gets 60 fps and a 144 Hz one 72.
+const NEAR_60_FPS: &str = "PreferPageRenderingUpdatesNear60FPS";
 
 type GetAllFeatures = unsafe extern "C" fn() -> *mut c_void;
 type ListGetLength = unsafe extern "C" fn(*mut c_void) -> usize;
@@ -63,13 +67,18 @@ fn set_feature_enabled(settings: &webkit2gtk::Settings, identifier: &str, enable
         .is_some()
 }
 
-pub fn disable_evaluation_time_zoom(webview: &webkit2gtk::WebView) {
+/// `full_frame_rate` is for GPU rendering only: painting on the CPU costs about
+/// twice as much at 120 fps as at 60.
+pub fn apply(webview: &webkit2gtk::WebView, full_frame_rate: bool) {
     use webkit2gtk::WebViewExt;
     let Some(settings) = webview.settings() else {
         return;
     };
-    if set_feature_enabled(&settings, EVALUATION_TIME_ZOOM, false) {
-        log::info!("[webkit] {EVALUATION_TIME_ZOOM} disabled");
+    let near_60 = full_frame_rate.then_some(NEAR_60_FPS);
+    for feature in [Some(EVALUATION_TIME_ZOOM), near_60].into_iter().flatten() {
+        if set_feature_enabled(&settings, feature, false) {
+            log::info!("[webkit] {feature} disabled");
+        }
     }
 }
 
