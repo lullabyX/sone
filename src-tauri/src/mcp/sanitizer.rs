@@ -10,6 +10,9 @@ pub struct SanitizedTrack {
     pub artist: String,
     pub album: String,
     pub duration_seconds: u32,
+    /// Tidal's 0-100 score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub popularity: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -45,6 +48,7 @@ impl SanitizedTrack {
             artist: t.artist.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
             album: t.album.as_ref().map(|a| a.title.clone()).unwrap_or_default(),
             duration_seconds: t.duration,
+            popularity: t.popularity,
         }
     }
 }
@@ -166,6 +170,20 @@ mod tests {
         assert_eq!(s.artist, "Test Artist");
         assert_eq!(s.album, "Test Album");
         assert_eq!(s.duration_seconds, 180);
+    }
+
+    #[test]
+    fn popularity_is_kept() {
+        let mut t = make_track(None);
+        t.popularity = Some(83);
+        assert_eq!(SanitizedTrack::from_tidal(&t).popularity, Some(83));
+    }
+
+    #[test]
+    fn missing_popularity_is_left_out() {
+        let json = serde_json::to_value(SanitizedTrack::from_tidal(&make_track(None))).unwrap();
+        assert!(json.get("popularity").is_none());
+        assert!(json.get("durationSeconds").is_some());
     }
 
     #[test]

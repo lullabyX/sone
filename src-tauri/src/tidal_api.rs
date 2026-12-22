@@ -3037,7 +3037,11 @@ impl TidalClient {
         }
 
         let data: FavoriteTracksResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| {
+            // Up to 2000 tracks: too much for a log or an MCP client's chat.
+            let start: String = body.chars().take(500).collect();
+            SoneError::Parse(format!("{} - Body: {}", e, start))
+        })?;
         Ok(PaginatedTracks {
             items: data
                 .items
