@@ -19,6 +19,7 @@ import {
   signalSourceSummary,
 } from "./signal-path/types";
 import { signalSummary } from "./signal-path/flow";
+import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 /** Green when every source bit reaches the DAC, red when bits are lost,
  *  amber when the audio is changed without losing bits. */
@@ -88,6 +89,7 @@ export default function SignalPathPanel({
   const { isDirectAlsa } = deriveAlterations(sp);
 
   const sourceSummary = signalSourceSummary(streamInfo);
+  const qualityLabel = getAudioQualityBadge(streamInfo?.audioQuality)?.label;
   const { verdict, headline } = signalSummary(sp, streamInfo, currentTrack);
 
   const verdictWord = VERDICT[verdict].word;
@@ -179,11 +181,11 @@ export default function SignalPathPanel({
                       {sourceSummary && (
                         <div className="text-[11px] font-mono text-th-text-muted">
                           {sourceSummary}
-                          {streamInfo?.audioQuality && (
+                          {qualityLabel && (
                             <>
                               <span className="text-th-text-faint/40"> · </span>
                               <span className="text-th-text-faint">
-                                {streamInfo.audioQuality}
+                                {qualityLabel}
                               </span>
                             </>
                           )}
