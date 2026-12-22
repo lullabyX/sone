@@ -1,5 +1,32 @@
 # syntax=docker/dockerfile:1
 ARG ARCH_IMAGE_DIGEST
+
+# ── GDK 3 with SONE's frame clock patch ──────────────────────────────────────
+# Same version and GDK options as the snapshot's gtk3; only libgdk-3 is replaced.
+FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST} AS gdk
+ARG ARCH_ARCHIVE_DATE
+ARG GTK3_VERSION
+ARG GTK3_SHA256
+RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_ARCHIVE_DATE}/\$repo/os/\$arch" \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syyu --noconfirm && pacman -S --noconfirm --needed \
+    base-devel meson sassc glib2-devel wayland-protocols gtk3
+SHELL ["/bin/bash", "-c"]
+WORKDIR /gtk
+COPY build-scripts/build/patches/gtk3-frame-clock-refresh-rate.patch /gtk/
+RUN case "$(pacman -Q gtk3)" in "gtk3 1:${GTK3_VERSION}-"*) ;; *) echo "GTK3_VERSION is not the snapshot's: $(pacman -Q gtk3)"; exit 1 ;; esac \
+    && curl -fsSL -o gtk.tar.xz "https://download.gnome.org/sources/gtk/3.24/gtk-${GTK3_VERSION}.tar.xz" \
+    && echo "${GTK3_SHA256}  gtk.tar.xz" | sha256sum -c - \
+    && tar xf gtk.tar.xz && cd "gtk-${GTK3_VERSION}" \
+    && patch -Np1 -i ../gtk3-frame-clock-refresh-rate.patch \
+    && CFLAGS="-O2 -DG_DISABLE_CAST_CHECKS" meson setup build --prefix=/usr --libdir=lib --buildtype=plain \
+        -Dbroadway_backend=true -Dintrospection=false -Ddemos=false -Dexamples=false -Dtests=false \
+    && LIB=$(basename "$(readlink -f /usr/lib/libgdk-3.so.0)") \
+    && ninja -C build "gdk/$LIB" \
+    && syms() { nm -D --defined-only "$1" | awk '{print $NF}' | sort; } \
+    && diff <(syms "/usr/lib/$LIB") <(syms "build/gdk/$LIB") \
+    && install -Dm755 -s "build/gdk/$LIB" "/out/$LIB"
+
 FROM ghcr.io/pkgforge-dev/archlinux@${ARCH_IMAGE_DIGEST}
 
 ARG ARCH_ARCHIVE_DATE
@@ -15,7 +42,8 @@ ARG WEBKIT_PKG_ARCHIVE_DATE
 # Full webkit2gtk-4.1 kept: the debloated -mini (2026-11-26) gave 228.6 MB vs
 # 236.3 MB, and is untested manually. libheif backs the bundled glycin-heif.
 # webkit2gtk-4.1 is not the snapshot's: it is the "webkit" build context, built
-# by webkit.sh (Arch's 2.54.4 plus the WebKit bug 324546 backport).
+# by webkit.sh (Arch's 2.54.4 plus the WebKit bug 324546 and
+# 199376 backports).
 RUN --mount=type=bind,from=webkit,target=/webkit \
     [ "$WEBKIT_PKG_ARCHIVE_DATE" = "$ARCH_ARCHIVE_DATE" ] \
     && echo "${WEBKIT_PKG_SHA256}  /webkit/${WEBKIT_PKG}" | sha256sum -c - \
@@ -45,6 +73,8 @@ RUN --mount=type=bind,from=webkit,target=/webkit \
     && WEBKIT_VER=${WEBKIT_PKG#webkit2gtk-4.1-} \
     && [ "$(pacman -Q webkit2gtk-4.1)" = "webkit2gtk-4.1 ${WEBKIT_VER%-x86_64.pkg.tar.zst}" ] \
     && pacman -Scc --noconfirm
+
+COPY --from=gdk /out/ /usr/lib/
 
 # ── Layer 2: Rust stable ─────────────────────────────────────────────────────
 RUN rustup set profile minimal && rustup default stable

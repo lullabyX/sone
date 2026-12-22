@@ -1,0 +1,126 @@
+[GTK] Run the timer vblank monitor at the monitor's refresh rate
+
+Backport to WebKitGTK 2.54.4 of two upstream WebKit commits:
+  6ad1e89e7fe35fdc4fd6fcd35219aaf90e8af235 (329759@main, 2026-12-11), bug 332949,
+    by Kari Kokkinen, reviewed by Alejandro G. Castro.
+  284f5cc7a7d042d6332dc1467f5938ebbd427754 (329760@main, 2026-12-11), bug 199376,
+    by Carlos Garcia Campos, reviewed by Alejandro G. Castro.
+
+Differences from upstream:
+  - 2.54 has no Screen wrapper (added by d60e429d5e64): ScreenManager::screen()
+    returns the GdkMonitor, so the rate is read from GDK directly.
+  - mHz is rounded to Hz, not truncated: 119.88 -> 120 and 143.988 -> 144, not
+    119 and 143.
+  - SONE_VBLANK_TIMER_MAX_FPS caps the timer. SONE sets it to 60 when WebKit
+    paints on the CPU, where each extra frame costs CPU time.
+  - GTK only, so f987679d87c6 (WPE legacy API guard) is not needed.
+
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitor.cpp
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitor.cpp
+@@ -49,7 +49,7 @@
+ {
+     static const char* forceTimer = getenv("WEBKIT_FORCE_VBLANK_TIMER");
+     if (!displayID || (forceTimer && strcmp(forceTimer, "0")))
+-        return DisplayVBlankMonitorTimer::create();
++        return DisplayVBlankMonitorTimer::create(displayID);
+ 
+ #if ENABLE(WPE_PLATFORM)
+     if (WKWPE::isUsingWPEPlatformAPI()) {
+@@ -57,7 +57,7 @@
+             return monitor;
+ 
+         RELEASE_LOG_FAULT(DisplayLink, "Failed to create WPE vblank monitor, falling back to timer");
+-        return DisplayVBlankMonitorTimer::create();
++        return DisplayVBlankMonitorTimer::create(displayID);
+     }
+ #endif
+ 
+@@ -67,7 +67,7 @@
+     RELEASE_LOG_FAULT(DisplayLink, "Failed to create DRM vblank monitor, falling back to timer");
+ #endif
+ 
+-    return DisplayVBlankMonitorTimer::create();
++    return DisplayVBlankMonitorTimer::create(displayID);
+ }
+ IGNORE_CLANG_WARNINGS_END
+ 
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.cpp
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.cpp
+@@ -26,25 +26,46 @@
+ #include "config.h"
+ #include "DisplayVBlankMonitorTimer.h"
+ 
++#include "ScreenManager.h"
+ #include <WebCore/AnimationFrameRate.h>
+ #include <chrono>
++#include <gdk/gdk.h>
+ #include <thread>
++#include <wtf/text/StringToIntegerConversion.h>
+ 
+ namespace WebKit {
+ 
+-std::unique_ptr<DisplayVBlankMonitor> DisplayVBlankMonitorTimer::create()
++std::unique_ptr<DisplayVBlankMonitor> DisplayVBlankMonitorTimer::create(PlatformDisplayID displayID)
+ {
+-    return makeUnique<DisplayVBlankMonitorTimer>();
++    unsigned refreshRate = WebCore::FullSpeedFramesPerSecond;
++    if (auto* monitor = ScreenManager::singleton().screen(displayID)) {
++        // GDK reports mHz, or 0 when unknown.
++        if (int rate = gdk_monitor_get_refresh_rate(monitor); rate >= 1000)
++            refreshRate = (rate + 500) / 1000;
++    }
++    if (const char* maxFPS = getenv("SONE_VBLANK_TIMER_MAX_FPS")) {
++        if (auto value = parseInteger<unsigned>(StringView::fromLatin1(maxFPS)); value && *value)
++            refreshRate = std::min(refreshRate, *value);
++    }
++    return makeUnique<DisplayVBlankMonitorTimer>(refreshRate);
+ }
+ 
+-DisplayVBlankMonitorTimer::DisplayVBlankMonitorTimer()
+-    : DisplayVBlankMonitorThreaded(WebCore::FullSpeedFramesPerSecond)
++DisplayVBlankMonitorTimer::DisplayVBlankMonitorTimer(unsigned refreshRate)
++    : DisplayVBlankMonitorThreaded(refreshRate)
+ {
+ }
+ 
+ bool DisplayVBlankMonitorTimer::waitForVBlank() const
+ {
+-    std::this_thread::sleep_for(std::chrono::milliseconds(1000 / m_refreshRate));
++    auto period = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(1.0 / m_refreshRate));
++    auto now = std::chrono::steady_clock::now();
++
++    // Restart the schedule after a stop or a long stall instead of catching up.
++    if (!m_nextVBlank.time_since_epoch().count() || now - m_nextVBlank > period)
++        m_nextVBlank = now;
++    m_nextVBlank += period;
++
++    std::this_thread::sleep_until(m_nextVBlank);
+     return true;
+ }
+ 
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.h
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.h
+@@ -26,17 +26,21 @@
+ #pragma once
+ 
+ #include "DisplayVBlankMonitorThreaded.h"
++#include <chrono>
+ 
+ namespace WebKit {
+ 
+ class DisplayVBlankMonitorTimer final : public DisplayVBlankMonitorThreaded {
+ public:
+-    static std::unique_ptr<DisplayVBlankMonitor> create();
+-    explicit DisplayVBlankMonitorTimer();
++    static std::unique_ptr<DisplayVBlankMonitor> create(PlatformDisplayID);
++    explicit DisplayVBlankMonitorTimer(unsigned);
+ 
+ private:
+     Type type() const override { return Type::Timer; }
+     bool waitForVBlank() const override;
++
++    // Only used from the monitor thread.
++    mutable std::chrono::steady_clock::time_point m_nextVBlank;
+ };
+ 
+ } // namespace WebKit

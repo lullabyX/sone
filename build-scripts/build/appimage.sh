@@ -185,8 +185,9 @@ else
 fi
 result webkit_paths "$wk"
 
-# The bundled WebKitGTK must be the patched build: its version, and an import
-# only the bug 324546 backport adds (stock 2.54.3 and 2.54.4 never call it).
+# The bundled WebKitGTK must be the patched build: its version, an import only
+# the bug 324546 backport adds (stock 2.54.3 and 2.54.4 never call it), and the
+# variable only the bug 199376 backport reads.
 wp=1
 if [[ -n "$wklib" ]]; then
     ver=""
@@ -206,7 +207,10 @@ if [[ -n "$wklib" ]]; then
         damage=no
     fi
     echo "bug 324546 backport (gtk_widget_queue_draw_area import): $damage"
-    [[ "$ver" == "$WEBKIT_VERSION" && "$damage" == yes ]] && wp=0
+    timer=no
+    grep -qa SONE_VBLANK_TIMER_MAX_FPS "$wklib" && timer=yes
+    echo "bug 199376 backport (SONE_VBLANK_TIMER_MAX_FPS): $timer"
+    [[ "$ver" == "$WEBKIT_VERSION" && "$damage" == yes && "$timer" == yes ]] && wp=0
 fi
 result webkit_patched "$wp"
 

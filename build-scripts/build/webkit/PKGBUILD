@@ -1,5 +1,6 @@
 # Arch's webkit2gtk-4.1 2.54.4-1 PKGBUILD (gitlab.archlinux.org/archlinux/packaging/
-# packages/webkit2gtk-4.1, tag 2.54.4-1) plus SONE's backport of WebKit bug 324546.
+# packages/webkit2gtk-4.1, tag 2.54.4-1) plus SONE's backports of WebKit bugs 324546
+# and 199376.
 # Built by build-scripts/build/webkit.sh for the AppImage only.
 # Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
 # Contributor: Eric Bélanger <eric@archlinux.org>
@@ -10,7 +11,7 @@ pkgname=(
   webkit2gtk-4.1-docs
 )
 _upver=2.54.4
-pkgver=$_upver+sone1
+pkgver=$_upver+sone2
 pkgrel=1
 pkgdesc="Web content engine for GTK"
 url="https://webkitgtk.org"
@@ -118,13 +119,16 @@ makedepends=(
 source=(
   $url/releases/webkitgtk-$_upver.tar.xz{,.asc}
   webkitgtk-324546-gtk3-damage.patch
+  webkitgtk-199376-timer-refresh-rate.patch
 )
 sha256sums=('de57254e61b024d60f2a17455c7bcee50722a118f2b623afa0ad42ad1d2c0b6d'
             'SKIP'
-            'a97d980fdad62ef0f72fc0e6bd5a0a3ea66511f7e2162817c2ec8d9962825b5a')
+            'a97d980fdad62ef0f72fc0e6bd5a0a3ea66511f7e2162817c2ec8d9962825b5a'
+            '995d2ff6129284ff1087c0b2e46c8c1cadbb877f36ed33e63b3fac020e38a4c0')
 b2sums=('1ffb5322943966f66df9e979edb6c2f1d77e3caa22d762c748fac1a7a174caa2b297f32773c4c0beefdc7e5a1ae1140a2ba049eea9d07b4ece2953df42637e2f'
         'SKIP'
-        '3793d7535476c7b7ec03b83cd33c2540bb9118054fdfc669208f528df7b52cd545a9deef310b70b9779eb557d85e65c37f7a510af5dc0ac1555cf58ac25ab8f2')
+        '3793d7535476c7b7ec03b83cd33c2540bb9118054fdfc669208f528df7b52cd545a9deef310b70b9779eb557d85e65c37f7a510af5dc0ac1555cf58ac25ab8f2'
+        '85347ce272cf488e07656e299b2a50014f6c0507afe9aea203b0da91e78b857def82e82bcccf1b88dd8be4b3fb0289d43c9e037602d05c1afe9f2ac76d3d2a98')
 validpgpkeys=(
   # https://www.webkitgtk.org/verifying.html
   5AA3BC334FD7E3369E7C77B291C559DBE4C9123B # Adrián Pérez de Castro <aperez@igalia.com>
@@ -134,6 +138,7 @@ validpgpkeys=(
 prepare() {
   cd webkitgtk-$_upver
   patch -Np1 -i ../webkitgtk-324546-gtk3-damage.patch
+  patch -Np1 -i ../webkitgtk-199376-timer-refresh-rate.patch
 }
 
 build() {

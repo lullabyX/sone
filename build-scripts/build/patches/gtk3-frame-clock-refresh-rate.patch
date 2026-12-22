@@ -1,0 +1,60 @@
+Pace the frame clock at the monitor's refresh rate, not a fixed 60 Hz
+
+SONE patch for GTK 3.24.52, not from upstream. Related: GTK issue 8461.
+
+GTK 3 waits 16.667 ms between frames when the display server gives it no frame
+timing: on X11 when the window manager lacks _NET_WM_FRAME_DRAWN (KWin), and on
+Wayland when the window is drawn with GL (WebKitGTK's GPU path). Fill in the
+frame's refresh interval from the monitor instead; timing the server does send
+still replaces it.
+
+--- a/gdk/wayland/gdkwindow-wayland.c
++++ b/gdk/wayland/gdkwindow-wayland.c
+@@ -653,12 +653,24 @@
+                              GdkWindow     *window)
+ {
+   GdkFrameTimings *timings = gdk_frame_clock_get_current_timings (clock);
++  GdkWindowImplWayland *impl;
+   gint64 presentation_time;
+   gint64 refresh_interval;
+ 
+   if (window->update_freeze_count > 0)
+     return;
+ 
++  /* Paces the clock when no frame callback is requested, as with GL drawing */
++  impl = GDK_WINDOW_IMPL_WAYLAND (window->impl);
++  if (timings->refresh_interval == 0 && impl->display_server.outputs)
++    {
++      int refresh_rate =
++        _gdk_wayland_screen_get_output_refresh_rate (GDK_WAYLAND_DISPLAY (gdk_window_get_display (window))->screen,
++                                                     impl->display_server.outputs->data);
++      if (refresh_rate > 0)
++        timings->refresh_interval = G_GINT64_CONSTANT(1000000000) / refresh_rate;
++    }
++
+   gdk_frame_clock_get_refresh_info (clock,
+                                     timings->frame_time,
+                                     &refresh_interval, &presentation_time);
+--- a/gdk/x11/gdkwindow-x11.c
++++ b/gdk/x11/gdkwindow-x11.c
+@@ -992,6 +992,20 @@
+ on_frame_clock_before_paint (GdkFrameClock *clock,
+                              GdkWindow     *window)
+ {
++  GdkFrameTimings *timings = gdk_frame_clock_get_current_timings (clock);
++
++  /* Paces the clock when the window manager sends no _NET_WM_FRAME_TIMINGS */
++  if (timings->refresh_interval == 0)
++    {
++      GdkMonitor *monitor =
++        gdk_display_get_monitor_at_point (gdk_window_get_display (window),
++                                          window->x + window->width / 2,
++                                          window->y + window->height / 2);
++      int refresh_rate = monitor ? gdk_monitor_get_refresh_rate (monitor) : 0;
++      if (refresh_rate > 0)
++        timings->refresh_interval = G_GINT64_CONSTANT(1000000000) / refresh_rate;
++    }
++
+   gdk_x11_window_predict_presentation_time (window);
+   gdk_x11_window_begin_frame (window, FALSE);
+ }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Usage: ./build-scripts/build/webkit.sh [--force] [--yes]
-# Builds the AppImage's webkit2gtk-4.1: Arch's PKGBUILD plus the WebKit bug
-# 324546 backport (build-scripts/build/patches/), in the same pinned Arch image
-# and archive date as appimage.sh. Caches the package outside git and pins its
-# sha256 in appimage-pins.env. Takes about 20 minutes on 16 jobs.
+# Builds the AppImage's webkit2gtk-4.1: Arch's PKGBUILD plus the backports of
+# WebKit bugs 324546 and 199376 (build-scripts/build/patches/), in the same
+# pinned Arch image and archive date as appimage.sh. Caches the package outside
+# git and pins its sha256 in appimage-pins.env. Takes about 20 minutes on 16 jobs.
 #
 # Env: SONE_WEBKIT_CACHE (default ~/.cache/sone-build/webkit),
 #      SONE_WEBKIT_JOBS (default 16), SONE_WEBKIT_MEMORY (default 44g).
@@ -23,7 +23,7 @@ export DOCKER_BUILDKIT=1
 IMAGE="sone-webkit-builder"
 PINS="build-scripts/build/appimage-pins.env"
 RECIPE="build-scripts/build/webkit"
-PATCH="build-scripts/build/patches/webkitgtk-324546-gtk3-damage.patch"
+PATCHES=(build-scripts/build/patches/webkitgtk-*.patch)
 CACHE="${SONE_WEBKIT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/sone-build/webkit}"
 JOBS="${SONE_WEBKIT_JOBS:-16}"
 MEMORY="${SONE_WEBKIT_MEMORY:-44g}"
@@ -49,7 +49,7 @@ docker build --build-arg "ARCH_IMAGE_DIGEST=$ARCH_IMAGE_DIGEST" \
 mkdir -p "$CACHE"/{src,ccache,pkg}
 rm -rf "$CACHE/work"
 mkdir -p "$CACHE/work/startdir" "$CACHE/work/out"
-cp "$RECIPE/PKGBUILD" "$PATCH" "$CACHE/work/startdir/"
+cp "$RECIPE/PKGBUILD" "${PATCHES[@]}" "$CACHE/work/startdir/"
 cp -r "$RECIPE/keys" "$CACHE/work/keys"
 
 START=$(date +%s)
