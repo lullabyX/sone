@@ -1,3 +1,5 @@
+import { configure, getConfig } from "@testing-library/react";
+
 /**
  * Vitest global setup.
  *
@@ -33,3 +35,16 @@ if (
     writable: true,
   });
 }
+
+// On a slow runner React can commit the DOM and run its effects in a later
+// task. Let those effects run before waitFor/findBy return.
+const realSetImmediate = globalThis.setImmediate;
+const { asyncWrapper } = getConfig();
+configure({
+  asyncWrapper: (cb) =>
+    asyncWrapper(async () => {
+      const result = await cb();
+      await new Promise((resolve) => realSetImmediate(resolve));
+      return result;
+    }),
+});
