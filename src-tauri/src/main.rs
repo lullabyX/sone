@@ -262,6 +262,11 @@ fn main() {
                 "GST_PLUGIN_FEATURE_RANK",
                 gst_feature_rank_choice(existing.as_deref()),
             );
+            // Read by the AppImage's patched WebKitGTK, whose timer otherwise
+            // follows the monitor: every extra frame here is painted on the CPU.
+            if std::env::var_os("SONE_VBLANK_TIMER_MAX_FPS").is_none() {
+                std::env::set_var("SONE_VBLANK_TIMER_MAX_FPS", "60");
+            }
         }
 
         // libsoup3 over HTTP/2 can hang forever on a connection the CDN dropped

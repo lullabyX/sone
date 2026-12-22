@@ -649,7 +649,7 @@ impl AppState {
 }
 
 #[cfg(target_os = "linux")]
-mod webkit_zoom;
+mod webkit_features;
 #[cfg(target_os = "linux")]
 mod webview_proxy_auth;
 
@@ -685,8 +685,10 @@ pub fn run() {
             // event loop turns, so ahead of the page's first style pass.
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.with_webview(|webview| {
-                    webkit_zoom::disable_evaluation_time_zoom(&webview.inner());
+                let gpu = render_mode::launch_info()
+                    .is_some_and(|i| i.resolution.path == render_mode::EffectivePath::Gpu);
+                let _ = window.with_webview(move |webview| {
+                    webkit_features::apply(&webview.inner(), gpu);
                 });
             }
             // Single-instance: focus existing window if launched again
