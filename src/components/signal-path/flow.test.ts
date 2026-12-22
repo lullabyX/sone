@@ -108,4 +108,20 @@ describe("signalSummary", () => {
     );
     expect(s.verdict).toBe("pristine");
   });
+
+  it("shows the source quality as a readable label", () => {
+    const s = signalSummary(
+      shared(96000),
+      {
+        url: "",
+        codec: "flac",
+        bitDepth: 24,
+        sampleRate: 96000,
+        audioQuality: "HI_RES_LOSSLESS",
+      },
+      null,
+    );
+    expect(s.sourceQuality).toBe("HI-RES LOSSLESS");
+    expect(s.nodes[0].tertiary).toBe("HI-RES LOSSLESS");
+  });
 });

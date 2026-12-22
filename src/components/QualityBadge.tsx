@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { useAtomValue } from "jotai";
 import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
+import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 interface QualityBadgeProps {
   onClick?: () => void;
@@ -12,11 +13,14 @@ const QualityBadge = memo(function QualityBadge({
   const currentTrack = useAtomValue(currentTrackAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
 
-  const quality = streamInfo?.audioQuality || currentTrack?.audioQuality;
-  if (!quality) return null;
+  const badge = getAudioQualityBadge(
+    streamInfo?.audioQuality || currentTrack?.audioQuality,
+  );
+  if (!badge) return null;
 
-  const isMax = quality === "HI_RES_LOSSLESS" || quality === "HI_RES";
-  const isHiFi = quality === "LOSSLESS";
+  const { label } = badge;
+  const isMax = badge.tier === "max";
+  const isHiFi = badge.tier === "hifi";
 
   const parts: string[] = [];
   if (streamInfo?.bitDepth) parts.push(`${streamInfo.bitDepth}-BIT`);
@@ -30,8 +34,6 @@ const QualityBadge = memo(function QualityBadge({
   }
   if (streamInfo?.codec) parts.push(streamInfo.codec);
   const detail = parts.join(" ");
-
-  const label = isMax ? "HI-RES LOSSLESS" : isHiFi ? "LOSSLESS" : "HIGH";
 
   const content = (
     <>

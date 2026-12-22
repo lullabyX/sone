@@ -88,13 +88,13 @@ describe("getAudioQualityBadge", () => {
     });
   });
 
-  it("maps everything else to the high tier", () => {
+  it("maps HIGH and LOW to the high tier with their own wording", () => {
     expect(getAudioQualityBadge("HIGH")).toEqual({
       label: "HIGH",
       tier: "high",
     });
     expect(getAudioQualityBadge("LOW")).toEqual({
-      label: "HIGH",
+      label: "LOW",
       tier: "high",
     });
   });
