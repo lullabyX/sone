@@ -1,0 +1,30 @@
+Don't crash when the accessibility bus can't be reached
+
+SONE patch for at-spi2-core 2.62.2, not from upstream.
+
+When connecting to the bus fails, atk_bridge_adaptor_init clears its global data
+but leaves the AtkSocket embed hook installed. WebKitGTK embeds the page's
+accessibility tree through that hook, which then dereferences NULL. Skip the
+hooks without a bus, as get_plug_id already does.
+
+--- a/atk-adaptor/bridge.c
++++ b/atk-adaptor/bridge.c
+@@ -543,7 +543,7 @@
+ 
+   set = atk_state_set_new ();
+ 
+-  if (!socket->embedded_plug_id)
++  if (!socket->embedded_plug_id || !spi_global_app_data || !spi_global_app_data->bus)
+     return set;
+ 
+   child_name = g_strdup (socket->embedded_plug_id);
+@@ -591,6 +591,9 @@
+ static void
+ socket_embed_hook (AtkSocket *socket, const gchar *plug_id)
+ {
++  if (!spi_global_app_data || !spi_global_app_data->bus)
++    return;
++
+   g_return_if_fail (spi_global_register != NULL);
+ 
+   AtkObject *accessible = ATK_OBJECT (socket);
