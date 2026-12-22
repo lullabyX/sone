@@ -308,3 +308,15 @@ export function signalHeadline(
     return "Bit-perfect mode off — pipeline at unity, not guaranteed";
   return "Pipeline pass-through";
 }
+
+/** Output mode, bit-perfect and route, in the words the app's menus use. */
+export function outputModeFacts(sp: SignalPath | null | undefined): string[] {
+  if (!sp?.backend) return [];
+  const isDirectAlsa = sp.backend === "DirectAlsa";
+  const route = isDirectAlsa ? "ALSA direct" : sp.osMixer?.server;
+  return [
+    sp.exclusiveMode ? "Exclusive" : "Normal",
+    sp.bitPerfect ? "Bit-perfect" : null,
+    route ?? null,
+  ].filter((f): f is string => !!f);
+}
