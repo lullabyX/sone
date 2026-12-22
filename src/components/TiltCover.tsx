@@ -22,6 +22,17 @@ const GLARE_TAU_MS = 120;
 const EDGE = 0.15;
 const MARGIN_FRAC = 0.12; // canvas overhang per side (perspective-expanded quad)
 const SUPERSAMPLE = 2; // render backing at 2x then downscale → crisp texture
+// Past this the fill cost halves the frame rate on integrated GPUs (fullscreen
+// player at 4K), so bigger covers get less supersampling, never below native.
+const MAX_SUPERSAMPLED_PX = 2232;
+
+/** Canvas backing size for a square of `cssSide` CSS px. */
+export function tiltCanvasPx(cssSide: number, dpr: number): number {
+  const native = cssSide * dpr;
+  return Math.ceil(
+    Math.max(native, Math.min(native * SUPERSAMPLE, MAX_SUPERSAMPLED_PX)),
+  );
+}
 
 const VS = `#version 300 es
 in vec2 aPos;
@@ -109,7 +120,8 @@ interface GlState {
 
 function initGl(canvas: HTMLCanvasElement): GlState | null {
   const gl = canvas.getContext("webgl2", {
-    antialias: true,
+    antialias: false, // the shader smooths the cover edge; MSAA only costs fill
+    depth: false,
     premultipliedAlpha: true,
   });
   if (!gl) return null;
@@ -312,8 +324,7 @@ export function TiltCover({
     // Margin holds the cover's perspective bulge so the tilted quad isn't clipped.
     const margin = Math.round(size * MARGIN_FRAC);
     const cssSide = size + 2 * margin;
-    const dpr = (window.devicePixelRatio || 1) * SUPERSAMPLE;
-    const px = Math.ceil(cssSide * dpr);
+    const px = tiltCanvasPx(cssSide, window.devicePixelRatio || 1);
     if (canvas.width !== px || canvas.height !== px) {
       canvas.width = px;
       canvas.height = px;
