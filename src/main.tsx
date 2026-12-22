@@ -1,4 +1,5 @@
 import ReactDOM from "react-dom/client";
+import "@fontsource-variable/inter";
 import App from "./App";
 import { bootstrapThemeFile } from "./lib/themeFile";
 import { trackWindowFocus } from "./lib/windowFocus";
