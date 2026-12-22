@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import ReactDOM from "react-dom/client";
 import "./miniplayer.css";
 import MiniPlayer from "./components/MiniPlayer";
