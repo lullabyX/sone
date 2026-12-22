@@ -22,6 +22,7 @@ import PageContainer from "./PageContainer";
 import { ProfilePageSkeleton } from "./PageSkeleton";
 import ProfileEditModal from "./ProfileEditModal";
 import SocialLinks from "./SocialLinks";
+import { cardScrollRef } from "../lib/containerColumns";
 
 /**
  * Pick the hero photo href from a profile's pictureFiles. The backend sorts
@@ -159,7 +160,7 @@ function PlaylistsSection({
         </div>
       </div>
 
-      <div className="card-scroll">
+      <div className="card-scroll" ref={cardScrollRef}>
         <div
           ref={scrollRef}
           onScroll={handleScroll}

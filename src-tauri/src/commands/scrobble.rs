@@ -46,6 +46,12 @@ pub async fn notify_track_started(
     state: State<'_, AppState>,
     payload: TrackStartedPayload,
 ) -> Result<(), SoneError> {
+    if state
+        .private_session
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     let source = match (payload.source_type, payload.source_id) {
         (Some(t), Some(id)) => Some((t, id)),
         _ => None,
@@ -75,6 +81,12 @@ pub async fn notify_track_started(
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_paused(state: State<'_, AppState>) -> Result<(), SoneError> {
+    if state
+        .private_session
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     state.tidal_reporter.on_pause().await;
     state.scrobble_manager.on_pause().await;
     Ok(())
@@ -82,6 +94,12 @@ pub async fn notify_track_paused(state: State<'_, AppState>) -> Result<(), SoneE
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_resumed(state: State<'_, AppState>) -> Result<(), SoneError> {
+    if state
+        .private_session
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     state.tidal_reporter.on_resume().await;
     state.scrobble_manager.on_resume().await;
     Ok(())
@@ -89,6 +107,12 @@ pub async fn notify_track_resumed(state: State<'_, AppState>) -> Result<(), Sone
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_seeked(state: State<'_, AppState>) -> Result<(), SoneError> {
+    if state
+        .private_session
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     state.tidal_reporter.on_seek().await;
     state.scrobble_manager.on_seek().await;
     Ok(())
@@ -96,6 +120,12 @@ pub async fn notify_track_seeked(state: State<'_, AppState>) -> Result<(), SoneE
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_stopped(state: State<'_, AppState>) -> Result<(), SoneError> {
+    if state
+        .private_session
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     state.tidal_reporter.on_track_stopped().await;
     state.scrobble_manager.on_track_stopped().await;
     Ok(())

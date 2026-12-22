@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getPlaylistRecommendations } from "../../api/tidal";
 import { useTvPlaylistAdd } from "./tvPlaylistAdd";
-import { playlistRevision } from "./tvPlaylistEdits";
+import { playlistRevision } from "../../lib/playlistEdits";
 import { mkTrack, mockInvoke, renderTvHook, setupTvTest } from "./tvTestUtils";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

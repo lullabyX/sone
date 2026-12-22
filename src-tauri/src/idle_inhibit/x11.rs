@@ -92,3 +92,11 @@ fn run(stop_rx: Receiver<()>) -> Result<(), Box<dyn std::error::Error>> {
     log::info!("X11 screensaver/DPMS inhibition released");
     Ok(())
 }
+
+/// Resets the X server's idle time, as a key press would. KDE on X11 reads it.
+pub fn reset_idle() -> bool {
+    let Ok((conn, _)) = x11rb::connect(None) else {
+        return false;
+    };
+    conn.force_screen_saver(ScreenSaver::RESET).is_ok() && conn.flush().is_ok()
+}

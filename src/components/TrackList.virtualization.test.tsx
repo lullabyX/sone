@@ -219,4 +219,41 @@ describe("TrackList virtualization", () => {
 
     scroller.remove();
   });
+
+  // Layout's content box stretches to the viewport on short pages, so it
+  // doesn't resize when the page above the list does; the page root does.
+  it("watches the page root for size changes, not the stretched content box", () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const scroller = document.createElement("div");
+    const content = document.createElement("div");
+    const pageRoot = document.createElement("div");
+    content.appendChild(pageRoot);
+    scroller.appendChild(content);
+    document.body.appendChild(scroller);
+    fakeViewport(scroller, 480);
+
+    const tracks = Array.from({ length: 50 }, (_, i) => track(i + 1));
+    render(
+      <Provider store={createStore()}>
+        <PageScrollProvider element={scroller} content={content}>
+          <TrackList tracks={tracks} onPlay={vi.fn()} showCover virtualize />
+        </PageScrollProvider>
+      </Provider>,
+    );
+
+    expect(observed).toContain(pageRoot);
+    expect(observed).not.toContain(content);
+
+    scroller.remove();
+  });
 });

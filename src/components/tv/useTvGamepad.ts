@@ -12,6 +12,9 @@ import {
 
 const TV_PAD_REPEAT_DELAY_MS = 400;
 const TV_PAD_REPEAT_MS = 110;
+// The desktop never sees gamepad input, so its idle timer would blank the
+// screen mid-navigation; report presses as activity, at most this often.
+const TV_PAD_ACTIVITY_MS = 10_000;
 const REPEATS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -35,6 +38,7 @@ export function useTvGamepad(enabled: boolean): void {
     if (!enabled || typeof navigator.getGamepads !== "function") return;
     let frame: number | null = null;
     let face: FaceButtons | null = null;
+    let activityAt = -Infinity;
     Promise.resolve()
       .then(() => invoke<unknown>("get_webkit_version"))
       .then(faceButtons, () => STANDARD_FACE_BUTTONS)
@@ -57,6 +61,12 @@ export function useTvGamepad(enabled: boolean): void {
       const { down, up } = padKeys(held.current, next);
       held.current = next;
       const now = performance.now();
+      if (next.size > 0 && now - activityAt >= TV_PAD_ACTIVITY_MS) {
+        activityAt = now;
+        Promise.resolve()
+          .then(() => invoke("report_user_activity"))
+          .catch(() => {});
+      }
       for (const key of up) {
         repeatAt.current.delete(key);
         dispatchTvKey("keyup", key);

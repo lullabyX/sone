@@ -17,7 +17,10 @@ import { allPlaylistsAtom } from "../../atoms/playlists";
 import type { Playlist, Track } from "../../types";
 import TvTrackListScreen from "./TvTrackListScreen";
 import { TvScreenContext, type TvNav } from "./TvNavContext";
-import { markPlaylistChanged, queuePlaylistEdit } from "./tvPlaylistEdits";
+import {
+  markPlaylistChanged,
+  queuePlaylistEdit,
+} from "../../lib/playlistEdits";
 import { menuForElement } from "./tvMenu";
 import {
   deferred,
@@ -61,6 +64,11 @@ const rowFor = (title: string) =>
   screen.getByText(title).closest(".tv-track-row") as HTMLElement;
 const rowMore = (title: string) =>
   within(rowFor(title)).getByRole("button", { name: "More options" });
+/** The row menu's "Remove from this playlist" entry, last opened. */
+const removeExtra = (nav: TvNav) =>
+  vi
+    .mocked(nav.trackMenu)
+    .mock.lastCall![1]!.find((i) => i.label === "Remove from this playlist")!;
 
 const album = (tracks: Track[]) => ({
   page: { album: { id: 5, title: "LP", cover: "c" }, tracks },
@@ -450,7 +458,7 @@ it("after a removal focus lands on the row that took its place, past a blocked r
   );
   await screen.findByText("T2");
   fireEvent.click(rowMore("T2"));
-  await act(() => vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!());
+  await act(() => removeExtra(nav).onSelect!());
   await waitFor(() => expect(document.activeElement).toBe(rowButton("T3")));
 });
 
@@ -812,7 +820,7 @@ describe("recommendations", () => {
     );
     await screen.findByText("T500");
     fireEvent.click(rowMore("T2"));
-    act(() => void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!());
+    act(() => void removeExtra(nav).onSelect!());
     await act(async () => {});
     const adding = addEntry(nav, "T500")!.onSelect!();
     await act(async () => {});
@@ -881,10 +889,7 @@ describe("recommendations", () => {
     expect(screen.queryByText("This playlist changed — reloading")).toBeNull();
     expect(screen.getByText(/\b251 Tracks\b/)).toBeTruthy();
     fireEvent.click(rowMore("T250"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(invoke).toHaveBeenCalledWith(
       "remove_track_from_playlist",
       removal(250),
@@ -1000,10 +1005,7 @@ describe("recommendations", () => {
     api.getPlaylistTracksPage.mockReturnValueOnce(page.promise);
     await act(async () => markPlaylistChanged("p"));
     fireEvent.click(rowMore("T2"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(
       vi
         .mocked(invoke)
@@ -1013,10 +1015,7 @@ describe("recommendations", () => {
     await act(async () => page.resolve({ items: [t2], totalNumberOfItems: 1 }));
     await waitFor(() => expect(screen.queryByText("T1")).toBeNull());
     fireEvent.click(rowMore("T2"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(invoke).toHaveBeenCalledWith(
       "remove_track_from_playlist",
       removal(2),
@@ -1035,10 +1034,7 @@ describe("recommendations", () => {
       await queuePlaylistEdit("p", async () => {}, { details: true });
     });
     fireEvent.click(rowMore("T2"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(invoke).toHaveBeenCalledWith(
       "remove_track_from_playlist",
       removal(2),
@@ -1347,7 +1343,7 @@ describe("playlist removals", () => {
     await screen.findByText("T2");
     const removeEntry = (title: string) => {
       fireEvent.click(rowMore(title));
-      return vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+      return removeExtra(nav);
     };
     const [rb, rc] = [removeEntry("T2"), removeEntry("T3")];
     act(() => {
@@ -1373,7 +1369,7 @@ describe("playlist removals", () => {
       await screen.findByText("T2");
       const removeEntry = (title: string) => {
         fireEvent.click(rowMore(title));
-        return vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+        return removeExtra(nav);
       };
       const [rb, rc] = [removeEntry("T2"), removeEntry("T3")];
       act(() => {
@@ -1415,7 +1411,7 @@ describe("playlist removals", () => {
     const sortMenu = vi.mocked(nav.openMenu).mock.lastCall![0];
     fireEvent.click(rowMore("T2"));
     act(() => {
-      void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!();
+      void removeExtra(nav).onSelect!();
     });
     await act(async () => {
       await sortMenu.items.find((i) => i.label === "Title")!.onSelect!();
@@ -1467,7 +1463,7 @@ describe("playlist removals", () => {
             .closest(".tv-track-row") as HTMLElement,
         ).getByRole("button", { name: "More options" }),
       );
-      return vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+      return removeExtra(nav);
     };
     const serverHas = (tracks: Track[]) => {
       api.getPlaylistDetails.mockResolvedValue({
@@ -1562,7 +1558,7 @@ describe("playlist removals", () => {
       await screen.findByText("T2");
       const [rb, rc] = [rowMore("T2"), rowMore("T3")].map((m) => {
         fireEvent.click(m);
-        return vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+        return removeExtra(nav);
       });
       act(() => {
         void rb.onSelect!();
@@ -1582,9 +1578,7 @@ describe("playlist removals", () => {
       expect(loads()).toBe(2);
       expect(screen.queryByText("T3")).toBeNull();
       fireEvent.click(rowMore("T4"));
-      act(
-        () => void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-      );
+      act(() => void removeExtra(nav).onSelect!());
       await act(async () => {});
       expect(removeCalls()).toEqual([removal(2), removal(3), removal(4)]);
     });
@@ -1659,7 +1653,7 @@ describe("playlist removals", () => {
     await screen.findByText("T25");
     fireEvent.click(rowMore("T2"));
     act(() => {
-      void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!();
+      void removeExtra(nav).onSelect!();
     });
     act(() => rowButton("T25").focus());
     expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(1);
@@ -1703,7 +1697,7 @@ describe("sorting", () => {
     fireEvent.click(rowMore("T1"));
     expect(
       vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-    ).toEqual(["Remove from this playlist"]);
+    ).toEqual(["Select", "Remove from this playlist"]);
     fireEvent.click(screen.getByRole("button", { name: /Sort/ }));
     const spec = vi.mocked(nav.openMenu).mock.lastCall![0];
     expect(spec.items.map((i) => i.label)).toContain("Date added");
@@ -1727,7 +1721,7 @@ describe("sorting", () => {
       "Title",
     );
     fireEvent.click(rowMore("T2"));
-    const remove = vi.mocked(nav.trackMenu).mock.lastCall![1]![0];
+    const remove = removeExtra(nav);
     expect(remove.label).toBe("Remove from this playlist");
     await act(async () => void remove.onSelect!());
     expect(invoke).toHaveBeenCalledWith(
@@ -1778,7 +1772,7 @@ describe("sorting", () => {
       fireEvent.click(rowMore("T1"));
       expect(
         vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-      ).toEqual(["Remove from this playlist"]);
+      ).toEqual(["Select", "Remove from this playlist"]);
     });
   });
 
@@ -1805,10 +1799,7 @@ describe("sorting", () => {
       expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(2),
     );
     fireEvent.click(rowMore("T1"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(removalsSent()).toEqual([removal(1)]);
     api.getPlaylistTracksPage.mockResolvedValue({
       items: [t2],
@@ -1821,10 +1812,7 @@ describe("sorting", () => {
     );
     await waitFor(() => expect(screen.queryByText("T1")).toBeNull());
     fireEvent.click(rowMore("T2"));
-    await act(
-      async () =>
-        void vi.mocked(nav.trackMenu).mock.lastCall![1]![0].onSelect!(),
-    );
+    await act(async () => void removeExtra(nav).onSelect!());
     expect(removalsSent()).toEqual([removal(1), removal(2)]);
   });
 

@@ -7,6 +7,7 @@ import {
   getArtistAlbumSubtitle,
 } from "../utils/itemHelpers";
 import { useMediaPlay } from "../hooks/useMediaPlay";
+import { cardScrollRef } from "../lib/containerColumns";
 
 interface SectionData {
   title: string;
@@ -123,7 +124,7 @@ export default function CardScrollSection({
         </div>
       </div>
 
-      <div className="card-scroll">
+      <div className="card-scroll" ref={cardScrollRef}>
         <div
           ref={scrollRef}
           onScroll={handleScroll}

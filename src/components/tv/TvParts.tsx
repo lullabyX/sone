@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import {
+  Check,
   ChevronRight,
   Compass,
   FolderOpen,
@@ -434,6 +435,8 @@ export function TvTrackRow({
   position,
   number,
   blockedNoMenu,
+  selected,
+  menu: menuOverride,
   onSelect,
 }: {
   track: Track;
@@ -452,6 +455,10 @@ export function TvTrackRow({
   /** A row filtered out by the content settings gets no action menu
    *  (the desktop track lists' rule; Now Playing rows keep theirs). */
   blockedNoMenu?: boolean;
+  /** Ticked in a selection: a check in place of the number. */
+  selected?: boolean;
+  /** Replaces the row's own menu (a selection's actions), blocked or not. */
+  menu?: () => TvMenuSpec;
   onSelect: () => void;
 }) {
   const nav = useTvNav();
@@ -463,11 +470,14 @@ export function TvTrackRow({
   // explicit / AI content settings.
   const blocked = isContentBlocked(track, contentPrefs);
   const unavailable = isTrackUnavailable(track) || blocked;
-  const hasMenu = !(blockedNoMenu && blocked);
-  const menu = () => nav.trackMenu(track, menuExtra);
+  const hasMenu = !!menuOverride || !(blockedNoMenu && blocked);
+  const menu = menuOverride ?? (() => nav.trackMenu(track, menuExtra));
   return (
     <div
-      className="tv-track-row flex items-center gap-[0.4rem]"
+      className={`tv-track-row flex items-center gap-[0.4rem]${
+        selected ? " rounded-[0.6rem] bg-th-accent/10" : ""
+      }`}
+      data-selected={selected || undefined}
       data-tv-row-id={rowId}
       data-tv-index={position ?? index}
     >
@@ -483,7 +493,14 @@ export function TvTrackRow({
         }`}
       >
         <span className="w-[1.6rem] shrink-0 text-right text-[0.75rem] text-th-text-muted tabular-nums">
-          {isCurrent ? (
+          {selected ? (
+            <span
+              aria-label="Selected"
+              className="inline-flex items-center justify-center w-[1.1rem] h-[1.1rem] rounded-[0.25rem] bg-th-accent text-black align-middle"
+            >
+              <Check className="w-[0.8rem] h-[0.8rem]" strokeWidth={3} />
+            </span>
+          ) : isCurrent ? (
             <PlayingBars playing={playing} />
           ) : (
             (number ?? index + 1)

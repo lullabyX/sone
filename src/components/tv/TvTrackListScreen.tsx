@@ -15,6 +15,7 @@ import {
   ArrowUpDown,
   Heart,
   Info,
+  ListChecks,
   ListFilter,
   ListPlus,
   ListX,
@@ -43,7 +44,16 @@ import {
 } from "../../atoms/favorites";
 import { useFavorites } from "../../hooks/useFavorites";
 import { usePlaylistRecommendations } from "../../hooks/usePlaylistRecommendations";
-import { usePlaylists } from "../../hooks/usePlaylists";
+import { PlaylistEditError, usePlaylists } from "../../hooks/usePlaylists";
+import { songs } from "../../hooks/useSelectionActions";
+import { useContentPrefs } from "../../hooks/useContentPrefs";
+import {
+  clear as clearSelection,
+  isSelectable,
+  rowKeys,
+  toggle,
+  type Selection,
+} from "../../lib/trackSelection";
 import { useToast } from "../../contexts/ToastContext";
 import {
   ARTIST_TRACKS_PAGE_SIZE,
@@ -66,16 +76,21 @@ import { TvScreenContext, useTvInitialFocus, useTvNav } from "./TvNavContext";
 import TidalImage, { fetchCachedImageUrl } from "../TidalImage";
 import { TvButton, TvError, TvSpinner, TvTrackRow } from "./TvParts";
 import { groupByVolume, type TvView } from "./tvItems";
-import { artistsMenu, tvMenuRef, type TvMenuArtist } from "./tvMenu";
+import {
+  artistsMenu,
+  confirmMenu,
+  tvMenuRef,
+  type TvMenuArtist,
+  type TvMenuItem,
+} from "./tvMenu";
 import { useTvPlaylistAdd } from "./tvPlaylistAdd";
 import {
   playlistBusy,
   playlistRevision,
   playlistSettled,
-  queuePlaylistEdit,
   usePlaylistBusy,
   usePlaylistRevision,
-} from "./tvPlaylistEdits";
+} from "../../lib/playlistEdits";
 import { useTvGrowOnFocus } from "./useTvGrowOnFocus";
 import { useTvLoader } from "./useTvLoader";
 import { useTvPaged } from "./useTvPaged";
@@ -95,6 +110,29 @@ const COVER_SIZE_DESCRIBED = "min(100cqw, 100cqh - 19rem)";
 const LONG_DESCRIPTION = 120;
 
 const PLAYLIST_CHANGED = "This playlist changed — reloading";
+
+const BACK_KEYS = new Set(["Escape", "BrowserBack", "GoBack", "Backspace"]);
+
+function isTextField(el: EventTarget): boolean {
+  return (
+    el instanceof HTMLElement &&
+    (el.isContentEditable ||
+      el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA")
+  );
+}
+
+/** A remote key named on the selection banner. */
+function KeyHint({ k, label }: { k: string; label: string }) {
+  return (
+    <span className="flex items-center gap-[0.35rem]">
+      <span className="inline-flex items-center justify-center w-[1.4rem] h-[1.4rem] rounded-full bg-th-button text-[0.75rem] font-bold text-th-text-primary">
+        {k}
+      </span>
+      {label}
+    </span>
+  );
+}
 
 function descriptionParagraphs(s: string): string[] {
   return s
@@ -142,7 +180,7 @@ interface TrackListSpec {
   albumMode?: boolean;
   /** The stored sort the rows were loaded in (null: the list's own order). */
   sort?: SortOrder | null;
-  /** The playlist's revision (tvPlaylistEdits) the rows were loaded at. */
+  /** The playlist's revision (playlistEdits) the rows were loaded at. */
   revision?: number;
 }
 
@@ -497,14 +535,14 @@ function TrackListPage({
 }) {
   const nav = useTvNav();
   const fav = useFavorites();
-  const { removeTrackFromPlaylist } = usePlaylists();
+  const { removeTrackFromPlaylist, removePlaylistEntries } = usePlaylists();
   const { addOrOffer } = useTvPlaylistAdd(nav.openMenu);
   const listRef = useRef<HTMLDivElement>(null);
   const recsRef = useRef<HTMLElement>(null);
   const sideRef = useRef<HTMLElement>(null);
   const { showToast } = useToast();
   const { active } = useContext(TvScreenContext);
-  // A playlist's writes are shared by every page and menu (tvPlaylistEdits).
+  // A playlist's writes are shared by every page and menu (playlistEdits).
   // Removals go out one at a time, each naming its entry by its own id. The
   // rows match the server while its revision is the
   // one they loaded at plus this page's own removals: any other write (from
@@ -583,6 +621,33 @@ function TrackListPage({
           : paged.items,
     [paged.items, spec.include, spec.dedupe],
   );
+  // Select mode: A ticks rows instead of playing them, the Menu key acts on
+  // every ticked one, Back ends it. It also ends when the screen is left.
+  const contentPrefs = useContentPrefs();
+  const canSelect = (t: Track) => isSelectable(t, contentPrefs);
+  const [selection, setSelection] = useState<Selection>(clearSelection);
+  const keys = useMemo(() => rowKeys(rows), [rows]);
+  const picked = useMemo(
+    () => rows.filter((_, i) => selection.byKey.has(keys[i])),
+    [rows, keys, selection],
+  );
+  const selecting = picked.length > 0;
+  const [wasActive, setWasActive] = useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    if (!active && selection.order.length > 0) setSelection(clearSelection());
+  }
+  const tick = (key: string, track: Track) =>
+    setSelection((s) => toggle(s, key, track, canSelect));
+  // On the whole screen, so Back from the side panel ends selecting too.
+  // Menus and prompts render outside it.
+  const onScreenKeyDown = (e: React.KeyboardEvent) => {
+    if (!selecting || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!BACK_KEYS.has(e.key)) return;
+    if (e.key === "Backspace" && isTextField(e.target)) return;
+    e.preventDefault();
+    if (!e.repeat) setSelection(clearSelection());
+  };
   // A filter needs every page: it loads the rest and keeps loading after a
   // retry or a re-sort while it is on.
   const [query, setQuery] = useState("");
@@ -605,6 +670,11 @@ function TrackListPage({
     });
     return q ? all.filter(({ track }) => matchesTrack(track, q)) : all;
   }, [rows, query]);
+  // Selected rows the filter hides; the banner names them.
+  const hiddenByFilter = filtering
+    ? picked.length -
+      listed.filter(({ pos }) => selection.byKey.has(keys[pos])).length
+    : 0;
   // A multi-disc album lists each disc under its own heading, numbered from
   // 1; `start` is the flat position of the disc's first row.
   const discs = useMemo(() => {
@@ -860,9 +930,7 @@ function TrackListPage({
     const idx = paged.remove(track);
     if (idx < 0) return;
     setCountDelta((d) => d - 1);
-    queuePlaylistEdit(uuid, () => removeTrackFromPlaylist(uuid, track), {
-      positional: true,
-    }).then(
+    removeTrackFromPlaylist(uuid, track, { positional: true }).then(
       (sent) => {
         if (sent) showToast(`Removed "${track.title}" from playlist`);
       },
@@ -874,6 +942,76 @@ function TrackListPage({
     // This page's own removal: its rows already show it.
     rowsRevision.current = playlistRevision(uuid);
     refocusRowAt(idx);
+  };
+  const loadedItems = useRef(paged.items);
+  useLayoutEffect(() => {
+    loadedItems.current = paged.items;
+  });
+  // Entries are named by their own ids, so rows reloaded since the menu
+  // opened are still found.
+  const removeSelected = (entryIds: Set<string>) => {
+    if (!uuid) return;
+    if (outdated()) {
+      reloadChanged();
+      return;
+    }
+    const items = loadedItems.current;
+    const tracks = items.filter((t) => t.itemUuid && entryIds.has(t.itemUuid));
+    setSelection(clearSelection());
+    if (tracks.length === 0) return;
+    const positions = tracks.map((t) => items.indexOf(t));
+    for (const t of tracks) paged.remove(t);
+    const n = tracks.length;
+    setCountDelta((d) => d - n);
+    removePlaylistEntries(uuid, tracks).then(
+      (removed) =>
+        showToast(
+          removed.length === n
+            ? `Removed ${songs(n)}`
+            : `Removed ${removed.length} of ${songs(n)}`,
+        ),
+      (err) => {
+        const landed = err instanceof PlaylistEditError ? err.removed : [];
+        showToast(
+          landed.length > 0
+            ? `Removed ${landed.length} of ${songs(n)}`
+            : `Couldn't remove ${songs(n)}`,
+          "error",
+        );
+        reload(keepRows.current);
+      },
+    );
+    rowsRevision.current = playlistRevision(uuid);
+    const at = lastRow.current?.at;
+    if (at !== undefined && positions.includes(at)) {
+      refocusRowAt(at - positions.filter((p) => p < at).length);
+    }
+  };
+  const selectionMenu = () => {
+    const extra: TvMenuItem[] = [];
+    const n = picked.length;
+    if (ownPlaylist) {
+      const entryIds = new Set(
+        picked.flatMap((t) => (t.itemUuid ? [t.itemUuid] : [])),
+      );
+      extra.push({
+        label: "Remove from this playlist",
+        icon: ListX,
+        submenu: () =>
+          confirmMenu({
+            title: `Remove ${songs(n)}?`,
+            confirmLabel: "Remove",
+            icon: ListX,
+            onConfirm: () => removeSelected(entryIds),
+          }),
+      });
+    }
+    extra.push({
+      label: "Stop selecting",
+      icon: X,
+      onSelect: () => setSelection(clearSelection()),
+    });
+    return nav.tracksMenu(picked, extra);
   };
   // Focus moves to the recommendation that took the added one's place (or
   // the new last one). The rows reload with the added track once it has
@@ -929,37 +1067,53 @@ function TrackListPage({
       sideRef.current?.querySelector<HTMLElement>('[aria-label="Play"]');
     if (next) focusElement(next);
   }, [showRecs, rows.length]);
-  // `position` is the row's flat index in the list, `number` the one shown.
+  // `position` is the row's flat index in the list, `number` the one shown,
+  // `at` its index in `rows`.
   const renderRow = (
     key: string,
     track: Track,
     position: number,
     number: number,
-  ) => (
-    <TvTrackRow
-      key={key}
-      rowId={String(track.id)}
-      track={track}
-      index={position}
-      position={position}
-      number={number}
-      entry={position === 0}
-      menuExtra={
-        ownPlaylist
-          ? [
-              {
-                label: "Remove from this playlist",
-                icon: ListX,
-                onSelect: () => removeFromPlaylist(track),
-              },
-            ]
-          : undefined
-      }
-      showCover={view.type !== "album"}
-      blockedNoMenu
-      onSelect={() => void nav.playSource(playable(), { startAt: track })}
-    />
-  );
+    at: number,
+  ) => {
+    const selKey = keys[at];
+    const extra: TvMenuItem[] = [];
+    if (canSelect(track)) {
+      extra.push({
+        label: "Select",
+        icon: ListChecks,
+        onSelect: () => tick(selKey, track),
+      });
+    }
+    if (ownPlaylist) {
+      extra.push({
+        label: "Remove from this playlist",
+        icon: ListX,
+        onSelect: () => removeFromPlaylist(track),
+      });
+    }
+    return (
+      <TvTrackRow
+        key={key}
+        rowId={String(track.id)}
+        track={track}
+        index={position}
+        position={position}
+        number={number}
+        entry={position === 0}
+        menuExtra={extra}
+        menu={selecting ? selectionMenu : undefined}
+        selected={selection.byKey.has(selKey)}
+        showCover={view.type !== "album"}
+        blockedNoMenu
+        onSelect={() =>
+          selecting
+            ? tick(selKey, track)
+            : void nav.playSource(playable(), { startAt: track })
+        }
+      />
+    );
+  };
 
   // A paged list's loaded rows are not the whole list, so it shows its
   // track count instead of a running time.
@@ -1045,7 +1199,7 @@ function TrackListPage({
   // is a side panel for the spatial navigation: Left from any track reaches
   // it (landing on the button used last), Right goes back to the tracks.
   return (
-    <div className="flex h-full">
+    <div className="flex h-full" onKeyDown={onScreenKeyDown}>
       <aside
         ref={(el) => {
           sideRef.current = el;
@@ -1193,120 +1347,148 @@ function TrackListPage({
           </div>
         </div>
       </aside>
-      <div
-        ref={listRef}
-        onFocus={(e) => noteRow(e.target)}
-        data-tv-remember
-        data-tv-scroll-root
-        data-tv-loading={paged.loadingMore || loadingAll || undefined}
-        className="tv-scroll flex-1 min-w-0 h-full overflow-y-auto pl-[0.5rem] pr-[2rem] pt-[2.5rem] pb-[3rem]"
-      >
-        {listed.length === 0 && !paged.hasMore ? (
-          <p className="px-[1rem] text-[0.85rem] text-th-text-muted">
-            {filtering ? `No tracks match “${query}”.` : "No tracks here yet."}
-          </p>
-        ) : shownDiscs ? (
-          shownDiscs.map(({ vol, tracks, start }) => (
-            // A disc's first row scrolls into view with its heading.
-            <section
-              key={vol}
-              className="[&>.tv-track-row:first-of-type_.tv-track]:scroll-mt-[3rem]"
-            >
-              <h2
-                className={`px-[1rem] pb-[0.5rem] text-[0.95rem] font-semibold text-th-text-secondary${
-                  start > 0 ? " pt-[1.5rem]" : ""
-                }`}
-              >
-                Volume {vol}
-              </h2>
-              {tracks
-                .slice(0, shown - start)
-                .map((track, n) =>
-                  renderRow(
-                    `${track.id}:${start + n}`,
-                    track,
-                    start + n,
-                    n + 1,
-                  ),
-                )}
-            </section>
-          ))
-        ) : (
-          listed
-            .slice(0, shown)
-            .map(({ track, pos, key }, i) => renderRow(key, track, i, pos + 1))
-        )}
-        {(paged.loadingMore || loadingAll) && (
-          <p className="px-[1rem] py-[1rem] text-[0.85rem] text-th-text-muted">
-            Loading…
-          </p>
-        )}
-        {paged.moreError && (
-          <div className="flex items-center gap-[1rem] px-[1rem] py-[1rem]">
-            <p className="text-[0.85rem] text-th-text-secondary">
-              Couldn't load more
-            </p>
-            <TvButton label="Try again" onClick={paged.retry} />
-          </div>
-        )}
-        {showRecs && (
-          <section ref={recsRef} className="mt-[2rem]">
-            <h2 className="px-[1rem] pb-[0.6rem] text-[1.1rem] font-bold text-th-text-primary">
-              Recommended tracks
-            </h2>
-            {recs.visible.map((track, i) => (
-              <TvTrackRow
-                key={`rec:${track.id}`}
-                track={track}
-                index={i}
-                position={rows.length + i}
-                menuExtra={
-                  ownPlaylist
-                    ? [
-                        {
-                          label: "Add to this playlist",
-                          icon: ListPlus,
-                          onSelect: () => addRecommendation(track, i),
-                        },
-                      ]
-                    : undefined
-                }
-                showCover
-                blockedNoMenu
-                onSelect={() =>
-                  void nav.playSource(
-                    {
-                      meta: {
-                        type: "playlist-recs",
-                        id: view.uuid,
-                        name: `${title}: Recommended`,
-                      },
-                      loaded: recs.visible,
-                    },
-                    { startAt: track },
-                  )
-                }
-              />
-            ))}
-            <div className="px-[1rem] pt-[1rem]">
-              <TvButton
-                label="Refresh"
-                icon={<RefreshCw className="w-[1rem] h-[1rem]" />}
-                onClick={refreshRecs}
-              />
-            </div>
-          </section>
-        )}
-        {/* Reachable when a page adds no shown rows, so focus never nears
-            the end again. */}
-        {paged.hasMore &&
-          !paged.loadingMore &&
-          !paged.moreError &&
-          !loadingAll && (
-            <div className="px-[1rem] py-[1rem]">
-              <TvButton label="Load more" onClick={loadMore} />
+      <div className="relative flex-1 min-w-0 h-full">
+        {/* Over the list's top padding, so neither focus nor scroll moves
+          when it shows. */}
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute top-0 left-[0.5rem] right-[2rem] z-10"
+        >
+          {selecting && (
+            <div className="flex h-[2.5rem] items-center gap-[1.2rem] bg-th-base px-[1rem] text-[0.75rem] text-th-text-secondary">
+              <span className="text-[0.85rem] font-bold text-th-accent">
+                {picked.length} selected
+              </span>
+              {hiddenByFilter > 0 && (
+                <span>{`· ${hiddenByFilter} hidden by filter`}</span>
+              )}
+              <KeyHint k="A" label="select/unselect" />
+              <KeyHint k="X" label="actions" />
+              <KeyHint k="B" label="done" />
             </div>
           )}
+        </div>
+        <div
+          ref={listRef}
+          onFocus={(e) => noteRow(e.target)}
+          data-tv-remember
+          data-tv-scroll-root
+          data-tv-loading={paged.loadingMore || loadingAll || undefined}
+          className="tv-scroll h-full overflow-y-auto pl-[0.5rem] pr-[2rem] pt-[2.5rem] pb-[3rem]"
+          style={selecting ? { scrollPaddingTop: "2.5rem" } : undefined}
+        >
+          {listed.length === 0 && !paged.hasMore ? (
+            <p className="px-[1rem] text-[0.85rem] text-th-text-muted">
+              {filtering
+                ? `No tracks match “${query}”.`
+                : "No tracks here yet."}
+            </p>
+          ) : shownDiscs ? (
+            shownDiscs.map(({ vol, tracks, start }) => (
+              // A disc's first row scrolls into view with its heading.
+              <section
+                key={vol}
+                className="[&>.tv-track-row:first-of-type_.tv-track]:scroll-mt-[3rem]"
+              >
+                <h2
+                  className={`px-[1rem] pb-[0.5rem] text-[0.95rem] font-semibold text-th-text-secondary${
+                    start > 0 ? " pt-[1.5rem]" : ""
+                  }`}
+                >
+                  Volume {vol}
+                </h2>
+                {tracks
+                  .slice(0, shown - start)
+                  .map((track, n) =>
+                    renderRow(
+                      `${track.id}:${start + n}`,
+                      track,
+                      start + n,
+                      n + 1,
+                      start + n,
+                    ),
+                  )}
+              </section>
+            ))
+          ) : (
+            listed
+              .slice(0, shown)
+              .map(({ track, pos, key }, i) =>
+                renderRow(key, track, i, pos + 1, pos),
+              )
+          )}
+          {(paged.loadingMore || loadingAll) && (
+            <p className="px-[1rem] py-[1rem] text-[0.85rem] text-th-text-muted">
+              Loading…
+            </p>
+          )}
+          {paged.moreError && (
+            <div className="flex items-center gap-[1rem] px-[1rem] py-[1rem]">
+              <p className="text-[0.85rem] text-th-text-secondary">
+                Couldn't load more
+              </p>
+              <TvButton label="Try again" onClick={paged.retry} />
+            </div>
+          )}
+          {showRecs && (
+            <section ref={recsRef} className="mt-[2rem]">
+              <h2 className="px-[1rem] pb-[0.6rem] text-[1.1rem] font-bold text-th-text-primary">
+                Recommended tracks
+              </h2>
+              {recs.visible.map((track, i) => (
+                <TvTrackRow
+                  key={`rec:${track.id}`}
+                  track={track}
+                  index={i}
+                  position={rows.length + i}
+                  menuExtra={
+                    ownPlaylist
+                      ? [
+                          {
+                            label: "Add to this playlist",
+                            icon: ListPlus,
+                            onSelect: () => addRecommendation(track, i),
+                          },
+                        ]
+                      : undefined
+                  }
+                  showCover
+                  blockedNoMenu
+                  onSelect={() =>
+                    void nav.playSource(
+                      {
+                        meta: {
+                          type: "playlist-recs",
+                          id: view.uuid,
+                          name: `${title}: Recommended`,
+                        },
+                        loaded: recs.visible,
+                      },
+                      { startAt: track },
+                    )
+                  }
+                />
+              ))}
+              <div className="px-[1rem] pt-[1rem]">
+                <TvButton
+                  label="Refresh"
+                  icon={<RefreshCw className="w-[1rem] h-[1rem]" />}
+                  onClick={refreshRecs}
+                />
+              </div>
+            </section>
+          )}
+          {/* Reachable when a page adds no shown rows, so focus never nears
+            the end again. */}
+          {paged.hasMore &&
+            !paged.loadingMore &&
+            !paged.moreError &&
+            !loadingAll && (
+              <div className="px-[1rem] py-[1rem]">
+                <TvButton label="Load more" onClick={loadMore} />
+              </div>
+            )}
+        </div>
       </div>
     </div>
   );

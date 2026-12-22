@@ -4,6 +4,7 @@
  */
 
 import PageContainer from "./PageContainer";
+import { cardScrollRef } from "../lib/containerColumns";
 
 function Pulse({ className }: { className: string }) {
   return <div className={`animate-pulse bg-th-hl-med rounded ${className}`} />;
@@ -76,7 +77,7 @@ export function ArtistPageSkeleton() {
         {/* Discography */}
         <div className="px-8 pb-8">
           <Pulse className="w-36 h-6 rounded-lg mb-4" />
-          <div className="card-scroll">
+          <div className="card-scroll" ref={cardScrollRef}>
             <div className="card-scroll-track">
               {Array.from({ length: 10 }).map((_, i) => (
                 <div key={i} className="card-scroll-item p-3">
@@ -123,7 +124,7 @@ export function ProfilePageSkeleton() {
         {/* Public playlists — horizontal scroll row */}
         <div className="px-8 pb-8">
           <Pulse className="w-44 h-6 rounded-lg mb-4" />
-          <div className="card-scroll">
+          <div className="card-scroll" ref={cardScrollRef}>
             <div className="card-scroll-track">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="card-scroll-item p-3">

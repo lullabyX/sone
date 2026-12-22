@@ -130,10 +130,11 @@ export function artistsMenu(
 /** The nav's menu entry points, forwarded to the mounted menu host. */
 export function navMenus(
   host: () => TvMenuHostHandle | null,
-): Pick<TvNav, "openMenu" | "trackMenu" | "mediaMenu"> {
+): Pick<TvNav, "openMenu" | "trackMenu" | "tracksMenu" | "mediaMenu"> {
   return {
     openMenu: (spec) => host()?.open(spec),
     trackMenu: (track, extra) => host()!.trackMenu(track, extra),
+    tracksMenu: (tracks, extra) => host()!.tracksMenu(tracks, extra),
     mediaMenu: (item, onItsPage, context) =>
       host()!.mediaMenu(item, onItsPage, context),
   };

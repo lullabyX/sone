@@ -3,8 +3,8 @@ use tauri::{Manager, State};
 use crate::cache::{CacheResult, CacheTier, DiskCache};
 use crate::save_for_later::{SaveForLaterPage, SaveForLaterRef};
 use crate::tidal_api::{
-    AllFavoriteIds, PaginatedTracks, PlaylistEntryRef, TidalAlbumDetail, TidalArtistDetail,
-    TidalPlaylist, TidalTrack, TidalVideo,
+    AllFavoriteIds, PaginatedTracks, PlaylistEntryRef, RemoveOutcome, RemovedEntry, RestoreOutcome,
+    TidalAlbumDetail, TidalArtistDetail, TidalPlaylist, TidalTrack, TidalVideo,
 };
 use crate::AppState;
 use crate::SoneError;
@@ -662,6 +662,40 @@ pub async fn remove_track_from_playlist(
     let result = client.remove_playlist_entry(&playlist_id, &entry).await;
     drop(client);
     after_playlist_write(&state.disk_cache, &playlist_id, result).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn remove_playlist_entries(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    entries: Vec<PlaylistEntryRef>,
+) -> Result<RemoveOutcome, SoneError> {
+    log::debug!(
+        "[remove_playlist_entries]: playlist_id={}, entries={}",
+        playlist_id,
+        entries.len()
+    );
+    let outcome =
+        crate::tidal_api::remove_playlist_entries(&state.tidal_client, &playlist_id, &entries)
+            .await;
+    after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn restore_playlist_entries(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    removed: Vec<RemovedEntry>,
+) -> Result<RestoreOutcome, SoneError> {
+    log::debug!(
+        "[restore_playlist_entries]: playlist_id={}, entries={}",
+        playlist_id,
+        removed.len()
+    );
+    let outcome =
+        crate::tidal_api::restore_playlist_entries(&state.tidal_client, &playlist_id, &removed)
+            .await;
+    after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
 }
 
 #[tauri::command(rename_all = "camelCase")]

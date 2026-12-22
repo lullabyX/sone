@@ -27,7 +27,7 @@ import { allPlaylistsAtom } from "../atoms/playlists";
 import {
   playlistRevision,
   __resetPlaylistEditsForTests,
-} from "../components/tv/tvPlaylistEdits";
+} from "../lib/playlistEdits";
 
 let store: ReturnType<typeof createStore>;
 const wrapper = ({ children }: { children: ReactNode }) => (

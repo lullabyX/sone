@@ -29,7 +29,7 @@ import { TvNavContext, TvScreenContext, type TvNav } from "./TvNavContext";
 import TvMenuHost, { type TvMenuHostHandle } from "./TvMenuHost";
 import type { TvPromptRequest } from "./TvPrompt";
 import type { TvView } from "./tvItems";
-import { __resetPlaylistEditsForTests } from "./tvPlaylistEdits";
+import { __resetPlaylistEditsForTests } from "../../lib/playlistEdits";
 
 export type TvStore = ReturnType<typeof createStore>;
 
@@ -72,6 +72,10 @@ export function makeTvNav(over: Partial<TvNav> = {}): TvNav {
     openMenu: vi.fn(),
     trackMenu: vi.fn((t: Track, extra = []) => ({
       title: t.title,
+      items: extra,
+    })),
+    tracksMenu: vi.fn((ts: Track[], extra = []) => ({
+      title: `${ts.length} songs`,
       items: extra,
     })),
     mediaMenu: vi.fn(() => ({ title: "", items: [] })),

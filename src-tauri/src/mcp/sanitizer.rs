@@ -7,9 +7,16 @@ use crate::tidal_api::{TidalAlbumDetail, TidalArtist, TidalArtistDetail, TidalPl
 pub struct SanitizedTrack {
     pub id: u64,
     pub title: String,
+    /// What sets it apart from others with its title, e.g. "Acoustic".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// All credited artists, separated by commas.
     pub artist: String,
     pub album: String,
     pub duration_seconds: u32,
+    /// Tidal's 0-100 score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub popularity: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -39,12 +46,20 @@ pub struct SanitizedPlaylist {
 
 impl SanitizedTrack {
     pub fn from_tidal(t: &TidalTrack) -> Self {
+        let mut artists: Vec<&str> = Vec::new();
+        for a in t.artist.iter().chain(t.artists.iter().flatten()) {
+            if !artists.contains(&a.name.as_str()) {
+                artists.push(&a.name);
+            }
+        }
         Self {
             id: t.id,
             title: t.title.clone(),
-            artist: t.artist.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+            version: t.version.clone().filter(|v| !v.trim().is_empty()),
+            artist: artists.join(", "),
             album: t.album.as_ref().map(|a| a.title.clone()).unwrap_or_default(),
             duration_seconds: t.duration,
+            popularity: t.popularity,
         }
     }
 }
@@ -148,24 +163,59 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sanitized_track_keeps_only_public_fields() {
-        let artist = TidalArtist {
+    fn make_artist(name: &str) -> TidalArtist {
+        TidalArtist {
             id: 7,
-            name: "Test Artist".to_string(),
+            name: name.to_string(),
             picture: None,
             artwork_id: None,
             selected_album_cover_fallback: None,
             artist_type: None,
             handle: None,
-        };
-        let t = make_track(Some(artist));
+        }
+    }
+
+    #[test]
+    fn every_credited_artist_is_named_once() {
+        let mut t = make_track(Some(make_artist("A")));
+        t.artists = Some(vec![make_artist("A"), make_artist("B")]);
+        assert_eq!(SanitizedTrack::from_tidal(&t).artist, "A, B");
+    }
+
+    #[test]
+    fn version_is_kept_unless_empty() {
+        let mut t = make_track(None);
+        t.version = Some("Acoustic".to_string());
+        let json = serde_json::to_value(SanitizedTrack::from_tidal(&t)).unwrap();
+        assert_eq!(json["version"], "Acoustic");
+        t.version = Some(String::new());
+        let json = serde_json::to_value(SanitizedTrack::from_tidal(&t)).unwrap();
+        assert!(json.get("version").is_none());
+    }
+
+    #[test]
+    fn sanitized_track_keeps_only_public_fields() {
+        let t = make_track(Some(make_artist("Test Artist")));
         let s = SanitizedTrack::from_tidal(&t);
         assert_eq!(s.id, 42);
         assert_eq!(s.title, "Test Title");
         assert_eq!(s.artist, "Test Artist");
         assert_eq!(s.album, "Test Album");
         assert_eq!(s.duration_seconds, 180);
+    }
+
+    #[test]
+    fn popularity_is_kept() {
+        let mut t = make_track(None);
+        t.popularity = Some(83);
+        assert_eq!(SanitizedTrack::from_tidal(&t).popularity, Some(83));
+    }
+
+    #[test]
+    fn missing_popularity_is_left_out() {
+        let json = serde_json::to_value(SanitizedTrack::from_tidal(&make_track(None))).unwrap();
+        assert!(json.get("popularity").is_none());
+        assert!(json.get("durationSeconds").is_some());
     }
 
     #[test]

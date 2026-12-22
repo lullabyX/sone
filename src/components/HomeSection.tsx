@@ -41,6 +41,7 @@ import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { isContentBlocked } from "../lib/contentFilter";
+import { cardScrollRef } from "../lib/containerColumns";
 
 interface HomeSectionProps {
   section: HomeSectionType;
@@ -339,7 +340,7 @@ export default function HomeSection({ section }: HomeSectionProps) {
       </div>
 
       {/* Horizontal scroll row */}
-      <div className="card-scroll">
+      <div className="card-scroll" ref={cardScrollRef}>
         <div
           ref={scrollRef}
           onScroll={handleScroll}

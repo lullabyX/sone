@@ -106,7 +106,42 @@ async function pressOnce(button: number): Promise<string[]> {
 it("asks for the WebKitGTK version once per session", async () => {
   mockInvoke({ get_webkit_version: () => [2, 52, 6] });
   await pressOnce(0);
-  expect(vi.mocked(invoke).mock.calls).toEqual([["get_webkit_version"]]);
+  expect(
+    vi.mocked(invoke).mock.calls.filter((c) => c[0] === "get_webkit_version"),
+  ).toEqual([["get_webkit_version"]]);
+});
+const activityReports = () =>
+  vi.mocked(invoke).mock.calls.filter((c) => c[0] === "report_user_activity")
+    .length;
+it("reports a press as user activity, at most every 10 s", async () => {
+  mockInvoke({
+    get_webkit_version: () => [2, 54, 4],
+    report_user_activity: () => undefined,
+  });
+  await pressOnce(13);
+  await act(async () => {});
+  expect(activityReports()).toBe(1);
+  current = padObj([]);
+  act(() => vi.advanceTimersByTime(100));
+  current = padObj([12]);
+  act(() => vi.advanceTimersByTime(5_000));
+  expect(activityReports()).toBe(1);
+  current = padObj([]);
+  act(() => vi.advanceTimersByTime(5_000));
+  current = padObj([12]);
+  act(() => vi.advanceTimersByTime(100));
+  await act(async () => {});
+  expect(activityReports()).toBe(2);
+});
+it("reports nothing while no button is held", async () => {
+  mockInvoke({ get_webkit_version: () => [2, 54, 4] });
+  renderHook(() => useTvGamepad(true));
+  act(() => {
+    window.dispatchEvent(new Event("gamepadconnected"));
+    vi.advanceTimersByTime(30_000);
+  });
+  await act(async () => {});
+  expect(activityReports()).toBe(0);
 });
 it("plays and pauses from the top face button on WebKitGTK 2.52 (its 2)", async () => {
   mockInvoke({ get_webkit_version: () => [2, 52, 6] });

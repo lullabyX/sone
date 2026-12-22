@@ -38,7 +38,16 @@ import NotFoundPage from "./NotFoundPage";
 import { getTidalImageUrl, type Track, type MediaItemType } from "../types";
 import TidalImage from "./TidalImage";
 import CoverBanner from "./CoverBanner";
-import TrackList from "./TrackList";
+import TrackList, { type SelectAllTotal } from "./TrackList";
+import {
+  TrackSelectionProvider,
+  type SelectionScopeOptions,
+} from "../contexts/TrackSelectionContext";
+import {
+  playlistRevision,
+  playlistSettled,
+  usePlaylistRevision,
+} from "../lib/playlistEdits";
 import MediaContextMenu from "./MediaContextMenu";
 import DebouncedFilterInput from "./DebouncedFilterInput";
 import PageContainer from "./PageContainer";
@@ -97,6 +106,18 @@ export default function PlaylistView({
   const [sortLoading, setSortLoading] = useState(false);
   const generationRef = useRef(0);
   const prevPlaylistIdRef = useRef(playlistId);
+  // Bumped to load the first page again quietly (after an undo, or a write
+  // to the playlist made elsewhere).
+  const [reloadTick, setReloadTick] = useState(0);
+  const prevReloadTickRef = useRef(reloadTick);
+  const reload = useCallback(() => setReloadTick((t) => t + 1), []);
+  // The playlist revision (playlistEdits) the rows match: the one they were
+  // loaded at plus this page's own removals.
+  const rowsRevisionRef = useRef({ id: "", revision: 0 });
+  // The rows loading: pages further down wait for them.
+  const firstPageRef = useRef<Promise<void> | null>(null);
+  // A quiet reload failed: the rows on screen are out of date.
+  const rowsStaleRef = useRef(false);
 
   // Fetch playlist metadata when the navigation hint doesn't already tell us
   // whether this is the user's own playlist (e.g. deep link, or "Playing from"
@@ -196,6 +217,8 @@ export default function PlaylistView({
 
     const isNewPlaylist = prevPlaylistIdRef.current !== playlistId;
     prevPlaylistIdRef.current = playlistId;
+    const isReload = !isNewPlaylist && prevReloadTickRef.current !== reloadTick;
+    prevReloadTickRef.current = reloadTick;
 
     if (isNewPlaylist) {
       // Full page skeleton for playlist navigation
@@ -211,37 +234,77 @@ export default function PlaylistView({
       if (sortDirection !== newDir) setSortDirection(newDir);
       // If sort state changed, skip this fetch — the state update will trigger a new effect run
       if (sortColumn !== newCol || sortDirection !== newDir) return;
-    } else {
+    } else if (!isReload) {
       // Track-list skeleton for sort change
       setSortLoading(true);
     }
 
-    offsetRef.current = 0;
-    rawTracksRef.current = [];
-    hasMoreRef.current = true;
+    // A quiet reload keeps the rows on screen until the new ones arrive, and
+    // loads as many as were loaded (all of them once the list was complete),
+    // so the list and its scroll position stay where they were.
+    const keepRows = !isReload
+      ? PLAYLIST_PAGE_SIZE
+      : hasMoreRef.current
+        ? Math.max(PLAYLIST_PAGE_SIZE, offsetRef.current)
+        : Infinity;
+    if (!isReload) {
+      offsetRef.current = 0;
+      rawTracksRef.current = [];
+      hasMoreRef.current = true;
+    }
+
+    const pageAt = (offset: number) =>
+      getPlaylistTracksPage(
+        playlistId,
+        offset,
+        PLAYLIST_PAGE_SIZE,
+        sortColumn ?? undefined,
+        sortDirection ?? undefined,
+      );
 
     const loadFirstPage = async () => {
       try {
-        const firstPage = await getPlaylistTracksPage(
-          playlistId,
-          0,
-          PLAYLIST_PAGE_SIZE,
-          sortColumn ?? undefined,
-          sortDirection ?? undefined,
-        );
-        if (generationRef.current !== gen) return;
+        let pages: Awaited<ReturnType<typeof pageAt>>[];
+        let revision: number;
+        do {
+          // Writes still on their way (an undo, say) land first; one made
+          // while the rows load (a removal) makes them load again.
+          await playlistSettled(playlistId);
+          if (generationRef.current !== gen) return;
+          revision = playlistRevision(playlistId);
+          rowsRevisionRef.current = { id: playlistId, revision };
+          const first = await pageAt(0);
+          const more = [];
+          const upTo = Math.min(keepRows, first.totalNumberOfItems);
+          for (
+            let at = PLAYLIST_PAGE_SIZE;
+            at < upTo;
+            at += PLAYLIST_PAGE_SIZE
+          ) {
+            more.push(pageAt(at));
+          }
+          pages = [first, ...(await Promise.all(more))];
+          if (generationRef.current !== gen) return;
+        } while (playlistRevision(playlistId) !== revision);
 
-        setAllTracks(firstPage.items);
-        setTotalTracks(firstPage.totalNumberOfItems);
-        offsetRef.current = PLAYLIST_PAGE_SIZE;
-        rawTracksRef.current = firstPage.items;
-        hasMoreRef.current = PLAYLIST_PAGE_SIZE < firstPage.totalNumberOfItems;
+        const items = pages.flatMap((p) => p.items);
+        const total = pages[0].totalNumberOfItems;
+        setAllTracks(items);
+        setTotalTracks(total);
+        offsetRef.current = PLAYLIST_PAGE_SIZE * pages.length;
+        rawTracksRef.current = items;
+        hasMoreRef.current = offsetRef.current < total;
         setHasMore(hasMoreRef.current);
+        rowsStaleRef.current = false;
       } catch (err: any) {
         if (generationRef.current !== gen) return;
         console.error("Failed to load playlist:", err);
         if (getApiStatus(err) === 404) {
           setNotFound(true);
+        } else if (isReload) {
+          // Keep the rows up; the next change or edit loads them again.
+          rowsStaleRef.current = true;
+          showToast("Couldn't refresh the playlist", "error");
         } else {
           setError(safeErrorMessage(err, "Failed to load playlist"));
         }
@@ -252,19 +315,48 @@ export default function PlaylistView({
       }
     };
 
-    loadFirstPage();
-  }, [playlistId, sortColumn, sortDirection]);
+    firstPageRef.current = loadFirstPage();
+  }, [playlistId, sortColumn, sortDirection, reloadTick]);
 
-  // Fetch all remaining pages in the background
+  const revision = usePlaylistRevision(playlistId);
+  useEffect(() => {
+    const rows = rowsRevisionRef.current;
+    if (
+      rows.id === playlistId &&
+      (rows.revision !== revision || rowsStaleRef.current)
+    ) {
+      reload();
+    }
+  }, [playlistId, revision, reload]);
+  // After an undo: unless a reload already caught up with it.
+  const reloadIfChanged = useCallback(() => {
+    if (
+      rowsStaleRef.current ||
+      rowsRevisionRef.current.revision !== playlistRevision(playlistId)
+    ) {
+      reload();
+    }
+  }, [playlistId, reload]);
+
+  // Fetch all remaining pages in the background; a call while it runs
+  // waits for it.
+  const bgFetchRef = useRef<Promise<void> | null>(null);
   const fetchRemaining = useCallback(async () => {
-    if (bgFetchingRef.current || !hasMoreRef.current) return;
+    if (bgFetchingRef.current) return bgFetchRef.current ?? undefined;
+    if (!hasMoreRef.current) return;
     const gen = generationRef.current;
 
     bgFetchingRef.current = true;
+    let done!: () => void;
+    bgFetchRef.current = new Promise<void>((resolve) => (done = resolve));
     try {
+      await firstPageRef.current;
       // A load-more already on its way would request the same window.
       if (loadMoreRef.current) await loadMoreRef.current;
       while (hasMoreRef.current && generationRef.current === gen) {
+        // A removal still on its way would shift the window.
+        await playlistSettled(playlistId);
+        if (generationRef.current !== gen) return;
         const at = offsetRef.current;
         const page = await getPlaylistTracksPage(
           playlistId,
@@ -294,6 +386,7 @@ export default function PlaylistView({
     } finally {
       // After a re-sort or a new playlist the flag belongs to the new run.
       if (generationRef.current === gen) bgFetchingRef.current = false;
+      done();
     }
   }, [playlistId, sortColumn, sortDirection]);
 
@@ -307,6 +400,11 @@ export default function PlaylistView({
     loadMoreRef.current = run;
     setLoadingMore(true);
     try {
+      // Page from where the rows (reloading) and removals (on their way)
+      // leave the list.
+      await firstPageRef.current;
+      await playlistSettled(playlistId);
+      if (generationRef.current !== gen || !hasMoreRef.current) return;
       const at = offsetRef.current;
       const page = await getPlaylistTracksPage(
         playlistId,
@@ -333,6 +431,39 @@ export default function PlaylistView({
   }, [playlistId, sortColumn, sortDirection]);
 
   const tracks = allTracks;
+
+  /** Every entry, for "Select all": rejects when the rest didn't load. */
+  const loadAll = useCallback(async () => {
+    const gen = generationRef.current;
+    await fetchRemaining();
+    if (generationRef.current !== gen || hasMoreRef.current) {
+      throw new Error("The rest of the playlist didn't load");
+    }
+    return rawTracksRef.current;
+  }, [fetchRemaining]);
+
+  // Drops entries removed here, matched by entry id as well as by object.
+  const dropEntries = useCallback(
+    (gone: Track[]) => {
+      const objects = new Set(gone);
+      const ids = new Set(gone.map((t) => t.itemUuid).filter(Boolean));
+      const isGone = (t: Track) =>
+        objects.has(t) || (!!t.itemUuid && ids.has(t.itemUuid));
+      // Only entries with an id are sent, each such removal one write.
+      if (gone.every((t) => t.itemUuid)) {
+        rowsRevisionRef.current = {
+          id: playlistId,
+          revision: playlistRevision(playlistId) + 1,
+        };
+      }
+      setAllTracks((prev) => prev.filter((t) => !isGone(t)));
+      setTotalTracks((n) => Math.max(0, n - gone.length));
+      const before = rawTracksRef.current.length;
+      rawTracksRef.current = rawTracksRef.current.filter((t) => !isGone(t));
+      offsetRef.current -= before - rawTracksRef.current.length;
+    },
+    [playlistId],
+  );
 
   // Lets an in-flight scroll restore pull the pages it needs directly, rather
   // than the viewport tripping the pagination sentinel page by page.
@@ -535,6 +666,34 @@ export default function PlaylistView({
       showToast("Failed to copy link", "error");
     }
   };
+
+  const isUserPlaylist = effectiveInfo?.isUserPlaylist;
+  const selectionOptions = useMemo<SelectionScopeOptions>(
+    () => ({
+      playlistId,
+      playlistName: displayTitle,
+      isUserPlaylist,
+      onRemoved: dropEntries,
+      onRestored: reloadIfChanged,
+    }),
+    [playlistId, displayTitle, isUserPlaylist, dropEntries, reloadIfChanged],
+  );
+
+  // Once every row is loaded, a selected entry missing from them was
+  // removed (here or elsewhere) and leaves the selection.
+  const inPlaylist = useMemo(() => {
+    if (hasMore) return undefined;
+    const ids = new Set(allTracks.map((t) => t.itemUuid));
+    return (t: Track) => !t.itemUuid || ids.has(t.itemUuid);
+  }, [allTracks, hasMore]);
+
+  const selectAllTotal = useMemo<SelectAllTotal | undefined>(
+    () =>
+      hasMore
+        ? { total: totalTracks, label: displayTitle, loadAll }
+        : undefined,
+    [hasMore, totalTracks, displayTitle, loadAll],
+  );
 
   if (loading) {
     return <DetailPageSkeleton type="playlist" />;
@@ -753,40 +912,39 @@ export default function PlaylistView({
         </div>
 
         <div className="px-8 pb-8">
-          <TrackList
-            tracks={filteredTracks}
-            onPlay={handlePlayTrack}
-            onLoadMore={isFiltering ? undefined : loadMore}
-            hasMore={isFiltering ? false : hasMore}
-            loadingMore={isFiltering ? false : loadingMore}
-            trackDisplayNumbers={displayNumbers}
-            showDateAdded={!!effectiveInfo?.isUserPlaylist}
-            showArtist={true}
-            showAlbum={true}
-            showCover={true}
-            context="playlist"
-            playlistId={playlistId}
-            isUserPlaylist={effectiveInfo?.isUserPlaylist}
-            sortable
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={handleSort}
-            sortLoading={sortLoading}
-            onTrackRemoved={(index) => {
-              const removed = filteredTracks[index];
-              if (!removed) return;
-              // By reference: the same song can be in the list more than once.
-              setAllTracks((prev) => prev.filter((t) => t !== removed));
-              setTotalTracks((n) => Math.max(0, n - 1));
-              const rawIdx = rawTracksRef.current.indexOf(removed);
-              if (rawIdx === -1) return;
-              rawTracksRef.current = rawTracksRef.current.filter(
-                (_, i) => i !== rawIdx,
-              );
-              offsetRef.current -= 1;
-            }}
-            virtualize
-          />
+          <TrackSelectionProvider
+            scopeId={`playlist:${playlistId}`}
+            options={selectionOptions}
+          >
+            <TrackList
+              tracks={filteredTracks}
+              onPlay={handlePlayTrack}
+              onLoadMore={isFiltering ? undefined : loadMore}
+              hasMore={isFiltering ? false : hasMore}
+              loadingMore={isFiltering ? false : loadingMore}
+              trackDisplayNumbers={displayNumbers}
+              showDateAdded={!!effectiveInfo?.isUserPlaylist}
+              showArtist={true}
+              showAlbum={true}
+              showCover={true}
+              context="playlist"
+              playlistId={playlistId}
+              isUserPlaylist={effectiveInfo?.isUserPlaylist}
+              sortable
+              sortColumn={sortColumn}
+              sortDirection={sortDirection}
+              onSort={handleSort}
+              sortLoading={sortLoading}
+              onTrackRemoved={(index) => {
+                const removed = filteredTracks[index];
+                if (removed) dropEntries([removed]);
+              }}
+              virtualize
+              selectAllTotal={isFiltering ? undefined : selectAllTotal}
+              filtered={isFiltering}
+              inCollection={inPlaylist}
+            />
+          </TrackSelectionProvider>
 
           {/* Recommended Tracks */}
           {tracks.length > 0 && !hasMore && visibleRecs.length > 0 && (

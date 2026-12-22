@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 
 use minisign_verify::{PublicKey, Signature};
 
-pub const RELEASE_PUBKEY: &str = "RELEASE_PUBKEY_NOT_CONFIGURED";
+pub const RELEASE_PUBKEY: &str = "RWSLsz9kmCo0xyDNMxWoB1xZxAfC2MecS9IgnkI3ZC1XTR7Pev1ZPUKg";
 
 // option_env! is Some("") for a variable that is set but empty.
 fn build_override(value: Option<&'static str>) -> Option<&'static str> {
@@ -759,7 +759,7 @@ mod tests {
     }
 
     #[test]
-    fn the_placeholder_release_key_verifies_nothing() {
+    fn the_release_key_rejects_test_signatures() {
         assert!(matches!(
             verify_sums(
                 fx("SHA256SUMS"),
@@ -773,7 +773,8 @@ mod tests {
 
     #[test]
     fn only_a_real_key_counts_as_configured() {
-        assert!(!key_configured(RELEASE_PUBKEY));
+        assert!(key_configured(RELEASE_PUBKEY));
+        assert!(!key_configured("RELEASE_PUBKEY_NOT_CONFIGURED"));
         assert!(!key_configured(""));
         assert!(key_configured(&fxs("test.pub")));
     }

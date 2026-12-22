@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { invalidateCache } from "../../api/tidal";
+import { invalidateCache } from "../api/tidal";
 
 /**
  * Writes to one playlist (removals, adds, edits) go out one at a time, in

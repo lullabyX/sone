@@ -27,7 +27,7 @@ import {
 } from "../utils/itemHelpers";
 import { favoriteTrackIdsAtom, trackSortPrefsAtom } from "../atoms/favorites";
 import { type Track, type TidalVideo, type MediaItemType } from "../types";
-import TrackList from "./TrackList";
+import TrackList, { type SelectAllTotal } from "./TrackList";
 import MediaGrid from "./MediaGrid";
 import MediaCard from "./MediaCard";
 import MediaContextMenu from "./MediaContextMenu";
@@ -304,14 +304,19 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
     }
   }, [loadingMoreVideos, authTokens?.user_id]);
 
-  // Fetch all remaining pages in the background, appending to state as they arrive
+  // Fetch all remaining pages in the background, appending to state as they
+  // arrive; a call while it runs waits for it.
+  const bgFetchRef = useRef<Promise<void> | null>(null);
   const fetchRemaining = useCallback(async () => {
-    if (bgFetchingRef.current || !hasMoreRef.current) return;
+    if (bgFetchingRef.current) return bgFetchRef.current ?? undefined;
+    if (!hasMoreRef.current) return;
     const userId = authTokens?.user_id;
     if (userId == null) return;
     const gen = generationRef.current;
 
     bgFetchingRef.current = true;
+    let done!: () => void;
+    bgFetchRef.current = new Promise<void>((resolve) => (done = resolve));
     try {
       // A load-more already on its way would request the same window.
       if (loadMoreRef.current) await loadMoreRef.current;
@@ -344,6 +349,7 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
     } finally {
       // After a re-sort the flag belongs to the new run.
       if (generationRef.current === gen) bgFetchingRef.current = false;
+      done();
     }
   }, [authTokens?.user_id, sortColumn, sortDirection]);
 
@@ -405,9 +411,32 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
     [allTracks, favoriteTrackIds],
   );
 
+  const isLoved = useCallback(
+    (t: Track) => favoriteTrackIds.has(t.id),
+    [favoriteTrackIds],
+  );
+
   // Local search / filter (debounce handled inside DebouncedFilterInput)
   const [searchQuery, setSearchQuery] = useState("");
   const isFiltering = searchQuery.trim().length > 0;
+
+  /** Every loved track, for "Select all": rejects when the rest didn't load. */
+  const loadAll = useCallback(async () => {
+    const gen = generationRef.current;
+    await fetchRemaining();
+    if (generationRef.current !== gen || hasMoreRef.current) {
+      throw new Error("The rest of Loved Tracks didn't load");
+    }
+    return rawTracksRef.current.filter((t) => lovedIdsRef.current.has(t.id));
+  }, [fetchRemaining]);
+
+  const selectAllTotal = useMemo<SelectAllTotal | undefined>(
+    () =>
+      hasMore && !isFiltering
+        ? { total: totalTracks, label: "Loved Tracks", loadAll }
+        : undefined,
+    [hasMore, isFiltering, totalTracks, loadAll],
+  );
 
   // Lets an in-flight scroll restore pull the pages it needs directly, instead
   // of the viewport tripping the pagination sentinel step by step.
@@ -683,6 +712,9 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
             defaultSortColumn="DATE"
             sortLoading={sortLoading}
             virtualize
+            selectAllTotal={selectAllTotal}
+            filtered={isFiltering}
+            inCollection={isLoved}
           />
 
           {/* End of list */}

@@ -2,19 +2,6 @@
 @config "../tailwind.config.js";
 
 :root {
-  font-family:
-    "Inter",
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    Oxygen,
-    Ubuntu,
-    Cantarell,
-    "Open Sans",
-    "Helvetica Neue",
-    sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
@@ -219,10 +206,10 @@ svg[stroke-width="3"] {
   animation-play-state: paused;
 }
 
-/* Adaptive card scroll — cards fill container exactly, scroll-snap for paging */
+/* Adaptive card scroll — cards fill container exactly, scroll-snap for paging.
+   cardScrollRef sets the column counts from the measured width. */
 .card-scroll {
   container-type: inline-size;
-  font-size: calc(100px / var(--zoom, 1));
 }
 
 .card-scroll-track {
@@ -243,43 +230,7 @@ svg[stroke-width="3"] {
   flex: 0 0 calc((100% - (var(--cols) - 1) * 16px) / var(--cols));
   scroll-snap-align: start;
   min-width: 0;
-  --cols: 2;
-}
-
-@container (min-width: 5.88em) {
-  .card-scroll-item {
-    --cols: 2;
-  }
-}
-@container (min-width: 8.02em) {
-  .card-scroll-item {
-    --cols: 3;
-  }
-}
-@container (min-width: 10.16em) {
-  .card-scroll-item {
-    --cols: 4;
-  }
-}
-@container (min-width: 12.30em) {
-  .card-scroll-item {
-    --cols: 5;
-  }
-}
-@container (min-width: 14.44em) {
-  .card-scroll-item {
-    --cols: 6;
-  }
-}
-@container (min-width: 16.58em) {
-  .card-scroll-item {
-    --cols: 7;
-  }
-}
-@container (min-width: 18.24em) {
-  .card-scroll-item {
-    --cols: 8;
-  }
+  --cols: var(--cols-card, 2);
 }
 
 /* Wider cards for video rows (New Music Videos, Classics) — fewer per row. */
@@ -287,27 +238,7 @@ svg[stroke-width="3"] {
   flex: 0 0 calc((100% - (var(--cols) - 1) * 16px) / var(--cols));
   scroll-snap-align: start;
   min-width: 0;
-  --cols: 2;
-}
-@container (min-width: 9em) {
-  .card-scroll-item-video {
-    --cols: 3;
-  }
-}
-@container (min-width: 12em) {
-  .card-scroll-item-video {
-    --cols: 4;
-  }
-}
-@container (min-width: 15em) {
-  .card-scroll-item-video {
-    --cols: 5;
-  }
-}
-@container (min-width: 18em) {
-  .card-scroll-item-video {
-    --cols: 6;
-  }
+  --cols: var(--cols-video, 2);
 }
 
 /* Featured / promo cards — widest. */
@@ -315,22 +246,7 @@ svg[stroke-width="3"] {
   flex: 0 0 calc((100% - (var(--cols) - 1) * 16px) / var(--cols));
   scroll-snap-align: start;
   min-width: 0;
-  --cols: 1;
-}
-@container (min-width: 8em) {
-  .card-scroll-item-promo {
-    --cols: 2;
-  }
-}
-@container (min-width: 14em) {
-  .card-scroll-item-promo {
-    --cols: 3;
-  }
-}
-@container (min-width: 20em) {
-  .card-scroll-item-promo {
-    --cols: 4;
-  }
+  --cols: var(--cols-promo, 1);
 }
 
 /* Toast slide-in */

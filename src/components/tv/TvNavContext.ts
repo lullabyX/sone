@@ -36,6 +36,8 @@ export interface TvNav {
   /** Action menus for a track and for an album / playlist / mix / artist.
    *  `extra` adds actions that depend on where the track is listed. */
   trackMenu: (track: Track, extra?: TvMenuItem[]) => TvMenuSpec;
+  /** The action menu for several selected songs, in list order. */
+  tracksMenu: (tracks: Track[], extra?: TvMenuItem[]) => TvMenuSpec;
   /** `onItsPage`: opened from the item's own page (no "Open ..." entry).
    *  `context.folderId`: the playlist folder the card is listed in.
    *  `context.creatorId`: the playlist's creator, as its page loaded it. */

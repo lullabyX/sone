@@ -116,6 +116,7 @@
     <keyword>music video</keyword>
     <keyword>music videos</keyword>
     <keyword>video</keyword>
+    <keyword>htpc</keyword>
   </keywords>
 
   <launchable type="desktop-id">io.github.lullabyX.sone.desktop</launchable>
@@ -161,6 +162,52 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.24.0" date="2026-12-20">
+      <description>
+        <p>TV Mode</p>
+        <ul>
+          <li>TV mode is a fullscreen, couch-friendly interface (10-foot UI) for TVs, media PCs and large monitors, driven by remote, gamepad or keyboard</li>
+          <li>In TV mode, browse Home, Search, Explore, My Collection and Now Playing with arrow keys, Enter and Back</li>
+          <li>Start TV mode from the user menu, Settings → General or the --tv launch option; sign in on-screen or by phone QR code</li>
+        </ul>
+        <p>Save for Later</p>
+        <ul>
+          <li>Save albums, tracks, artists, playlists, mixes and videos for later, synced with your TIDAL account across devices</li>
+          <li>A new Save for Later page in the sidebar lists saved items, with type filters</li>
+        </ul>
+        <p>Multi-Select Tracks</p>
+        <ul>
+          <li>Multi-select tracks in any track list: Ctrl-click, Shift-click, Ctrl+A or Select in the track menu</li>
+          <li>Batch actions on selected tracks: play next, add to queue, add to playlist, favorite or unfavorite, remove from playlist (with undo)</li>
+        </ul>
+        <p>UX &amp; Playback</p>
+        <ul>
+          <li>Private session (Settings → Scrobbling) pauses scrobbling to Last.fm, ListenBrainz and Libre.fm and TIDAL play reporting until SONE closes</li>
+          <li>SONE uses less CPU when idle and scrolling Home, playlists, albums and artist pages; the closed Now Playing drawer stops its animated cover and synced lyrics</li>
+          <li>The Rendering setting (Settings → General) switches between GPU and CPU rendering, with a trial before it sticks</li>
+          <li>Music playback prevents sleep and suspend; the screen stays on only in fullscreen or during video</li>
+          <li>Without an active subscription, tracks play as 30-second previews, now labelled and not reported as plays</li>
+          <li>Interrupted streams stop with a message; Play resumes where they stopped</li>
+          <li>Daily mixes like My Daily Discovery refresh in the background instead of showing yesterday's tracks</li>
+          <li>Exclusive mode releases the USB DAC when turned off and returns it to PipeWire on quit</li>
+          <li>Home's Rewind, Transfer your music and Choose your favorites shortcuts open in the browser</li>
+          <li>A third column-header click restores a playlist's own order</li>
+          <li>UI polish: context menu items fit on one line, card covers zoom from the center, dialogs share one border style, and a darker Midnight Cyan is the default theme</li>
+        </ul>
+        <p>Fixes</p>
+        <ul>
+          <li>Remove from playlist deletes the right track in sorted or filtered playlists and playlists with duplicates</li>
+          <li>Loved Tracks: no freeze when filtering, no tracks queued twice</li>
+          <li>Failed settings reads no longer sign you out or reset preferences</li>
+          <li>Exclusive mode: seeking and pausing near a track's end work again</li>
+          <li>Animated album covers loop without pauses or gradual slowdown</li>
+          <li>GPU rendering no longer shows a blank window on NVIDIA</li>
+          <li>Text fields keep their editing keys like Ctrl+Arrow instead of triggering shortcuts</li>
+          <li>Correct TV mode gamepad button layout on newer WebKitGTK versions</li>
+          <li>Escape or the title bar exits a stuck fullscreen window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-11-01">
       <description>
         <p>AI Content</p>

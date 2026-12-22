@@ -4,7 +4,7 @@
  * the full flow diagram.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { ArrowRight, X } from "lucide-react";
 import {
@@ -15,10 +15,11 @@ import {
 import FlowDiagramBody from "./signal-path/FlowDiagramBody";
 import {
   dacDisplayName,
-  deriveAlterations,
+  outputModeFacts,
   signalSourceSummary,
 } from "./signal-path/types";
 import { signalSummary } from "./signal-path/flow";
+import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 /** Green when every source bit reaches the DAC, red when bits are lost,
  *  amber when the audio is changed without losing bits. */
@@ -85,9 +86,10 @@ export default function SignalPathPanel({
 
   if (!open) return null;
 
-  const { isDirectAlsa } = deriveAlterations(sp);
+  const modeFacts = outputModeFacts(sp);
 
   const sourceSummary = signalSourceSummary(streamInfo);
+  const qualityLabel = getAudioQualityBadge(streamInfo?.audioQuality)?.label;
   const { verdict, headline } = signalSummary(sp, streamInfo, currentTrack);
 
   const verdictWord = VERDICT[verdict].word;
@@ -179,11 +181,11 @@ export default function SignalPathPanel({
                       {sourceSummary && (
                         <div className="text-[11px] font-mono text-th-text-muted">
                           {sourceSummary}
-                          {streamInfo?.audioQuality && (
+                          {qualityLabel && (
                             <>
                               <span className="text-th-text-faint/40"> · </span>
                               <span className="text-th-text-faint">
-                                {streamInfo.audioQuality}
+                                {qualityLabel}
                               </span>
                             </>
                           )}
@@ -197,38 +199,16 @@ export default function SignalPathPanel({
                     </div>
                   )}
 
-                  {(sp?.exclusiveMode ||
-                    sp?.bitPerfect ||
-                    sp?.backend ||
-                    (sp?.osMixer && !isDirectAlsa)) && (
+                  {modeFacts.length > 0 && (
                     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] font-mono text-th-text-faint mb-6 uppercase tracking-wider">
-                      {sp?.exclusiveMode && <span>exclusive</span>}
-                      {sp?.bitPerfect && (
-                        <>
-                          {sp?.exclusiveMode && (
+                      {modeFacts.map((fact, i) => (
+                        <Fragment key={fact}>
+                          {i > 0 && (
                             <span className="text-th-text-faint/40">·</span>
                           )}
-                          <span>bit-perfect</span>
-                        </>
-                      )}
-                      {sp?.osMixer && !isDirectAlsa && (
-                        <>
-                          {(sp?.exclusiveMode || sp?.bitPerfect) && (
-                            <span className="text-th-text-faint/40">·</span>
-                          )}
-                          <span>{sp.osMixer.server}</span>
-                        </>
-                      )}
-                      {sp?.backend && (
-                        <>
-                          {(sp?.exclusiveMode ||
-                            sp?.bitPerfect ||
-                            (sp?.osMixer && !isDirectAlsa)) && (
-                            <span className="text-th-text-faint/40">·</span>
-                          )}
-                          <span>{sp.backend}</span>
-                        </>
-                      )}
+                          <span>{fact}</span>
+                        </Fragment>
+                      ))}
                     </div>
                   )}
 

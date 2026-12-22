@@ -2,7 +2,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TvMenuHostHandle } from "./TvMenuHost";
-import { favoriteVideoIdsAtom } from "../../atoms/favorites";
+import {
+  favoriteTrackIdsAtom,
+  favoriteVideoIdsAtom,
+} from "../../atoms/favorites";
+import { manualQueueAtom } from "../../atoms/playback";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
   addedToFolderAtom,
@@ -13,7 +17,7 @@ import {
 } from "../../atoms/playlists";
 import type { Playlist } from "../../types";
 import { linkMenu, navMenus, type TvMenuSpec } from "./tvMenu";
-import { playlistRevision, queuePlaylistEdit } from "./tvPlaylistEdits";
+import { playlistRevision, queuePlaylistEdit } from "../../lib/playlistEdits";
 import {
   deferred,
   mkTrack,
@@ -1375,5 +1379,135 @@ describe("Add to playlist", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("several songs", () => {
+  const tracks = [mkTrack(1), mkTrack(2), mkTrack(2), mkTrack(3)];
+  beforeEach(() => {
+    api.getPlaylistFolders.mockResolvedValue({
+      items: [],
+      totalNumberOfItems: 0,
+      cursor: null,
+    });
+  });
+  const storeWith = () => {
+    const store = signedIn(42);
+    store.set(allPlaylistsAtom, [
+      { uuid: "a", title: "A", creator: { id: 42 } } as Playlist,
+    ]);
+    return store;
+  };
+  const labels = (menu: TvMenuSpec) => menu.items.map((i) => i.label);
+  const pick = (menu: TvMenuSpec, label: string) =>
+    menu.items.find((i) => i.label === label)!;
+
+  it("names the songs and lists the actions, the screen's own last", () => {
+    const { ref } = renderMenuHost({ store: storeWith() });
+    const menu = ref.current!.tracksMenu(tracks, [{ label: "Stop selecting" }]);
+    expect(menu.title).toBe("4 songs");
+    expect(menu.subtitle).toBe("T1, T2, T2…");
+    expect(labels(menu)).toEqual([
+      "Play next",
+      "Add to queue",
+      "Add to playlist",
+      "Add to Loved Tracks",
+      "Stop selecting",
+    ]);
+    expect(ref.current!.tracksMenu(tracks.slice(0, 2)).subtitle).toBe("T1, T2");
+  });
+
+  it("play next keeps the list order, add to queue appends in order", async () => {
+    const { ref, store } = renderMenuHost({ store: storeWith() });
+    const menu = ref.current!.tracksMenu([mkTrack(1), mkTrack(2)]);
+    act(() => void pick(menu, "Play next").onSelect!());
+    expect(store.get(manualQueueAtom).map((t) => t.id)).toEqual([1, 2]);
+    expect(await screen.findByText("2 songs will play next")).toBeTruthy();
+    act(() => void pick(menu, "Add to queue").onSelect!());
+    expect(store.get(manualQueueAtom).map((t) => t.id)).toEqual([1, 2, 1, 2]);
+    expect(await screen.findByText("Added 2 songs to queue")).toBeTruthy();
+  });
+
+  it("loves the ones not loved yet, and offers Remove when all are", async () => {
+    mockInvoke({ add_favorite_track: () => undefined });
+    const store = storeWith();
+    store.set(favoriteTrackIdsAtom, new Set([2]));
+    const { ref } = renderMenuHost({ store });
+    const menu = ref.current!.tracksMenu(tracks);
+    await act(async () => {
+      await pick(menu, "Add to Loved Tracks").onSelect!();
+    });
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([c]) => c === "add_favorite_track")
+        .map(([, x]) => (x as { trackId: number }).trackId),
+    ).toEqual([1, 3]);
+    expect(await screen.findByText("Loved 2 songs")).toBeTruthy();
+    const again = ref.current!.tracksMenu(tracks);
+    expect(pick(again, "Remove from Loved Tracks").checked).toBe(true);
+  });
+
+  it("adds every song to a playlist once and says how many were already there", async () => {
+    mockInvoke({
+      add_tracks_to_playlist: () => [1, 3],
+      get_playlist_folders: () => ({
+        items: [],
+        totalNumberOfItems: 0,
+        cursor: null,
+      }),
+    });
+    const { ref } = renderMenuHost({ store: storeWith() });
+    const sub = (await pick(ref.current!.tracksMenu(tracks), "Add to playlist")
+      .submenu!()) as TvMenuSpec;
+    expect(sub.title).toBe("Add to playlist");
+    expect(sub.subtitle).toBe("T1, T2, T2…");
+    expect(labels(sub)).toEqual(["New playlist…", "Search…", "A"]);
+    await act(async () => {
+      await pick(sub, "A").onSelect!();
+    });
+    expect(invoke).toHaveBeenCalledWith("add_tracks_to_playlist", {
+      playlistId: "a",
+      trackIds: [1, 2, 3],
+      onDupes: "SKIP",
+    });
+    expect(
+      await screen.findByText('Added 2 songs to "A" · 1 was already there'),
+    ).toBeTruthy();
+  });
+
+  it("a new playlist gets every song", async () => {
+    mockInvoke({
+      create_playlist: () => ({ uuid: "new", title: "Mix" }),
+      add_tracks_to_playlist: ({ trackIds }: { trackIds: number[] }) =>
+        trackIds,
+      get_playlist_folders: () => ({
+        items: [],
+        totalNumberOfItems: 0,
+        cursor: null,
+      }),
+    });
+    const { ref, onPrompt } = renderMenuHost({ store: storeWith() });
+    onPrompt.mockResolvedValueOnce("Mix");
+    const sub = (await pick(ref.current!.tracksMenu(tracks), "Add to playlist")
+      .submenu!()) as TvMenuSpec;
+    await act(async () => {
+      await pick(sub, "New playlist…").onSelect!();
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Private playlist" }),
+      );
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("add_tracks_to_playlist", {
+        playlistId: "new",
+        trackIds: [1, 2, 3],
+        onDupes: "SKIP",
+      }),
+    );
+    expect(
+      await screen.findByText('Added 3 songs to new playlist "Mix"'),
+    ).toBeTruthy();
   });
 });

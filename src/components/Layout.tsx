@@ -26,6 +26,8 @@ interface LayoutProps {
 export default function Layout({ children }: LayoutProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
+  const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
+  const [overlayEl, setOverlayEl] = useState<HTMLElement | null>(null);
   const setScrollNode = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
     setScrollEl(el);
@@ -143,9 +145,25 @@ export default function Layout({ children }: LayoutProps) {
             tabIndex={-1}
             className="flex-1 overflow-y-auto custom-scrollbar relative outline-none"
           >
-            <PageScrollProvider element={scrollEl}>
-              {children}
-            </PageScrollProvider>
+            {/* Row 1 (the page) fills whatever the slot leaves, so h-full page
+                roots still fill the viewport; the slot (empty = 0 px) rests at
+                the scroller's bottom on short pages and sticks there on long
+                ones. minmax(0,1fr): a nowrap line can't widen the page. */}
+            <div className="min-h-full grid grid-rows-[1fr_auto] grid-cols-[minmax(0,1fr)]">
+              <div ref={setContentEl}>
+                <PageScrollProvider
+                  element={scrollEl}
+                  content={contentEl}
+                  overlay={overlayEl}
+                >
+                  {children}
+                </PageScrollProvider>
+              </div>
+              <div
+                ref={setOverlayEl}
+                className="sticky bottom-0 z-30 pointer-events-none"
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -96,7 +96,13 @@ import {
   shareMenu,
 } from "./tvMenu";
 import { menuLabel as label, useTvPlaylistAdd } from "./tvPlaylistAdd";
-import { playlistSettled, queuePlaylistEdit } from "./tvPlaylistEdits";
+import { playlistSettled } from "../../lib/playlistEdits";
+import {
+  runAll,
+  songs,
+  trackSource,
+  uniqueItems,
+} from "../../hooks/useSelectionActions";
 import type { TvPromptRequest } from "./TvPrompt";
 import { TvQrCode } from "./TvQrCode";
 import { useTvPlayback } from "./useTvPlayback";
@@ -109,11 +115,19 @@ export interface TvMenuHostHandle {
   /** Closes the whole menu, submenus included. */
   close: () => void;
   trackMenu: (track: Track, extra?: TvMenuItem[]) => TvMenuSpec;
+  tracksMenu: (tracks: Track[], extra?: TvMenuItem[]) => TvMenuSpec;
   mediaMenu: (
     item: MediaItemType,
     onItsPage?: boolean,
     context?: { folderId?: string; creatorId?: number },
   ) => TvMenuSpec;
+}
+
+/** What "Add to playlist" adds; each call toasts its own outcome. */
+interface PlaylistTarget {
+  subtitle: string;
+  addTo: (p: Playlist) => Promise<void>;
+  addToNew: (created: Playlist, title: string) => Promise<void>;
 }
 
 /** A playlist's visibility, to send back unchanged with an edit. */
@@ -168,19 +182,14 @@ const TvMenuHost = forwardRef<
   const { playMedia } = useTvPlayback(onPlayed);
   const fav = useFavorites();
   const { save, unsave } = useSaveForLater();
-  const { createPlaylist, updatePlaylist, deletePlaylist } = usePlaylists();
-  // Behind the playlist's other writes; its rows stay as they are.
-  const editPlaylist = useCallback(
-    (uuid: string, title: string, description: string, access: string) =>
-      queuePlaylistEdit(
-        uuid,
-        async () => {
-          await updatePlaylist(uuid, title, description, access);
-        },
-        { details: true },
-      ),
-    [updatePlaylist],
-  );
+  const {
+    createPlaylist,
+    updatePlaylist,
+    deletePlaylist,
+    addTracksToPlaylist,
+  } = usePlaylists();
+  // Queued behind the playlist's other writes; its rows stay as they are.
+  const editPlaylist = updatePlaylist;
   const { createFolder, movePlaylistTo } = useFolders();
   const userId = useAtomValue(authTokensAtom)?.user_id;
   const setAllPlaylists = useSetAtom(allPlaylistsAtom);
@@ -393,8 +402,9 @@ const TvMenuHost = forwardRef<
     return s.running;
   }, [userId, setAllPlaylists]);
 
-  const playlistMenu = useCallback(
-    async (track: Track): Promise<TvMenuSpec> => {
+  /** The user's playlists to add to; `target` adds and toasts. */
+  const playlistPicker = useCallback(
+    async (target: PlaylistTarget): Promise<TvMenuSpec> => {
       const loaded = await loadPlaylists();
       const playlists = store.get(allPlaylistsAtom);
       if (!loaded && playlists.length === 0) {
@@ -412,16 +422,7 @@ const TvMenuHost = forwardRef<
       const entry = (p: Playlist): TvMenuItem => ({
         label: p.title,
         icon: recent.includes(p) ? History : ListPlus,
-        onSelect: async () => {
-          try {
-            if (await addOrOffer(p, track)) {
-              showToast(`Added to "${label(p.title)}"`);
-            }
-            pushRecentPlaylistId(p.uuid);
-          } catch {
-            showToast("Couldn't add to playlist", "error");
-          }
-        },
+        onSelect: () => target.addTo(p),
       });
       const newPlaylist: TvMenuItem = {
         label: "New playlist…",
@@ -442,15 +443,7 @@ const TvMenuHost = forwardRef<
             }
             setAllPlaylists((prev) => [created, ...prev]);
             pushRecentPlaylistId(created.uuid);
-            try {
-              await addToPlaylist(created.uuid, track.id);
-              showToast(`Added to new playlist "${label(title)}"`);
-            } catch {
-              showToast(
-                `Created "${label(title)}" but couldn't add the track`,
-                "error",
-              );
-            }
+            await target.addToNew(created, title);
           };
           // Back here cancels: nothing is created.
           openMenu({
@@ -487,7 +480,7 @@ const TvMenuHost = forwardRef<
             );
             return {
               title: `Playlists matching "${label(text)}"`,
-              subtitle: track.title,
+              subtitle: target.subtitle,
               items:
                 found.length > 0
                   ? found.map(entry)
@@ -498,7 +491,7 @@ const TvMenuHost = forwardRef<
       };
       return {
         title: "Add to playlist",
-        subtitle: track.title,
+        subtitle: target.subtitle,
         items: [
           newPlaylist,
           ...(ordered.length > 0
@@ -512,13 +505,81 @@ const TvMenuHost = forwardRef<
       userId,
       loadPlaylists,
       setAllPlaylists,
-      addToPlaylist,
-      addOrOffer,
       createPlaylist,
       onPrompt,
       openMenu,
       showToast,
     ],
+  );
+
+  const playlistMenu = useCallback(
+    (track: Track) =>
+      playlistPicker({
+        subtitle: track.title,
+        addTo: async (p) => {
+          try {
+            if (await addOrOffer(p, track)) {
+              showToast(`Added to "${label(p.title)}"`);
+            }
+            pushRecentPlaylistId(p.uuid);
+          } catch {
+            showToast("Couldn't add to playlist", "error");
+          }
+        },
+        addToNew: async (created, title) => {
+          try {
+            await addToPlaylist(created.uuid, track.id);
+            showToast(`Added to new playlist "${label(title)}"`);
+          } catch {
+            showToast(
+              `Created "${label(title)}" but couldn't add the track`,
+              "error",
+            );
+          }
+        },
+      }),
+    [playlistPicker, addOrOffer, addToPlaylist, showToast],
+  );
+
+  /** Several songs at once: each once, and the ones already there skipped. */
+  const playlistMenuForAll = useCallback(
+    (tracks: Track[], subtitle: string) => {
+      const ids = [...new Set(tracks.map((t) => t.id))];
+      return playlistPicker({
+        subtitle,
+        addTo: async (p) => {
+          try {
+            const added = await addTracksToPlaylist(p.uuid, ids, "SKIP");
+            pushRecentPlaylistId(p.uuid);
+            const skipped = ids.length - added.length;
+            showToast(
+              added.length === 0
+                ? `Already in "${label(p.title)}"`
+                : `Added ${songs(added.length)} to "${label(p.title)}"` +
+                    (skipped > 0
+                      ? ` · ${skipped} ${skipped === 1 ? "was" : "were"} already there`
+                      : ""),
+            );
+          } catch {
+            showToast("Couldn't add to playlist", "error");
+          }
+        },
+        addToNew: async (created, title) => {
+          try {
+            const added = await addTracksToPlaylist(created.uuid, ids, "SKIP");
+            showToast(
+              `Added ${songs(added.length)} to new playlist "${label(title)}"`,
+            );
+          } catch {
+            showToast(
+              `Created "${label(title)}" but couldn't add the songs`,
+              "error",
+            );
+          }
+        },
+      });
+    },
+    [playlistPicker, addTracksToPlaylist, showToast],
   );
 
   const saveForLaterItem = useCallback(
@@ -740,6 +801,83 @@ const TvMenuHost = forwardRef<
       showToast,
       onNavigate,
     ],
+  );
+
+  const tracksMenu = useCallback(
+    (tracks: Track[], extra: TvMenuItem[] = []): TvMenuSpec => {
+      const subtitle =
+        tracks
+          .slice(0, 3)
+          .map((t) => t.title)
+          .join(", ") + (tracks.length > 3 ? "…" : "");
+      const isVideo = (t: Track) => t.itemType === "video";
+      const loved = (t: Track) =>
+        store
+          .get(isVideo(t) ? favoriteVideoIdsAtom : favoriteTrackIdsAtom)
+          .has(t.id);
+      const unique = uniqueItems(tracks);
+      const unlove = unique.length > 0 && unique.every(loved);
+      return {
+        title: songs(tracks.length),
+        subtitle,
+        items: [
+          {
+            label: "Play next",
+            icon: ListStart,
+            onSelect: () => {
+              for (const t of [...tracks].reverse()) {
+                playNextInQueue(t, trackSource(t));
+              }
+              showToast(`${songs(tracks.length)} will play next`);
+            },
+          },
+          {
+            label: "Add to queue",
+            icon: ListEnd,
+            onSelect: () => {
+              for (const t of tracks) addToQueue(t, trackSource(t));
+              showToast(`Added ${songs(tracks.length)} to queue`);
+            },
+          },
+          {
+            label: "Add to playlist",
+            icon: ListPlus,
+            submenu: () => playlistMenuForAll(tracks, subtitle),
+          },
+          {
+            label: unlove ? "Remove from Loved Tracks" : "Add to Loved Tracks",
+            icon: Heart,
+            checked: unlove,
+            onSelect: async () => {
+              const targets = unlove ? unique : unique.filter((t) => !loved(t));
+              const failed = await runAll(targets, (t) => {
+                if (unlove) {
+                  return isVideo(t)
+                    ? fav.removeFavoriteVideo(t.id)
+                    : fav.removeFavoriteTrack(t.id);
+                }
+                return isVideo(t)
+                  ? fav.addFavoriteVideo(t.id)
+                  : fav.addFavoriteTrack(t.id, t);
+              });
+              const done = targets.length - failed;
+              if (failed > 0) {
+                showToast(
+                  `${unlove ? "Removed" : "Loved"} ${done} of ${songs(targets.length)} — something went wrong`,
+                  "error",
+                );
+              } else if (unlove) {
+                showToast(`Removed ${songs(done)} from Loved Tracks`);
+              } else {
+                showToast(`Loved ${songs(done)}`);
+              }
+            },
+          },
+          ...extra,
+        ],
+      };
+    },
+    [store, fav, addToQueue, playNextInQueue, playlistMenuForAll, showToast],
   );
 
   const mediaMenu = useCallback(
@@ -1119,9 +1257,10 @@ const TvMenuHost = forwardRef<
       back: () => setStack((s) => s.slice(0, -1)),
       close,
       trackMenu,
+      tracksMenu,
       mediaMenu,
     }),
-    [openMenu, close, trackMenu, mediaMenu],
+    [openMenu, close, trackMenu, tracksMenu, mediaMenu],
   );
 
   const openSubmenu = async (

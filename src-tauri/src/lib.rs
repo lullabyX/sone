@@ -287,6 +287,9 @@ pub struct AppState {
     pub overlay_handle: Mutex<Option<crate::overlay::OverlayHandle>>,
     pub signal_path: Arc<SignalPathTracker>,
     pub render_trial: std::sync::Mutex<Option<render_mode::ActiveTrial>>,
+    /// Off-the-record mode for the current app session, nothing is persisted
+    /// no scrobbling and no TIDAL play reports while it's on
+    pub private_session: AtomicBool,
 }
 
 /// The config directory, resolvable before `AppState` exists — `main.rs` needs
@@ -536,6 +539,7 @@ impl AppState {
             overlay_handle: Mutex::new(None),
             signal_path,
             render_trial: std::sync::Mutex::new(None),
+            private_session: AtomicBool::new(false),
         }
     }
 
@@ -647,6 +651,8 @@ impl AppState {
 }
 
 #[cfg(target_os = "linux")]
+mod webkit_zoom;
+#[cfg(target_os = "linux")]
 mod webview_proxy_auth;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -677,6 +683,14 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // The main webview is already loading: this runs before the
+            // event loop turns, so ahead of the page's first style pass.
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.with_webview(|webview| {
+                    webkit_zoom::disable_evaluation_time_zoom(&webview.inner());
+                });
+            }
             // Single-instance: focus existing window if launched again
             app.handle().plugin(
                 tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -867,6 +881,9 @@ pub fn run() {
                     let handle = handle.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = handle.state::<AppState>();
+                        if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
                         state.scrobble_manager.try_scrobble_finished().await;
                         state.tidal_reporter.try_finish().await;
                     });
@@ -903,6 +920,9 @@ pub fn run() {
                     let handle = handle.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = handle.state::<AppState>();
+                        if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
                         state.scrobble_manager.try_scrobble_finished().await;
                         state.tidal_reporter.try_finish().await;
                     });
@@ -1093,6 +1113,8 @@ pub fn run() {
             commands::library::update_playlist,
             commands::library::add_track_to_playlist,
             commands::library::remove_track_from_playlist,
+            commands::library::remove_playlist_entries,
+            commands::library::restore_playlist_entries,
             commands::library::delete_playlist,
             commands::library::get_favorite_tracks,
             commands::library::get_favorite_track_ids,
@@ -1232,6 +1254,8 @@ pub fn run() {
             commands::utility::set_discord_rpc,
             commands::utility::get_report_plays,
             commands::utility::set_report_plays,
+            commands::utility::get_private_session,
+            commands::utility::set_private_session,
             commands::utility::get_discord_status_text,
             commands::utility::set_discord_status_text,
             commands::utility::install_current_webview_proxy_auth,
@@ -1241,6 +1265,7 @@ pub fn run() {
             commands::utility::test_proxy_connection,
             commands::utility::probe_proxy_reachability,
             commands::utility::set_idle_inhibit,
+            commands::utility::report_user_activity,
             // mcp
             commands::mcp::mcp_get_connection_info,
             commands::mcp::mcp_publish_state,
@@ -1278,6 +1303,10 @@ pub fn run() {
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;
+                    if state.private_session.load(std::sync::atomic::Ordering::Relaxed) {
+                        state.scrobble_manager.cancel_current().await;
+                        state.tidal_reporter.drop_current().await;
+                    }
                     state.scrobble_manager.flush().await;
                     state.tidal_reporter.flush().await;
                 });
