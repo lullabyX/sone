@@ -1,0 +1,993 @@
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+
+use super::filter::{design, level, Band, Biquad};
+
+const FADE_SECONDS: f64 = 0.03;
+
+/// What the listener wants to hear.
+#[derive(Clone, Default, PartialEq)]
+pub struct EqTarget {
+    /// Correction and taste together. Empty means off.
+    pub bands: Vec<Band>,
+    /// Play the original, as loud as the equalized sound.
+    pub hold: bool,
+}
+
+/// Hands the newest target to the audio threads, which never wait for it.
+#[derive(Default)]
+pub struct EqSlot {
+    rev: AtomicU64,
+    active: AtomicBool,
+    target: Mutex<EqTarget>,
+}
+
+impl EqSlot {
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// A target with an invalid band counts as empty.
+    pub fn set(&self, mut t: EqTarget) {
+        if !t.bands.iter().all(Band::in_range) {
+            t.bands.clear();
+        }
+        let active = t.bands.iter().any(|b| b.gain != 0.0);
+        let mut target = self.target.lock().unwrap_or_else(PoisonError::into_inner);
+        *target = t;
+        self.active.store(active, Ordering::Release);
+        self.rev.fetch_add(1, Ordering::Release);
+    }
+
+    /// Whether the target would change the sound.
+    pub fn is_active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+}
+
+/// Interleaved little-endian samples.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SampleFormat {
+    S16,
+    S24,
+    S24In32,
+    S32,
+    F32,
+    F64,
+}
+
+impl SampleFormat {
+    pub fn from_gst(name: &str) -> Option<Self> {
+        Some(match name {
+            "S16LE" => Self::S16,
+            "S24LE" => Self::S24,
+            "S24_32LE" => Self::S24In32,
+            "S32LE" => Self::S32,
+            "F32LE" => Self::F32,
+            "F64LE" => Self::F64,
+            _ => return None,
+        })
+    }
+
+    pub fn bytes(self) -> usize {
+        match self {
+            Self::S16 => 2,
+            Self::S24 => 3,
+            Self::S24In32 | Self::S32 | Self::F32 => 4,
+            Self::F64 => 8,
+        }
+    }
+
+    /// Full scale is ±1.
+    #[inline]
+    fn read(self, b: &[u8]) -> f64 {
+        let float = |v: f64| {
+            // Also false for NaN. One bad sample would stay in the filter memory forever.
+            if v.abs() < 1e100 {
+                v
+            } else {
+                0.0
+            }
+        };
+        match self {
+            Self::S16 => i16::from_le_bytes([b[0], b[1]]) as f64 / 32_768.0,
+            // The low 24 bits; what is above them can be anything.
+            Self::S24 | Self::S24In32 => {
+                (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f64 / 8_388_608.0
+            }
+            Self::S32 => i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64 / 2_147_483_648.0,
+            Self::F32 => float(f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64),
+            Self::F64 => float(f64::from_le_bytes([
+                b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+            ])),
+        }
+    }
+
+    /// `dither` is in steps of the integer formats.
+    #[inline]
+    fn write(self, b: &mut [u8], v: f64, dither: f64, clamp_float: bool) {
+        let int = |full: f64| (v * full + dither).round().clamp(-full, full - 1.0) as i32;
+        let float = || if clamp_float { v.clamp(-1.0, 1.0) } else { v };
+        match self {
+            Self::S16 => b.copy_from_slice(&(int(32_768.0) as i16).to_le_bytes()),
+            Self::S24 => b.copy_from_slice(&int(8_388_608.0).to_le_bytes()[..3]),
+            Self::S24In32 => b.copy_from_slice(&int(8_388_608.0).to_le_bytes()),
+            Self::S32 => b.copy_from_slice(&int(2_147_483_648.0).to_le_bytes()),
+            Self::F32 => b.copy_from_slice(&(float() as f32).to_le_bytes()),
+            Self::F64 => b.copy_from_slice(&float().to_le_bytes()),
+        }
+    }
+}
+
+/// One complete rendering of the first two channels.
+struct Voice {
+    chain: Vec<Biquad>,
+    /// Two values for each channel, per filter.
+    memory: Vec<[[f64; 2]; 2]>,
+    gain: f64,
+}
+
+impl Voice {
+    fn new(target: &EqTarget, rate: u32) -> Self {
+        let rate = rate as f64;
+        let mut chain = design(&target.bands, rate);
+        let level = level(&chain, rate);
+        let db = if target.hold {
+            chain.clear();
+            level.loudness_db
+        } else {
+            level.headroom_db
+        };
+        Self {
+            memory: vec![[[0.0; 2]; 2]; chain.len()],
+            chain,
+            gain: 10f64.powf(db / 20.0),
+        }
+    }
+
+    fn is_dry(&self) -> bool {
+        self.chain.is_empty() && self.gain == 1.0
+    }
+
+    /// Transposed direct form II.
+    #[inline]
+    fn render(&mut self, mut x: [f64; 2]) -> [f64; 2] {
+        // Decaying memory would end in subnormal numbers, which are very slow.
+        let settle = |v: f64| if v.abs() < 1e-30 { 0.0 } else { v };
+        for (c, [s1, s2]) in self.chain.iter().zip(&mut self.memory) {
+            for ((x, s1), s2) in x.iter_mut().zip(s1).zip(s2) {
+                let y = c.b0 * *x + *s1;
+                *s1 = settle(c.b1 * *x - c.a1 * y + *s2);
+                *s2 = settle(c.b2 * *x - c.a2 * y);
+                *x = y;
+            }
+        }
+        x.map(|v| v * self.gain)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Format {
+    sample: SampleFormat,
+    rate: u32,
+    channels: usize,
+}
+
+impl Format {
+    fn frame_bytes(&self) -> usize {
+        self.sample.bytes() * self.channels
+    }
+
+    fn fade_frames(&self) -> usize {
+        (self.rate as f64 * FADE_SECONDS).ceil() as usize
+    }
+}
+
+struct Fade {
+    to: Voice,
+    /// Frames already played.
+    at: usize,
+}
+
+/// Equalizes the audio of one pipeline or writer, in place.
+pub struct EqProcessor {
+    slot: Arc<EqSlot>,
+    clamp_float: bool,
+    format: Option<Format>,
+    /// Revision of the slot that `target` is a copy of.
+    seen: u64,
+    target: EqTarget,
+    voice: Voice,
+    fade: Option<Fade>,
+    /// Nothing was played since the last reset.
+    fresh: bool,
+    dither: u64,
+}
+
+impl EqProcessor {
+    /// `clamp_float` is for the last step before the device. Elsewhere float may pass full scale.
+    pub fn new(slot: Arc<EqSlot>, clamp_float: bool) -> Self {
+        Self {
+            slot,
+            clamp_float,
+            format: None,
+            seen: 0,
+            target: EqTarget::default(),
+            voice: Voice::new(&EqTarget::default(), 48_000),
+            fade: None,
+            fresh: true,
+            dither: 0x9E37_79B9_7F4A_7C15,
+        }
+    }
+
+    /// `None` is a format we can't process. Resets if anything changed.
+    pub fn set_format(&mut self, f: Option<SampleFormat>, rate: u32, channels: u32) {
+        let format = f.filter(|_| rate > 0 && channels > 0).map(|sample| Format {
+            sample,
+            rate,
+            channels: channels as usize,
+        });
+        if format != self.format {
+            self.format = format;
+            self.reset();
+        }
+    }
+
+    /// Forgets the audio so far. The next block starts with the newest target, without a fade.
+    pub fn reset(&mut self) {
+        self.fresh = true;
+    }
+
+    /// False: nothing was touched, and the volume is still to be applied.
+    pub fn process(&mut self, data: &mut [u8], volume: f64) -> bool {
+        let Some(format) = self.format else {
+            return false;
+        };
+        let size = format.frame_bytes();
+        let mut rest = &mut data[..];
+        let mut touched = false;
+        while rest.len() >= size {
+            self.pick_up_target(format.rate);
+            let mut frames = rest.len() / size;
+            if let Some(fade) = &self.fade {
+                frames = frames.min(format.fade_frames() - fade.at);
+            }
+            let (part, after) = rest.split_at_mut(frames * size);
+            rest = after;
+
+            if self.fade.is_some() || !self.voice.is_dry() {
+                self.render(part, volume, format);
+                touched = true;
+            } else if touched {
+                // A fade to dry ended within this block.
+                self.scale(part, volume, format.sample);
+            } else {
+                return false;
+            }
+            if let Some(done) = self.fade.take_if(|f| f.at == format.fade_frames()) {
+                self.voice = done.to;
+            }
+        }
+        touched
+    }
+
+    /// During a fade the newest target waits in the slot.
+    fn pick_up_target(&mut self, rate: u32) {
+        if self.fresh {
+            self.fresh = false;
+            self.copy_target();
+            self.voice = Voice::new(&self.target, rate);
+            self.fade = None;
+        } else if self.fade.is_none() && self.copy_target() {
+            let to = Voice::new(&self.target, rate);
+            if !(self.voice.is_dry() && to.is_dry()) {
+                self.fade = Some(Fade { to, at: 0 });
+            }
+        }
+    }
+
+    /// True if there is a different target. If the slot is locked, the next call tries again.
+    fn copy_target(&mut self) -> bool {
+        if self.slot.rev.load(Ordering::Acquire) == self.seen {
+            return false;
+        }
+        let newest = match self.slot.target.try_lock() {
+            Ok(target) => target,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(TryLockError::WouldBlock) => return false,
+        };
+        self.seen = self.slot.rev.load(Ordering::Acquire);
+        let changed = *newest != self.target;
+        if changed {
+            self.target = newest.clone();
+        }
+        changed
+    }
+
+    fn render(&mut self, data: &mut [u8], volume: f64, format: Format) {
+        let sample = format.sample;
+        let bytes = sample.bytes();
+        let filtered = format.channels.min(2);
+        let step = 1.0 / format.fade_frames() as f64;
+        for frame in data.chunks_exact_mut(format.frame_bytes()) {
+            let (front, others) = frame.split_at_mut(filtered * bytes);
+            let mut x = [0.0; 2];
+            for (x, b) in x.iter_mut().zip(front.chunks_exact(bytes)) {
+                *x = sample.read(b);
+            }
+            let mut y = self.voice.render(x);
+            if let Some(fade) = &mut self.fade {
+                let share = fade.at as f64 * step;
+                for (y, to) in y.iter_mut().zip(fade.to.render(x)) {
+                    *y += (to - *y) * share;
+                }
+                fade.at += 1;
+            }
+            for (b, y) in front.chunks_exact_mut(bytes).zip(y) {
+                let dither = if sample == SampleFormat::S16 {
+                    self.next_dither()
+                } else {
+                    0.0
+                };
+                sample.write(b, y * volume, dither, self.clamp_float);
+            }
+            self.scale(others, volume, sample);
+        }
+    }
+
+    /// What the caller does with untouched audio: only the volume, without dither.
+    fn scale(&self, data: &mut [u8], volume: f64, sample: SampleFormat) {
+        if volume == 1.0 {
+            return;
+        }
+        for b in data.chunks_exact_mut(sample.bytes()) {
+            sample.write(b, sample.read(b) * volume, 0.0, self.clamp_float);
+        }
+    }
+
+    /// Triangular, within ±1.
+    fn next_dither(&mut self) -> f64 {
+        self.dither ^= self.dither << 13;
+        self.dither ^= self.dither >> 7;
+        self.dither ^= self.dither << 17;
+        let half = |v: u64| (v & 0xFFFF_FFFF) as f64 / 4_294_967_296.0;
+        half(self.dither) - half(self.dither >> 32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::TAU;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    use super::SampleFormat::*;
+    use super::*;
+    use crate::eq::filter::{taste_bands, Shape, Taste};
+
+    const ALL: [SampleFormat; 6] = [S16, S24, S24In32, S32, F32, F64];
+
+    fn peak(freq: f64, gain: f64, q: f64) -> Band {
+        Band {
+            shape: Shape::Peak,
+            freq,
+            gain,
+            q,
+        }
+    }
+
+    fn on(bands: &[Band]) -> EqTarget {
+        EqTarget {
+            bands: bands.to_vec(),
+            hold: false,
+        }
+    }
+
+    fn taste(t: Taste) -> EqTarget {
+        on(&taste_bands(&t))
+    }
+
+    fn start(
+        target: EqTarget,
+        f: SampleFormat,
+        rate: u32,
+        channels: u32,
+    ) -> (Arc<EqSlot>, EqProcessor) {
+        let slot = EqSlot::new();
+        slot.set(target);
+        let mut eq = EqProcessor::new(slot.clone(), false);
+        eq.set_format(Some(f), rate, channels);
+        (slot, eq)
+    }
+
+    fn encode(f: SampleFormat, samples: &[f64]) -> Vec<u8> {
+        let int = |v: f64, bits: u32| {
+            let full = 2f64.powi(bits as i32 - 1);
+            (v * full).round().clamp(-full, full - 1.0) as i32
+        };
+        samples
+            .iter()
+            .flat_map(|&v| match f {
+                S16 => (int(v, 16) as i16).to_le_bytes().to_vec(),
+                S24 => int(v, 24).to_le_bytes()[..3].to_vec(),
+                S24In32 => int(v, 24).to_le_bytes().to_vec(),
+                S32 => int(v, 32).to_le_bytes().to_vec(),
+                F32 => (v as f32).to_le_bytes().to_vec(),
+                F64 => v.to_le_bytes().to_vec(),
+            })
+            .collect()
+    }
+
+    fn decode(f: SampleFormat, data: &[u8]) -> Vec<f64> {
+        data.chunks_exact(f.bytes())
+            .map(|b| match f {
+                S16 => i16::from_le_bytes([b[0], b[1]]) as f64 / 2f64.powi(15),
+                S24 => i32::from_le_bytes([0, b[0], b[1], b[2]]) as f64 / 2f64.powi(31),
+                S24In32 => i32::from_le_bytes(b.try_into().unwrap()) as f64 / 2f64.powi(23),
+                S32 => i32::from_le_bytes(b.try_into().unwrap()) as f64 / 2f64.powi(31),
+                F32 => f32::from_le_bytes(b.try_into().unwrap()) as f64,
+                F64 => f64::from_le_bytes(b.try_into().unwrap()),
+            })
+            .collect()
+    }
+
+    /// The same sine in every channel.
+    fn sine(freq: f64, amp: f64, rate: u32, channels: usize, frames: usize) -> Vec<f64> {
+        (0..frames * channels)
+            .map(|i| amp * (TAU * freq * (i / channels) as f64 / rate as f64).sin())
+            .collect()
+    }
+
+    fn noise(amp: f64, samples: usize) -> Vec<f64> {
+        let mut seed = 1u32;
+        (0..samples)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                amp * (seed as f64 / 2f64.powi(31) - 1.0)
+            })
+            .collect()
+    }
+
+    fn first_channel(samples: &[f64]) -> Vec<f64> {
+        samples.iter().step_by(2).copied().collect()
+    }
+
+    /// Runs F64 stereo and returns the result.
+    fn run(eq: &mut EqProcessor, input: &[f64]) -> Vec<f64> {
+        let mut data = encode(F64, input);
+        eq.process(&mut data, 1.0);
+        decode(F64, &data)
+    }
+
+    #[track_caller]
+    fn same(a: &[f64], b: &[f64], tolerance: f64) {
+        assert_eq!(a.len(), b.len());
+        for (i, (a, b)) in a.iter().zip(b).enumerate() {
+            assert!((a - b).abs() <= tolerance, "sample {i}: {a} and {b}");
+        }
+    }
+
+    #[test]
+    fn formats() {
+        let names = ["S16LE", "S24LE", "S24_32LE", "S32LE", "F32LE", "F64LE"];
+        for ((name, format), bytes) in names.into_iter().zip(ALL).zip([2, 3, 4, 4, 4, 8]) {
+            assert_eq!(SampleFormat::from_gst(name), Some(format));
+            assert_eq!(format.bytes(), bytes);
+        }
+        assert_eq!(SampleFormat::from_gst("S8"), None);
+    }
+
+    #[test]
+    fn active_means_some_band_has_gain() {
+        let slot = EqSlot::new();
+        assert!(!slot.is_active());
+        for (gain, hold, active) in [
+            (6.0, false, true),
+            (6.0, true, true),
+            (0.0, false, false),
+            (0.0, true, false),
+            (f64::NAN, false, false),
+        ] {
+            slot.set(EqTarget {
+                bands: vec![peak(1000.0, gain, 1.0)],
+                hold,
+            });
+            assert_eq!(slot.is_active(), active, "{gain} {hold}");
+        }
+    }
+
+    #[test]
+    fn off_or_flat_touches_nothing() {
+        let bytes: Vec<u8> = noise(1.0, 4800).iter().map(|v| (v * 127.0) as u8).collect();
+        for format in ALL {
+            for bands in [vec![], vec![peak(1000.0, 0.0, 1.0); 3]] {
+                for hold in [false, true] {
+                    let target = EqTarget {
+                        bands: bands.clone(),
+                        hold,
+                    };
+                    let (slot, mut eq) = start(target.clone(), format, 48_000, 2);
+                    let mut data = bytes.clone();
+                    assert!(!eq.process(&mut data, 0.5));
+                    slot.set(on(&[]));
+                    assert!(!eq.process(&mut data, 0.5));
+                    slot.set(target);
+                    assert!(!eq.process(&mut data, 0.5));
+                    assert!(data == bytes, "{format:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_format_touches_nothing() {
+        let (_, mut eq) = start(taste([6.0; 5]), S16, 48_000, 2);
+        let bytes = encode(S16, &noise(0.5, 200));
+        for (format, rate, channels) in
+            [(None, 48_000, 2), (Some(S16), 0, 2), (Some(S16), 48_000, 0)]
+        {
+            eq.set_format(format, rate, channels);
+            let mut data = bytes.clone();
+            assert!(!eq.process(&mut data, 1.0));
+            assert!(data == bytes);
+        }
+    }
+
+    #[test]
+    fn returns_to_untouched_after_switching_off() {
+        let (slot, mut eq) = start(taste([6.0; 5]), S16, 48_000, 2);
+        let bytes = encode(S16, &noise(0.3, 9600));
+        let mut data = bytes.clone();
+        assert!(eq.process(&mut data, 1.0));
+        assert!(data != bytes);
+        slot.set(on(&[]));
+        assert!(eq.process(&mut bytes.clone(), 1.0));
+        let mut data = bytes.clone();
+        assert!(!eq.process(&mut data, 1.0));
+        assert!(data == bytes);
+    }
+
+    #[test]
+    fn response_is_right() {
+        let bands = [peak(1000.0, 6.0, 1.0)];
+        for rate in [44_100, 96_000, 192_000] {
+            let expected = 6.0 + level(&design(&bands, rate as f64), rate as f64).headroom_db;
+            for format in [S16, S24, S24In32, S32, F32] {
+                let (_, mut eq) = start(on(&bands), format, rate, 2);
+                let input = sine(1000.0, 0.1, rate, 2, rate as usize / 2);
+                let mut data = encode(format, &input);
+                assert!(eq.process(&mut data, 1.0));
+                let settled = rate as usize / 10;
+                let output = first_channel(&decode(format, &data));
+                let (mut re, mut im) = (0.0, 0.0);
+                for (i, v) in output.iter().enumerate().skip(settled) {
+                    let (sin, cos) = (TAU * 1000.0 * i as f64 / rate as f64).sin_cos();
+                    re += v * cos;
+                    im += v * sin;
+                }
+                let amp = 2.0 * f64::hypot(re, im) / (output.len() - settled) as f64;
+                let change = 20.0 * (amp / 0.1).log10();
+                assert!(
+                    (change - expected).abs() < 0.05,
+                    "{format:?} at {rate}: {change} dB, expected {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chunk_size_does_not_matter() {
+        let (a, b) = (
+            taste([6.0, 0.0, -4.0, 0.0, 3.0]),
+            taste([0.0, 5.0, 0.0, -2.0, 0.0]),
+        );
+        let changes = [
+            (on(&[]), a.clone()),
+            (a.clone(), b),
+            (a.clone(), on(&[])),
+            (a.clone(), EqTarget { hold: true, ..a }),
+        ];
+        for format in [S16, S24, F64] {
+            let frame = 2 * format.bytes();
+            let input = encode(format, &noise(0.5, 96_000));
+            for (from, to) in &changes {
+                let runs = [1, 37, 4096, 48_000].map(|frames| {
+                    let (slot, mut eq) = start(from.clone(), format, 48_000, 2);
+                    let mut data = input.clone();
+                    let (first, rest) = data.split_at_mut(frame);
+                    eq.process(first, 1.0);
+                    slot.set(to.clone());
+                    for block in rest.chunks_mut(frames * frame) {
+                        eq.set_format(Some(format), 48_000, 2);
+                        eq.process(block, 1.0);
+                    }
+                    data
+                });
+                assert!(runs.iter().all(|r| *r == runs[0]), "{format:?}");
+                assert!(runs[0] != input);
+            }
+        }
+    }
+
+    #[test]
+    fn mono_and_multichannel() {
+        let target = taste([6.0, 0.0, 0.0, 0.0, 6.0]);
+        for format in ALL {
+            let mono = noise(0.3, 2400);
+            let (_, mut eq) = start(target.clone(), format, 48_000, 1);
+            let input = encode(format, &mono);
+            let mut mono_out = input.clone();
+            assert!(eq.process(&mut mono_out, 1.0));
+            assert!(mono_out != input);
+
+            let (_, mut eq) = start(target.clone(), format, 48_000, 6);
+            let wide: Vec<f64> = mono.iter().flat_map(|&v| [v; 6]).collect();
+            let input = encode(format, &wide);
+            let mut data = input.clone();
+            assert!(eq.process(&mut data, 1.0));
+            let (before, after) = (decode(format, &input), decode(format, &data));
+            let mono_out = decode(format, &mono_out);
+            let dither = if format == S16 { 3.0 / 32_768.0 } else { 0.0 };
+            for (i, (b, a)) in before.chunks(6).zip(after.chunks(6)).enumerate() {
+                assert!((a[0] - mono_out[i]).abs() <= dither);
+                assert!((a[1] - mono_out[i]).abs() <= dither);
+                assert_eq!(a[2..], b[2..], "{format:?}");
+            }
+
+            let mut data = input.clone();
+            eq.process(&mut data, 0.5);
+            let half = decode(
+                format,
+                &encode(format, &before.iter().map(|v| v / 2.0).collect::<Vec<_>>()),
+            );
+            for (h, a) in half.chunks(6).zip(decode(format, &data).chunks(6)) {
+                assert_eq!(a[2..], h[2..], "{format:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_partial_frame_is_left_alone() {
+        let (_, mut eq) = start(taste([6.0; 5]), S16, 48_000, 2);
+        let mut data = encode(S16, &[0.5; 9]);
+        assert!(eq.process(&mut data, 0.5));
+        assert_eq!(data[16..], encode(S16, &[0.5])[..]);
+        assert!(!eq.process(&mut data[..3], 0.5));
+    }
+
+    #[test]
+    fn volume_is_applied_once() {
+        let target = on(&[peak(1000.0, 6.0, 1.0)]);
+        let mut data = encode(S16, &noise(0.5, 48_000));
+        let input = decode(S16, &data);
+        let (_, mut eq) = start(target.clone(), S16, 48_000, 2);
+        assert!(eq.process(&mut data, 0.5));
+        let (_, mut eq) = start(target, F64, 48_000, 2);
+        let reference: Vec<f64> = run(&mut eq, &input).iter().map(|v| v / 2.0).collect();
+        same(&decode(S16, &data), &reference, 1.5 / 32_768.0 + 1e-12);
+    }
+
+    #[test]
+    fn clamping() {
+        let square: Vec<f64> = (0..19_200)
+            .map(|i| if i / 1600 % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
+        let target = taste([-10.0, 0.0, 0.0, 0.0, 0.0]);
+        let (_, mut eq) = start(target.clone(), F64, 48_000, 2);
+        let free = run(&mut eq, &square);
+        assert!(free.iter().any(|v| *v > 1.3) && free.iter().any(|v| *v < -1.3));
+        let clamped: Vec<f64> = free.iter().map(|v| v.clamp(-1.0, 1.0)).collect();
+
+        for (format, bits) in [(S16, 16), (S24, 24), (S24In32, 24), (S32, 32)] {
+            let (_, mut eq) = start(target.clone(), format, 48_000, 2);
+            let mut data = encode(format, &square);
+            eq.process(&mut data, 1.0);
+            // Integers stop one step short of 1, so the input is not quite the same.
+            let steps = 2f64.powi(1 - bits);
+            same(&decode(format, &data), &clamped, 5.0 * steps);
+        }
+        for clamp in [false, true] {
+            let slot = EqSlot::new();
+            slot.set(target.clone());
+            let mut eq = EqProcessor::new(slot, clamp);
+            eq.set_format(Some(F32), 48_000, 2);
+            let mut data = encode(F32, &square);
+            eq.process(&mut data, 1.0);
+            same(
+                &decode(F32, &data),
+                if clamp { &clamped } else { &free },
+                1e-6,
+            );
+        }
+    }
+
+    #[test]
+    fn s24in32_ignores_the_top_byte() {
+        let (_, mut eq) = start(taste([6.0; 5]), S24In32, 48_000, 2);
+        let mut clean = encode(S24In32, &noise(0.5, 2000));
+        let mut dirty = clean.clone();
+        for (i, b) in dirty.chunks_exact_mut(4).enumerate() {
+            b[3] = i as u8;
+        }
+        eq.process(&mut clean, 1.0);
+        eq.reset();
+        eq.process(&mut dirty, 1.0);
+        assert!(clean == dirty);
+        for b in clean.chunks_exact(4) {
+            assert_eq!(b[3], if b[2] >= 128 { 255 } else { 0 });
+        }
+    }
+
+    /// RMS above 1 kHz, in dBFS, over the loudest 30 ms: 8th order Butterworth.
+    fn click_dbfs(output: &[f64], rate: f64) -> f64 {
+        let mut x = output.to_vec();
+        for k in 0..4 {
+            let (sin, cos) = (TAU * 1000.0 / rate).sin_cos();
+            let alpha = sin * (TAU * (2 * k + 1) as f64 / 32.0).cos();
+            let (mut s1, mut s2) = (0.0, 0.0);
+            for v in &mut x {
+                let b = (1.0 + cos) / 2.0 / (1.0 + alpha);
+                let y = b * *v + s1;
+                s1 = -2.0 * b * *v + 2.0 * cos / (1.0 + alpha) * y + s2;
+                s2 = b * *v - (1.0 - alpha) / (1.0 + alpha) * y;
+                *v = y;
+            }
+        }
+        // The first 100 ms are the start of the sine, not the change.
+        x[rate as usize / 10..]
+            .windows((0.03 * rate) as usize)
+            .step_by(100)
+            .map(|w| w.iter().map(|v| v * v).sum::<f64>() / w.len() as f64)
+            .fold(0.0, f64::max)
+            .log10()
+            * 10.0
+    }
+
+    #[test]
+    fn no_click() {
+        let preset = |sign: f64| {
+            let bands: Vec<Band> = (0..10)
+                .map(|i| {
+                    let gain = sign * if i % 2 == 0 { 6.0 } else { -4.0 };
+                    peak(31.25 * 2f64.powi(i), gain, 1.4)
+                })
+                .collect();
+            on(&bands)
+        };
+        let deep = |gain| taste([gain, 0.0, 0.0, 0.0, 0.0]);
+        let rate = 48_000;
+        let input = sine(45.0, 0.5, rate, 2, 24_000);
+        for (name, from, to) in [
+            ("off to deep", on(&[]), deep(10.0)),
+            ("deep to off", deep(10.0), on(&[])),
+            ("half a step", deep(6.0), deep(6.5)),
+            ("presets", preset(1.0), preset(-1.0)),
+        ] {
+            // Eight points of the sine.
+            for at in (0..8).map(|i| 2 * (9600 + i * 133)) {
+                let (slot, mut eq) = start(from.clone(), F64, rate, 2);
+                let mut output = run(&mut eq, &input[..at]);
+                slot.set(to.clone());
+                output.extend(run(&mut eq, &input[at..]));
+                let click = click_dbfs(&first_channel(&output), rate as f64);
+                assert!(click < -65.0, "{name}: {click} dBFS");
+            }
+        }
+
+        // The measurement does notice a hard switch.
+        let mut hard = first_channel(&input);
+        hard[9733..].iter_mut().for_each(|v| *v *= 0.7);
+        assert!(click_dbfs(&hard, rate as f64) > -65.0);
+    }
+
+    #[test]
+    fn a_change_during_a_fade_does_not_click() {
+        let deep = |gain| taste([gain, 0.0, 0.0, 0.0, 0.0]);
+        let input = sine(45.0, 0.5, 48_000, 2, 24_000);
+        let (slot, mut eq) = start(on(&[]), F64, 48_000, 2);
+        let mut output = Vec::new();
+        for (i, block) in input.chunks(960).enumerate() {
+            match i {
+                20 => slot.set(deep(10.0)),
+                22 => slot.set(deep(-10.0)),
+                _ => {}
+            }
+            output.extend(run(&mut eq, block));
+        }
+        let click = click_dbfs(&first_channel(&output), 48_000.0);
+        assert!(click < -65.0, "{click} dBFS");
+    }
+
+    #[test]
+    fn rapid_changes_settle_on_the_last() {
+        let input = noise(0.5, 2 * 48 * 700);
+        let (slot, mut eq) = start(on(&[]), F64, 48_000, 2);
+        let target = |i: usize| taste([i as f64 / 10.0, 0.0, -(i as f64) / 20.0, 0.0, 3.0]);
+        let mut output = Vec::new();
+        for (i, block) in input.chunks(96).enumerate() {
+            if i < 100 {
+                slot.set(target(i));
+            }
+            output.extend(run(&mut eq, block));
+        }
+        let (_, mut eq) = start(target(99), F64, 48_000, 2);
+        let expected = run(&mut eq, &input);
+        same(&output[96 * 600..], &expected[96 * 600..], 1e-9);
+    }
+
+    #[test]
+    fn hold_plays_dry_at_matched_loudness() {
+        let bands = taste_bands(&[8.0, 0.0, 0.0, 0.0, 4.0]);
+        let gain = 10f64.powf(level(&design(&bands, 48_000.0), 48_000.0).loudness_db / 20.0);
+        assert!(gain < 0.9);
+        let (_, mut eq) = start(EqTarget { bands, hold: true }, F64, 48_000, 2);
+        let input = noise(0.5, 4800);
+        let expected: Vec<f64> = input.iter().map(|v| v * gain).collect();
+        same(&run(&mut eq, &input), &expected, 1e-12);
+    }
+
+    #[test]
+    fn a_held_lock_never_blocks() {
+        let (a, b) = (taste([6.0; 5]), taste([-6.0; 5]));
+        let input = noise(0.5, 256);
+        let (slot, mut eq) = start(a.clone(), F64, 48_000, 2);
+        let (_, mut only_a) = start(a, F64, 48_000, 2);
+        assert_eq!(run(&mut eq, &input), run(&mut only_a, &input));
+        slot.set(b);
+
+        let (locked_tx, locked) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let holder = std::thread::spawn({
+            let slot = slot.clone();
+            move || {
+                let _guard = slot.target.lock().unwrap();
+                locked_tx.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(5));
+            }
+        });
+        locked.recv().unwrap();
+        // The quickest of several, so that a busy computer doesn't fail the test.
+        let mut quickest = Duration::MAX;
+        for _ in 0..10 {
+            let began = Instant::now();
+            let output = run(&mut eq, &input);
+            quickest = quickest.min(began.elapsed());
+            assert_eq!(output, run(&mut only_a, &input));
+        }
+        assert!(!holder.is_finished());
+        assert!(quickest < Duration::from_millis(5), "{quickest:?}");
+
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        assert_ne!(run(&mut eq, &input), run(&mut only_a, &input));
+    }
+
+    #[test]
+    fn reset_clears_memory() {
+        let (_, mut eq) = start(taste([6.0; 5]), F32, 48_000, 2);
+        let mut impulse = vec![0.0; 200];
+        impulse[..2].fill(1.0);
+        let silence = vec![0u8; 800];
+        eq.process(&mut encode(F32, &impulse), 1.0);
+        let mut tail = silence.clone();
+        eq.process(&mut tail, 1.0);
+        assert!(tail != silence);
+        eq.reset();
+        let mut after = silence.clone();
+        assert!(eq.process(&mut after, 1.0));
+        assert!(after == silence);
+    }
+
+    #[test]
+    fn reset_jumps_to_the_newest_target() {
+        let input = noise(0.5, 4800);
+        let (a, b) = (taste([6.0; 5]), taste([-6.0, 0.0, 2.0, 0.0, 0.0]));
+        let expected = run(&mut start(b.clone(), F64, 48_000, 2).1, &input);
+
+        let (slot, mut eq) = start(a.clone(), F64, 48_000, 2);
+        run(&mut eq, &input);
+        slot.set(b.clone());
+        eq.reset();
+        assert_eq!(run(&mut eq, &input), expected);
+
+        // In the middle of a fade.
+        slot.set(a);
+        run(&mut eq, &input[..200]);
+        slot.set(b);
+        eq.reset();
+        assert_eq!(run(&mut eq, &input), expected);
+    }
+
+    #[test]
+    fn a_new_rate_gets_its_own_filters() {
+        let input = noise(0.5, 4800);
+        let target = taste([6.0, 0.0, 0.0, 0.0, 6.0]);
+        let expected = run(&mut start(target.clone(), F64, 96_000, 2).1, &input);
+        let (_, mut eq) = start(target, F64, 44_100, 2);
+        run(&mut eq, &input);
+        eq.set_format(Some(F64), 96_000, 2);
+        assert_eq!(run(&mut eq, &input), expected);
+    }
+
+    #[test]
+    fn invalid_targets_count_as_empty() {
+        for bad in [
+            peak(f64::NAN, 6.0, 1.0),
+            peak(1000.0, f64::INFINITY, 1.0),
+            peak(1000.0, 6.0, 0.0),
+            peak(1000.0, 1e9, 1.0),
+            peak(-1.0, 6.0, 1.0),
+        ] {
+            let target = on(&[peak(1000.0, 6.0, 1.0), bad]);
+            for format in ALL {
+                let (slot, mut eq) = start(target.clone(), format, 48_000, 2);
+                let input = encode(format, &noise(0.5, 9600));
+                let mut data = input.clone();
+                assert!(!eq.process(&mut data, 1.0));
+                assert!(data == input, "{bad:?}");
+
+                // Coming from a working curve it fades to the original.
+                slot.set(taste([6.0; 5]));
+                eq.process(&mut data, 1.0);
+                slot.set(target.clone());
+                let mut data = input.clone();
+                assert!(eq.process(&mut data, 1.0));
+                assert!(decode(format, &data).iter().all(|v| v.abs() <= 1.5));
+                assert!(!eq.process(&mut data, 1.0));
+            }
+        }
+    }
+
+    #[test]
+    fn broken_float_samples_do_not_stick() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for format in [F32, F64] {
+                let (_, mut eq) = start(taste([6.0; 5]), format, 48_000, 2);
+                let mut data = encode(format, &[bad, bad, 0.1, 0.1]);
+                eq.process(&mut data, 1.0);
+                assert!(decode(format, &data).iter().all(|v| v.is_finite()));
+            }
+        }
+    }
+
+    // Subnormal numbers are many times slower to calculate with.
+    #[test]
+    fn silence_ends_in_zeros() {
+        let (_, mut eq) = start(on(&[peak(1000.0, 6.0, 1.0)]), F64, 48_000, 2);
+        run(&mut eq, &noise(0.5, 200));
+        run(&mut eq, &vec![0.0; 20_000]);
+        assert_eq!(eq.voice.memory, [[[0.0; 2]; 2]]);
+    }
+
+    #[test]
+    #[ignore = "needs an optimized build"]
+    fn throughput() {
+        // Time on the CPU, whatever else the computer is doing.
+        let cpu_ns = || -> u64 {
+            let stat = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+            stat.split(' ').next().unwrap().parse().unwrap()
+        };
+        let bands: Vec<Band> = (0..37)
+            .map(|i| {
+                peak(
+                    30.0 * 1.18f64.powi(i),
+                    if i % 2 == 0 { 4.0 } else { -4.0 },
+                    2.0,
+                )
+            })
+            .collect();
+        let (_, mut eq) = start(on(&bands), S32, 192_000, 2);
+        let second = encode(S32, &sine(1000.0, 0.4, 192_000, 2, 192_000));
+        let mut used = 0;
+        for _ in 0..10 {
+            let mut data = second.clone();
+            let began = cpu_ns();
+            for block in data.chunks_mut(8 * 4096) {
+                eq.process(block, 0.5);
+            }
+            used += cpu_ns() - began;
+        }
+        println!("10 s of audio in {} ms", used / 1_000_000);
+        assert!(used < 1_000_000_000);
+    }
+}
