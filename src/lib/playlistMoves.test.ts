@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyStep,
   moveBlock,
   needsEnd,
   nudge,
@@ -18,12 +19,8 @@ function mulberry32(seed: number) {
   };
 }
 
-function apply(order: string[], steps: MoveStep[]): string[] {
-  return steps.reduce(
-    (cur, s) => moveBlock(cur, new Set(s.ids), s.before),
-    order,
-  );
-}
+const apply = (order: string[], steps: MoveStep[]) =>
+  steps.reduce(applyStep, order);
 
 describe("moveBlock", () => {
   it("inserts the moved ids, in order, before the target or at the end", () => {
@@ -51,6 +48,17 @@ describe("moveBlock", () => {
       "x1",
       "y",
     ]);
+  });
+});
+
+describe("applyStep", () => {
+  it("places the entries in the step's order, not their current one", () => {
+    expect(
+      applyStep(["c", "d", "b", "a"], { ids: ["a", "b"], before: "c" }),
+    ).toEqual(["a", "b", "c", "d"]);
+    expect(
+      applyStep(["b", "a", "c"], { ids: ["a", "b"], before: null }),
+    ).toEqual(["c", "a", "b"]);
   });
 });
 

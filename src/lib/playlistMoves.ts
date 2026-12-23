@@ -18,6 +18,15 @@ export function moveBlock(
   return [...rest.slice(0, at), ...block, ...rest.slice(at)];
 }
 
+/** `order` after the server applies `step`. */
+export function applyStep(order: string[], step: MoveStep): string[] {
+  const ids = new Set(step.ids);
+  const rest = order.filter((id) => !ids.has(id));
+  const at = step.before === null ? -1 : rest.indexOf(step.before);
+  if (at < 0) return [...rest, ...step.ids];
+  return [...rest.slice(0, at), ...step.ids, ...rest.slice(at)];
+}
+
 export function nudge(
   order: string[],
   moved: Set<string>,
