@@ -1,4 +1,5 @@
 import { configure, getConfig } from "@testing-library/react";
+import { loadLanguage } from "./src/i18n";
 
 /**
  * Vitest global setup.
@@ -48,3 +49,5 @@ configure({
       return result;
     }),
 });
+
+await loadLanguage("en");
