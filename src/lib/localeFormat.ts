@@ -1,6 +1,7 @@
 import { toLanguageTag, type LanguageCode } from "../i18n/languages";
 
 let locale = "en-US";
+let language: LanguageCode = "en";
 
 function speaks(tag: string, language: string): boolean {
   try {
@@ -14,9 +15,9 @@ function speaks(tag: string, language: string): boolean {
 /** Formats in the app language, the way the user's own region does when one of
  *  their system locales (e.g. "es_AR.UTF-8") is in that language. */
 export function setFormatLocale(code: LanguageCode, system: string[]): void {
-  const { language } = new Intl.Locale(code);
-  locale =
-    system.map(toLanguageTag).find((tag) => speaks(tag, language)) ?? code;
+  const spoken = new Intl.Locale(code).language;
+  locale = system.map(toLanguageTag).find((tag) => speaks(tag, spoken)) ?? code;
+  language = code;
 }
 
 export const formatNumber = (n: number): string => n.toLocaleString(locale);
@@ -29,13 +30,18 @@ export const formatFixed = (n: number, digits: number): string =>
     useGrouping: false,
   });
 
-/** 50 → "50%", "50 %" */
+/** 50 → "50%", "50 %". Follows the language and not the region, like the
+ *  percentages written in the texts. */
 export const formatPercent = (n: number): string =>
-  (n / 100).toLocaleString(locale, { style: "percent" });
+  (n / 100).toLocaleString(language, { style: "percent" });
 
 /** A sample rate in kHz, without the unit: "48", "44,1". */
 export const formatKhz = (hz: number): string =>
   formatFixed(hz / 1000, hz % 1000 === 0 ? 0 : 1);
+
+/** Like formatKhz, but with every decimal: "22,05". */
+export const formatExactKhz = (hz: number): string =>
+  (hz / 1000).toLocaleString(locale, { useGrouping: false });
 
 /** For a text with a shortened number, like "{{formatted}} fans". `count` picks
  *  the plural form that goes with what is shown: "1,2 M" takes the one for exact

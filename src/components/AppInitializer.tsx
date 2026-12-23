@@ -138,7 +138,7 @@ import {
   getTrackArtistDiscordDisplay,
   formatStreamQuality,
 } from "../utils/itemHelpers";
-import { formatNumber } from "../lib/localeFormat";
+import { formatExactKhz } from "../lib/localeFormat";
 import { ensureQid, advanceCounterPast } from "../lib/qid";
 import {
   filterSnapshotTracks,
@@ -1153,7 +1153,7 @@ export function AppInitializer() {
       (event) => {
         const { from, to } = event.payload;
         const rate = (hz: number) =>
-          hz >= 1000 ? `${formatNumber(hz / 1000)}kHz` : `${hz}Hz`;
+          hz >= 1000 ? `${formatExactKhz(hz)}kHz` : `${hz}Hz`;
         showToast(
           i18n.t("browse:toast.resampling", { from: rate(from), to: rate(to) }),
           "info",
