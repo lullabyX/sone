@@ -7,6 +7,7 @@ import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import { tvModeAtom } from "../../atoms/tv";
 import { privateSessionAtom } from "../../atoms/session";
+import { safeErrorMessage } from "../../lib/errorUtils";
 import { focusElement } from "../../lib/spatialNav";
 import { TvQrCode } from "../tv/TvQrCode";
 
@@ -212,9 +213,8 @@ export default function ScrobbleTab() {
       );
       if (!tvMode) await openUrl(url);
       setState((s) => ({ ...s, step: "authorized", token, url }));
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to start auth flow";
+    } catch (err) {
+      const msg = safeErrorMessage(err, "Failed to start auth flow");
       setState((s) => ({ ...s, step: "idle", error: msg }));
     }
   };
@@ -233,8 +233,8 @@ export default function ScrobbleTab() {
       });
       setState({ step: "idle", token: "", url: null, error: null });
       await fetchStatus();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Authentication failed";
+    } catch (err) {
+      const msg = safeErrorMessage(err, "Authentication failed");
       setState((s) => ({ ...s, step: "authorized", error: msg }));
     }
   };
@@ -248,8 +248,8 @@ export default function ScrobbleTab() {
       });
       setListenBrainz({ step: "idle", token: "", error: null });
       await fetchStatus();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Invalid token";
+    } catch (err) {
+      const msg = safeErrorMessage(err, "Invalid token");
       setListenBrainz((s) => ({ ...s, step: "idle", error: msg }));
     }
   };
