@@ -63,7 +63,7 @@ const VolumeSlider = memo(function VolumeSlider({
   return (
     <div
       ref={containerRef}
-      className={`flex items-center gap-2 group/vol min-w-[72px] ${widthClass} ${locked ? "opacity-40 cursor-not-allowed" : ""}`}
+      className={`flex items-center gap-2 group/vol ${widthClass} ${locked ? "opacity-40 cursor-not-allowed" : ""}`}
     >
       <button
         onClick={() => {
