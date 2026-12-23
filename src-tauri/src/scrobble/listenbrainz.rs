@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 
 use crate::SoneError;
 
-use super::{ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
+use super::{request_error, ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
 const API_BASE: &str = "https://api.listenbrainz.org";
 
@@ -51,13 +51,13 @@ impl ListenBrainzProvider {
             .timeout(Duration::from_secs(5))
             .send()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("validate-token request failed: {e}")))?;
+            .map_err(|e| request_error("validate-token request", e))?;
 
         let status = resp.status();
         let body: Value = resp
             .json()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("validate-token parse failed: {e}")))?;
+            .map_err(|e| request_error("validate-token parse", e))?;
 
         if !status.is_success() || body.get("valid").and_then(|v| v.as_bool()) != Some(true) {
             let msg = body

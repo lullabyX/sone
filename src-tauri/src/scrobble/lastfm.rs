@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 
 use crate::SoneError;
 
-use super::{ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
+use super::{request_error, ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
 // ---------------------------------------------------------------------------
 // Session data
@@ -81,12 +81,12 @@ impl AudioscrobblerProvider {
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("auth.getToken request failed: {e}")))?;
+            .map_err(|e| request_error("auth.getToken request", e))?;
 
         let body: serde_json::Value = resp
             .json()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("auth.getToken parse failed: {e}")))?;
+            .map_err(|e| request_error("auth.getToken parse", e))?;
 
         if let Some(err_code) = Self::parse_error_code(&body) {
             return Err(SoneError::Scrobble(format!(
@@ -134,12 +134,12 @@ impl AudioscrobblerProvider {
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("auth.getSession request failed: {e}")))?;
+            .map_err(|e| request_error("auth.getSession request", e))?;
 
         let body: serde_json::Value = resp
             .json()
             .await
-            .map_err(|e| SoneError::Scrobble(format!("auth.getSession parse failed: {e}")))?;
+            .map_err(|e| request_error("auth.getSession parse", e))?;
 
         if let Some(err_code) = Self::parse_error_code(&body) {
             return Err(SoneError::Scrobble(format!(
@@ -407,7 +407,93 @@ impl ScrobbleProvider for AudioscrobblerProvider {
 
 #[cfg(test)]
 mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::AudioscrobblerProvider;
+    use crate::proxy_http::ProxiedHttp;
     use crate::scrobble::ScrobbleTrack;
+    use crate::SoneError;
+
+    fn provider(port: u16) -> AudioscrobblerProvider {
+        AudioscrobblerProvider::new(
+            "lastfm",
+            Box::leak(format!("http://127.0.0.1:{port}/2.0/").into_boxed_str()),
+            "",
+            "dummy-key".into(),
+            "dummy-secret".into(),
+            ProxiedHttp::unproxied(),
+        )
+    }
+
+    /// Answers one request with `body` and returns the port.
+    async fn answer_once(body: &'static str) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await;
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        });
+        port
+    }
+
+    async fn refused_port() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        listener.local_addr().unwrap().port()
+    }
+
+    fn assert_no_address(err: SoneError, start: &str) {
+        let text = err.to_string();
+        assert!(text.contains(start), "{text}");
+        for secret in ["api_key", "api_sig", "dummy-key", "127.0.0.1:"] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_request_does_not_show_its_address() {
+        let provider = provider(refused_port().await);
+        assert_no_address(
+            provider.get_token().await.unwrap_err(),
+            "auth.getToken request failed",
+        );
+        assert_no_address(
+            provider.get_session("t").await.unwrap_err(),
+            "auth.getSession request failed",
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_answer_does_not_show_its_address() {
+        assert_no_address(
+            provider(answer_once("<html>").await)
+                .get_token()
+                .await
+                .unwrap_err(),
+            "auth.getToken parse failed",
+        );
+        assert_no_address(
+            provider(answer_once("<html>").await)
+                .get_session("t")
+                .await
+                .unwrap_err(),
+            "auth.getSession parse failed",
+        );
+    }
+
+    #[tokio::test]
+    async fn other_service_errors_keep_their_text() {
+        let port = answer_once(r#"{"error":11,"message":"Service Offline"}"#).await;
+        assert!(matches!(
+            provider(port).get_session("t").await.unwrap_err(),
+            SoneError::Scrobble(m) if m == "auth.getSession error 11: Service Offline"
+        ));
+    }
 
     fn track(artist: &str, primary: &str) -> ScrobbleTrack {
         ScrobbleTrack {

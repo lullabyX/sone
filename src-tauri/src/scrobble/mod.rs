@@ -14,6 +14,12 @@ use tauri::Emitter;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::crypto::Crypto;
+use crate::SoneError;
+
+/// The address stays out of the message: Last.fm's carries the API key.
+fn request_error(what: &str, e: reqwest::Error) -> SoneError {
+    SoneError::Scrobble(format!("{what} failed: {}", e.without_url()))
+}
 
 // ---------------------------------------------------------------------------
 // Data types
