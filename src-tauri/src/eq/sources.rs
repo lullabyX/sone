@@ -45,7 +45,7 @@ const LEFTOVER_AGE: Duration = Duration::from_secs(60 * 60);
 /// Between two attempts to get a list while there is something to search.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
 
-fn encode(text: &str) -> String {
+pub(super) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
