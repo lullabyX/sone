@@ -210,6 +210,20 @@ mod tests {
     }
 
     #[test]
+    fn reasons_keep_the_names_the_frontend_translates() {
+        let names = serde_json::to_value([
+            RenderReason::Default,
+            RenderReason::Environment,
+            RenderReason::Settings,
+            RenderReason::Nvidia,
+        ]);
+        assert_eq!(
+            names.unwrap(),
+            serde_json::json!(["default", "environment", "settings", "nvidia"])
+        );
+    }
+
+    #[test]
     fn only_an_offload_gpu_is_named() {
         let status = status_for(
             &render_mode::resolve(RenderMode::Auto, EnvPreset::default(), true, None),
