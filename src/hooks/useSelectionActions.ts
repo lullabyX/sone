@@ -45,7 +45,11 @@ export function uniqueItems(tracks: Track[]): Track[] {
 function removedMessage(count: number, gone: number, playlist?: string) {
   if (playlist) {
     return gone > 0
-      ? i18n.t("menus:selection.removedSomeGone", { count, gone, playlist })
+      ? i18n.t("menus:selection.removedSomeGone", {
+          count,
+          playlist,
+          alreadyGone: i18n.t("menus:selection.alreadyGone", { count: gone }),
+        })
       : i18n.t("menus:selection.removedFrom", { count, playlist });
   }
   return gone > 0

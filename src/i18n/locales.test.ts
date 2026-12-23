@@ -220,6 +220,34 @@ describe.each(LANGUAGES.map((l) => l.code))("page names: %s", (code) => {
   });
 });
 
+describe.each(LANGUAGES.map((l) => l.code))("inserted names: %s", (code) => {
+  afterAll(() => loadLanguage("en"));
+
+  it(`appear as they are (${code})`, async () => {
+    await loadLanguage(code);
+    const name = "$t(common:play) {{count}} $t(";
+    const changed = Object.entries(textsOf(code)).flatMap(([key, text]) => {
+      const names = (text.replace(NESTED, "").match(PLACEHOLDER) ?? [])
+        .map((p) => p.slice(2, -2))
+        .filter((p) => p !== "count" && !p.includes(","));
+      if (names.length === 0) return [];
+      const inNested = (text.match(NESTED) ?? [])
+        .flatMap((nested) => nested.match(PLACEHOLDER) ?? [])
+        .map((p) => p.slice(2, -2));
+      const shown = i18n.t(key as "common:play", {
+        ...Object.fromEntries(names.map((n) => [n, name])),
+        ...Object.fromEntries(inNested.map((n) => [n, 3])),
+        count: 2,
+      });
+      const literal = shown.split(name).length - 1 === names.length;
+      return literal && !shown.split(name).join("").includes("$t(")
+        ? []
+        : [`${key}: ${shown}`];
+    });
+    expect(changed).toEqual([]);
+  });
+});
+
 describe.runIf(translated.includes("es"))("Spanish", () => {
   it("addresses nobody as tú or vos (es)", () => {
     expect(spanishYouProblems(textsOf("es"))).toEqual([]);
