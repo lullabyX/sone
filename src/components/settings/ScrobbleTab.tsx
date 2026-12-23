@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAtom, useAtomValue } from "jotai";
@@ -103,6 +104,19 @@ const LISTENBRAINZ_GLYPH = (
   </svg>
 );
 
+/** Takes its text from the translated sentence around it. */
+function TokenPageLink({ children }: { children?: React.ReactNode }) {
+  return (
+    <button
+      onClick={() => openUrl(LISTENBRAINZ_SETTINGS_URL)}
+      className="text-th-accent hover:underline inline-flex items-center gap-0.5"
+    >
+      {children}
+      <ExternalLink size={10} />
+    </button>
+  );
+}
+
 /** In TV mode the Connect button unmounts once the sign-in link is ready, so
  *  focus moves to "I've authorized" instead of dropping out of the row. */
 function ScrobblingAs({
@@ -112,19 +126,28 @@ function ScrobblingAs({
   username?: string | null;
   paused: boolean;
 }) {
+  const { t } = useTranslation("settings");
   if (paused) {
     return (
       <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-muted">
         <span className="w-[7px] h-[7px] rounded-full bg-th-text-faint shrink-0" />
-        Paused while private session is on
+        {t("scrobble.paused")}
       </div>
     );
   }
   return (
     <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
       <span className="w-[7px] h-[7px] rounded-full bg-th-accent shrink-0" />
-      Scrobbling as{" "}
-      <span className="text-th-text-primary font-semibold">{username}</span>
+      <span>
+        <Trans
+          t={t}
+          i18nKey="scrobble.connectedAs"
+          values={{ username: username ?? "" }}
+          components={{
+            name: <span className="text-th-text-primary font-semibold" />,
+          }}
+        />
+      </span>
     </div>
   );
 }
@@ -140,6 +163,7 @@ function useFocusWhenAuthorized(step: AuthStep, tvMode: boolean) {
 }
 
 export default function ScrobbleTab() {
+  const { t } = useTranslation("settings");
   const tvMode = useAtomValue(tvModeAtom);
   const [statuses, setStatuses] = useState<ProviderStatus[]>([]);
   const [queueSize, setQueueSize] = useState(0);
@@ -214,7 +238,7 @@ export default function ScrobbleTab() {
       if (!tvMode) await openUrl(url);
       setState((s) => ({ ...s, step: "authorized", token, url }));
     } catch (err) {
-      const msg = safeErrorMessage(err, "Failed to start auth flow");
+      const msg = safeErrorMessage(err, t("scrobble.startFailed"));
       setState((s) => ({ ...s, step: "idle", error: msg }));
     }
   };
@@ -234,7 +258,7 @@ export default function ScrobbleTab() {
       setState({ step: "idle", token: "", url: null, error: null });
       await fetchStatus();
     } catch (err) {
-      const msg = safeErrorMessage(err, "Authentication failed");
+      const msg = safeErrorMessage(err, t("scrobble.authFailed"));
       setState((s) => ({ ...s, step: "authorized", error: msg }));
     }
   };
@@ -249,7 +273,7 @@ export default function ScrobbleTab() {
       setListenBrainz({ step: "idle", token: "", error: null });
       await fetchStatus();
     } catch (err) {
-      const msg = safeErrorMessage(err, "Invalid token");
+      const msg = safeErrorMessage(err, t("scrobble.invalidToken"));
       setListenBrainz((s) => ({ ...s, step: "idle", error: msg }));
     }
   };
@@ -302,11 +326,13 @@ export default function ScrobbleTab() {
             ) : state.step === "waiting" ? (
               <div className="flex items-center gap-2 mt-0.5 text-[11.5px] text-th-text-secondary">
                 <Loader2 size={12} className="animate-spin" />
-                {tvMode ? "Getting a sign-in link…" : "Opening browser…"}
+                {tvMode
+                  ? t("scrobble.gettingLink")
+                  : t("scrobble.openingBrowser")}
               </div>
             ) : (
               <div className="text-[11.5px] text-th-text-muted mt-0.5">
-                Not connected
+                {t("scrobble.notConnected")}
               </div>
             )}
           </div>
@@ -316,14 +342,14 @@ export default function ScrobbleTab() {
               onClick={() => handleDisconnect(provider)}
               className="text-[11.5px] text-th-text-muted hover:text-red-400 transition-colors shrink-0"
             >
-              Disconnect
+              {t("scrobble.disconnect")}
             </button>
           ) : state.step === "idle" ? (
             <button
               onClick={() => handleAudioscrobblerConnect(provider, setState)}
               className={CONNECT_BTN}
             >
-              Connect
+              {t("scrobble.connect")}
             </button>
           ) : null}
         </div>
@@ -336,18 +362,17 @@ export default function ScrobbleTab() {
                   <div className="flex">
                     <TvQrCode
                       value={state.url}
-                      label={`${displayName} sign-in`}
+                      label={t("scrobble.signInCode", { service: displayName })}
                       className="w-[176px] h-[176px]"
                     />
                   </div>
                   <p className="text-[11.5px] text-th-text-muted">
-                    Scan with your phone and allow access, then choose I've
-                    authorized.
+                    {t("scrobble.scanToAuthorize")}
                   </p>
                 </>
               ) : (
                 <p className="text-[11.5px] text-th-text-muted">
-                  Authorize in the browser, then come back and click below.
+                  {t("scrobble.authorizeInBrowser")}
                 </p>
               )}
               <button
@@ -361,7 +386,7 @@ export default function ScrobbleTab() {
                 {state.step === "submitting" && (
                   <Loader2 size={13} className="animate-spin" />
                 )}
-                I've authorized
+                {t("scrobble.authorized")}
               </button>
               {state.error && (
                 <p className="text-[11.5px] text-red-400">{state.error}</p>
@@ -386,8 +411,8 @@ export default function ScrobbleTab() {
       </p>
       <div className="rounded-xl bg-th-base border border-th-border-subtle overflow-hidden mb-5">
         <SettingRow
-          title="Private session"
-          subtitle="Keep plays out of your scrobbles and TIDAL history until SONE closes"
+          title={t("scrobble.privateSession")}
+          subtitle={t("scrobble.privateSessionHint")}
         >
           <button
             onClick={() => {
@@ -402,11 +427,11 @@ export default function ScrobbleTab() {
           </button>
         </SettingRow>
         <SettingRow
-          title="Report plays to TIDAL"
+          title={t("scrobble.reportPlays")}
           subtitle={
             privateSession
-              ? "Paused while private session is on"
-              : "Add plays to your TIDAL listening history"
+              ? t("scrobble.paused")
+              : t("scrobble.reportPlaysHint")
           }
         >
           <button
@@ -424,7 +449,7 @@ export default function ScrobbleTab() {
       </div>
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-3">
-        Scrobbling
+        {t("tabs.scrobble")}
       </p>
       {loading ? (
         <div className="flex items-center justify-center py-8">
@@ -479,7 +504,7 @@ export default function ScrobbleTab() {
                   />
                 ) : (
                   <div className="text-[11.5px] text-th-text-muted mt-0.5">
-                    Paste token to connect
+                    {t("scrobble.pasteToken")}
                   </div>
                 )}
               </div>
@@ -488,7 +513,7 @@ export default function ScrobbleTab() {
                   onClick={() => handleDisconnect("listenbrainz")}
                   className="text-[11.5px] text-th-text-muted hover:text-red-400 transition-colors shrink-0"
                 >
-                  Disconnect
+                  {t("scrobble.disconnect")}
                 </button>
               )}
             </div>
@@ -500,13 +525,12 @@ export default function ScrobbleTab() {
                     <div className="flex">
                       <TvQrCode
                         value={LISTENBRAINZ_SETTINGS_URL}
-                        label="ListenBrainz settings"
+                        label={t("scrobble.tokenPageCode")}
                         className="w-[176px] h-[176px]"
                       />
                     </div>
                     <p className="text-[11.5px] text-th-text-muted">
-                      Scan with your phone to get your token from
-                      listenbrainz.org/settings, then enter it below.
+                      {t("scrobble.scanForToken")}
                     </p>
                   </>
                 )}
@@ -520,7 +544,7 @@ export default function ScrobbleTab() {
                         token: e.target.value,
                       }))
                     }
-                    placeholder="User token"
+                    placeholder={t("scrobble.userToken")}
                     disabled={listenbrainz.step === "submitting"}
                     className="flex-1 px-3 py-1.5 text-[13px] bg-th-inset border border-th-border-subtle rounded-lg text-th-text-primary placeholder:text-th-text-muted focus:outline-none focus:border-th-accent transition-colors disabled:opacity-50"
                   />
@@ -535,19 +559,16 @@ export default function ScrobbleTab() {
                     {listenbrainz.step === "submitting" && (
                       <Loader2 size={13} className="animate-spin" />
                     )}
-                    Connect
+                    {t("scrobble.connect")}
                   </button>
                 </div>
                 {!tvMode && (
                   <p className="text-[11px] text-th-text-muted">
-                    Get your token from{" "}
-                    <button
-                      onClick={() => openUrl(LISTENBRAINZ_SETTINGS_URL)}
-                      className="text-th-accent hover:underline inline-flex items-center gap-0.5"
-                    >
-                      listenbrainz.org/settings
-                      <ExternalLink size={10} />
-                    </button>
+                    <Trans
+                      t={t}
+                      i18nKey="scrobble.tokenPage"
+                      components={{ page: <TokenPageLink /> }}
+                    />
                   </p>
                 )}
                 {listenbrainz.error && (
@@ -564,13 +585,13 @@ export default function ScrobbleTab() {
       {!loading && queueSize > 0 && (
         <div className="flex items-center justify-between mt-4 pt-3 border-t border-th-border-subtle">
           <span className="inline-flex items-center gap-2 text-[10px] text-th-text-secondary bg-th-surface border border-th-border-subtle px-3 py-1.5 rounded-full">
-            Pending scrobbles
+            {t("scrobble.pending")}
             <span className="bg-th-accent text-th-on-accent font-extrabold text-[9.5px] px-1.5 py-px rounded-full">
               {queueSize}
             </span>
           </span>
           <span className="text-[10px] text-th-text-muted">
-            auto-retries on reconnect
+            {t("scrobble.pendingHint")}
           </span>
         </div>
       )}

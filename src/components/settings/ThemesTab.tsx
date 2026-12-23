@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { themeAtom } from "../../atoms/theme";
-import { DEFAULT_THEME, PRESET_THEMES, deriveTheme, type Theme } from "../../lib/theme";
+import {
+  DEFAULT_THEME,
+  PRESET_THEMES,
+  deriveTheme,
+  type Theme,
+} from "../../lib/theme";
 import { Check, RotateCcw } from "lucide-react";
 import ColorPicker from "./ColorPicker";
 import ThemeMiniPreview from "./ThemeMiniPreview";
@@ -12,6 +18,7 @@ const SECTION_LABEL =
 type PickerTarget = "accent" | "bg";
 
 export default function ThemesTab() {
+  const { t } = useTranslation("settings");
   const [theme, setTheme] = useAtom(themeAtom);
   const [localAccent, setLocalAccent] = useState(theme.accent);
   const [localBg, setLocalBg] = useState(theme.bgBase);
@@ -116,7 +123,7 @@ export default function ThemesTab() {
     <div>
       {/* Presets */}
       <section>
-        <h3 className={SECTION_LABEL}>Presets</h3>
+        <h3 className={SECTION_LABEL}>{t("themes.presets")}</h3>
         <div className="grid grid-cols-5 gap-2.5">
           {PRESET_THEMES.map((p) => {
             const active = activePreset === p.name;
@@ -173,11 +180,11 @@ export default function ThemesTab() {
 
       {/* Custom + picker + preview */}
       <section ref={sectionRef} className="relative mt-[30px]">
-        <h3 className={SECTION_LABEL}>Custom</h3>
+        <h3 className={SECTION_LABEL}>{t("themes.custom")}</h3>
 
         <div className="flex items-center gap-[11px]">
           <span className="text-[12.5px] text-th-text-secondary w-[92px] shrink-0">
-            Accent
+            {t("themes.accent")}
           </span>
           <button
             ref={accentSwatchRef}
@@ -185,7 +192,7 @@ export default function ThemesTab() {
             onClick={() => togglePicker("accent", accentSwatchRef.current)}
             className="w-[34px] h-[34px] rounded-[9px] border border-th-border-subtle cursor-pointer p-0 shrink-0"
             style={{ background: localAccent }}
-            aria-label="Pick accent color"
+            aria-label={t("themes.pickAccent")}
           />
           <input
             type="text"
@@ -208,7 +215,7 @@ export default function ThemesTab() {
 
         <div className="flex items-center gap-[11px] mt-[11px]">
           <span className="text-[12.5px] text-th-text-secondary w-[92px] shrink-0">
-            Background
+            {t("themes.background")}
           </span>
           <button
             ref={bgSwatchRef}
@@ -216,7 +223,7 @@ export default function ThemesTab() {
             onClick={() => togglePicker("bg", bgSwatchRef.current)}
             className="w-[34px] h-[34px] rounded-[9px] border border-th-border-subtle cursor-pointer p-0 shrink-0"
             style={{ background: localBg }}
-            aria-label="Pick background color"
+            aria-label={t("themes.pickBackground")}
           />
           <input
             type="text"
@@ -238,14 +245,14 @@ export default function ThemesTab() {
         </div>
 
         {/* Preview */}
-        <h3 className={`${SECTION_LABEL} mt-[30px]`}>Preview</h3>
+        <h3 className={`${SECTION_LABEL} mt-[30px]`}>{t("themes.preview")}</h3>
         <ThemeMiniPreview accent={localAccent} bg={localBg} />
 
         <button
           onClick={handleReset}
           className="mt-[18px] inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-semibold text-th-text-secondary border border-th-border-subtle rounded-[10px] hover:text-th-text-primary hover:border-th-text-faint transition-colors"
         >
-          <RotateCcw size={15} /> Reset to default
+          <RotateCcw size={15} /> {t("themes.reset")}
         </button>
 
         {/* Color-picker popover */}

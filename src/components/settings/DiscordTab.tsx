@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle } from "lucide-react";
@@ -19,6 +20,7 @@ socat UNIX-LISTEN:$XDG_RUNTIME_DIR/snap.sone/discord-ipc-0,fork \\
       UNIX-CONNECT:$XDG_RUNTIME_DIR/discord-ipc-0`;
 
 export default function DiscordTab() {
+  const { t } = useTranslation(["settings", "common"]);
   const [discordRpc, setDiscordRpc] = useState(false);
   const [isSnap, setIsSnap] = useState(false);
   const [relayCopied, setRelayCopied] = useState(false);
@@ -98,6 +100,7 @@ export default function DiscordTab() {
       .split("{album}")
       .join(album)
       .trim() || "TIDAL via SONE";
+  const discordLine = `by ${artist}${album ? ` on ${album}` : ""}`;
 
   return (
     <div>
@@ -105,8 +108,8 @@ export default function DiscordTab() {
         Discord
       </p>
       <SettingRow
-        title="Discord Rich Presence"
-        subtitle="Show what you're listening to on Discord"
+        title={t("discord.richPresence")}
+        subtitle={t("discord.richPresenceHint")}
       >
         <button
           onClick={() => {
@@ -130,11 +133,10 @@ export default function DiscordTab() {
             />
             <div className="min-w-0 flex-1">
               <p className="text-[12px] font-semibold text-th-text-primary">
-                Snap blocks the connection to Discord
+                {t("discord.snapTitle")}
               </p>
               <p className="text-[11px] text-th-text-muted mt-1 leading-[1.5]">
-                Strict confinement denies access to Discord's socket. Run this
-                relay before starting SONE, and leave it running:
+                {t("discord.snapHint")}
               </p>
             </div>
           </div>
@@ -145,7 +147,7 @@ export default function DiscordTab() {
           </div>
           <div className="flex items-center gap-2.5 mt-2.5">
             <span className="text-[11px] text-th-text-muted">
-              Or install the Flatpak or a native package.
+              {t("discord.snapAlternative")}
             </span>
             <button
               onClick={async () => {
@@ -155,7 +157,7 @@ export default function DiscordTab() {
               }}
               className="ml-auto flex-shrink-0 px-3 py-[5px] text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
             >
-              {relayCopied ? "Copied" : "Copy"}
+              {relayCopied ? t("copied") : t("copy")}
             </button>
           </div>
         </div>
@@ -167,7 +169,7 @@ export default function DiscordTab() {
             htmlFor="discord-status-text"
             className="block text-[11px] text-th-text-muted"
           >
-            Status text
+            {t("discord.statusText")}
           </label>
           <input
             id="discord-status-text"
@@ -181,7 +183,7 @@ export default function DiscordTab() {
 
           <div className="flex flex-wrap items-center gap-[7px] pt-1.5">
             <span className="text-[11px] text-th-text-muted">
-              Customize with tags:
+              {t("discord.tags")}
             </span>
             {TAGS.map((tag) => (
               <button
@@ -197,7 +199,7 @@ export default function DiscordTab() {
 
           {/* In a server — member-list status row */}
           <p className="text-[10px] font-bold tracking-[1px] uppercase text-th-text-faint pt-4 pb-2">
-            In a server
+            {t("discord.inServer")}
           </p>
           <div className="flex items-center gap-[11px] bg-th-inset border border-th-border-subtle rounded-[11px] px-[13px] py-2.5">
             <div className="relative w-10 h-10 rounded-full flex-shrink-0 bg-gradient-to-br from-th-accent to-th-accent/40">
@@ -205,7 +207,7 @@ export default function DiscordTab() {
             </div>
             <div className="min-w-0">
               <div className="text-[13px] font-bold text-th-text-primary">
-                {userName}
+                {userName === "TIDAL User" ? t("common:tidalUser") : userName}
               </div>
               <div className="flex items-center gap-1.5 text-[12px] text-th-text-muted mt-px min-w-0">
                 <span className="text-[#1ed760] flex-shrink-0 flex">
@@ -228,9 +230,9 @@ export default function DiscordTab() {
             </div>
           </div>
 
-          {/* On your profile — presence card */}
+          {/* On your profile — presence card, in English like what SONE sends */}
           <p className="text-[10px] font-bold tracking-[1px] uppercase text-th-text-faint pt-4 pb-2">
-            On your profile
+            {t("discord.onProfile")}
           </p>
           <div className="bg-th-inset border border-th-border-subtle rounded-xl px-[15px] py-3.5">
             <div className="flex items-start justify-between text-[13px] leading-[1.35] text-th-text-secondary mb-3">
@@ -259,8 +261,7 @@ export default function DiscordTab() {
                   {title}
                 </div>
                 <div className="text-[12px] text-th-text-secondary mt-0.5 truncate">
-                  by {artist}
-                  {album ? ` on ${album}` : ""}
+                  {discordLine}
                 </div>
                 <div className="text-[11px] text-th-text-muted mt-0.5 truncate">
                   {quality}

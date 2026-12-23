@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { decorationsAtom, hideTitleBarAtom } from "../../atoms/ui";
@@ -11,25 +12,10 @@ import UpdatesSection from "./UpdatesSection";
 
 type TitleBarMode = "system" | "custom" | "hidden";
 
-const TITLE_BAR_MODES: { id: TitleBarMode; label: string; spec: string }[] = [
-  {
-    id: "system",
-    label: "System",
-    spec: "Native OS title bar and window controls.",
-  },
-  {
-    id: "custom",
-    label: "Custom",
-    spec: "SONE's own in-app title bar, themed to match.",
-  },
-  {
-    id: "hidden",
-    label: "Hidden",
-    spec: "Frameless — no title bar at all.",
-  },
-];
+const TITLE_BAR_MODES: TitleBarMode[] = ["system", "custom", "hidden"];
 
 export default function GeneralTab() {
+  const { t } = useTranslation(["settings", "common"]);
   const [decorations, setDecorations] = useAtom(decorationsAtom);
   const [hideTitleBar, setHideTitleBar] = useAtom(hideTitleBarAtom);
   const [minimizeToTray, setMinimizeToTray] = useState(false);
@@ -54,14 +40,14 @@ export default function GeneralTab() {
       if (hideTitleBar) setHideTitleBar(false);
       invoke("set_decorations", { enabled: true }).catch(() => {
         setDecorations(false);
-        showToast("Failed to update window decorations");
+        showToast(t("titleBar.failed"));
       });
     } else if (next === "custom") {
       setDecorations(false);
       setHideTitleBar(false);
       invoke("set_decorations", { enabled: false }).catch(() => {
         setDecorations(true);
-        showToast("Failed to update window decorations");
+        showToast(t("titleBar.failed"));
       });
     } else {
       setHideTitleBar(true);
@@ -69,7 +55,7 @@ export default function GeneralTab() {
         setDecorations(false);
         invoke("set_decorations", { enabled: false }).catch(() => {
           setDecorations(true);
-          showToast("Failed to update window decorations");
+          showToast(t("titleBar.failed"));
         });
       }
     }
@@ -78,15 +64,15 @@ export default function GeneralTab() {
   return (
     <div>
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-2.5">
-        Title bar
+        {t("titleBar.title")}
       </p>
       <div className="rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden">
-        {TITLE_BAR_MODES.map((m) => {
-          const sel = mode === m.id;
+        {TITLE_BAR_MODES.map((id) => {
+          const sel = mode === id;
           return (
             <button
-              key={m.id}
-              onClick={() => setMode(m.id)}
+              key={id}
+              onClick={() => setMode(id)}
               style={
                 sel
                   ? {
@@ -117,10 +103,10 @@ export default function GeneralTab() {
                     sel ? "text-th-accent" : "text-th-text-primary"
                   }`}
                 >
-                  {m.label}
+                  {t(`titleBar.${id}.label`)}
                 </span>
                 <span className="block text-[11.5px] text-th-text-muted mt-0.5">
-                  {m.spec}
+                  {t(`titleBar.${id}.description`)}
                 </span>
               </span>
             </button>
@@ -129,12 +115,12 @@ export default function GeneralTab() {
       </div>
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mt-6 mb-1">
-        Window
+        {t("window.title")}
       </p>
       <div className="rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden divide-y divide-th-border-subtle">
         <SettingRow
-          title="Close to tray"
-          subtitle="Minimize to system tray instead of quitting"
+          title={t("window.closeToTray")}
+          subtitle={t("window.closeToTrayHint")}
         >
           <button
             onClick={() => {
@@ -149,13 +135,10 @@ export default function GeneralTab() {
       </div>
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mt-6 mb-1">
-        TV
+        {t("tv.title")}
       </p>
       <div className="rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden divide-y divide-th-border-subtle">
-        <SettingRow
-          title="TV mode"
-          subtitle="Fullscreen interface for a TV or media PC, driven by arrow keys, Enter and Back or a remote. Launch with --tv to start in it."
-        >
+        <SettingRow title={t("common:tvMode")} subtitle={t("tv.hint")}>
           <button onClick={() => setTvMode(!tvMode)}>
             <Toggle on={tvMode} />
           </button>

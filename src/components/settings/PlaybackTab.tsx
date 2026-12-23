@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -18,11 +19,10 @@ import { resetPlaybackForContentChange } from "../../lib/playbackReset";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import QualityPicker from "./QualityPicker";
-import ContentOffDialog from "./ContentOffDialog";
-
-type ContentKind = "explicit" | "ai";
+import ContentOffDialog, { type ContentKind } from "./ContentOffDialog";
 
 export default function PlaybackTab() {
+  const { t } = useTranslation("settings");
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [volumeNormalization, setVolumeNormalization] = useAtom(
@@ -71,24 +71,23 @@ export default function PlaybackTab() {
   return (
     <div>
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-2.5">
-        Audio quality
+        {t("quality.title")}
       </p>
       <QualityPicker />
       <p className="text-[11px] text-th-text-muted mt-2.5">
-        Caps the quality requested from Tidal. Playback steps down automatically
-        when a track isn't available at this tier.
+        {t("quality.hint")}
       </p>
 
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mt-6 mb-1">
-        Playback
+        {t("tabs.playback")}
       </p>
       <div
         className="rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden divide-y divide-th-border-subtle"
         style={{ boxShadow: "inset 0 2px 8px rgba(0,0,0,.32)" }}
       >
         <SettingRow
-          title="Autoplay"
-          subtitle="Play similar tracks when the queue ends"
+          title={t("playback.autoplay")}
+          subtitle={t("playback.autoplayHint")}
         >
           <button onClick={() => setAutoplay(!autoplay)}>
             <Toggle on={autoplay} />
@@ -98,20 +97,20 @@ export default function PlaybackTab() {
         <SettingRow
           title={
             <span className="flex items-center gap-2">
-              Gapless playback
+              {t("playback.gapless")}
               <span className="text-[10px] font-bold text-th-accent bg-th-accent/12 border border-th-accent/35 rounded-full px-2 py-px">
-                Normal mode
+                {t("playback.normalMode")}
               </span>
             </span>
           }
-          subtitle="Seamless transitions between continuous tracks"
+          subtitle={t("playback.gaplessHint")}
           disabled={gaplessDisabled}
           tooltip={
             !gaplessDisabled
               ? undefined
               : !gaplessSupported
-                ? "Not available with this GStreamer installation"
-                : "Available in normal mode only"
+                ? t("playback.gaplessUnsupported")
+                : t("playback.gaplessNormalOnly")
           }
         >
           <button
@@ -130,14 +129,14 @@ export default function PlaybackTab() {
         </SettingRow>
 
         <SettingRow
-          title="Normalize volume"
+          title={t("playback.normalize")}
           subtitle={
             bitPerfect
-              ? "Disabled while bit-perfect output is on"
-              : "Even out volume differences between tracks"
+              ? t("playback.normalizeOff")
+              : t("playback.normalizeHint")
           }
           disabled={bitPerfect}
-          tooltip={bitPerfect ? "Disabled in bit-perfect mode" : undefined}
+          tooltip={bitPerfect ? t("playback.normalizeOffTooltip") : undefined}
         >
           <button
             disabled={bitPerfect}
@@ -156,8 +155,8 @@ export default function PlaybackTab() {
         </SettingRow>
 
         <SettingRow
-          title="Animated album covers"
-          subtitle="Play motion covers in the player when available"
+          title={t("playback.animatedCovers")}
+          subtitle={t("playback.animatedCoversHint")}
         >
           <button onClick={() => setVideoCovers(!videoCovers)}>
             <Toggle on={videoCovers} />
@@ -165,8 +164,8 @@ export default function PlaybackTab() {
         </SettingRow>
 
         <SettingRow
-          title="Allow explicit content"
-          subtitle="Allow playing tracks marked as explicit"
+          title={t("playback.allowExplicit")}
+          subtitle={t("playback.allowExplicitHint")}
         >
           <button onClick={() => onContentToggle("explicit", allowExplicit)}>
             <Toggle on={allowExplicit} />
@@ -174,8 +173,8 @@ export default function PlaybackTab() {
         </SettingRow>
 
         <SettingRow
-          title="Allow AI content"
-          subtitle="Allow playing tracks labeled as AI-generated"
+          title={t("playback.allowAi")}
+          subtitle={t("playback.allowAiHint")}
         >
           <button onClick={() => onContentToggle("ai", allowAi)}>
             <Toggle on={allowAi} />
@@ -185,7 +184,7 @@ export default function PlaybackTab() {
 
       {pendingOff && (
         <ContentOffDialog
-          label={pendingOff === "ai" ? "AI" : "explicit"}
+          kind={pendingOff}
           onCancel={() => setPendingOff(null)}
           onConfirm={() => applyOff(pendingOff)}
         />
