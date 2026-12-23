@@ -7,7 +7,9 @@ export interface RenderStatus {
   path: "gpu" | "cpu";
   envOverride: boolean;
   nvidia: boolean;
-  reason: string;
+  reason: "default" | "environment" | "settings" | "nvidia";
+  /** The GPU that renders instead of the NVIDIA one. */
+  gpuVendor: string | null;
 }
 
 export interface ActiveTrial {
@@ -16,12 +18,6 @@ export interface ActiveTrial {
   unprompted: boolean;
   deadlineMs: number;
 }
-
-export const RENDER_MODE_LABELS: Record<RenderMode, string> = {
-  auto: "Auto",
-  gpu: "GPU",
-  cpu: "CPU",
-};
 
 export const getRenderStatus = () => invoke<RenderStatus>("get_render_status");
 export const setRenderMode = (mode: RenderMode) =>

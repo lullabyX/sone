@@ -1,37 +1,33 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   confirmRenderMode,
   getRenderReverted,
   getRenderTrial,
   revertRenderMode,
-  RENDER_MODE_LABELS,
   type ActiveTrial,
 } from "../api/render";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 
-function trialTitle(trial: ActiveTrial): string {
-  return trial.unprompted
-    ? "SONE is now rendering on the GPU. Keep it?"
-    : "Keep the new rendering mode?";
-}
-
 export default function RenderTrialDialog() {
+  const { t } = useTranslation("settings");
   const [trial, setTrial] = useState<ActiveTrial | null>(null);
   const [now, setNow] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failure, setFailure] = useState<"keep" | "revert" | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval>>(undefined);
   const { showToast } = useToast();
 
   useEffect(() => {
     let cancelled = false;
     getRenderTrial()
-      .then((t) => {
-        if (cancelled || !t) return;
+      .then((active) => {
+        if (cancelled || !active) return;
         setNow(Date.now());
-        setTrial(t);
+        setTrial(active);
         tickRef.current = setInterval(() => setNow(Date.now()), 1000);
       })
       .catch(() => {});
@@ -44,8 +40,14 @@ export default function RenderTrialDialog() {
   useEffect(() => {
     getRenderReverted()
       .then((mode) => {
-        if (mode)
-          showToast(`Rendering mode reverted to ${RENDER_MODE_LABELS[mode]}`);
+        if (!mode) return;
+        showToast(
+          mode === "auto"
+            ? i18n.t("settings:rendering.trial.revertedToAuto")
+            : i18n.t("settings:rendering.trial.reverted", {
+                mode: mode.toUpperCase(),
+              }),
+        );
       })
       .catch(() => {});
   }, [showToast]);
@@ -59,7 +61,7 @@ export default function RenderTrialDialog() {
 
   const keep = () => {
     setBusy(true);
-    setFailed(null);
+    setFailure(null);
     confirmRenderMode()
       .then(() => {
         clearInterval(tickRef.current);
@@ -67,16 +69,16 @@ export default function RenderTrialDialog() {
       })
       .catch(() => {
         setBusy(false);
-        setFailed("Couldn't keep the rendering mode.");
+        setFailure("keep");
       });
   };
 
   const revert = () => {
     setBusy(true);
-    setFailed(null);
+    setFailure(null);
     revertRenderMode().catch(() => {
       setBusy(false);
-      setFailed("Couldn't revert the rendering mode.");
+      setFailure("revert");
     });
   };
 
@@ -92,19 +94,30 @@ export default function RenderTrialDialog() {
           id="render-trial-title"
           className="text-lg font-semibold text-th-text-primary mb-2"
         >
-          {trialTitle(trial)}
+          {trial.unprompted
+            ? t("rendering.trial.gpuTitle")
+            : t("rendering.trial.title")}
         </h3>
         <p className="text-sm text-th-text-secondary mb-6">
-          Reverting to {RENDER_MODE_LABELS[trial.revertTo]} in {seconds} s.
+          {trial.revertTo === "auto"
+            ? t("rendering.trial.revertingToAuto", { seconds })
+            : t("rendering.trial.reverting", {
+                mode: trial.revertTo.toUpperCase(),
+                seconds,
+              })}
         </p>
-        {failed && <p className="text-sm text-th-error -mt-4 mb-4">{failed}</p>}
+        {failure && (
+          <p className="text-sm text-th-error -mt-4 mb-4">
+            {t(`rendering.trial.${failure}Failed`)}
+          </p>
+        )}
         <div className="flex justify-end gap-3">
           <button
             disabled={busy}
             className="px-4 py-2 rounded-lg text-sm font-medium text-th-text-secondary hover:text-th-text-primary hover:bg-th-hl-med transition-colors disabled:opacity-50"
             onClick={revert}
           >
-            Revert
+            {t("rendering.trial.revert")}
           </button>
           <button
             autoFocus
@@ -112,7 +125,7 @@ export default function RenderTrialDialog() {
             className="px-4 py-2 rounded-lg text-sm font-medium bg-th-accent text-th-on-accent hover:brightness-110 transition-all disabled:opacity-50"
             onClick={keep}
           >
-            Keep
+            {t("rendering.trial.keep")}
           </button>
         </div>
       </div>

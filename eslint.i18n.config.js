@@ -147,9 +147,7 @@ const HARDCODED_TEXT = [
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
   // Task 10: settings, shortcuts and updates
-  "src/api/render.ts",
   "src/components/ProxyNoticeBanner.tsx",
-  "src/components/RenderTrialDialog.tsx",
   "src/components/settings/ColorPicker.tsx",
   "src/components/settings/ContentOffDialog.tsx",
   "src/components/settings/DiscordTab.tsx",
@@ -160,7 +158,6 @@ const UNCONVERTED = [
   "src/components/settings/PlaybackTab.tsx",
   "src/components/settings/proxySubmit.ts",
   "src/components/settings/QualityPicker.tsx",
-  "src/components/settings/RenderingSection.tsx",
   "src/components/settings/ScrobbleTab.tsx",
   "src/components/settings/SettingsSheet.tsx",
   "src/components/settings/ThemesTab.tsx",
