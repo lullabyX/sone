@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  formatCompact,
+  compactCount,
   formatDate,
   formatNumber,
   formatUpperCase,
@@ -16,7 +16,7 @@ afterEach(() => setFormatLocale("en", ["en_US.UTF-8"]));
 describe("before a language is set", () => {
   it("formats as US English", () => {
     expect(formatNumber(1234567)).toBe("1,234,567");
-    expect(formatCompact(1234567)).toBe("1.2M");
+    expect(compactCount(1234567).formatted).toBe("1.2M");
     expect(formatDate(date, long)).toBe("June 25, 2020");
     expect(formatDate(date, short)).toBe("6/25/2020");
     expect(formatUpperCase("June")).toBe("JUNE");
@@ -27,7 +27,7 @@ describe("setFormatLocale", () => {
   it("formats in the app language", () => {
     setFormatLocale("de", []);
     expect(formatNumber(1234567)).toBe("1.234.567");
-    expect(formatCompact(1234567)).toBe("1,2\u00a0Mio.");
+    expect(compactCount(1234567).formatted).toBe("1,2\u00a0Mio.");
     expect(formatDate(date, long)).toBe("25. Juni 2020");
     expect(formatUpperCase("März")).toBe("MÄRZ");
   });

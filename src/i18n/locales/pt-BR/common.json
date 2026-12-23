@@ -109,9 +109,9 @@
     "playlists_one": "{{count}} playlist",
     "playlists_many": "{{count}} de playlists",
     "playlists_other": "{{count}} playlists",
-    "fans_one": "Fãs: {{formatted}}",
-    "fans_many": "Fãs: {{formatted}}",
-    "fans_other": "Fãs: {{formatted}}"
+    "fans_one": "{{formatted}} fã",
+    "fans_many": "{{formatted}} de fãs",
+    "fans_other": "{{formatted}} fãs"
   },
   "playlistCount": {
     "tracks_one": "{{count}} música",
