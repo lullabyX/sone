@@ -86,6 +86,8 @@ function createReorder() {
   const latest = () => current;
   let chain = Promise.resolve();
   let burst: Burst | null = null;
+  // Finished bursts not yet sent, oldest first.
+  const pending: Burst[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   // Moves are planned and queued one after another, in the order made.
@@ -98,9 +100,10 @@ function createReorder() {
 
   const take = () => {
     clearTimeout(timer);
-    const b = burst;
+    const out = pending.splice(0);
+    if (burst) out.push(burst);
     burst = null;
-    return b;
+    return out;
   };
 
   const show = (pid: string, order: string[]) => {
@@ -170,7 +173,7 @@ function createReorder() {
     tracks: Track[],
     steps: MoveStep[],
   ) => {
-    await sendBurst(take());
+    await sendAll(take());
     const a = latest();
     const order = idsOf(a.rowsRef.current);
     const present = new Set(order);
@@ -189,8 +192,7 @@ function createReorder() {
     write(pid, n, tracks, steps, null, shown);
   };
 
-  const sendBurst = async (b: Burst | null) => {
-    if (!b) return;
+  const sendBurst = async (b: Burst) => {
     let { from, to } = b;
     let steps = planMoves(from, to, b.moved);
     if (steps.length === 0) return;
@@ -219,6 +221,10 @@ function createReorder() {
     write(b.playlistId, b.moved.size, b.tracks, steps, back, shown);
   };
 
+  const sendAll = async (bursts: Burst[]) => {
+    for (const b of bursts) await sendBurst(b);
+  };
+
   /** `target` picks the entry to land before (null = end), or undefined
    *  to leave things as they are. */
   const move = (
@@ -226,7 +232,7 @@ function createReorder() {
     target: (rows: Track[], moved: Set<string>) => string | null | undefined,
   ) =>
     run(async () => {
-      await sendBurst(take());
+      await sendAll(take());
       const pid = latest().playlistId;
       const plan = () => {
         const a = latest();
@@ -252,7 +258,7 @@ function createReorder() {
           return;
         }
         // Nudges made while the rest loaded go out first.
-        await sendBurst(take());
+        await sendAll(take());
         p = plan();
         if (!p) return;
       }
@@ -269,7 +275,7 @@ function createReorder() {
     return null;
   };
 
-  const flush = () => run(() => sendBurst(take()));
+  const flush = () => run(() => sendAll(take()));
 
   return {
     sync: (next: Latest) => {
@@ -297,7 +303,8 @@ function createReorder() {
       const moved = new Set(idsOf(tracks).filter((id) => present.has(id)));
       if (moved.size === 0) return;
       if (burst && (burst.playlistId !== pid || !sameSet(burst.moved, moved))) {
-        const done = take()!;
+        const done = burst;
+        burst = null;
         const rows = a.rowsRevisionRef.current;
         done.shownAt =
           sameOrder(order, done.to) &&
@@ -305,7 +312,8 @@ function createReorder() {
           rows.revision === playlistRevision(done.playlistId)
             ? rows
             : null;
-        void run(() => sendBurst(done));
+        pending.push(done);
+        void run(() => sendAll(pending.splice(0)));
       }
       burst ??= { playlistId: pid, from: order, to: order, moved, tracks };
       const next = nudgeOrder(order, moved, dir);
