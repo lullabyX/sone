@@ -1,6 +1,8 @@
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import App from "./App";
+import { applyLanguage } from "./i18n/applyLanguage";
+import { readLanguagePref } from "./i18n/languages";
 import { bootstrapThemeFile } from "./lib/themeFile";
 import { trackWindowFocus } from "./lib/windowFocus";
 
@@ -13,12 +15,18 @@ import { trackWindowFocus } from "./lib/windowFocus";
  * theme straight into themeAtom -- the atom is constructed at module-eval,
  * before this runs, so writing localStorage alone would not reach it.
  *
+ * The language is resolved alongside it, so the first screen and the first
+ * page requests already use it.
+ *
  * Raced against a timeout so a stuck IPC cannot block startup.
  */
 async function main() {
   trackWindowFocus();
   await Promise.race([
-    bootstrapThemeFile().catch(() => {}),
+    Promise.all([
+      bootstrapThemeFile().catch(() => {}),
+      applyLanguage(readLanguagePref()).catch(() => {}),
+    ]),
     new Promise<void>((resolve) => setTimeout(resolve, 2000)),
   ]);
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

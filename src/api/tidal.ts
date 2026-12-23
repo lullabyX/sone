@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SignalPath } from "../atoms/playback";
+import i18n from "../i18n";
 import type { RawSaveForLaterPage, SaveForLaterRef } from "../lib/saveForLater";
 import type {
   AlbumDetail,
@@ -134,6 +135,7 @@ function cached<T>(
   tags: string[],
   fetcher: () => Promise<T>,
   ttl: number,
+  shouldStore: () => boolean = () => true,
 ): Promise<T> {
   const hk = hashKey(key);
   const entry = store.get(hk);
@@ -147,6 +149,7 @@ function cached<T>(
       throw err;
     })
     .then((data) => {
+      if (!shouldStore()) return data;
       // Remove stale entry if present
       if (store.has(hk)) removeEntry(hk);
       const size = estimateSize(data);
@@ -172,6 +175,24 @@ function cached<T>(
       }
       return data;
     });
+}
+
+/** `cached` for pages the backend returns in the app's language. A page that
+ *  arrives after a language switch could be in either one, so it isn't kept. */
+function cachedPage<T>(
+  key: string,
+  tags: string[],
+  fetcher: () => Promise<T>,
+  ttl: number,
+): Promise<T> {
+  const language = i18n.language;
+  return cached(
+    `${key}:${language}`,
+    tags,
+    fetcher,
+    ttl,
+    () => i18n.language === language,
+  );
 }
 
 /** Remove all cache entries matching a tag (fast path) or key prefix (fallback). */
@@ -357,7 +378,7 @@ export async function getSuggestions(
 
 export async function getHomePage(feedType?: string): Promise<HomePageCached> {
   const slug = (feedType ?? "static").toLowerCase();
-  return cached(
+  return cachedPage(
     `home-page:${slug}`,
     ["home"],
     () => invoke<HomePageCached>("get_home_page", { feedType }),
@@ -384,7 +405,7 @@ export async function getHomePageMore(
 export async function getPageSection(
   apiPath: string,
 ): Promise<HomePageResponse> {
-  return cached(
+  return cachedPage(
     `section:${apiPath}`,
     ["home"],
     () => invoke<HomePageResponse>("get_page_section", { apiPath }),
@@ -417,7 +438,7 @@ export async function getAlbumPage(
   albumId: number,
   { parallel = false }: { parallel?: boolean } = {},
 ): Promise<AlbumPageCached> {
-  return cached(
+  return cachedPage(
     `album-page:${albumId}`,
     ["album"],
     () => invoke<AlbumPageCached>("get_album_page", { albumId, parallel }),
@@ -498,7 +519,7 @@ export async function getArtistBio(artistId: number): Promise<string> {
 }
 
 export async function getArtistPage(artistId: number): Promise<ArtistPageData> {
-  return cached(
+  return cachedPage(
     `artist-page:${artistId}`,
     ["artist"],
     async () => {
@@ -653,7 +674,7 @@ export async function getArtistViewAll(
     return { items, hasMore: items.length >= limit };
   };
   if (offset === 0) {
-    return cached(
+    return cachedPage(
       `artist-view-all:${artistId}:${viewAllPath}`,
       ["artist"],
       fetcher,
@@ -788,7 +809,7 @@ export async function getMixItems(
   mixId: string,
   { parallel = false }: { parallel?: boolean } = {},
 ): Promise<MixPageResult> {
-  return cached(
+  return cachedPage(
     `mix-page:${mixId}`,
     ["mix-page"],
     async () => {
@@ -1200,7 +1221,10 @@ export async function updateProfileMeta(
   await invoke("update_profile_meta", { artistId, name, handle, dryRun });
 }
 
-export async function updateProfileBio(bioId: string, text: string): Promise<void> {
+export async function updateProfileBio(
+  bioId: string,
+  text: string,
+): Promise<void> {
   await invoke("update_profile_bio", { bioId, text });
 }
 

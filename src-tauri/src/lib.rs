@@ -12,6 +12,7 @@ mod embedded_lastfm;
 mod embedded_librefm;
 mod error;
 mod idle_inhibit;
+mod language;
 pub mod logging;
 #[cfg(target_os = "linux")]
 mod mpris;
@@ -242,6 +243,9 @@ pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
     pub tidal_client: Mutex<TidalClient>,
+    /// A copy of the client's locale for cache lookups and `browse`, which must
+    /// not wait for the client lock.
+    pub locale: Arc<std::sync::RwLock<&'static str>>,
     pub browse: browse::BrowseLane,
     /// The one reqwest client every consumer shares. Blocked plans hold an
     /// `Err`, so no caller can fall back to an unproxied client.
@@ -508,12 +512,19 @@ impl AppState {
             "[browse] parallel pages: {}",
             if parallel_pages { "on" } else { "off" }
         );
-        let browse = browse::BrowseLane::new(&tidal_client, proxied_http.clone(), parallel_pages);
+        let locale = Arc::new(std::sync::RwLock::new(language::DEFAULT_LOCALE));
+        let browse = browse::BrowseLane::new(
+            &tidal_client,
+            proxied_http.clone(),
+            locale.clone(),
+            parallel_pages,
+        );
 
         Self {
             audio_player,
             pipeline_probe,
             tidal_client: Mutex::new(tidal_client),
+            locale,
             browse,
             proxied_http,
             host_caps: std::sync::Mutex::new(host_caps),
@@ -1071,6 +1082,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            // language
+            language::get_system_languages,
+            language::set_language,
             // theme file
             theme_config::theme_file_get,
             theme_config::theme_file_set,

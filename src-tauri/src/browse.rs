@@ -7,6 +7,7 @@ use std::time::Instant;
 use futures_util::future::BoxFuture;
 use tokio::sync::{Mutex, Semaphore};
 
+use crate::language::read_locale;
 use crate::proxy_http::ProxiedHttp;
 use crate::rate_gate::RateGate;
 use crate::tidal_api::TidalClient;
@@ -100,6 +101,7 @@ pub struct BrowseLane {
     slot: Arc<BrowseSlot>,
     http: ProxiedHttp,
     gate: Arc<RateGate>,
+    locale: Arc<RwLock<&'static str>>,
     pages: Semaphore,
     lists: Semaphore,
     edits: StdMutex<Edits>,
@@ -122,11 +124,17 @@ impl Drop for EditMark<'_> {
 }
 
 impl BrowseLane {
-    pub fn new(client: &TidalClient, http: ProxiedHttp, enabled: bool) -> Self {
+    pub fn new(
+        client: &TidalClient,
+        http: ProxiedHttp,
+        locale: Arc<RwLock<&'static str>>,
+        enabled: bool,
+    ) -> Self {
         Self {
             slot: client.browse_slot(),
             http,
             gate: client.gate(),
+            locale,
             pages: Semaphore::new(MAX_PARALLEL_PAGES),
             lists: Semaphore::new(MAX_PARALLEL_LISTS),
             edits: StdMutex::default(),
@@ -154,6 +162,22 @@ impl BrowseLane {
         T: Send,
         F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
     {
+        self.run_in(&self.pages, false, "page", queue, f)
+            .await
+            .map(|(value, _)| value)
+    }
+
+    /// Like `run`, with the locale the page came in, to save it under: the
+    /// language can change while it loads.
+    pub async fn run_localized<T, F>(
+        &self,
+        queue: &Mutex<TidalClient>,
+        f: F,
+    ) -> Result<(T, &'static str), SoneError>
+    where
+        T: Send,
+        F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
+    {
         self.run_in(&self.pages, false, "page", queue, f).await
     }
 
@@ -164,7 +188,9 @@ impl BrowseLane {
         T: Send,
         F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
     {
-        self.run_in(&self.lists, true, "list", queue, f).await
+        self.run_in(&self.lists, true, "list", queue, f)
+            .await
+            .map(|(value, _)| value)
     }
 
     /// Like `run_list`, but edits don't matter: the UI re-applies its own.
@@ -173,7 +199,9 @@ impl BrowseLane {
         T: Send,
         F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
     {
-        self.run_in(&self.lists, false, "lookup", queue, f).await
+        self.run_in(&self.lists, false, "lookup", queue, f)
+            .await
+            .map(|(value, _)| value)
     }
 
     async fn run_in<T, F>(
@@ -183,7 +211,7 @@ impl BrowseLane {
         what: &str,
         queue: &Mutex<TidalClient>,
         f: F,
-    ) -> Result<T, SoneError>
+    ) -> Result<(T, &'static str), SoneError>
     where
         T: Send,
         F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
@@ -197,18 +225,19 @@ impl BrowseLane {
             if let Some(session) = self.slot.get().filter(|_| !edit_pending) {
                 let mut client =
                     TidalClient::read_only(self.http.clone(), self.gate.clone(), &session);
+                client.locale = read_locale(&self.locale);
                 let result = f(&mut client).await;
                 let edited = check_edits && self.edits().started != before.started;
                 if !edited && !client.was_rejected() && self.slot.is_current(&session) {
                     log_read(started, what, "parallel");
-                    return result;
+                    return result.map(|value| (value, client.locale));
                 }
             }
         }
         let mut client = queue.lock().await;
         let result = f(&mut client).await;
         log_read(started, what, "queue");
-        result
+        result.map(|value| (value, client.locale))
     }
 }
 
@@ -377,9 +406,13 @@ mod lane_tests {
 
         fn lane(&self, queued: &str, copied: Option<&str>) -> (BrowseLane, Mutex<TidalClient>) {
             let client = self.client(queued, copied);
-            let lane = BrowseLane::new(&client, self.http.clone(), true);
+            let lane = BrowseLane::new(&client, self.http.clone(), english(), true);
             (lane, Mutex::new(client))
         }
+    }
+
+    fn english() -> Arc<RwLock<&'static str>> {
+        Arc::new(RwLock::new(crate::language::DEFAULT_LOCALE))
     }
 
     fn tokens(access: &str) -> AuthTokens {
@@ -444,6 +477,43 @@ mod lane_tests {
     }
 
     #[tokio::test]
+    async fn the_copy_uses_the_current_language() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        *lane.locale.write().unwrap() = "de_DE";
+        let sent = lane
+            .run(&queue, |c| {
+                let locale = c.locale;
+                async move { Ok(locale) }.boxed()
+            })
+            .await;
+        assert_eq!(sent.unwrap(), "de_DE");
+    }
+
+    #[tokio::test]
+    async fn a_page_reports_the_language_it_was_asked_for_in() {
+        let api = Api::start(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let switch = async {
+            api.wait_for_requests(1).await;
+            *lane.locale.write().unwrap() = "de_DE";
+            api.answers.add_permits(5);
+        };
+        let (page, ()) =
+            soon(async { tokio::join!(lane.run_localized(&queue, page), switch) }).await;
+        assert_eq!(page.unwrap(), ("for copy".to_string(), "en_US"));
+    }
+
+    #[tokio::test]
+    async fn a_page_from_the_queue_reports_the_queues_language() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", None);
+        queue.lock().await.locale = "pl_PL";
+        let page = soon(lane.run_localized(&queue, page)).await;
+        assert_eq!(page.unwrap(), ("for queue".to_string(), "pl_PL"));
+    }
+
+    #[tokio::test]
     async fn only_three_run_at_once() {
         let api = Api::start(ok).await;
         let (lane, queue) = api.lane("queue", Some("copy"));
@@ -471,7 +541,7 @@ mod lane_tests {
     async fn switched_off_goes_through_the_queue() {
         let api = Api::answering(ok).await;
         let client = api.client("queue", Some("copy"));
-        let lane = BrowseLane::new(&client, api.http.clone(), false);
+        let lane = BrowseLane::new(&client, api.http.clone(), english(), false);
         let queue = Mutex::new(client);
         assert_eq!(soon(lane.run(&queue, page)).await.unwrap(), "for queue");
         assert_eq!(api.seen(), ["queue"]);
