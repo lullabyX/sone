@@ -1,0 +1,258 @@
+{
+  "proxy": {
+    "connected": "Connessione riuscita",
+    "unexpectedStatus": "TIDAL ha risposto con lo stato {{status}}",
+    "title": "Proxy",
+    "hint": "Fai passare tutto il traffico di TIDAL da un server proxy",
+    "address": "Indirizzo del proxy",
+    "hostPlaceholder": "host",
+    "portPlaceholder": "porta",
+    "authentication": "Autenticazione · facoltativa",
+    "username": "Nome utente",
+    "password": "Password",
+    "notTested": "Non verificata",
+    "testing": "Verifica in corso…",
+    "test": "Verifica connessione",
+    "saveFailed": "Impossibile applicare le impostazioni del proxy",
+    "testFailed": "Connessione non riuscita: controlla host, porta e credenziali"
+  },
+  "rendering": {
+    "title": "Rendering",
+    "modes": {
+      "auto": {
+        "label": "Automatico",
+        "description": "Sceglie il metodo sicuro più veloce per il tuo sistema."
+      },
+      "gpu": {
+        "label": "GPU",
+        "description": "Rendering hardware. Di solito è il più leggero; su NVIDIA può usare più CPU."
+      },
+      "cpu": {
+        "label": "CPU",
+        "description": "Rendering software. Funziona sempre, ma usa più CPU."
+      }
+    },
+    "status": {
+      "default": "In uso: {{path}}",
+      "defaultOnGpu": "In uso: {{path}} (GPU {{vendor}})",
+      "settings": "In uso: {{path}} (scelta nelle Impostazioni)",
+      "settingsOnGpu": "In uso: {{path}} (scelta nelle Impostazioni, GPU {{vendor}})",
+      "environment": "In uso: {{path}} (impostata da una variabile d’ambiente)",
+      "nvidia": "In uso: {{path}} (NVIDIA rilevata)"
+    },
+    "changeFailed": "Impossibile cambiare la modalità di rendering.",
+    "restartPrompt": "Riavviare SONE per applicare la modifica? Avrai 40 secondi per mantenerla o annullarla.",
+    "restart": "Riavvia",
+    "trial": {
+      "title": "Mantenere la nuova modalità di rendering?",
+      "gpuTitle": "Ora SONE usa la GPU per il rendering. Mantenere questa modalità?",
+      "reverting": "Ritorno a {{mode}} tra {{seconds}} s.",
+      "revertingToAuto": "Ritorno ad Automatico tra {{seconds}} s.",
+      "revert": "Ripristina",
+      "keep": "Mantieni",
+      "revertFailed": "Impossibile ripristinare la modalità di rendering.",
+      "keepFailed": "Impossibile mantenere la modalità di rendering.",
+      "reverted": "Modalità di rendering ripristinata: {{mode}}",
+      "revertedToAuto": "Modalità di rendering ripristinata: Automatico"
+    }
+  },
+  "updates": {
+    "title": "Aggiornamenti",
+    "checkOnLaunch": "Cerca aggiornamenti all’avvio",
+    "check": "Cerca aggiornamenti",
+    "checkNow": "Cerca ora",
+    "installedVersion": "Installata: v{{version}}",
+    "lastChecked": "Ultimo controllo: {{date}}",
+    "downloadProgress": "Download… {{percent}}%",
+    "upToDate": "SONE è aggiornato",
+    "checkFailed": "Impossibile cercare aggiornamenti",
+    "available": "Aggiornamento disponibile: SONE v{{version}}",
+    "install": "Aggiorna",
+    "viewRelease": "Vedi la versione",
+    "downloading": "Download di SONE v{{version}}…",
+    "installed": "SONE v{{version}} è installato",
+    "restartNow": "Riavvia ora",
+    "failed": "Aggiornamento non riuscito",
+    "restartFailed": "Riavvio non riuscito"
+  },
+  "groups": {
+    "experience": "Ascolto",
+    "integrations": "Integrazioni",
+    "system": "Sistema"
+  },
+  "tabs": {
+    "playback": "Riproduzione",
+    "themes": "Temi",
+    "scrobble": "Scrobbling",
+    "discord": "Discord",
+    "mcp": "MCP",
+    "overlay": "Overlay per OBS",
+    "general": "Generali",
+    "network": "Rete",
+    "utilities": "Strumenti"
+  },
+  "language": {
+    "title": "Lingua",
+    "appLanguage": "Lingua dell’app",
+    "systemDefault": "Lingua del sistema",
+    "changeFailed": "Impossibile cambiare la lingua"
+  },
+  "titleBar": {
+    "title": "Barra del titolo",
+    "system": {
+      "label": "Di sistema",
+      "description": "Barra del titolo e controlli della finestra del sistema operativo."
+    },
+    "custom": {
+      "label": "Personalizzata",
+      "description": "La barra del titolo di SONE, con i colori del tema."
+    },
+    "hidden": {
+      "label": "Nascosta",
+      "description": "Senza cornice e senza barra del titolo."
+    },
+    "failed": "Impossibile aggiornare la barra del titolo"
+  },
+  "window": {
+    "title": "Finestra",
+    "closeToTray": "Chiudi nell’area di notifica",
+    "closeToTrayHint": "Riduci SONE nell’area di notifica invece di uscire"
+  },
+  "tv": {
+    "title": "TV",
+    "hint": "Interfaccia a schermo intero per una TV o un media PC, da usare con le frecce, Invio e Indietro o con un telecomando. Avvia SONE con --tv per aprirla subito."
+  },
+  "utilities": {
+    "writeLogs": "Salva i log su disco",
+    "writeLogsHint": "Utile per segnalare problemi. Massimo 12 MB circa.",
+    "logFolder": "Cartella dei log",
+    "openFolder": "Apri cartella",
+    "refreshApp": "Ricarica app",
+    "refreshAppHint": "Svuota la cache e ricarica l’applicazione",
+    "refreshAppButton": "Ricarica"
+  },
+  "quality": {
+    "title": "Qualità audio",
+    "hint": "Limita la qualità richiesta a TIDAL. Se un brano non è disponibile a questo livello, ne viene usato automaticamente uno inferiore.",
+    "high": "AAC · fino a 320 kbps",
+    "lossless": "FLAC · 16 bit / 44,1 kHz",
+    "hiRes": "FLAC · fino a 24 bit / 192 kHz"
+  },
+  "playback": {
+    "autoplay": "Riproduzione automatica",
+    "autoplayHint": "Riproduci brani simili quando la coda finisce",
+    "gapless": "Riproduzione senza pause",
+    "gaplessHint": "Nessuno stacco tra brani che scorrono l’uno nell’altro",
+    "normalMode": "Mod. normale",
+    "gaplessUnsupported": "Non disponibile con questa installazione di GStreamer",
+    "gaplessNormalOnly": "Disponibile solo in modalità normale",
+    "normalize": "Normalizza il volume",
+    "normalizeHint": "Riduci le differenze di volume tra i brani",
+    "normalizeOff": "Disattivato quando l’uscita bit-perfect è attiva",
+    "normalizeOffTooltip": "Disattivato in modalità bit-perfect",
+    "animatedCovers": "Copertine animate",
+    "animatedCoversHint": "Mostra nel player le copertine in movimento, se disponibili",
+    "allowExplicit": "Consenti contenuti espliciti",
+    "allowExplicitHint": "Consenti la riproduzione di brani segnalati come espliciti",
+    "allowAi": "Consenti contenuti IA",
+    "allowAiHint": "Consenti la riproduzione di brani segnalati come generati dall’IA"
+  },
+  "contentOff": {
+    "aiTitle": "Disattivare i contenuti IA?",
+    "explicitTitle": "Disattivare i contenuti espliciti?",
+    "message": "Se li disattivi, la coda attuale verrà svuotata.",
+    "cancel": "Non ora",
+    "confirm": "Sì, disattiva"
+  },
+  "themes": {
+    "presets": "Temi pronti",
+    "custom": "Personalizzato",
+    "accent": "Accento",
+    "background": "Sfondo",
+    "pickAccent": "Scegli il colore di accento",
+    "pickBackground": "Scegli il colore di sfondo",
+    "hexColor": "Colore esadecimale",
+    "preview": "Anteprima",
+    "reset": "Ripristina predefinito"
+  },
+  "copy": "Copia",
+  "copied": "Copiato",
+  "server": {
+    "error": "Errore server",
+    "running": "Attivo",
+    "stopped": "Arrestato",
+    "port": "Porta"
+  },
+  "scrobble": {
+    "privateSession": "Sessione privata",
+    "privateSessionHint": "Escludi gli ascolti dagli scrobble e dalla cronologia di TIDAL finché non chiudi SONE",
+    "paused": "In pausa durante la sessione privata",
+    "reportPlays": "Comunica gli ascolti a TIDAL",
+    "reportPlaysHint": "Aggiungi gli ascolti alla tua cronologia di TIDAL",
+    "connectedAs": "Scrobbling come <name>{{username}}</name>",
+    "notConnected": "Nessun account collegato",
+    "connect": "Collega",
+    "disconnect": "Scollega",
+    "openingBrowser": "Apertura del browser…",
+    "gettingLink": "Richiesta del link di accesso…",
+    "signInCode": "Codice QR per accedere a {{service}}",
+    "scanToAuthorize": "Scansiona con il telefono e consenti l’accesso, poi scegli “Ho autorizzato”.",
+    "authorizeInBrowser": "Autorizza SONE nel browser, poi torna qui e fai clic sul pulsante sotto.",
+    "authorized": "Ho autorizzato",
+    "startFailed": "Impossibile avviare l’autorizzazione",
+    "authFailed": "Autenticazione non riuscita",
+    "invalidToken": "Token non valido",
+    "pasteToken": "Incolla il token per collegarti",
+    "userToken": "Token utente",
+    "tokenPage": "Trovi il tuo token su <page>listenbrainz.org/settings</page>",
+    "tokenPageCode": "Codice QR delle impostazioni di ListenBrainz",
+    "scanForToken": "Scansiona con il telefono per trovare il tuo token su listenbrainz.org/settings, poi inseriscilo qui sotto.",
+    "pending": "Scrobble in attesa",
+    "pendingHint": "inviati alla riconnessione"
+  },
+  "discord": {
+    "richPresence": "Discord Rich Presence",
+    "richPresenceHint": "Mostra su Discord quello che ascolti",
+    "snapTitle": "Snap blocca la connessione a Discord",
+    "snapHint": "L’isolamento di Snap impedisce l’accesso al socket di Discord. Esegui questo comando prima di avviare SONE e lascialo attivo:",
+    "snapAlternative": "Oppure installa il Flatpak o un pacchetto nativo.",
+    "statusText": "Testo dello stato",
+    "tags": "Personalizzalo con i segnaposto:",
+    "inServer": "In un server",
+    "onProfile": "Sul tuo profilo"
+  },
+  "mcp": {
+    "server": "Server MCP",
+    "serverHint": "Rendi SONE accessibile ai client IA che supportano MCP",
+    "updateFailed": "Impossibile aggiornare il server MCP",
+    "connectionDetails": "Dettagli della connessione",
+    "transport": "Trasporto",
+    "showToken": "Mostra token",
+    "hideToken": "Nascondi token",
+    "clientConfig": "Configurazione del client",
+    "clientConfigHint": "Formato standard <code>mcpServers</code>: incollalo in Claude, Cursor, Cline, Windsurf o in qualsiasi client MCP.",
+    "regenerate": "Rigenera token",
+    "regenerateHint": "Disconnette i client collegati",
+    "regenerateConfirm": "Rigenerare il token? I client MCP collegati dovranno riconnettersi con il nuovo URL.",
+    "regenerateFailed": "Impossibile rigenerare il token",
+    "unreachable": "Server non raggiungibile: disattivalo e riattivalo per riprovare.",
+    "enableHint": "Attiva il server per ottenere l’URL di connessione."
+  },
+  "overlay": {
+    "title": "Overlay come fonte Browser",
+    "hint": "Crea una pagina locale per OBS/Streamlabs, da aggiungere come fonte Browser",
+    "updateFailed": "Impossibile aggiornare il server dell’overlay",
+    "url": "URL della fonte Browser",
+    "obsSource": "In OBS: <path>Fonti → + → Browser</path>",
+    "obsSize": "Incolla l’URL qui sopra e imposta le dimensioni su <size>400 × 120</size>.",
+    "startFailed": "Impossibile avviare il server: prova a disattivarlo e riattivarlo.",
+    "enableHint": "Attiva l’overlay per ottenere un URL per OBS.",
+    "networkInterface": "Interfaccia di rete",
+    "localOnly": "<address>127.0.0.1</address> = solo questo computer",
+    "allInterfaces": "<address>0.0.0.0</address> = tutte le interfacce (accessibile dalla rete locale)",
+    "hostFailed": "Indirizzo host non valido",
+    "portFailed": "Impossibile applicare la porta",
+    "portHint": "Predefinita: 5578. Se cambi la porta, il server si riavvia.",
+    "apply": "Applica"
+  }
+}

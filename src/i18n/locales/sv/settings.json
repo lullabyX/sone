@@ -1,0 +1,258 @@
+{
+  "proxy": {
+    "connected": "Anslutningen fungerar",
+    "unexpectedStatus": "TIDAL svarade med status {{status}}",
+    "title": "Proxy",
+    "hint": "Skicka all TIDAL-trafik via en proxyserver",
+    "address": "Proxyadress",
+    "hostPlaceholder": "värd",
+    "portPlaceholder": "port",
+    "authentication": "Autentisering · valfritt",
+    "username": "Användarnamn",
+    "password": "Lösenord",
+    "notTested": "Inte testad",
+    "testing": "Testar…",
+    "test": "Testa anslutningen",
+    "saveFailed": "Kunde inte använda proxyinställningarna",
+    "testFailed": "Anslutningen misslyckades – kontrollera värd, port och inloggningsuppgifter"
+  },
+  "rendering": {
+    "title": "Rendering",
+    "modes": {
+      "auto": {
+        "label": "Automatisk",
+        "description": "Väljer det snabbaste säkra alternativet för ditt system."
+      },
+      "gpu": {
+        "label": "GPU",
+        "description": "Hårdvarurendering. Oftast lättast för datorn, men kan använda mer CPU med NVIDIA."
+      },
+      "cpu": {
+        "label": "CPU",
+        "description": "Programvarurendering. Fungerar alltid men använder mer CPU."
+      }
+    },
+    "status": {
+      "default": "Just nu: {{path}}",
+      "defaultOnGpu": "Just nu: {{path}} (GPU från {{vendor}})",
+      "settings": "Just nu: {{path}} (valt i Inställningar)",
+      "settingsOnGpu": "Just nu: {{path}} (valt i Inställningar, GPU från {{vendor}})",
+      "environment": "Just nu: {{path}} (styrs av en miljövariabel)",
+      "nvidia": "Just nu: {{path}} (NVIDIA upptäckt)"
+    },
+    "changeFailed": "Kunde inte ändra renderingsläget.",
+    "restartPrompt": "Vill du starta om SONE för att använda ändringen? Du har sedan 40 sekunder på dig att behålla eller återställa den.",
+    "restart": "Starta om",
+    "trial": {
+      "title": "Behålla det nya renderingsläget?",
+      "gpuTitle": "SONE renderar nu med GPU:n. Behålla läget?",
+      "reverting": "Återgår till {{mode}} om {{seconds}} s.",
+      "revertingToAuto": "Återgår till Automatisk om {{seconds}} s.",
+      "revert": "Återställ",
+      "keep": "Behåll",
+      "revertFailed": "Kunde inte återställa renderingsläget.",
+      "keepFailed": "Kunde inte behålla renderingsläget.",
+      "reverted": "Renderingsläget har återställts till {{mode}}",
+      "revertedToAuto": "Renderingsläget har återställts till Automatisk"
+    }
+  },
+  "updates": {
+    "title": "Uppdateringar",
+    "checkOnLaunch": "Sök efter uppdateringar vid start",
+    "check": "Sök efter uppdateringar",
+    "checkNow": "Sök nu",
+    "installedVersion": "Installerad: v{{version}}",
+    "lastChecked": "Senaste sökning: {{date}}",
+    "downloadProgress": "Laddar ner… {{percent}} %",
+    "upToDate": "SONE är uppdaterat",
+    "checkFailed": "Kunde inte söka efter uppdateringar",
+    "available": "Uppdatering tillgänglig: SONE v{{version}}",
+    "install": "Uppdatera",
+    "viewRelease": "Visa versionen",
+    "downloading": "Laddar ner SONE v{{version}}…",
+    "installed": "SONE v{{version}} har installerats",
+    "restartNow": "Starta om nu",
+    "failed": "Uppdateringen misslyckades",
+    "restartFailed": "Omstarten misslyckades"
+  },
+  "groups": {
+    "experience": "Appen",
+    "integrations": "Integrationer",
+    "system": "System"
+  },
+  "tabs": {
+    "playback": "Uppspelning",
+    "themes": "Teman",
+    "scrobble": "Scrobbling",
+    "discord": "Discord",
+    "mcp": "MCP",
+    "overlay": "OBS-overlay",
+    "general": "Allmänt",
+    "network": "Nätverk",
+    "utilities": "Verktyg"
+  },
+  "language": {
+    "title": "Språk",
+    "appLanguage": "Appens språk",
+    "systemDefault": "Systemets språk",
+    "changeFailed": "Kunde inte byta språk"
+  },
+  "titleBar": {
+    "title": "Titelrad",
+    "system": {
+      "label": "System",
+      "description": "Systemets egen titelrad och fönsterknappar."
+    },
+    "custom": {
+      "label": "Anpassad",
+      "description": "SONEs egen titelrad som följer temat."
+    },
+    "hidden": {
+      "label": "Dold",
+      "description": "Utan ram och helt utan titelrad."
+    },
+    "failed": "Kunde inte ändra titelraden"
+  },
+  "window": {
+    "title": "Fönster",
+    "closeToTray": "Stäng till systemfältet",
+    "closeToTrayHint": "Minimera till systemfältet i stället för att avsluta"
+  },
+  "tv": {
+    "title": "TV",
+    "hint": "Helskärmsläge för en TV eller mediedator som styrs med piltangenterna, Enter och Tillbaka eller en fjärrkontroll. Starta med --tv för att öppna det direkt."
+  },
+  "utilities": {
+    "writeLogs": "Spara loggar på disk",
+    "writeLogsHint": "Bra att ha när du rapporterar fel. Högst cirka 12 MB.",
+    "logFolder": "Loggmapp",
+    "openFolder": "Öppna mappen",
+    "refreshApp": "Ladda om appen",
+    "refreshAppHint": "Rensa cacheminnet och ladda om appen",
+    "refreshAppButton": "Ladda om"
+  },
+  "quality": {
+    "title": "Ljudkvalitet",
+    "hint": "Den högsta kvalitet som hämtas från TIDAL. Om en låt inte finns i den kvaliteten väljs en lägre automatiskt.",
+    "high": "AAC · upp till 320 kbps",
+    "lossless": "FLAC · 16-bit / 44,1 kHz",
+    "hiRes": "FLAC · upp till 24-bit / 192 kHz"
+  },
+  "playback": {
+    "autoplay": "Spela automatiskt",
+    "autoplayHint": "Spela liknande låtar när kön tar slut",
+    "gapless": "Oavbruten uppspelning",
+    "gaplessHint": "Inga pauser mellan låtar som går in i varandra",
+    "normalMode": "Normalt läge",
+    "gaplessUnsupported": "Inte tillgängligt med den här GStreamer-installationen",
+    "gaplessNormalOnly": "Fungerar bara i normalt läge",
+    "normalize": "Normalisera volymen",
+    "normalizeHint": "Jämna ut volymskillnader mellan låtar",
+    "normalizeOff": "Avstängt när bitperfekt läge är på",
+    "normalizeOffTooltip": "Avstängt i bitperfekt läge",
+    "animatedCovers": "Animerade albumomslag",
+    "animatedCoversHint": "Visa rörliga omslag i spelaren när de finns",
+    "allowExplicit": "Tillåt explicit innehåll",
+    "allowExplicitHint": "Tillåt uppspelning av låtar som är märkta som explicita",
+    "allowAi": "Tillåt AI-innehåll",
+    "allowAiHint": "Tillåt uppspelning av låtar som är märkta som AI-genererade"
+  },
+  "contentOff": {
+    "aiTitle": "Stänga av AI-innehåll?",
+    "explicitTitle": "Stänga av explicit innehåll?",
+    "message": "Då rensas den aktuella kön.",
+    "cancel": "Inte nu",
+    "confirm": "Ja, stäng av"
+  },
+  "themes": {
+    "presets": "Färdiga teman",
+    "custom": "Egna färger",
+    "accent": "Accentfärg",
+    "background": "Bakgrund",
+    "pickAccent": "Välj accentfärg",
+    "pickBackground": "Välj bakgrundsfärg",
+    "hexColor": "Hexfärg",
+    "preview": "Förhandsvisning",
+    "reset": "Återställ till standard"
+  },
+  "copy": "Kopiera",
+  "copied": "Kopierat",
+  "server": {
+    "error": "Serverfel",
+    "running": "Igång",
+    "stopped": "Stoppad",
+    "port": "Port"
+  },
+  "scrobble": {
+    "privateSession": "Privat session",
+    "privateSessionHint": "Håll det du spelar utanför dina scrobblingar och TIDAL-historiken tills SONE stängs",
+    "paused": "Pausat medan den privata sessionen är på",
+    "reportPlays": "Rapportera uppspelningar till TIDAL",
+    "reportPlaysHint": "Lägg till det du spelar i din lyssningshistorik i TIDAL",
+    "connectedAs": "Scrobblar som <name>{{username}}</name>",
+    "notConnected": "Inte ansluten",
+    "connect": "Anslut",
+    "disconnect": "Koppla från",
+    "openingBrowser": "Öppnar webbläsaren…",
+    "gettingLink": "Hämtar en inloggningslänk…",
+    "signInCode": "QR-kod för inloggning på {{service}}",
+    "scanToAuthorize": "Skanna med telefonen och tillåt åtkomst. Välj sedan ”Jag har godkänt”.",
+    "authorizeInBrowser": "Godkänn i webbläsaren, kom sedan tillbaka och klicka nedan.",
+    "authorized": "Jag har godkänt",
+    "startFailed": "Kunde inte starta inloggningen",
+    "authFailed": "Inloggningen misslyckades",
+    "invalidToken": "Ogiltig token",
+    "pasteToken": "Klistra in en token för att ansluta",
+    "userToken": "Användartoken",
+    "tokenPage": "Hämta din token på <page>listenbrainz.org/settings</page>",
+    "tokenPageCode": "QR-kod till ListenBrainz inställningar",
+    "scanForToken": "Skanna med telefonen för att hämta din token på listenbrainz.org/settings och ange den sedan nedan.",
+    "pending": "Väntande scrobblingar",
+    "pendingHint": "skickas vid nästa anslutning"
+  },
+  "discord": {
+    "richPresence": "Discord Rich Presence",
+    "richPresenceHint": "Visa vad du lyssnar på i Discord",
+    "snapTitle": "Snap blockerar anslutningen till Discord",
+    "snapHint": "Snaps strikta isolering hindrar SONE från att nå Discord. Kör det här hjälpkommandot innan du startar SONE och låt det vara igång:",
+    "snapAlternative": "Eller installera Flatpak-versionen eller ett paket för din distribution.",
+    "statusText": "Statustext",
+    "tags": "Anpassa med taggar:",
+    "inServer": "På en server",
+    "onProfile": "I din profil"
+  },
+  "mcp": {
+    "server": "MCP-server",
+    "serverHint": "Låt AI-klienter med stöd för MCP styra SONE",
+    "updateFailed": "Kunde inte uppdatera MCP-servern",
+    "connectionDetails": "Anslutningsuppgifter",
+    "transport": "Transport",
+    "showToken": "Visa token",
+    "hideToken": "Dölj token",
+    "clientConfig": "Klientkonfiguration",
+    "clientConfigHint": "Standardformatet <code>mcpServers</code> – klistra in i Claude, Cursor, Cline, Windsurf eller en annan MCP-klient.",
+    "regenerate": "Skapa ny token",
+    "regenerateHint": "Kopplar från anslutna klienter",
+    "regenerateConfirm": "Skapa en ny token? Anslutna MCP-klienter måste ansluta igen med den nya adressen.",
+    "regenerateFailed": "Kunde inte skapa en ny token",
+    "unreachable": "Kunde inte nå servern – stäng av den och slå på den igen.",
+    "enableHint": "Slå på servern för att få en anslutningsadress."
+  },
+  "overlay": {
+    "title": "Overlay som webbläsarkälla",
+    "hint": "Skapar en lokal sida för OBS/Streamlabs – lägg till den som webbläsarkälla",
+    "updateFailed": "Kunde inte uppdatera overlayservern",
+    "url": "Webbläsarkällans adress",
+    "obsSource": "I OBS: <path>Källor → + → Webbläsare</path>",
+    "obsSize": "Klistra in adressen ovan och ställ in storleken på <size>400 × 120</size>.",
+    "startFailed": "Kunde inte starta servern – prova att stänga av den och slå på den igen.",
+    "enableHint": "Slå på overlayen för att få en adress till OBS.",
+    "networkInterface": "Nätverksgränssnitt",
+    "localOnly": "<address>127.0.0.1</address> = bara den här datorn",
+    "allInterfaces": "<address>0.0.0.0</address> = alla gränssnitt (kan nås i det lokala nätverket)",
+    "hostFailed": "Ogiltig värdadress",
+    "portFailed": "Kunde inte byta port",
+    "portHint": "Standard: 5578. Servern startas om när du byter port.",
+    "apply": "Använd"
+  }
+}

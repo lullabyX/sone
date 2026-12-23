@@ -1,0 +1,145 @@
+{
+  "goForward": "Avanzar",
+  "playItem": "Reproducir {{title}}",
+  "moreOptionsFor": "Más opciones para {{title}}",
+  "showSignalPath": "Ver la ruta de la señal",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "No se pudo cargar Inicio",
+    "loadFailed": "Hubo un error al cargar la página de inicio",
+    "empty": "Todavía no hay nada para mostrar",
+    "retry": "Reintentar"
+  },
+  "explore": {
+    "loadFailed": "No se pudo cargar Explorar",
+    "empty": "No se encontraron categorías"
+  },
+  "page": {
+    "loadFailed": "No se pudo cargar la página",
+    "empty": "No se encontró contenido"
+  },
+  "feed": {
+    "loadFailed": "No se pudieron cargar las novedades",
+    "empty": "Todavía no hay novedades",
+    "albumBy": "Álbum de {{artists}}",
+    "singleBy": "Single de {{artists}}",
+    "epBy": "EP de {{artists}}",
+    "otherBy": "Nuevo lanzamiento de {{artists}}",
+    "thisMonth": "Este mes",
+    "lastMonth": "Mes pasado",
+    "older": "Anteriores"
+  },
+  "search": {
+    "resultsFor": "Resultados para “{{query}}”",
+    "allResults": "Todos los resultados",
+    "topHits": "Mejores resultados",
+    "viewAllResults": "Ver todos los resultados",
+    "noResults": "No se encontraron resultados",
+    "noResultsHint": "Probar con otras palabras",
+    "noTopHits": "No hay nada en Mejores resultados",
+    "noTopHitsHint": "Puede haber más resultados en las otras pestañas"
+  },
+  "library": {
+    "title": "Tu biblioteca",
+    "showAll": "Ver todo",
+    "mixes": "Mixes",
+    "noPlaylists": "Crear tu primera playlist",
+    "noAlbums": "Todavía no hay álbumes favoritos",
+    "noArtists": "Todavía no hay artistas seguidos",
+    "noMixes": "Todavía no hay mixes favoritos"
+  },
+  "grid": {
+    "empty": "No se encontró nada",
+    "loadFailed": "No se pudo cargar el contenido"
+  },
+  "crash": {
+    "title": "Algo salió mal",
+    "message": "Un error inesperado hizo que esta página fallara.",
+    "goHome": "Ir a Inicio",
+    "reload": "Recargar la app"
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "message": "Algo salió mal. La página buscada no existe.",
+    "goHome": "Ir a Inicio"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "exitFullScreen": "Salir de pantalla completa"
+  },
+  "userMenu": {
+    "selectDevice": "Elegir dispositivo",
+    "shortcuts": "Atajos de teclado"
+  },
+  "shortcuts": {
+    "title": "Atajos de teclado",
+    "fixed": "No se puede cambiar",
+    "reserved": "Combinación reservada: elegir otra",
+    "pressKey": "Presionar una tecla…",
+    "editHint": "Doble clic para editar · Esc para cancelar",
+    "restoreDefaults": "Restablecer atajos",
+    "dismissOverlay": "Cerrar la ventana emergente",
+    "actions": {
+      "playPause": "Reproducir / Pausar",
+      "nextTrack": "Canción siguiente",
+      "prevTrack": "Canción anterior",
+      "volumeUp": "Subir volumen",
+      "volumeDown": "Bajar volumen",
+      "muteToggle": "Silenciar / Activar sonido",
+      "likeToggle": "Agregar / Quitar de favoritos",
+      "toggleShuffle": "Reproducción aleatoria: sí / no",
+      "toggleRepeat": "Repetir: no / todas / una",
+      "focusSearch": "Ir a la barra de búsqueda",
+      "refreshData": "Recargar los datos de la app",
+      "zoomIn": "Aumentar zoom",
+      "zoomOut": "Reducir zoom",
+      "zoomReset": "Restablecer zoom al 100 %",
+      "toggleExclusive": "Salida exclusiva: sí / no",
+      "toggleBitPerfect": "Modo bit-perfect: sí / no",
+      "toggleShortcuts": "Mostrar atajos de teclado",
+      "closeWindow": "Cerrar ventana",
+      "quitApp": "Salir de SONE"
+    }
+  },
+  "about": {
+    "viewReleases": "Ver versiones",
+    "viewLicense": "Ver licencia",
+    "tagline": "Cliente nativo de TIDAL para Linux",
+    "author": "de Hassan Rabbi",
+    "support": "Apoyar el desarrollo en Patreon",
+    "issues": "Errores reportados",
+    "disclaimer": "Cliente de streaming no oficial. Requiere una suscripción válida a TIDAL.",
+    "trademarks": "Todas las marcas registradas pertenecen a sus respectivos dueños."
+  },
+  "contentOff": {
+    "ai": "El contenido con IA está desactivado en Configuración",
+    "explicit": "El contenido explícito está desactivado en Configuración"
+  },
+  "proxy": {
+    "blocked": "Proxy bloqueado: no hay conexión posible.",
+    "unusable": "La configuración del proxy no es válida",
+    "noReply": "SONE no recibe respuesta a través del proxy.",
+    "noReplyAt": "SONE no recibe respuesta a través del proxy en {{endpoint}}.",
+    "noReplyDetail": "Las solicitudes salen, pero no vuelve ninguna respuesta. Puede que el proxy esté fuera de alcance, que rechace la conexión (desde SONE, una contraseña rechazada y un destino bloqueado se ven igual) o que esta computadora no tenga conexión.",
+    "turnOffFailed": "No se pudo desactivar el proxy",
+    "openSettings": "Abrir configuración de red",
+    "turnOff": "Desactivar proxy",
+    "turningOff": "Desactivando…",
+    "dismissBlocked": "Ocultar (vuelve a aparecer si cambia el motivo)",
+    "dismissUnreachable": "Ocultar (vuelve a aparecer la próxima vez que pase)"
+  },
+  "toast": {
+    "oldSignIn": "Tu sesión es de una versión anterior. Para tener calidad sin pérdida, hay que cerrarla e iniciar sesión de nuevo con PKCE",
+    "networkError": "Error de red: revisar la conexión a internet",
+    "networkErrorProxy": "Error de red: revisar la configuración del proxy",
+    "deviceBusy": "El dispositivo de audio está ocupado: hay que cerrar las otras apps que lo usan",
+    "stoppedStream": "Reproducción detenida: se interrumpió la transmisión",
+    "stoppedProxy": "Reproducción detenida: revisar la configuración del proxy",
+    "stoppedTrack": "Reproducción detenida: no se pudo reproducir esta canción",
+    "resampling": "El DAC no admite {{from}}: se remuestrea a {{to}}",
+    "formatChanged": "El DAC no admite {{from}}: se reproduce en {{to}} (sin pérdida)",
+    "scrobbleExpired": "La sesión de {{service}} venció: se puede reconectar en Configuración › Scrobbling"
+  }
+}

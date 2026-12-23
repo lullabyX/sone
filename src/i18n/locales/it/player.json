@@ -1,0 +1,188 @@
+{
+  "playingFrom": "Stai ascoltando: <name>{{name}}</name>",
+  "nextUpFrom": "Prossimi brani da: <name>{{name}}</name>",
+  "nothingPlaying": "Nessun brano in riproduzione",
+  "source": {
+    "search": "Ricerca “{{query}}”",
+    "recommended": "{{playlist}} (brani consigliati)"
+  },
+  "queue": {
+    "title": "Coda",
+    "history": "Cronologia",
+    "nowPlaying": "In riproduzione",
+    "nextInQueue": "Prossimi in coda",
+    "nextUp": "Prossimi brani",
+    "clear": "Svuota",
+    "empty": "La coda è vuota"
+  },
+  "suggested": {
+    "title": "Brani suggeriti",
+    "empty": "Nessun suggerimento per questo brano"
+  },
+  "lyrics": {
+    "empty": "Testo non disponibile per questo brano",
+    "notSynced": "Testo sincronizzato non disponibile",
+    "providedBy": "Testo fornito da {{provider}}",
+    "sync": "Sincronizza testo"
+  },
+  "credits": {
+    "empty": "Crediti non disponibili per questo brano",
+    "title": "Titolo",
+    "released": "Data di uscita",
+    "label": "Etichetta",
+    "bio": "Biografia"
+  },
+  "fullscreen": {
+    "openPlayer": "Player a schermo intero",
+    "openVideo": "Video a schermo intero",
+    "enter": "Schermo intero",
+    "exit": "Esci dallo schermo intero"
+  },
+  "miniplayer": {
+    "open": "Apri mini player",
+    "close": "Chiudi mini player"
+  },
+  "volume": {
+    "mute": "Disattiva audio",
+    "unmute": "Riattiva audio",
+    "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect"
+  },
+  "video": {
+    "play": "Riproduci video",
+    "expand": "Ingrandisci video",
+    "minimize": "Riduci video",
+    "failed": "Impossibile riprodurre questo video",
+    "quality": "Qualità",
+    "qualityHigh": "Alta",
+    "qualityMedium": "Media",
+    "qualityLow": "Bassa"
+  },
+  "preview": {
+    "note": "Anteprima di 30 secondi · Abbonamento non attivo",
+    "notice": "Il tuo abbonamento TIDAL non è attivo: puoi ascoltare solo anteprime di 30 secondi.",
+    "activate": "Attiva"
+  },
+  "signalPath": {
+    "showAll": "Vedi il percorso completo",
+    "backToVerdict": "Torna al risultato",
+    "noTrack": "Nessun brano",
+    "verdict": {
+      "pristine": "Intatto",
+      "lossy": "Con perdita",
+      "modified": "Modificato"
+    },
+    "alteredLossless": "Cambio senza perdita",
+    "result": {
+      "pristine": "Intatto: nessuna alterazione rilevata",
+      "promoted": "Intatto · più bit, senza alcuna perdita",
+      "lossy_one": "Non intatto: {{count}} stadio con perdita",
+      "lossy_many": "Non intatto: {{count}} di stadi con perdita",
+      "lossy_other": "Non intatto: {{count}} stadi con perdita",
+      "lossyAndModified_one": "Non intatto: {{count}} stadio con perdita · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_many": "Non intatto: {{count}} di stadi con perdita · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_other": "Non intatto: {{count}} stadi con perdita · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "alsoModified_one": "{{count}} modificato",
+      "alsoModified_many": "{{count}} modificati",
+      "alsoModified_other": "{{count}} modificati",
+      "modified_one": "Modificato: {{count}} stadio",
+      "modified_many": "Modificato: {{count}} di stadi",
+      "modified_other": "Modificato: {{count}} stadi"
+    },
+    "mode": {
+      "exclusive": "Esclusiva",
+      "normal": "Normale",
+      "alsaDirect": "ALSA diretta"
+    },
+    "node": {
+      "decode": "Decodifica",
+      "mix": "Mixer",
+      "stream": "flusso",
+      "channels": "{{channels}} can.",
+      "gainStage": "+stadio gain",
+      "passThrough": "invariato",
+      "softwareMixer": "mixer sw",
+      "notDetected": "non rilevato"
+    },
+    "headline": {
+      "idle": "Inattivo: nessun brano in riproduzione",
+      "starting": "Avvio della pipeline…",
+      "dacInactive": "DAC inattivo: l’audio potrebbe uscire altrove",
+      "promoted": "{{from}} → {{to}}: ogni bit originale è conservato",
+      "untouched": "{{source}} arriva intatto al DAC",
+      "untouchedUnknown": "Il PCM originale arriva intatto al DAC",
+      "resampled": "Ricampionato: {{from}} → {{to}}",
+      "resampledBy": "Ricampionato da {{server}}: {{from}} → {{to}}",
+      "fallback": "Il DAC rifiuta {{from}}: ripiego su {{to}}",
+      "bitDepthReduced": "Profondità di bit ridotta: {{from}} → {{to}}",
+      "bitDepthReducedBy": "{{server}} riduce i bit: {{from}} → {{to}}",
+      "volumeAndGain": "Campioni scalati da volume e ReplayGain",
+      "gain": "ReplayGain applicato · {{gain}}",
+      "volume": "Campioni scalati dal volume · {{percent}}%",
+      "routed": "Instradato tramite {{server}}",
+      "notGuaranteed": "Senza bit-perfect: volume 100%, nessuna garanzia",
+      "passThrough": "La pipeline non modifica nulla",
+      "muted": "Uscita silenziata in {{server}}"
+    },
+    "change": {
+      "resampled": "Ricampionato",
+      "promoted": "Più bit",
+      "containerRepack": "Byte riordinati",
+      "mixConversion": "Conversione nel mixer",
+      "formatFallback": "Formato di ripiego",
+      "volume": "Volume",
+      "replayGain": "ReplayGain",
+      "osMuted": "Sistema silenziato",
+      "osVolume": "Volume di sistema",
+      "virtualRouting": "Routing virtuale",
+      "routeResample": "Ricampionato tra sink",
+      "osLayerConversion": "Conversione di sistema"
+    },
+    "detail": {
+      "pipelineToMixer": "pipeline {{from}} → mixer {{to}}",
+      "pipelineToDac": "pipeline {{from}} → DAC {{to}}",
+      "mixerToDac": "mixer {{from}} → DAC {{to}}",
+      "mixerToDevice": "mixer {{from}} → disp. {{to}}",
+      "sinkMuted": "sink {{server}} silenziato",
+      "virtualSinks_one": "{{count}} sink virtuale",
+      "virtualSinks_many": "{{count}} di sink virtuali",
+      "virtualSinks_other": "{{count}} sink virtuali"
+    },
+    "reason": {
+      "resampled": "Il DAC non accetta la frequenza originale nella modalità esclusiva scelta",
+      "promoted": "Aggiunti solo zeri, senza perdita: i valori dei campioni restano identici",
+      "containerRepack": "audioconvert ha cambiato il contenitore dei campioni: i bit audio restano identici, cambia la disposizione dei byte",
+      "mixRepacked": "{{server}} ha convertito il flusso nel proprio formato interno: i bit audio restano identici",
+      "mixResampled": "{{server}} ha ricampionato il flusso alla propria frequenza interna",
+      "mixReduced": "{{server}} ha ridotto la profondità di bit convertendo il flusso nel proprio formato interno",
+      "formatFallback": "Il DAC ha rifiutato il formato richiesto: viene usato il più vicino tra quelli accettati",
+      "volume": "Il volume software scala i campioni prima della scrittura sul dispositivo",
+      "replayGain": "La normalizzazione del volume scala i campioni prima dell’uscita",
+      "osMuted": "Il mixer di sistema è silenziato: i campioni vengono azzerati prima di arrivare al DAC",
+      "osVolume": "{{server}} scala i campioni di questo fattore prima di passarli al kernel",
+      "virtualRouting": "L’audio passa per sink virtuali prima del DAC: SONE non può vedere le eventuali elaborazioni",
+      "routeResample": "I sink virtuali usano frequenze diverse: l’audio viene ricampionato tra l’uno e l’altro",
+      "osRepacked": "{{server}} ha cambiato il formato del flusso prima di ALSA: i bit audio restano identici",
+      "osRepackedUnnamed": "Il mixer di sistema ha cambiato il formato del flusso prima di ALSA: i bit audio restano identici",
+      "osResampled": "{{server}} ha ricampionato il flusso prima di ALSA",
+      "osResampledUnnamed": "Il mixer di sistema ha ricampionato il flusso prima di ALSA",
+      "osReduced": "{{server}} ha ridotto la profondità di bit prima di ALSA",
+      "osReducedUnnamed": "Il mixer di sistema ha ridotto la profondità di bit prima di ALSA",
+      "deviceResampled": "{{server}} ha ricampionato il flusso prima che arrivasse al dispositivo"
+    },
+    "caption": {
+      "decompression": "decompr. senza perdita",
+      "resample": "ricamp. {{from}}→{{to}}",
+      "promote": "più bit {{from}}→{{to}}",
+      "fallback": "ripiego {{from}}→{{to}}",
+      "containerRepack": "byte riordinati",
+      "mixConversion": "conv. mixer",
+      "osMuted": "SO muto",
+      "osVolume": "vol SO {{gain}}",
+      "virtualRouting": "routing virt.",
+      "routeResample": "ricamp. sink",
+      "osLayerConversion": "conv. di sistema",
+      "gainApplied": "con gain",
+      "passThrough": "invariato"
+    }
+  }
+}
