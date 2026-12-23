@@ -1780,6 +1780,9 @@ pub struct HomeTab {
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HomePageResponse {
+    /// The page's own title; the home feed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     #[serde(default)]
     pub tabs: Vec<HomeTab>,
     pub sections: Vec<HomePageSection>,
@@ -5175,6 +5178,7 @@ impl TidalClient {
                 cursor.is_some()
             );
             return Ok(HomePageResponse {
+                title: None,
                 tabs,
                 sections: all_sections,
                 cursor,
@@ -5188,6 +5192,7 @@ impl TidalClient {
                 return Err(e);
             }
             return Ok(HomePageResponse {
+                title: None,
                 tabs,
                 sections: all_sections,
                 cursor,
@@ -5231,6 +5236,7 @@ impl TidalClient {
 
         log::debug!("[home v1]: returning {} sections", all_sections.len());
         Ok(HomePageResponse {
+            title: None,
             tabs: vec![],
             sections: all_sections,
             cursor: None,
@@ -5378,10 +5384,18 @@ impl TidalClient {
         }
 
         Ok(HomePageResponse {
+            title: Self::title_text(json).filter(|t| !t.is_empty()),
             tabs,
             sections,
             cursor: None,
         })
+    }
+
+    /// `title`, which v2 sends as a string or as `{"text": "..."}`.
+    fn title_text(json: &Value) -> Option<String> {
+        let title = json.get("title")?;
+        let text = title.as_str().or_else(|| title.get("text")?.as_str())?;
+        Some(text.to_string())
     }
 
     /// Parse a V1 module (from rows/modules format).
@@ -5537,15 +5551,7 @@ impl TidalClient {
             .to_string();
 
         // Get title — v2 may use string, object {"text": "..."}, or titleTextInfo
-        let title = section
-            .get("title")
-            .and_then(|t| {
-                t.as_str().map(|s| s.to_string()).or_else(|| {
-                    t.get("text")
-                        .and_then(|tx| tx.as_str())
-                        .map(|s| s.to_string())
-                })
-            })
+        let title = Self::title_text(section)
             .or_else(|| {
                 section
                     .get("titleTextInfo")
@@ -8699,6 +8705,22 @@ mod view_all_tests {
         let full = serde_json::json!({"items": [{"type": "TRACK", "data": {}}]});
         assert!(!TidalClient::has_no_items(&full));
         assert!(!TidalClient::has_no_items(&serde_json::json!({"rows": []})));
+    }
+
+    #[test]
+    fn a_page_keeps_its_own_title() {
+        let title = |json| TidalClient::parse_page_response(&json).unwrap().title;
+        let items = serde_json::json!([{ "type": "ALBUM", "data": { "id": 8 } }]);
+        assert_eq!(
+            title(serde_json::json!({ "title": "Nowe albumy", "items": items.clone() })).as_deref(),
+            Some("Nowe albumy")
+        );
+        assert_eq!(
+            title(serde_json::json!({ "title": { "text": "Pop" }, "rows": [] })).as_deref(),
+            Some("Pop")
+        );
+        assert_eq!(title(serde_json::json!({ "title": "", "items": items.clone() })), None);
+        assert_eq!(title(serde_json::json!({ "items": items })), None);
     }
 }
 

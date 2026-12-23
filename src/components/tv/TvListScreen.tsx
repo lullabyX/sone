@@ -33,6 +33,7 @@ import {
 } from "../../atoms/playlists";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import i18n from "../../i18n";
+import { usePageTitle } from "../../hooks/usePageTitle";
 import { SORT_OPTIONS } from "../../constants/sortOptions";
 import {
   applyLocalPlaylistEdits,
@@ -112,12 +113,14 @@ export default function TvListScreen({
   const folderId =
     source.kind === "collection" ? (source.folderId ?? "root") : undefined;
   const saved = source.kind === "saveForLater";
+  const [ownTitle, setOwnTitle] = useState<string>();
+  const openedTitle = usePageTitle(title, ownTitle);
   // Only a folder and an artist's row have a name of their own.
   const heading = saved
     ? t("common:saveForLater.page")
     : source.kind === "collection" && source.folderId === undefined
       ? t(COLLECTION_TITLE_KEYS[source.what])
-      : title;
+      : openedTitle;
   const sourceKey = JSON.stringify(source);
 
   const fetchPage = useCallback(
@@ -130,6 +133,10 @@ export default function TvListScreen({
           offset,
           PAGE,
         );
+        if (offset === 0 && r.title)
+          setOwnTitle(
+            source.artistName ? `${source.artistName}: ${r.title}` : r.title,
+          );
         return { items: r.items, hasMore: r.hasMore };
       }
       if (source.kind === "saveForLater") {
@@ -351,7 +358,7 @@ export default function TvListScreen({
                 queueTracks={tracks}
                 queueId={saved ? SAVE_FOR_LATER_QUEUE.id : `list:${sourceKey}`}
                 queueType={saved ? SAVE_FOR_LATER_QUEUE.type : undefined}
-                name={saved ? SAVE_FOR_LATER_QUEUE.name : title}
+                name={saved ? SAVE_FOR_LATER_QUEUE.name : openedTitle}
                 menuContext={folderId != null ? { folderId } : undefined}
                 showExplicit={source.kind === "artist"}
                 autoFocusFirst={libraryType !== null}

@@ -239,6 +239,7 @@ export default function TvArtistScreen({
                       kind: "artist",
                       artistId: view.id,
                       apiPath: section.apiPath,
+                      artistName: knownName,
                     },
                   }
                 : undefined

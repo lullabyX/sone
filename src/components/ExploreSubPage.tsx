@@ -4,6 +4,7 @@ import i18n from "../i18n";
 import { getPageSection } from "../api/tidal";
 import { safeErrorMessage } from "../lib/errorUtils";
 import { useNavigation } from "../hooks/useNavigation";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { getItemTitle, getItemId } from "../utils/itemHelpers";
 import type { HomeSection as HomeSectionType } from "../types";
 import HomeSection from "./HomeSection";
@@ -40,6 +41,8 @@ export default function ExploreSubPage({
   const { navigateToExplorePage } = useNavigation();
 
   const [sections, setSections] = useState<HomeSectionType[]>([]);
+  const [ownTitle, setOwnTitle] = useState<string>();
+  const heading = usePageTitle(title, ownTitle);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +56,7 @@ export default function ExploreSubPage({
         const result = await getPageSection(apiPath);
         if (!active) return;
         setSections(result.sections);
+        setOwnTitle(result.title);
       } catch (err: any) {
         if (!active) return;
         console.error("Failed to load explore sub-page:", err);
@@ -86,7 +90,7 @@ export default function ExploreSubPage({
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight">
-            {title}
+            {heading}
           </h1>
         </div>
 

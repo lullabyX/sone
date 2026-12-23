@@ -100,7 +100,12 @@ export type TvListSource =
       what: "playlists" | "albums" | "artists" | "mixes" | "videos";
       folderId?: string;
     }
-  | { kind: "artist"; artistId: number; apiPath: string }
+  | {
+      kind: "artist";
+      artistId: number;
+      apiPath: string;
+      artistName?: string;
+    }
   | { kind: "saveForLater" };
 
 const storedName = "Save for Later";

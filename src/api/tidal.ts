@@ -671,7 +671,7 @@ export async function getArtistViewAll(
   viewAllPath: string,
   offset: number = 0,
   limit: number = 50,
-): Promise<{ items: any[]; hasMore: boolean }> {
+): Promise<{ title?: string; items: any[]; hasMore: boolean }> {
   const fetcher = async () => {
     const raw = await invoke<any>("get_artist_view_all", {
       artistId,
@@ -681,7 +681,12 @@ export async function getArtistViewAll(
     });
     const rawItems = raw?.items || [];
     const items = rawItems.map((item: any) => item.data || item);
-    return { items, hasMore: items.length >= limit };
+    const title = raw?.title?.text ?? raw?.title;
+    return {
+      title: typeof title === "string" ? title : undefined,
+      items,
+      hasMore: items.length >= limit,
+    };
   };
   if (offset === 0) {
     return cachedPage(

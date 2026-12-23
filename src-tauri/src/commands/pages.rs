@@ -414,6 +414,7 @@ pub async fn get_home_page_more(
         next_cursor.is_some()
     );
     Ok(HomePageResponse {
+        title: None,
         tabs: vec![],
         sections,
         cursor: next_cursor,
@@ -1294,6 +1295,7 @@ mod tests {
 
     fn home(sections: Vec<HomePageSection>) -> HomePageResponse {
         HomePageResponse {
+            title: None,
             tabs: vec![],
             sections,
             cursor: None,

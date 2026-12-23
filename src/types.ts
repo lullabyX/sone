@@ -583,6 +583,7 @@ export interface HomeSection {
 }
 
 export interface HomePageResponse {
+  title?: string;
   tabs: HomeTab[];
   sections: HomeSection[];
   cursor?: string;
