@@ -85,6 +85,20 @@ pub async fn tidal_connect_select_device(
             // back to the LinkPlay getPlayerStatus probe (LinkPlay devices
             // only) - a non-LinkPlay receiver that reports nothing simply
             // proceeds as idle.
+            //
+            // The httpapi probe runs IN PARALLEL with the WS wait either
+            // way: its success records the device as LinkPlay-capable (the
+            // push-URL fallback's availability gate) regardless of which
+            // adoption source wins. Gating the probe on WS adoption failing
+            // would mean a WS-reporting WiiM never records capability, and
+            // the fallback silently disappears for it.
+            let probe_handle = {
+                let linkplay = state.tidal_connect.linkplay.clone();
+                let host = target_host.to_string();
+                tauri::async_runtime::spawn(async move {
+                    linkplay.raw(&host, "getPlayerStatus").await
+                })
+            };
             let mut adopted = false;
             for _ in 0..8 {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -113,24 +127,35 @@ pub async fn tidal_connect_select_device(
                     }
                 }
             }
-            if !adopted {
-                // LinkPlay fallback probe. Success also marks the device
-                // LinkPlay-capable: everything httpapi-shaped (push-URL
-                // fallback, volume pushes, status polls) is gated on this,
-                // so a Samsung-class receiver (no httpapi on 443) never gets
-                // an httpapi attempt (HexPandaa report, 2026-12-03).
-                if let Ok(body) = state
+            // Collect the probe (bounded; it is 4s-timeouted and usually
+            // finished while the WS wait above ran). Success marks the
+            // device as LinkPlay-capable: the push-URL fallback's
+            // availability gate. A non-LinkPlay receiver (Samsung HW-Q990H,
+            // no httpapi on 443) never records capability, so nothing
+            // httpapi-shaped is ever attempted on it.
+            let probe_body = match tokio::time::timeout(
+                std::time::Duration::from_secs(3),
+                probe_handle,
+            )
+            .await
+            {
+                Ok(Ok(body)) => body,
+                _ => Err("probe lost".to_string()),
+            };
+            if probe_body.is_ok() {
+                state
                     .tidal_connect
-                    .linkplay
-                    .raw(target_host, "getPlayerStatus")
+                    .linkplay_capable
+                    .write()
                     .await
-                {
-                    state
-                        .tidal_connect
-                        .linkplay_capable
-                        .write()
-                        .await
-                        .insert(dev.id.clone());
+                    .insert(dev.id.clone());
+                log::info!(
+                    "[select] {} is LinkPlay-capable; push-URL fallback available",
+                    dev.name
+                );
+            }
+            if !adopted {
+                if let Ok(body) = probe_body {
                     if let Ok(raw) = serde_json::from_str::<PlayerStatusRaw>(&body) {
                         if raw.status == "play" || raw.status == "pause" {
                             let payload = ReceiverNowPlaying {
