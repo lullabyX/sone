@@ -1763,6 +1763,9 @@ pub struct HomePageSection {
     pub api_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header: Option<Value>,
+    /// Identifies the row in every language, unlike `title`.
+    #[serde(default)]
+    pub module_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -5369,6 +5372,7 @@ impl TidalClient {
                     has_more: false,
                     api_path: None,
                     header: None,
+                    module_id: None,
                 });
             }
         }
@@ -5500,6 +5504,7 @@ impl TidalClient {
             has_more,
             api_path,
             header: None,
+            module_id: None,
         })
     }
 
@@ -5573,6 +5578,11 @@ impl TidalClient {
             .get("header")
             .filter(|h| h.is_object())
             .map(Self::unwrap_v2_item);
+
+        let module_id = section
+            .get("moduleId")
+            .and_then(|m| m.as_str())
+            .map(|s| s.to_string());
 
         // V2 viewAll is either a string or an object
         let api_path = section
@@ -5653,6 +5663,7 @@ impl TidalClient {
             has_more,
             api_path,
             header,
+            module_id,
         })
     }
 
@@ -7332,6 +7343,33 @@ mod home_tab_tests {
 
         let plain = json!({ "type": "HORIZONTAL_LIST", "title": "Row", "items": [] });
         assert!(TidalClient::parse_v2_section(&plain).unwrap().header.is_none());
+    }
+
+    #[test]
+    fn v2_section_keeps_module_id() {
+        let section = json!({
+            "type": "HORIZONTAL_LIST",
+            "moduleId": "CONTINUE_LISTEN_TO",
+            "title": "Ostatnio odtwarzane",
+            "items": [{ "type": "ALBUM", "data": { "id": 8, "title": "Album" } }]
+        });
+        let sec = TidalClient::parse_v2_section(&section).expect("section parses");
+        assert_eq!(sec.module_id.as_deref(), Some("CONTINUE_LISTEN_TO"));
+        assert_eq!(
+            serde_json::to_value(&sec).unwrap()["moduleId"],
+            "CONTINUE_LISTEN_TO"
+        );
+    }
+
+    #[test]
+    fn saved_section_without_module_id_still_loads() {
+        let sec: super::HomePageSection = serde_json::from_value(json!({
+            "title": "Recently played",
+            "sectionType": "COMPACT_GRID_CARD",
+            "items": []
+        }))
+        .expect("section loads");
+        assert_eq!(sec.module_id, None);
     }
 
     fn entry_ref(track_id: u64, item_id: &str, index: Option<u32>) -> super::PlaylistEntryRef {

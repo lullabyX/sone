@@ -1288,6 +1288,7 @@ mod tests {
             has_more: false,
             api_path: None,
             header: None,
+            module_id: None,
         }
     }
 
