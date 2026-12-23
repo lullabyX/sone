@@ -30,6 +30,7 @@ import {
 import { useToast } from "../../contexts/ToastContext";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
 import { useAuth } from "../../hooks/useAuth";
+import { useLanguagePicker } from "../../hooks/useLanguagePicker";
 import { resetPlaybackForContentChange } from "../../lib/playbackReset";
 import { focusElement } from "../../lib/spatialNav";
 import { PRESET_THEMES } from "../../lib/theme";
@@ -83,6 +84,7 @@ export default function TvSettings() {
   const [textSize, setTextSize] = useAtom(tvTextSizeAtom);
   const setTvMode = useSetAtom(tvModeAtom);
   const { userName, logout } = useAuth();
+  const language = useLanguagePicker();
   const [gaplessSupported, setGaplessSupported] = useState(false);
   const [devices, setDevices] = useState<{ id: string; name: string }[] | null>(
     null,
@@ -358,6 +360,19 @@ export default function TvSettings() {
           })}
         </div>
       </TvSettingsSection>
+
+      {language.options.length > 0 && (
+        <TvSettingsSection title={t("settings:language.title")}>
+          {language.options.map(({ pref, name }) => (
+            <TvSettingsRow
+              key={pref}
+              title={name}
+              checked={language.selected === pref}
+              onSelect={() => void language.choose(pref)}
+            />
+          ))}
+        </TvSettingsSection>
+      )}
 
       <TvSettingsSection title={t("common:tvMode")}>
         <TvSettingsRow

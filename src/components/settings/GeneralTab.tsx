@@ -7,6 +7,7 @@ import { tvModeAtom } from "../../atoms/tv";
 import { useToast } from "../../contexts/ToastContext";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
+import LanguageSection from "./LanguageSection";
 import RenderingSection from "./RenderingSection";
 import UpdatesSection from "./UpdatesSection";
 
@@ -63,6 +64,7 @@ export default function GeneralTab() {
 
   return (
     <div>
+      <LanguageSection />
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-2.5">
         {t("titleBar.title")}
       </p>
