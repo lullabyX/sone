@@ -294,7 +294,10 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
 
   it.each([
     [null, "Connection successful"],
-    ["503 Service Unavailable", "Tidal responded with status 503 Service Unavailable"],
+    [
+      "503 Service Unavailable",
+      "Tidal responded with status 503 Service Unavailable",
+    ],
   ])("reports a test that got an answer (%s)", async (status, text) => {
     invoke.mockResolvedValue(status);
     renderTab(true);
@@ -325,7 +328,7 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
   it("shows the failing test's own reason, not a fixed sentence", async () => {
     invoke.mockImplementation((cmd: string) => {
       if (cmd === "test_proxy_connection") {
-        return Promise.reject("proxy host must be ASCII");
+        return Promise.reject(proxyBlocked("proxy host must be ASCII"));
       }
       return Promise.resolve(undefined);
     });
@@ -333,8 +336,6 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
 
     fireEvent.click(screen.getByText("Test connection"));
 
-    expect(
-      await screen.findByText("proxy host must be ASCII"),
-    ).toBeTruthy();
+    expect(await screen.findByText("proxy host must be ASCII")).toBeTruthy();
   });
 });
