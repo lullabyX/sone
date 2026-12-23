@@ -16,9 +16,9 @@ export const addedToFolderAtom = atom<Map<string, PlaylistOrFolder[]>>(
 );
 /** Optimistic folder renames: folderId -> newName */
 export const renamedFoldersAtom = atom<Map<string, string>>(new Map());
-/** Optimistic playlist updates: playlistUuid -> { title, description } */
+/** Optimistic playlist updates: playlistUuid -> what was edited */
 export const updatedPlaylistsAtom = atom<
-  Map<string, { title: string; description?: string }>
+  Map<string, { title?: string; description?: string; image?: string }>
 >(new Map());
 /** Shared cache of all folders for MoveToFolderMenu */
 export const allFoldersAtom = atom<Folder[]>([]);

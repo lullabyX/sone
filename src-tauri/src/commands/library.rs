@@ -2,6 +2,7 @@ use futures_util::FutureExt;
 use tauri::{Manager, State};
 
 use crate::cache::{CacheResult, CacheTier, DiskCache};
+use crate::commands::profile::decode_image;
 use crate::save_for_later::{SaveForLaterPage, SaveForLaterRef};
 use crate::tidal_api::{
     AllFavoriteIds, PaginatedTracks, PlaylistEntryRef, RemoveOutcome, RemovedEntry, RestoreOutcome,
@@ -629,6 +630,100 @@ pub async fn update_playlist(
     }
     state.disk_cache.invalidate_tag("folders").await;
     Ok(playlist)
+}
+
+/// Whether the playlist's cover was uploaded rather than made from its tracks.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn playlist_has_custom_cover(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<bool, SoneError> {
+    log::debug!("[playlist_has_custom_cover]: playlist_id={}", playlist_id);
+    let mut client = state.tidal_client.lock().await;
+    client.playlist_has_custom_cover(&playlist_id).await
+}
+
+/// Sets the playlist's cover, or clears it when `image_b64` is null. Returns
+/// the new cover's image uuid, or null if it hasn't shown up yet.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn set_playlist_cover(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    image_b64: Option<String>,
+) -> Result<Option<String>, SoneError> {
+    log::debug!(
+        "[set_playlist_cover]: playlist_id={}, clear={}",
+        playlist_id,
+        image_b64.is_none()
+    );
+    let bytes = image_b64.as_deref().map(decode_image).transpose()?;
+    let _edit = state.browse.begin_edit();
+    // Also refreshes an expired token, which the detached client can't.
+    let before = playlist_cover(&state, &playlist_id).await?;
+    let client = state.tidal_client.lock().await.detached();
+    let result = client
+        .set_playlist_cover(&playlist_id, bytes.as_deref())
+        .await;
+
+    // A failed write may still have reached the server.
+    if let Some(uid) = client.tokens.as_ref().and_then(|t| t.user_id) {
+        state.disk_cache.invalidate_tag(&format!("user:{}", uid)).await;
+    }
+    state.disk_cache.invalidate_tag("folders").await;
+    after_playlist_write(&state.disk_cache, &playlist_id, result).await?;
+
+    let mut cover = None;
+    for _ in 0..COVER_CHECKS {
+        tokio::time::sleep(COVER_CHECK_DELAY).await;
+        if cover.is_none() {
+            match playlist_cover(&state, &playlist_id).await {
+                Ok(now) if now != before => cover = now,
+                Ok(_) => {}
+                Err(e) => log::warn!("[set_playlist_cover]: cover check failed: {}", e),
+            }
+        }
+        if let Some(uuid) = &cover {
+            if cover_is_served(&state, uuid).await {
+                break;
+            }
+        }
+    }
+    Ok(cover)
+}
+
+const COVER_CHECKS: u32 = 20;
+const COVER_CHECK_DELAY: std::time::Duration = std::time::Duration::from_millis(700);
+/// The sizes playlist covers are shown at.
+const COVER_SIZES: [u32; 3] = [160, 320, 640];
+
+/// A new cover's sizes appear one by one, up to seconds after its uuid does.
+async fn cover_is_served(state: &AppState, uuid: &str) -> bool {
+    let Ok(client) = state.proxied_http.client() else {
+        return false;
+    };
+    let path = uuid.replace('-', "/");
+    for size in COVER_SIZES {
+        let url = format!("https://resources.tidal.com/images/{path}/{size}x{size}.jpg");
+        let served = client
+            .head(&url)
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success());
+        if !served {
+            log::debug!("[set_playlist_cover]: {}px not served yet", size);
+            return false;
+        }
+    }
+    true
+}
+
+async fn playlist_cover(state: &AppState, playlist_id: &str) -> Result<Option<String>, SoneError> {
+    let mut client = state.tidal_client.lock().await;
+    let details = client.get_playlist_details(playlist_id).await?;
+    Ok(details
+        .get("squareImage")
+        .and_then(|i| i.as_str())
+        .map(str::to_string))
 }
 
 /// Drops a playlist's cached pages after a write to it. A write that failed

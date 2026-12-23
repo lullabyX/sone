@@ -31,6 +31,20 @@
     "createFailed": "Failed to create playlist",
     "updateFailed": "Failed to update playlist"
   },
+  "playlistCover": {
+    "changeCover": "Change cover",
+    "image": "Cover image",
+    "current": "Current cover",
+    "new": "New cover",
+    "automatic": "Made from the playlist's tracks once you save",
+    "crop": "Crop cover",
+    "cropHint": "Covers are square. Drag to reposition, then zoom to frame it.",
+    "use": "Use this cover",
+    "uploading": "Uploading cover…",
+    "uploadFailed": "Couldn't upload the cover. Your other changes were saved.",
+    "removeFailed": "Couldn't remove the cover. Your other changes were saved.",
+    "openFailed": "Couldn't open that image. Try a JPEG or PNG."
+  },
   "playlistPicker": {
     "find": "Find a playlist",
     "noMatches": "No playlists found",

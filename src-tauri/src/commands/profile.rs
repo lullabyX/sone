@@ -55,6 +55,12 @@ pub async fn update_profile_links(
     client.update_external_links(artist_id, links).await
 }
 
+pub(crate) fn decode_image(image_b64: &str) -> Result<Vec<u8>, SoneError> {
+    base64::engine::general_purpose::STANDARD
+        .decode(image_b64)
+        .map_err(|e| SoneError::Parse(format!("decode image_b64: {}", e)))
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn upload_profile_picture(
     state: State<'_, AppState>,
@@ -63,10 +69,8 @@ pub async fn upload_profile_picture(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[upload_profile_picture]: artist_id={}", artist_id);
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(image_b64.as_bytes())
-        .map_err(|e| SoneError::Parse(format!("decode image_b64: {}", e)))?;
-    let client = state.tidal_client.lock().await;
+    let bytes = decode_image(&image_b64)?;
+    let client = state.tidal_client.lock().await.detached();
     client.upload_profile_picture(artist_id, bytes).await
 }
 

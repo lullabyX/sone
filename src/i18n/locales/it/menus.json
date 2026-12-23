@@ -32,6 +32,20 @@
     "createFailed": "Impossibile creare la playlist",
     "updateFailed": "Impossibile aggiornare la playlist"
   },
+  "playlistCover": {
+    "changeCover": "Cambia copertina",
+    "image": "Immagine di copertina",
+    "current": "Copertina attuale",
+    "new": "Nuova copertina",
+    "automatic": "Al salvataggio verrà creata con i brani della playlist",
+    "crop": "Ritaglia copertina",
+    "cropHint": "Le copertine sono quadrate. Trascina l’immagine per posizionarla, poi usa lo zoom per inquadrarla.",
+    "use": "Usa questa copertina",
+    "uploading": "Caricamento copertina…",
+    "uploadFailed": "Impossibile caricare la copertina. Le altre modifiche sono state salvate.",
+    "removeFailed": "Impossibile rimuovere la copertina. Le altre modifiche sono state salvate.",
+    "openFailed": "Impossibile aprire l’immagine. Prova con un file JPEG o PNG."
+  },
   "playlistPicker": {
     "find": "Trova una playlist",
     "noMatches": "Nessuna playlist trovata",

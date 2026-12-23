@@ -22,6 +22,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import { trackSortPrefsAtom } from "../atoms/favorites";
 import { authTokensAtom, userNameAtom } from "../atoms/auth";
+import { updatedPlaylistsAtom } from "../atoms/playlists";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useFavorites } from "../hooks/useFavorites";
 import { usePlaylists } from "../hooks/usePlaylists";
@@ -172,9 +173,12 @@ export default function PlaylistView({
   }, [playlistId]);
 
   // fetchedInfo takes priority when set (e.g. after editing), otherwise use navigation prop
-  const effectiveInfo = fetchedInfo
+  const baseInfo = fetchedInfo
     ? { ...playlistInfo, ...fetchedInfo }
     : playlistInfo;
+  const editedCover = useAtomValue(updatedPlaylistsAtom).get(playlistId)?.image;
+  const effectiveInfo =
+    baseInfo && editedCover ? { ...baseInfo, image: editedCover } : baseInfo;
 
   // Advance by the window requested, not by the items received: a page can come
   // back shorter than its window while still counting toward the offset and the
@@ -1065,16 +1069,16 @@ export default function PlaylistView({
             uuid: playlistId,
             title: storedName,
             description: effectiveInfo.description,
+            image: effectiveInfo.image,
             accessType:
               resolvedAccessType ??
               userPlaylists.find((p) => p.uuid === playlistId)?.accessType,
           }}
           onClose={() => setShowEditModal(false)}
           onUpdated={(updated) => {
-            setShowEditModal(false);
             if (updated.accessType) setResolvedAccessType(updated.accessType);
             setFetchedInfo({
-              ...playlistInfo,
+              ...effectiveInfo,
               title: updated.title,
               description: updated.description,
               isUserPlaylist: true,

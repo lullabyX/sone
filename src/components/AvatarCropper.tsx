@@ -6,12 +6,18 @@ import { getCroppedBlob, blobToBase64 } from "../lib/cropImage";
 
 interface AvatarCropperProps {
   imageSrc: string;
+  title?: string;
+  hint?: string;
+  confirmLabel?: string;
   onCancel: () => void;
   onConfirm: (base64Jpeg: string) => void;
 }
 
 export default function AvatarCropper({
   imageSrc,
+  title,
+  hint,
+  confirmLabel,
   onCancel,
   onConfirm,
 }: AvatarCropperProps) {
@@ -38,11 +44,11 @@ export default function AvatarCropper({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
       <div className="w-[520px] max-w-[94vw] bg-th-elevated rounded-2xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
           <h3 className="text-[16px] font-bold text-th-text-primary">
-            {t("avatar.crop")}
+            {title ?? t("avatar.crop")}
           </h3>
           <button
             onClick={onCancel}
@@ -55,7 +61,7 @@ export default function AvatarCropper({
 
         <div className="px-5 py-4">
           <p className="text-[12px] text-th-text-muted mb-3">
-            {t("avatar.cropHint")}
+            {hint ?? t("avatar.cropHint")}
           </p>
           <div className="relative w-full aspect-square bg-black rounded-lg overflow-hidden">
             {/* The cropper mixes on-screen and layout sizes, so it only works
@@ -102,7 +108,7 @@ export default function AvatarCropper({
             disabled={!areaPixels || busy}
             className="px-6 py-2 bg-th-accent text-th-on-accent rounded-full text-sm font-bold hover:scale-105 transition-transform disabled:opacity-40 disabled:hover:scale-100"
           >
-            {busy ? t("avatar.working") : t("avatar.set")}
+            {busy ? t("avatar.working") : (confirmLabel ?? t("avatar.set"))}
           </button>
         </div>
       </div>

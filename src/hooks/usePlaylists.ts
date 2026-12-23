@@ -6,12 +6,14 @@ import {
   deletedPlaylistIdsAtom,
   addedToFolderAtom,
   updatedPlaylistsAtom,
+  allPlaylistsAtom,
 } from "../atoms/playlists";
 import { authTokensAtom } from "../atoms/auth";
 import {
   invalidateCache,
   getPlaylistFolders,
   normalizePlaylistFolders,
+  setPlaylistCover,
 } from "../api/tidal";
 import type { Playlist, PlaylistOrFolder, Track } from "../types";
 import { queuePlaylistEdit } from "../lib/playlistEdits";
@@ -75,6 +77,7 @@ export function usePlaylists() {
   const setDeletedPlaylistIds = useSetAtom(deletedPlaylistIdsAtom);
   const setAddedToFolder = useSetAtom(addedToFolderAtom);
   const setUpdatedPlaylists = useSetAtom(updatedPlaylistsAtom);
+  const setAllPlaylists = useSetAtom(allPlaylistsAtom);
   const authTokens = useAtomValue(authTokensAtom);
 
   const createPlaylist = useCallback(
@@ -137,7 +140,7 @@ export function usePlaylists() {
         // Update optimistic sidebar atom so infinite-scroll items reflect the change
         setUpdatedPlaylists((prev) => {
           const next = new Map(prev);
-          next.set(playlistId, { title, description });
+          next.set(playlistId, { ...next.get(playlistId), title, description });
           return next;
         });
         invalidateCache("user-playlists");
@@ -170,6 +173,16 @@ export function usePlaylists() {
         });
         // Also update optimistic sidebar entries with fresh data (image, count)
         const freshMap = new Map(freshPlaylists.map((p) => [p.uuid, p]));
+        setUpdatedPlaylists((prev) => {
+          let next = prev;
+          for (const [uuid, edited] of prev) {
+            const image = freshMap.get(uuid)?.image;
+            if (!edited.image || !image || image === edited.image) continue;
+            if (next === prev) next = new Map(prev);
+            next.set(uuid, { ...edited, image });
+          }
+          return next;
+        });
         setAddedToFolder((prev) => {
           const rootList = prev.get("root");
           if (!rootList?.length) return prev;
@@ -194,7 +207,54 @@ export function usePlaylists() {
         });
       })
       .catch(() => {});
-  }, [setUserPlaylists, setAddedToFolder]);
+  }, [setUserPlaylists, setAddedToFolder, setUpdatedPlaylists]);
+
+  /** Uploads a new cover, or goes back to the automatic one on null. */
+  const updatePlaylistCover = useCallback(
+    async (playlistId: string, imageB64: string | null): Promise<void> => {
+      let image: string | null = null;
+      try {
+        await queuePlaylistEdit(
+          playlistId,
+          async () => {
+            image = await setPlaylistCover(playlistId, imageB64);
+          },
+          { details: true },
+        );
+      } catch (error) {
+        console.error("Failed to update playlist cover:", error);
+        throw error;
+      } finally {
+        invalidateCache("user-playlists");
+      }
+      if (!image) {
+        // Saved, but the new cover wasn't being served yet.
+        setTimeout(refreshUserPlaylists, 3000);
+        return;
+      }
+      const cover: string = image;
+      const withCover = (prev: Playlist[]) =>
+        prev.map((p) =>
+          p.uuid === playlistId
+            ? { ...p, image: cover, squareImage: cover }
+            : p,
+        );
+      setUserPlaylists(withCover);
+      setAllPlaylists(withCover);
+      setUpdatedPlaylists((prev) =>
+        new Map(prev).set(playlistId, {
+          ...prev.get(playlistId),
+          image: cover,
+        }),
+      );
+    },
+    [
+      refreshUserPlaylists,
+      setAllPlaylists,
+      setUpdatedPlaylists,
+      setUserPlaylists,
+    ],
+  );
 
   const updatePlaylistTrackCount = useCallback(
     (playlistId: string, delta: number) => {
@@ -422,6 +482,7 @@ export function usePlaylists() {
     userPlaylists,
     createPlaylist,
     updatePlaylist,
+    updatePlaylistCover,
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,

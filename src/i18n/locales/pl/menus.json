@@ -33,6 +33,20 @@
     "createFailed": "Nie udało się utworzyć playlisty",
     "updateFailed": "Nie udało się zaktualizować playlisty"
   },
+  "playlistCover": {
+    "changeCover": "Zmień okładkę",
+    "image": "Obraz okładki",
+    "current": "Obecna okładka",
+    "new": "Nowa okładka",
+    "automatic": "Po zapisaniu powstanie z utworów z playlisty",
+    "crop": "Przytnij okładkę",
+    "cropHint": "Okładki są kwadratowe. Przeciągnij obraz i ustaw powiększenie, aby dobrać kadr.",
+    "use": "Ustaw okładkę",
+    "uploading": "Przesyłanie okładki…",
+    "uploadFailed": "Nie udało się przesłać okładki. Pozostałe zmiany zostały zapisane.",
+    "removeFailed": "Nie udało się usunąć okładki. Pozostałe zmiany zostały zapisane.",
+    "openFailed": "Nie udało się otworzyć obrazu. Spróbuj użyć pliku JPEG lub PNG."
+  },
   "playlistPicker": {
     "find": "Znajdź playlistę",
     "noMatches": "Nie znaleziono playlist",

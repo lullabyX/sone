@@ -1125,6 +1125,8 @@ pub fn run() {
             commands::library::get_favorite_albums,
             commands::library::create_playlist,
             commands::library::update_playlist,
+            commands::library::playlist_has_custom_cover,
+            commands::library::set_playlist_cover,
             commands::library::add_track_to_playlist,
             commands::library::remove_track_from_playlist,
             commands::library::remove_playlist_entries,

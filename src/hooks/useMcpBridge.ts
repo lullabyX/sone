@@ -458,6 +458,7 @@ export function useMcpBridge() {
             description: undefined,
           };
           next.set(uuid, {
+            ...existing,
             title: title ?? existing.title,
             description: description ?? existing.description,
           });
