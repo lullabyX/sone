@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { Track } from "../types";
 import {
+  applyStep,
   arrange,
   idsOf,
   moveBlock,
@@ -70,9 +71,6 @@ interface Burst {
    *  shown). Shown at send time only if no reload replaced it since. */
   shownAt?: object | null;
 }
-
-const applySteps = (order: string[], steps: MoveStep[]) =>
-  steps.reduce((o, s) => moveBlock(o, new Set(s.ids), s.before), order);
 
 const sameOrder = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
@@ -187,7 +185,7 @@ function createReorder() {
           s.ids.every((id) => present.has(id)) &&
           (s.before === null || present.has(s.before)),
       );
-    if (shown) show(pid, applySteps(order, steps));
+    if (shown) show(pid, steps.reduce(applyStep, order));
     write(pid, n, tracks, steps, null, shown);
   };
 

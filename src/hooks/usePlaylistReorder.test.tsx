@@ -123,6 +123,23 @@ describe("usePlaylistReorder", () => {
     ]);
   });
 
+  it("undo after nudging some of the moved songs puts them back in the server's order", async () => {
+    vi.useFakeTimers();
+    const rows = five().slice(0, 4);
+    const { reorder, order } = setup(rows);
+
+    await act(() => reorder().moveToBottom([rows[0], rows[1]]));
+    expect(order()).toEqual(["c", "d", "a", "b"]);
+    const undo = lastToast()[3];
+
+    act(() => reorder().nudge([rows[1]], -1));
+    expect(order()).toEqual(["c", "d", "b", "a"]);
+    await act(async () => undo.onClick());
+
+    expect(sent()[2]).toEqual(["p", [{ ids: ["a", "b"], before: "c" }]]);
+    expect(order()).toEqual(["a", "b", "c", "d"]);
+  });
+
   it("moves only the chosen copy of a song that is in the playlist twice", async () => {
     const rows = [entry("a"), entry("x1", 7), entry("b"), entry("x2", 7)];
     const { reorder, order } = setup(rows);
