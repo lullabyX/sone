@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { focusElement, focusFirstIn } from "../../lib/spatialNav";
 import TvKeyboard from "./TvKeyboard";
 import { TvButton } from "./TvParts";
@@ -36,6 +37,7 @@ export default function TvPrompt({
   request: TvPromptRequest;
   onDone: (text: string | null) => void;
 }) {
+  const { t } = useTranslation(["tv", "common"]);
   const [text, setText] = useState(request.initial ?? "");
   const panelRef = useRef<HTMLDivElement>(null);
   const { maxLength } = request;
@@ -53,12 +55,12 @@ export default function TvPrompt({
 
   const edit = useCallback(
     (change: (text: string) => string) =>
-      setText((t) => {
-        const next = change(t);
+      setText((prev) => {
+        const next = change(prev);
         return maxLength !== undefined &&
           next.length > maxLength &&
-          next.length > t.length
-          ? t
+          next.length > prev.length
+          ? prev
           : next;
       }),
     [maxLength],
@@ -95,7 +97,7 @@ export default function TvPrompt({
               value={text}
               onChange={(e) => setText(e.target.value)}
               spellCheck={false}
-              placeholder={request.placeholder ?? "Name"}
+              placeholder={request.placeholder ?? t("prompt.name")}
               className="min-w-0 flex-1 resize-none bg-transparent text-[0.95rem] text-th-text-primary outline-none placeholder:text-th-text-faint"
             />
           ) : (
@@ -114,7 +116,7 @@ export default function TvPrompt({
                 submit();
               }}
               spellCheck={false}
-              placeholder={request.placeholder ?? "Name"}
+              placeholder={request.placeholder ?? t("prompt.name")}
               className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-th-text-primary outline-none placeholder:text-th-text-faint"
             />
           )}
@@ -124,7 +126,7 @@ export default function TvPrompt({
         </div>
         <div className="mt-[1.4rem] flex gap-[0.8rem]">
           <TvButton primary label={request.confirm} onClick={submit} />
-          <TvButton label="Cancel" onClick={() => onDone(null)} />
+          <TvButton label={t("common:cancel")} onClick={() => onDone(null)} />
         </div>
       </div>
     </div>

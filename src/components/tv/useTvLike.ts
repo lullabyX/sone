@@ -1,9 +1,11 @@
 import { useToast } from "../../contexts/ToastContext";
 import { useFavorites } from "../../hooks/useFavorites";
+import i18n from "../../i18n";
 import type { Track } from "../../types";
 
 /** Whether the track (or video) is in the collection, and its like toggle:
- *  Loved Tracks for a track, the collection for a video. */
+ *  Loved Tracks for a track, the collection for a video. `label` is in the
+ *  language of the render, so the component needs `useTranslation`. */
 export function useTvLike(track: Track) {
   const fav = useFavorites();
   const { showToast } = useToast();
@@ -13,11 +15,11 @@ export function useTvLike(track: Track) {
     : fav.favoriteTrackIds.has(track.id);
   const label = isVideo
     ? liked
-      ? "Remove from collection"
-      : "Add to collection"
+      ? i18n.t("tv:collection.remove")
+      : i18n.t("tv:collection.add")
     : liked
-      ? "Remove from Loved Tracks"
-      : "Add to Loved Tracks";
+      ? i18n.t("common:removeFromLovedTracks")
+      : i18n.t("common:addToLovedTracks");
   const toggle = () => {
     const run = isVideo
       ? liked
@@ -29,8 +31,8 @@ export function useTvLike(track: Track) {
     void Promise.resolve(run).catch(() =>
       showToast(
         isVideo
-          ? "Couldn't update your collection"
-          : "Couldn't update Loved Tracks",
+          ? i18n.t("tv:collection.updateFailed")
+          : i18n.t("tv:lovedTracksFailed"),
         "error",
       ),
     );

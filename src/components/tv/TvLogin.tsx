@@ -21,7 +21,7 @@ import { TvButton } from "./TvParts";
 import TvProxyNotice from "./TvProxyNotice";
 import { TvQrCode } from "./TvQrCode";
 import { useTvLocalNav } from "./useTvLocalNav";
-import { OFFLINE_TEXT } from "./tvErrorText";
+import { offlineText } from "./tvErrorText";
 import "./tv.css";
 
 type State =
@@ -37,7 +37,7 @@ type State =
   | { step: "no-credentials" };
 
 const phoneErrorText = (e: unknown) =>
-  isNetworkError(e) ? OFFLINE_TEXT : formatSoneError(e);
+  isNetworkError(e) ? offlineText() : formatSoneError(e);
 
 const withScheme = (uri: string) =>
   uri.startsWith("http") ? uri : `https://${uri}`;
@@ -95,7 +95,7 @@ export default function TvLogin() {
       if (rootRef.current) focusFirstIn(rootRef.current);
     }).then(keep);
     listen("pkce-login-offline", () => {
-      setTvError(OFFLINE_TEXT);
+      setTvError(offlineText());
       if (rootRef.current) focusFirstIn(rootRef.current);
     }).then(keep);
     return () => {

@@ -52,10 +52,11 @@ export interface TvNav {
    *  `tab` (Playback if omitted). */
   openMoreSettings: (tab?: TabId) => void;
   /** Carry out a card's action. `queue` is the row it sits in, so playing a
-   *  track keeps the rest of that row queued behind it. */
+   *  track keeps the rest of that row queued behind it; without an `id`
+   *  the queue is named after that track. */
   run: (
     action: TvAction,
-    queue?: { tracks: Track[]; name: string; id: string; type?: string },
+    queue?: { tracks: Track[]; name: string; id?: string; type?: string },
   ) => void;
 }
 

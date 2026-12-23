@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import type { SearchResults, TidalVideo } from "../../types";
 import TvSearch from "./TvSearch";
-import { OFFLINE_TEXT } from "./tvErrorText";
+import { offlineText } from "./tvErrorText";
 import { menuForElement } from "./tvMenu";
 import {
   deferred,
@@ -352,7 +352,7 @@ it("offline, says so in plain words and offers Try again", async () => {
   renderTv(<TvSearch />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "abc" } });
   expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
-  expect(screen.getByText(OFFLINE_TEXT)).toBeTruthy();
+  expect(screen.getByText(offlineText())).toBeTruthy();
   expect(screen.queryByText(/error sending request/)).toBeNull();
 });
 it("asks one search at a time, then only the latest query", async () => {
@@ -406,14 +406,14 @@ it("Try again shows it is asking, and keeps focus until the answer moves it", as
     again.focus();
     fireEvent.click(again);
     expect(screen.getByRole("status", { name: "Trying again" })).toBeTruthy();
-    expect(screen.queryByText(OFFLINE_TEXT)).toBeNull();
+    expect(screen.queryByText(offlineText())).toBeNull();
     expect(document.activeElement).toBe(again);
     // Pressed again while asking: no second request.
     fireEvent.click(again);
     expect(searchTidal).toHaveBeenCalledTimes(2);
 
     await act(async () => second.reject(offline));
-    expect(screen.getByText(OFFLINE_TEXT)).toBeTruthy();
+    expect(screen.getByText(offlineText())).toBeTruthy();
     expect(screen.queryByRole("status", { name: "Trying again" })).toBeNull();
     expect(document.activeElement).toBe(again);
 

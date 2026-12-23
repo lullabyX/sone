@@ -1,1 +1,161 @@
-{}
+{
+  "offline": "Can't reach TIDAL. Check the network connection, then try again.",
+  "tryAgain": "Try again",
+  "tryingAgain": "Trying again",
+  "loadMore": "Load more",
+  "loadingMore": "Loading more",
+  "loadMoreFailed": "Couldn't load more",
+  "lovedTracksHint": "Your favorite tracks",
+  "lovedTracksFailed": "Couldn't update Loved Tracks",
+  "collection": {
+    "add": "Add to collection",
+    "remove": "Remove from collection",
+    "updateFailed": "Couldn't update your collection"
+  },
+  "playback": {
+    "explicitOff": "Explicit content is off — turn it on in Settings › Content",
+    "aiOff": "AI-generated content is off — turn it on in Settings › Content",
+    "unavailable": "This track isn't available"
+  },
+  "prompt": {
+    "name": "Name"
+  },
+  "keyboard": {
+    "shift": "Shift",
+    "letters": "Letters",
+    "symbols": "Symbols",
+    "space": "Space",
+    "deleteLetter": "Delete",
+    "clearText": "Clear"
+  },
+  "list": {
+    "loadFailed": "Couldn't load this list",
+    "empty": "Nothing here yet.",
+    "noMatches": "Nothing matches “{{query}}”."
+  },
+  "filter": {
+    "open": "Filter",
+    "title": "Filter",
+    "titleLovedTracks": "Filter Loved Tracks",
+    "apply": "Filter",
+    "clear": "Clear",
+    "current": "Filter: “{{query}}”",
+    "hint": {
+      "playlists": "Title or creator",
+      "albums": "Title or artist",
+      "artists": "Name",
+      "mixes": "Title",
+      "tracks": "Title, artist or album"
+    }
+  },
+  "sort": {
+    "open": "Sort",
+    "menuTitle": "Sort by",
+    "playlistOrder": "Playlist order",
+    "trackTitle": "Title",
+    "album": "Album",
+    "duration": "Duration"
+  },
+  "sortedBy": {
+    "playlistOrder": "Sort: Playlist order",
+    "trackTitle": "Sort: Title",
+    "artist": "Sort: Artist",
+    "album": "Sort: Album",
+    "dateAdded": "Sort: Date added",
+    "duration": "Sort: Duration",
+    "lastUpdated": "Sort: Last updated",
+    "name": "Sort: Name",
+    "releaseDate": "Sort: Release date",
+    "mixType": "Sort: Type"
+  },
+  "trackList": {
+    "topTracksOf": "{{artist}}: Top tracks",
+    "about": "About",
+    "goToArtist": "Go to {{artist}}",
+    "empty": "No tracks here yet.",
+    "noMatches": "No tracks match “{{query}}”.",
+    "recommended": "Recommended tracks",
+    "changed": "This playlist changed — reloading",
+    "removalsPending": "Wait for removals to finish",
+    "removeFromThis": "Remove from this playlist",
+    "removeSongsTitle_one": "Remove {{count}} song?",
+    "removeSongsTitle_other": "Remove {{count}} songs?",
+    "removedSongs_one": "Removed {{count}} song",
+    "removedSongs_other": "Removed {{count}} songs",
+    "removedSomeSongs_one": "Removed {{done}} of {{count}} song",
+    "removedSomeSongs_other": "Removed {{done}} of {{count}} songs",
+    "removeSongsFailed_one": "Couldn't remove {{count}} song",
+    "removeSongsFailed_other": "Couldn't remove {{count}} songs"
+  },
+  "selection": {
+    "stop": "Stop selecting",
+    "toggleKey": "select/unselect",
+    "actionsKey": "actions",
+    "doneKey": "done"
+  },
+  "link": {
+    "title": "Link",
+    "scanToOpen": "Scan with your phone to open this link",
+    "shareTitle": "Share",
+    "scanToShare": "Scan with your phone to share it",
+    "code": "Link code"
+  },
+  "menu": {
+    "loadFailed": "Couldn't load",
+    "tracksLoadFailed": "Couldn't load the tracks",
+    "trackRadio": "Track radio",
+    "goToAlbum": "Go to album",
+    "goToArtist": "Go to artist",
+    "openAlbum": "Open album",
+    "openPlaylist": "Open playlist",
+    "openMix": "Open mix",
+    "unfollow": "Unfollow"
+  },
+  "folderPicker": {
+    "topLevel": "Playlists (top level)",
+    "new": "New folder…",
+    "newTitle": "New folder",
+    "createAndMove": "Create and move"
+  },
+  "playlistPicker": {
+    "search": "Search…",
+    "searchTitle": "Search playlists",
+    "searchHint": "Playlist name",
+    "matching": "Playlists matching \"{{query}}\"",
+    "noMatches": "No playlists match \"{{query}}\"",
+    "empty": "You have no playlists yet",
+    "new": "New playlist…",
+    "newTitle": "New playlist",
+    "continue": "Next",
+    "private": "Private playlist",
+    "public": "Public playlist",
+    "createFailed": "Couldn't create the playlist",
+    "addFailed": "Couldn't add to playlist",
+    "addedToNew": "Added to new playlist \"{{playlist}}\"",
+    "createdWithoutTrack": "Created \"{{playlist}}\" but couldn't add the track",
+    "addedSongs_one": "Added {{count}} song to \"{{playlist}}\"",
+    "addedSongs_other": "Added {{count}} songs to \"{{playlist}}\"",
+    "addedSomeSongs_one": "Added {{count}} song to \"{{playlist}}\" · $t(tv:playlistPicker.alreadyThere, {\"count\": {{skipped}} })",
+    "addedSomeSongs_other": "Added {{count}} songs to \"{{playlist}}\" · $t(tv:playlistPicker.alreadyThere, {\"count\": {{skipped}} })",
+    "alreadyThere_one": "{{count}} was already there",
+    "alreadyThere_other": "{{count}} were already there",
+    "addedSongsToNew_one": "Added {{count}} song to new playlist \"{{playlist}}\"",
+    "addedSongsToNew_other": "Added {{count}} songs to new playlist \"{{playlist}}\"",
+    "createdWithoutSongs": "Created \"{{playlist}}\" but couldn't add the songs"
+  },
+  "playlistEdit": {
+    "title": "Edit details",
+    "name": "Name…",
+    "nameTitle": "Name",
+    "renamed": "Renamed to \"{{name}}\"",
+    "renameFailed": "Couldn't rename the playlist",
+    "description": "Description…",
+    "descriptionTitle": "Description",
+    "descriptionSaved": "Description saved",
+    "descriptionFailed": "Couldn't save the description",
+    "loadFailed": "Couldn't load the playlist",
+    "deleteTitle": "Delete \"{{name}}\"?",
+    "deleteMessage": "This can't be undone.",
+    "deleteFailed": "Couldn't delete the playlist"
+  }
+}
