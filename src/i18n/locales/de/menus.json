@@ -31,6 +31,20 @@
     "createFailed": "Playlist konnte nicht erstellt werden",
     "updateFailed": "Playlist konnte nicht geändert werden"
   },
+  "playlistCover": {
+    "changeCover": "Cover ändern",
+    "image": "Coverbild",
+    "current": "Aktuelles Cover",
+    "new": "Neues Cover",
+    "automatic": "Wird beim Speichern aus den Titeln der Playlist erstellt",
+    "crop": "Cover zuschneiden",
+    "cropHint": "Cover sind quadratisch. Zieh das Bild in die richtige Position und passe dann den Zoom an.",
+    "use": "Cover verwenden",
+    "uploading": "Cover wird hochgeladen …",
+    "uploadFailed": "Cover konnte nicht hochgeladen werden. Deine anderen Änderungen wurden gespeichert.",
+    "removeFailed": "Cover konnte nicht entfernt werden. Deine anderen Änderungen wurden gespeichert.",
+    "openFailed": "Bild konnte nicht geöffnet werden. Versuch es mit einem JPEG oder PNG."
+  },
   "playlistPicker": {
     "find": "Playlist suchen",
     "noMatches": "Keine Playlists gefunden",

@@ -31,6 +31,20 @@
     "createFailed": "Kunde inte skapa spellistan",
     "updateFailed": "Kunde inte uppdatera spellistan"
   },
+  "playlistCover": {
+    "changeCover": "Ändra omslag",
+    "image": "Omslagsbild",
+    "current": "Nuvarande omslag",
+    "new": "Nytt omslag",
+    "automatic": "Skapas av spellistans låtar när du sparar",
+    "crop": "Beskär omslaget",
+    "cropHint": "Omslag är kvadratiska. Dra för att flytta bilden och zooma sedan in det utsnitt du vill ha.",
+    "use": "Använd omslaget",
+    "uploading": "Laddar upp omslaget…",
+    "uploadFailed": "Kunde inte ladda upp omslaget. Dina andra ändringar har sparats.",
+    "removeFailed": "Kunde inte ta bort omslaget. Dina andra ändringar har sparats.",
+    "openFailed": "Kunde inte öppna bilden. Prova med en JPEG eller PNG."
+  },
   "playlistPicker": {
     "find": "Hitta en spellista",
     "noMatches": "Inga spellistor hittades",

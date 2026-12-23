@@ -32,6 +32,20 @@
     "createFailed": "No se pudo crear la playlist",
     "updateFailed": "No se pudo actualizar la playlist"
   },
+  "playlistCover": {
+    "changeCover": "Cambiar portada",
+    "image": "Imagen de portada",
+    "current": "Portada actual",
+    "new": "Portada nueva",
+    "automatic": "Al guardar, se crea con las canciones de la playlist",
+    "crop": "Recortar portada",
+    "cropHint": "Las portadas son cuadradas: la imagen se mueve arrastrándola y se encuadra con el zoom.",
+    "use": "Usar portada",
+    "uploading": "Subiendo portada…",
+    "uploadFailed": "No se pudo subir la portada. Los demás cambios se guardaron.",
+    "removeFailed": "No se pudo quitar la portada. Los demás cambios se guardaron.",
+    "openFailed": "No se pudo abrir la imagen. Probar con un JPEG o PNG."
+  },
   "playlistPicker": {
     "find": "Buscar una playlist",
     "noMatches": "No se encontraron playlists",

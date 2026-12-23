@@ -32,6 +32,20 @@
     "createFailed": "Impossible de créer la playlist",
     "updateFailed": "Impossible de modifier la playlist"
   },
+  "playlistCover": {
+    "changeCover": "Modifier la pochette",
+    "image": "Image de la pochette",
+    "current": "Pochette actuelle",
+    "new": "Nouvelle pochette",
+    "automatic": "Créée à partir des titres de la playlist à l’enregistrement",
+    "crop": "Recadrer la pochette",
+    "cropHint": "Les pochettes sont carrées. Faites glisser l’image pour la placer, puis zoomez pour la cadrer.",
+    "use": "Utiliser cette pochette",
+    "uploading": "Envoi de la pochette…",
+    "uploadFailed": "Impossible d’envoyer la pochette. Vos autres modifications ont été enregistrées.",
+    "removeFailed": "Impossible de retirer la pochette. Vos autres modifications ont été enregistrées.",
+    "openFailed": "Impossible d’ouvrir cette image. Essayez avec un fichier JPEG ou PNG."
+  },
   "playlistPicker": {
     "find": "Rechercher une playlist",
     "noMatches": "Aucune playlist trouvée",

@@ -11,14 +11,16 @@ import {
 } from "../hooks/usePlaylists";
 import { allPlaylistsAtom, addedToFolderAtom } from "../atoms/playlists";
 import { authTokensAtom } from "../atoms/auth";
-import { getAllPlaylists } from "../api/tidal";
+import { getAllPlaylists, playlistHasCustomCover } from "../api/tidal";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { type Playlist, getTidalImageUrl } from "../types";
 import { playlistCountLabel } from "../utils/itemHelpers";
 import TidalImage from "./TidalImage";
+import AvatarCropper from "./AvatarCropper";
 import MenuPortal from "./MenuPortal";
+import PlaylistCoverField from "./PlaylistCoverField";
 import Toggle from "./Toggle";
 
 // ─── Public API ────────────────────────────────────────────────
@@ -224,13 +226,15 @@ export function EditPlaylistModal({
     uuid: string;
     title: string;
     description?: string;
+    image?: string;
     accessType?: string;
   };
   onClose: () => void;
+  /** The name, description or visibility was saved. */
   onUpdated: (playlist: Playlist) => void;
 }) {
   const { t } = useTranslation(["menus", "common"]);
-  const { updatePlaylist } = usePlaylists();
+  const { updatePlaylist, updatePlaylistCover } = usePlaylists();
   const { showToast } = useToast();
 
   const [title, setTitle] = useState(playlist.title);
@@ -239,12 +243,58 @@ export function EditPlaylistModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  // See PlaylistCoverField's `pick`.
+  const [cover, setCover] = useState<string | null | undefined>(undefined);
+  const [hasCustomCover, setHasCustomCover] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const openRef = useRef(true);
 
   useEffect(() => {
     titleRef.current?.focus();
+    openRef.current = true;
+    return () => {
+      openRef.current = false;
+    };
   }, []);
 
-  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu);
+  useEffect(() => {
+    let cancelled = false;
+    playlistHasCustomCover(playlist.uuid)
+      .then((custom) => {
+        if (!cancelled) setHasCustomCover(custom);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [playlist.uuid]);
+
+  useEffect(() => {
+    if (!cropSrc) return;
+    return () => URL.revokeObjectURL(cropSrc);
+  }, [cropSrc]);
+
+  const cancelCrop = () => setCropSrc(null);
+  useEscapeDismiss(
+    true,
+    cropSrc ? cancelCrop : onClose,
+    DISMISS_PRIORITY.contextMenu,
+  );
+
+  const handleFile = (file: File) => {
+    setError(null);
+    const url = URL.createObjectURL(file);
+    const probe = new Image();
+    probe.onload = () => {
+      if (openRef.current) setCropSrc(url);
+      else URL.revokeObjectURL(url);
+    };
+    probe.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError(t("playlistCover.openFailed"));
+    };
+    probe.src = url;
+  };
 
   const handleSave = useCallback(async () => {
     if (!title.trim() || saving) return;
@@ -257,23 +307,57 @@ export function EditPlaylistModal({
         description.trim(),
         isPublic ? "PUBLIC" : "UNLISTED",
       );
-      showToast(t("playlistForm.updated", { title: title.trim() }));
       onUpdated(updated);
     } catch {
       setError(t("playlistForm.updateFailed"));
       setSaving(false);
+      return;
     }
+    if (cover !== undefined) {
+      try {
+        await updatePlaylistCover(playlist.uuid, cover);
+      } catch {
+        const message = cover
+          ? t("playlistCover.uploadFailed")
+          : t("playlistCover.removeFailed");
+        if (openRef.current) setError(message);
+        else showToast(message, "error");
+        setSaving(false);
+        return;
+      }
+    }
+    showToast(t("playlistForm.updated", { title: title.trim() }));
+    if (openRef.current) onClose();
   }, [
     title,
     description,
     isPublic,
     saving,
+    cover,
     updatePlaylist,
+    updatePlaylistCover,
     playlist.uuid,
     showToast,
     onUpdated,
     t,
+    onClose,
   ]);
+
+  if (cropSrc) {
+    return (
+      <AvatarCropper
+        imageSrc={cropSrc}
+        title={t("playlistCover.crop")}
+        hint={t("playlistCover.cropHint")}
+        confirmLabel={t("playlistCover.use")}
+        onCancel={cancelCrop}
+        onConfirm={(jpeg) => {
+          setCover(jpeg);
+          setCropSrc(null);
+        }}
+      />
+    );
+  }
 
   return (
     <div
@@ -285,7 +369,7 @@ export function EditPlaylistModal({
         onClick={onClose}
       />
       <div
-        className="relative w-full max-w-[520px] bg-th-surface rounded-xl shadow-2xl border border-th-modal-edge overflow-hidden mx-4"
+        className="relative w-full max-w-[640px] bg-th-surface rounded-xl shadow-2xl border border-th-modal-edge overflow-hidden mx-4"
         style={{ animation: "slideUp 0.2s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -304,36 +388,44 @@ export function EditPlaylistModal({
 
         {/* Body */}
         <div className="px-6 pb-2 flex flex-col gap-4">
-          <div>
-            <input
-              ref={titleRef}
-              type="text"
-              placeholder={t("playlistForm.title")}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
+          <div className="flex flex-col sm:flex-row gap-5">
+            <PlaylistCoverField
+              image={playlist.image}
+              pick={cover}
+              canRemove={!!cover || (hasCustomCover && cover !== null)}
               disabled={saving}
-              className="w-full bg-transparent text-th-text-primary text-[15px] px-4 py-3.5 rounded-lg border border-th-inset-hover focus:border-th-text-faint focus:outline-none placeholder-th-text-faint transition-colors"
+              onFile={handleFile}
+              onRemove={() => setCover(hasCustomCover ? null : undefined)}
             />
-          </div>
-          <div>
-            <textarea
-              placeholder={t("playlistForm.description")}
-              value={description}
-              onChange={(e) => {
-                if (e.target.value.length <= DESC_MAX_LEN)
-                  setDescription(e.target.value);
-              }}
-              disabled={saving}
-              rows={4}
-              className="w-full bg-transparent text-th-text-primary text-[14px] px-4 py-3 rounded-lg border border-th-inset-hover focus:border-th-text-faint focus:outline-none placeholder-th-text-faint resize-none transition-colors"
-            />
-            <div className="text-right mt-1">
-              <span className="text-[12px] text-th-text-faint">
+            <div className="flex-1 min-w-0">
+              {/* As tall as the cover, so their edges line up. */}
+              <div className="h-44 flex flex-col gap-4">
+                <input
+                  ref={titleRef}
+                  type="text"
+                  placeholder={t("playlistForm.title")}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  disabled={saving}
+                  className="w-full bg-transparent text-th-text-primary text-[15px] px-4 py-3.5 rounded-lg border border-th-inset-hover focus:border-th-text-faint focus:outline-none placeholder-th-text-faint transition-colors"
+                />
+                <textarea
+                  placeholder={t("playlistForm.description")}
+                  value={description}
+                  onChange={(e) => {
+                    if (e.target.value.length <= DESC_MAX_LEN)
+                      setDescription(e.target.value);
+                  }}
+                  disabled={saving}
+                  className="flex-1 min-h-0 w-full bg-transparent text-th-text-primary text-[14px] px-4 py-3 rounded-lg border border-th-inset-hover focus:border-th-text-faint focus:outline-none placeholder-th-text-faint resize-none transition-colors"
+                />
+              </div>
+              <div className="text-right mt-2 text-[12px] leading-5 text-th-text-faint">
                 {t("playlistForm.characters", {
                   used: description.length,
                   count: DESC_MAX_LEN,
                 })}
-              </span>
+              </div>
             </div>
           </div>
 
@@ -367,7 +459,7 @@ export function EditPlaylistModal({
             className="px-6 py-2.5 bg-th-accent text-th-on-accent text-[14px] font-semibold rounded-full hover:bg-th-accent-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {saving && <Loader2 size={16} className="animate-spin" />}
-            {t("common:save")}
+            {saving && cover ? t("playlistCover.uploading") : t("common:save")}
           </button>
         </div>
       </div>

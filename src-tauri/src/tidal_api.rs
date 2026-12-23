@@ -1871,6 +1871,18 @@ impl TidalClient {
         self.browse.clone()
     }
 
+    /// A copy for slow uploads, so they don't hold the shared client's lock.
+    /// Never refresh tokens on it: the shared client owns the refresh token.
+    pub fn detached(&self) -> Self {
+        Self {
+            tokens: self.tokens.clone(),
+            country_code: self.country_code.clone(),
+            locale: self.locale,
+            gate: Arc::clone(&self.gate),
+            ..Self::new(self.http.clone())
+        }
+    }
+
     /// Register the hook that writes refreshed tokens to disk.
     pub fn set_token_persist(&mut self, persist: TokenPersist) {
         self.token_persist = Some(persist);
@@ -6533,9 +6545,17 @@ impl TidalClient {
         artist_id: u64,
         jpeg_bytes: Vec<u8>,
     ) -> Result<(), SoneError> {
+        let artwork_id = self.upload_artwork(&jpeg_bytes).await?;
+        self.set_artwork_relationship(&profile_art_url(artist_id), Some(&artwork_id))
+            .await
+    }
+
+    /// Uploads a square image and waits until it can be attached.
+    /// Returns the artwork id, which is not the image uuid covers are served by.
+    async fn upload_artwork(&self, image_bytes: &[u8]) -> Result<String, SoneError> {
         use base64::Engine;
 
-        let bytes = normalize_square_jpeg(&jpeg_bytes)?;
+        let bytes = normalize_square_jpeg(image_bytes)?;
         let digest = md5::compute(&bytes);
         let hex = format!("{:x}", digest);
         let content_md5 = base64::engine::general_purpose::STANDARD.encode(digest.0);
@@ -6605,28 +6625,30 @@ impl TidalClient {
         // (3) poll GET /artworks/{id}
         self.poll_artwork_ok(&artwork_id).await?;
 
-        // (4) PATCH /artists/{id}/relationships/profileArt
-        let link_body = serde_json::json!({
-            "data": [ { "type": "artworks", "id": artwork_id } ]
-        });
+        Ok(artwork_id)
+    }
+
+    /// Points an artwork relationship at `artwork_id`, or clears it.
+    async fn set_artwork_relationship(
+        &self,
+        url: &str,
+        artwork_id: Option<&str>,
+    ) -> Result<(), SoneError> {
+        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let (generation, client) = self.client_at()?;
         let request = client
-            .patch(format!(
-                "{}/artists/{}/relationships/profileArt",
-                TIDAL_OPENAPI_URL, artist_id
-            ))
-            .header("Authorization", &bearer)
+            .patch(url)
+            .header("Authorization", format!("Bearer {}", tokens.access_token))
             .header("Content-Type", "application/vnd.api+json")
             .header("x-tidal-client-version", TIDAL_CLIENT_VERSION)
             .query(&[("countryCode", self.country_code.as_str())])
-            .json(&link_body);
-        let patch = self.dispatch(generation, request).await?;
-        let patch_status = patch.status();
-        let patch_text = patch.text().await.unwrap_or_default();
-        if !patch_status.is_success() {
+            .json(&artwork_relationship_body(artwork_id));
+        let response = self.dispatch(generation, request).await?;
+        let status = response.status();
+        if !status.is_success() {
             return Err(SoneError::Api {
-                status: patch_status.as_u16(),
-                body: patch_text,
+                status: status.as_u16(),
+                body: response.text().await.unwrap_or_default(),
             });
         }
         Ok(())
@@ -6668,29 +6690,36 @@ impl TidalClient {
     }
 
     pub async fn delete_profile_picture(&self, artist_id: u64) -> Result<(), SoneError> {
-        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-        let body = serde_json::json!({ "data": [] });
-        let (generation, client) = self.client_at()?;
-        let request = client
-            .patch(format!(
-                "{}/artists/{}/relationships/profileArt",
-                TIDAL_OPENAPI_URL, artist_id
-            ))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .header("Content-Type", "application/vnd.api+json")
-            .header("x-tidal-client-version", TIDAL_CLIENT_VERSION)
-            .query(&[("countryCode", self.country_code.as_str())])
-            .json(&body);
-        let response = self.dispatch(generation, request).await?;
-        let status = response.status();
-        let body_text = response.text().await.unwrap_or_default();
-        if !status.is_success() {
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body: body_text,
-            });
-        }
-        Ok(())
+        self.set_artwork_relationship(&profile_art_url(artist_id), None)
+            .await
+    }
+
+    /// Uploads and attaches a playlist cover, or goes back to the automatic one.
+    pub async fn set_playlist_cover(
+        &self,
+        playlist_id: &str,
+        image: Option<&[u8]>,
+    ) -> Result<(), SoneError> {
+        let artwork_id = match image {
+            Some(bytes) => Some(self.upload_artwork(bytes).await?),
+            None => None,
+        };
+        self.set_artwork_relationship(&playlist_cover_url(playlist_id), artwork_id.as_deref())
+            .await
+    }
+
+    pub async fn playlist_has_custom_cover(
+        &mut self,
+        playlist_id: &str,
+    ) -> Result<bool, SoneError> {
+        let cc = self.country_code.clone();
+        let body = self
+            .api_get_body(
+                &playlist_cover_url(playlist_id),
+                &[("countryCode", &cc), ("include", "coverArt")],
+            )
+            .await?;
+        has_custom_cover(&body)
     }
 
     /// Fetch the activity feed. `user_id` comes from the caller — `self.tokens`
@@ -7026,6 +7055,35 @@ fn build_external_links_body(artist_id: u64, links: &[ExternalLink]) -> Value {
             "attributes": { "externalLinks": items },
         }
     })
+}
+
+fn profile_art_url(artist_id: u64) -> String {
+    format!("{TIDAL_OPENAPI_URL}/artists/{artist_id}/relationships/profileArt")
+}
+
+fn playlist_cover_url(playlist_id: &str) -> String {
+    format!("{TIDAL_OPENAPI_URL}/playlists/{playlist_id}/relationships/coverArt")
+}
+
+fn artwork_relationship_body(artwork_id: Option<&str>) -> Value {
+    let data: Vec<Value> = artwork_id
+        .map(|id| serde_json::json!({ "type": "artworks", "id": id }))
+        .into_iter()
+        .collect();
+    serde_json::json!({ "data": data })
+}
+
+/// Only uploaded covers carry a `sourceFile`; automatic ones don't.
+fn has_custom_cover(body: &str) -> Result<bool, SoneError> {
+    let json: Value = serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))?;
+    Ok(json
+        .get("included")
+        .and_then(|i| i.as_array())
+        .is_some_and(|included| {
+            included
+                .iter()
+                .any(|a| a.pointer("/attributes/sourceFile").is_some_and(|f| !f.is_null()))
+        }))
 }
 
 #[derive(Debug)]
@@ -8070,6 +8128,27 @@ mod profile_upload_tests {
         assert!(decoded.width() <= 1280);
         // JPEG SOI marker
         assert_eq!(&out[0..2], &[0xFF, 0xD8]);
+    }
+
+    #[test]
+    fn artwork_relationship_body_sets_or_clears() {
+        assert_eq!(
+            artwork_relationship_body(Some("art-1")),
+            json!({ "data": [{ "type": "artworks", "id": "art-1" }] })
+        );
+        assert_eq!(artwork_relationship_body(None), json!({ "data": [] }));
+    }
+
+    #[test]
+    fn only_uploaded_covers_count_as_custom() {
+        let body = |attributes: Value| {
+            json!({ "data": [], "included": [{ "type": "artworks", "attributes": attributes }] })
+                .to_string()
+        };
+        let uploaded = body(json!({ "files": [], "sourceFile": { "size": 1 } }));
+        assert!(has_custom_cover(&uploaded).unwrap());
+        assert!(!has_custom_cover(&body(json!({ "files": [] }))).unwrap());
+        assert!(!has_custom_cover(r#"{"data":[]}"#).unwrap());
     }
 
     #[test]

@@ -32,6 +32,20 @@
     "createFailed": "Não foi possível criar a playlist",
     "updateFailed": "Não foi possível atualizar a playlist"
   },
+  "playlistCover": {
+    "changeCover": "Alterar capa",
+    "image": "Imagem da capa",
+    "current": "Capa atual",
+    "new": "Nova capa",
+    "automatic": "Ao salvar, será criada com as músicas da playlist",
+    "crop": "Cortar capa",
+    "cropHint": "As capas são quadradas. Arraste para posicionar e use o zoom para enquadrar.",
+    "use": "Usar capa",
+    "uploading": "Enviando capa…",
+    "uploadFailed": "Não foi possível enviar a capa. As outras alterações foram salvas.",
+    "removeFailed": "Não foi possível remover a capa. As outras alterações foram salvas.",
+    "openFailed": "Não foi possível abrir a imagem. Tente um JPEG ou PNG."
+  },
   "playlistPicker": {
     "find": "Buscar uma playlist",
     "noMatches": "Nenhuma playlist encontrada",

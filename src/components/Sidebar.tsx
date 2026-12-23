@@ -661,7 +661,11 @@ export default function Sidebar() {
 
                   const playlistUpdate = updatedPlaylists.get(entry.data.uuid);
                   const playlist = playlistUpdate
-                    ? { ...entry.data, title: playlistUpdate.title }
+                    ? {
+                        ...entry.data,
+                        title: playlistUpdate.title ?? entry.data.title,
+                        image: playlistUpdate.image ?? entry.data.image,
+                      }
                     : entry.data;
                   const own = isOwnPlaylist(playlist);
                   const trackCount = playlist.numberOfTracks;

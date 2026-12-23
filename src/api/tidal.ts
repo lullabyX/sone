@@ -1261,6 +1261,21 @@ export async function deleteProfilePicture(artistId: number): Promise<void> {
   await invoke("delete_profile_picture", { artistId });
 }
 
+export async function playlistHasCustomCover(
+  playlistId: string,
+): Promise<boolean> {
+  return invoke<boolean>("playlist_has_custom_cover", { playlistId });
+}
+
+/** Sets the playlist's cover, or goes back to the automatic one on null.
+ *  Resolves with the new image id, or null if it hasn't shown up yet. */
+export async function setPlaylistCover(
+  playlistId: string,
+  imageB64: string | null,
+): Promise<string | null> {
+  return invoke<string | null>("set_playlist_cover", { playlistId, imageB64 });
+}
+
 // ==================== Auth helpers (never cached) ====================
 
 export async function getSavedCredentials(): Promise<{
