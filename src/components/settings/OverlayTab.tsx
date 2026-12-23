@@ -1,12 +1,17 @@
 import { useState, useEffect } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
-import { overlayConnectionInfoAtom, type OverlayConnectionInfo } from "../../atoms/overlay";
+import {
+  overlayConnectionInfoAtom,
+  type OverlayConnectionInfo,
+} from "../../atoms/overlay";
 import { safeErrorMessage } from "../../lib/errorUtils";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 
 export default function OverlayTab() {
+  const { t } = useTranslation(["settings", "errors"]);
   const [info, setInfo] = useAtom(overlayConnectionInfoAtom);
   const [enabled, setEnabled] = useState(info.enabled);
   const [portInput, setPortInput] = useState(String(info.port ?? 5578));
@@ -30,7 +35,9 @@ export default function OverlayTab() {
 
   const refresh = async () => {
     try {
-      const i = await invoke<OverlayConnectionInfo>("overlay_get_connection_info");
+      const i = await invoke<OverlayConnectionInfo>(
+        "overlay_get_connection_info",
+      );
       setInfo(i);
       setEnabled(i.enabled);
     } catch {
@@ -57,7 +64,7 @@ export default function OverlayTab() {
     } catch (e) {
       console.error("overlay_set_enabled failed:", e);
       setEnabled(!next);
-      setToggleError(safeErrorMessage(e, "Failed to update overlay server"));
+      setToggleError(safeErrorMessage(e, t("overlay.updateFailed")));
       await refresh();
     } finally {
       setBusy(false);
@@ -67,18 +74,20 @@ export default function OverlayTab() {
   const applyPort = async () => {
     const p = parseInt(portInput, 10);
     if (isNaN(p) || p < 1024 || p > 65535) {
-      setPortError("Port must be between 1024 and 65535");
+      setPortError(t("errors:backend.overlay.portRange"));
       return;
     }
     setPortError("");
     setBusy(true);
     try {
-      const i = await invoke<OverlayConnectionInfo>("overlay_set_port", { port: p });
+      const i = await invoke<OverlayConnectionInfo>("overlay_set_port", {
+        port: p,
+      });
       setInfo(i);
       setPortInput(String(i.port ?? p));
     } catch (e) {
       console.error("overlay_set_port failed:", e);
-      setPortError(safeErrorMessage(e, "Failed to apply port"));
+      setPortError(safeErrorMessage(e, t("overlay.portFailed")));
       await refresh();
     } finally {
       setBusy(false);
@@ -88,18 +97,20 @@ export default function OverlayTab() {
   const applyHost = async () => {
     const h = hostInput.trim();
     if (!h) {
-      setHostError("Host cannot be empty");
+      setHostError(t("errors:backend.overlay.hostEmpty"));
       return;
     }
     setHostError("");
     setBusy(true);
     try {
-      const i = await invoke<OverlayConnectionInfo>("overlay_set_host", { host: h });
+      const i = await invoke<OverlayConnectionInfo>("overlay_set_host", {
+        host: h,
+      });
       setInfo(i);
       setHostInput(i.host);
     } catch (e) {
       console.error("overlay_set_host failed:", e);
-      setHostError(safeErrorMessage(e, "Invalid host address"));
+      setHostError(safeErrorMessage(e, t("overlay.hostFailed")));
       await refresh();
     } finally {
       setBusy(false);
@@ -109,13 +120,10 @@ export default function OverlayTab() {
   return (
     <div>
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-1">
-        OBS Overlay
+        {t("tabs.overlay")}
       </p>
       <div className="border-b border-th-border-subtle">
-        <SettingRow
-          title="Browser source overlay"
-          subtitle="Expose a local page for OBS/Streamlabs — add it as a Browser Source"
-        >
+        <SettingRow title={t("overlay.title")} subtitle={t("overlay.hint")}>
           <button
             onClick={() => toggle(!enabled)}
             disabled={busy}
@@ -166,7 +174,11 @@ export default function OverlayTab() {
                       : "text-th-text-muted"
                 }`}
               >
-                {errored ? "Server error" : enabled ? "Running" : "Stopped"}
+                {errored
+                  ? t("server.error")
+                  : enabled
+                    ? t("server.running")
+                    : t("server.stopped")}
               </span>
             </div>
           );
@@ -180,7 +192,7 @@ export default function OverlayTab() {
           <>
             {/* URL row */}
             <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-              Browser source URL
+              {t("overlay.url")}
             </span>
             <div className="rounded-[11px] border border-th-border-subtle bg-th-inset px-[13px] py-0.5 mb-4">
               <div className="flex items-center gap-3 py-2.5">
@@ -191,7 +203,7 @@ export default function OverlayTab() {
                   onClick={() => copy(info.url!)}
                   className="px-2.5 py-1.5 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors flex-shrink-0"
                 >
-                  {urlCopied ? "Copied" : "Copy"}
+                  {urlCopied ? t("copied") : t("copy")}
                 </button>
               </div>
             </div>
@@ -199,29 +211,40 @@ export default function OverlayTab() {
             {/* Instructions */}
             <div className="rounded-[11px] border border-th-border-subtle bg-th-inset px-[13px] py-3 mb-4">
               <p className="text-[11.5px] text-th-text-secondary leading-relaxed">
-                In OBS: <span className="text-th-text-primary font-medium">Sources → + → Browser</span>
+                <Trans
+                  t={t}
+                  i18nKey="overlay.obsSource"
+                  components={{
+                    path: <span className="text-th-text-primary font-medium" />,
+                  }}
+                />
                 <br />
-                Paste the URL above and set the size to{" "}
-                <span className="font-mono text-th-text-primary font-medium">400 × 120</span>.
+                <Trans
+                  t={t}
+                  i18nKey="overlay.obsSize"
+                  components={{
+                    size: (
+                      <span className="font-mono text-th-text-primary font-medium" />
+                    ),
+                  }}
+                />
               </p>
             </div>
           </>
         ) : (
           <p className="text-[11px] text-th-text-muted pt-3 mb-4">
-            {enabled
-              ? "Couldn't start the server — try toggling it off and on."
-              : "Enable the overlay to get a URL for OBS."}
+            {enabled ? t("overlay.startFailed") : t("overlay.enableHint")}
           </p>
         )}
 
         {/* Network interface (host) */}
         <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-          Network interface
+          {t("overlay.networkInterface")}
         </span>
         <div className="flex items-center gap-2 mb-1">
           <input
             type="text"
-            aria-label="Network interface"
+            aria-label={t("overlay.networkInterface")}
             value={hostInput}
             placeholder="127.0.0.1"
             onChange={(e) => setHostInput(e.target.value)}
@@ -233,25 +256,38 @@ export default function OverlayTab() {
             disabled={busy}
             className="px-3 py-1.5 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Apply
+            {t("overlay.apply")}
           </button>
         </div>
         {hostError && (
           <p className="text-[11px] text-[#ff6666] mt-1">{hostError}</p>
         )}
         <p className="text-[11px] text-th-text-muted mt-1 mb-4">
-          <span className="font-mono text-th-text-secondary">127.0.0.1</span> = local only &nbsp;·&nbsp;
-          <span className="font-mono text-th-text-secondary">0.0.0.0</span> = all interfaces (accessible on LAN)
+          <Trans
+            t={t}
+            i18nKey="overlay.localOnly"
+            components={{
+              address: <span className="font-mono text-th-text-secondary" />,
+            }}
+          />{" "}
+          &nbsp;·&nbsp;
+          <Trans
+            t={t}
+            i18nKey="overlay.allInterfaces"
+            components={{
+              address: <span className="font-mono text-th-text-secondary" />,
+            }}
+          />
         </p>
 
         {/* Port config */}
         <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-          Port
+          {t("server.port")}
         </span>
         <div className="flex items-center gap-2">
           <input
             type="number"
-            aria-label="Port"
+            aria-label={t("server.port")}
             min={1024}
             max={65535}
             value={portInput}
@@ -264,14 +300,14 @@ export default function OverlayTab() {
             disabled={busy}
             className="px-3 py-1.5 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Apply
+            {t("overlay.apply")}
           </button>
         </div>
         {portError && (
           <p className="text-[11px] text-[#ff6666] mt-1.5">{portError}</p>
         )}
         <p className="text-[11px] text-th-text-muted mt-2">
-          Default: 5578. Changing the port restarts the server.
+          {t("overlay.portHint")}
         </p>
       </div>
     </div>

@@ -1,30 +1,32 @@
+import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { maxQualityAtom } from "../../atoms/playback";
 
 const TIERS = [
-  { id: "HIGH", label: "High", spec: "AAC · up to 320 kbps" },
-  { id: "LOSSLESS", label: "Lossless", spec: "FLAC · 16-bit / 44.1 kHz" },
+  { id: "HIGH", label: "High", specKey: "quality.high" },
+  { id: "LOSSLESS", label: "Lossless", specKey: "quality.lossless" },
   {
     id: "HI_RES_LOSSLESS",
     label: "Hi-Res Lossless",
-    spec: "FLAC · up to 24-bit / 192 kHz",
+    specKey: "quality.hiRes",
   },
 ] as const;
 
 export default function QualityPicker() {
+  const { t } = useTranslation("settings");
   const [maxQuality, setMaxQuality] = useAtom(maxQualityAtom);
 
   return (
     <div className="rounded-[15px] bg-th-surface border border-th-border-subtle overflow-hidden">
-      {TIERS.map((t) => {
-        const sel = maxQuality === t.id;
+      {TIERS.map((tier) => {
+        const sel = maxQuality === tier.id;
         return (
           <button
-            key={t.id}
+            key={tier.id}
             onClick={() => {
-              setMaxQuality(t.id);
-              invoke("set_max_quality", { quality: t.id }).catch(() => {});
+              setMaxQuality(tier.id);
+              invoke("set_max_quality", { quality: tier.id }).catch(() => {});
             }}
             style={
               sel
@@ -56,10 +58,10 @@ export default function QualityPicker() {
                   sel ? "text-th-accent" : "text-th-text-primary"
                 }`}
               >
-                {t.label}
+                {tier.label}
               </span>
               <span className="block text-[11.5px] text-th-text-muted mt-0.5">
-                {t.spec}
+                {t(tier.specKey)}
               </span>
             </span>
           </button>

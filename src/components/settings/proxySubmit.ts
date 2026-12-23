@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import i18n from "../../i18n";
 import { getProxyBlockedReason, safeErrorMessage } from "../../lib/errorUtils";
 import { PROXY_SAVED_EVENT, type ProxySettings } from "../../atoms/proxy";
 import { PROXY_STATUS_EVENT } from "../ProxyNoticeBanner";
@@ -43,7 +44,7 @@ export async function submitProxy(
     await invoke("set_proxy_settings", { settings });
   } catch (err) {
     console.error("Failed to save proxy settings:", err);
-    onError(describe(err, "Could not apply proxy settings"));
+    onError(describe(err, i18n.t("settings:proxy.saveFailed")));
   } finally {
     // On both paths. A save that succeeded may have cleared a block, and one
     // that was refused may have created one — the global banner re-reads the
@@ -65,7 +66,7 @@ export async function submitProxy(
  * used to do, and it named none of them.
  */
 export function proxyTestError(err: unknown): string {
-  return describe(err, "Connection failed — check host, port, and credentials");
+  return describe(err, i18n.t("settings:proxy.testFailed"));
 }
 
 /** A block reason if there is one, else any readable message, else `fallback`.

@@ -1,19 +1,23 @@
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown } from "lucide-react";
 import { proxySettingsAtom, type ProxySettings } from "../../atoms/proxy";
-import i18n from "../../i18n";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import { shouldSubmitProxy, submitProxy, proxyTestError } from "./proxySubmit";
 
-type BannerStatus = "idle" | "testing" | "ok" | "err";
+type Banner =
+  | { status: "idle" | "testing" }
+  | { status: "ok"; unexpected: string | null }
+  | { status: "err"; reason: string };
 
 export default function NetworkTab() {
+  const { t } = useTranslation("settings");
   const [proxySettings, setProxySettings] = useAtom(proxySettingsAtom);
-  const [bannerStatus, setBannerStatus] = useState<BannerStatus>("idle");
-  const [bannerMessage, setBannerMessage] = useState("Not tested");
+  const [banner, setBanner] = useState<Banner>({ status: "idle" });
+  const bannerStatus = banner.status;
   const proxySaveTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -25,8 +29,7 @@ export default function NetworkTab() {
   const updateProxy = (patch: Partial<ProxySettings>) => {
     const next = { ...proxySettings, ...patch };
     setProxySettings(next);
-    setBannerStatus("idle");
-    setBannerMessage("Not tested");
+    setBanner({ status: "idle" });
     clearTimeout(proxySaveTimer.current);
     proxySaveTimer.current = window.setTimeout(() => {
       // Half-typed settings are withheld rather than sent. The backend fails
@@ -37,10 +40,7 @@ export default function NetworkTab() {
       // Not `.catch(() => {})`. The backend produces a precise reason for every
       // refusal; swallowing it is why a blocked proxy used to look like the app
       // simply not working.
-      void submitProxy(next, (reason) => {
-        setBannerStatus("err");
-        setBannerMessage(reason);
-      });
+      void submitProxy(next, (reason) => setBanner({ status: "err", reason }));
     }, 500);
   };
 
@@ -51,28 +51,36 @@ export default function NetworkTab() {
   };
 
   const testProxy = async () => {
-    setBannerStatus("testing");
-    setBannerMessage("Testing…");
+    setBanner({ status: "testing" });
     try {
-      const status = await invoke<string | null>("test_proxy_connection", {
+      const unexpected = await invoke<string | null>("test_proxy_connection", {
         settings: proxySettings,
       });
-      setBannerStatus("ok");
-      setBannerMessage(
-        status
-          ? i18n.t("settings:proxy.unexpectedStatus", { status })
-          : i18n.t("settings:proxy.connected"),
-      );
+      setBanner({ status: "ok", unexpected });
     } catch (e: unknown) {
       console.error("Proxy connection test failed:", e);
-      setBannerStatus("err");
       // The cause, not a guess at it: the backend already says which field is
       // wrong, or which host capability refused.
-      setBannerMessage(proxyTestError(e));
+      setBanner({ status: "err", reason: proxyTestError(e) });
     }
   };
 
-  const endpoint = `${proxySettings.proxy_type}://${proxySettings.host || "host"}:${proxySettings.port || "port"}`;
+  const endpoint = `${proxySettings.proxy_type}://${proxySettings.host || t("proxy.hostPlaceholder")}:${proxySettings.port || t("proxy.portPlaceholder")}`;
+
+  const bannerMessage = () => {
+    switch (banner.status) {
+      case "idle":
+        return t("proxy.notTested");
+      case "testing":
+        return t("proxy.testing");
+      case "ok":
+        return banner.unexpected
+          ? t("proxy.unexpectedStatus", { status: banner.unexpected })
+          : t("proxy.connected");
+      case "err":
+        return banner.reason;
+    }
+  };
 
   // Banner color treatment: ok → accent, err → red, idle/testing → neutral.
   const bannerSurface =
@@ -103,12 +111,9 @@ export default function NetworkTab() {
   return (
     <div>
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-1">
-        Network
+        {t("tabs.network")}
       </p>
-      <SettingRow
-        title="Proxy"
-        subtitle="Route all Tidal traffic through a proxy server"
-      >
+      <SettingRow title={t("proxy.title")} subtitle={t("proxy.hint")}>
         <button
           onClick={() => updateProxy({ enabled: !proxySettings.enabled })}
         >
@@ -148,7 +153,7 @@ export default function NetworkTab() {
             <span
               className={`ml-auto min-w-0 text-[11px] font-semibold break-words ${msgClass}`}
             >
-              {bannerMessage}
+              {bannerMessage()}
             </span>
           </div>
 
@@ -157,7 +162,7 @@ export default function NetworkTab() {
               {/* Proxy address — endpoint builder */}
               <div>
                 <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-                  Proxy address
+                  {t("proxy.address")}
                 </span>
                 <div className="flex items-stretch rounded-[10px] border border-th-border-subtle bg-th-inset overflow-hidden transition-colors focus-within:border-th-accent/55">
                   <button
@@ -169,7 +174,7 @@ export default function NetworkTab() {
                   </button>
                   <input
                     type="text"
-                    placeholder="host"
+                    placeholder={t("proxy.hostPlaceholder")}
                     value={proxySettings.host}
                     onChange={(e) => updateProxy({ host: e.target.value })}
                     className="flex-1 min-w-0 px-3 py-[9px] bg-transparent border-none font-mono text-[12.5px] text-th-text-primary placeholder:text-th-text-muted focus:outline-none"
@@ -179,7 +184,7 @@ export default function NetworkTab() {
                   </span>
                   <input
                     type="number"
-                    placeholder="port"
+                    placeholder={t("proxy.portPlaceholder")}
                     value={proxySettings.port || ""}
                     onChange={(e) =>
                       updateProxy({ port: parseInt(e.target.value) || 0 })
@@ -192,12 +197,12 @@ export default function NetworkTab() {
               {/* Authentication — optional */}
               <div className="mt-[15px]">
                 <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-                  Authentication · optional
+                  {t("proxy.authentication")}
                 </span>
                 <div className="flex gap-[9px]">
                   <input
                     type="text"
-                    placeholder="Username"
+                    placeholder={t("proxy.username")}
                     value={proxySettings.username || ""}
                     onChange={(e) =>
                       updateProxy({ username: e.target.value || null })
@@ -206,7 +211,7 @@ export default function NetworkTab() {
                   />
                   <input
                     type="password"
-                    placeholder="Password"
+                    placeholder={t("proxy.password")}
                     value={proxySettings.password || ""}
                     onChange={(e) =>
                       updateProxy({ password: e.target.value || null })
@@ -226,7 +231,9 @@ export default function NetworkTab() {
                 }
                 className="mt-[15px] w-full py-2 rounded-lg text-[12px] font-semibold border border-th-border-subtle text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {bannerStatus === "testing" ? "Testing…" : "Test connection"}
+                {bannerStatus === "testing"
+                  ? t("proxy.testing")
+                  : t("proxy.test")}
               </button>
             </>
           )}

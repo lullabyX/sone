@@ -1,7 +1,20 @@
 {
   "proxy": {
     "connected": "Connection successful",
-    "unexpectedStatus": "Tidal responded with status {{status}}"
+    "unexpectedStatus": "Tidal responded with status {{status}}",
+    "title": "Proxy",
+    "hint": "Route all Tidal traffic through a proxy server",
+    "address": "Proxy address",
+    "hostPlaceholder": "host",
+    "portPlaceholder": "port",
+    "authentication": "Authentication · optional",
+    "username": "Username",
+    "password": "Password",
+    "notTested": "Not tested",
+    "testing": "Testing…",
+    "test": "Test connection",
+    "saveFailed": "Could not apply proxy settings",
+    "testFailed": "Connection failed — check host, port, and credentials"
   },
   "rendering": {
     "title": "Rendering",
@@ -61,5 +74,179 @@
     "restartNow": "Restart now",
     "failed": "Update failed",
     "restartFailed": "Restart failed"
+  },
+  "groups": {
+    "experience": "Experience",
+    "integrations": "Integrations",
+    "system": "System"
+  },
+  "tabs": {
+    "playback": "Playback",
+    "themes": "Themes",
+    "scrobble": "Scrobbling",
+    "discord": "Discord",
+    "mcp": "MCP",
+    "overlay": "OBS Overlay",
+    "general": "General",
+    "network": "Network",
+    "utilities": "Utilities"
+  },
+  "titleBar": {
+    "title": "Title bar",
+    "system": {
+      "label": "System",
+      "description": "Native OS title bar and window controls."
+    },
+    "custom": {
+      "label": "Custom",
+      "description": "SONE's own in-app title bar, themed to match."
+    },
+    "hidden": {
+      "label": "Hidden",
+      "description": "Frameless — no title bar at all."
+    },
+    "failed": "Failed to update window decorations"
+  },
+  "window": {
+    "title": "Window",
+    "closeToTray": "Close to tray",
+    "closeToTrayHint": "Minimize to system tray instead of quitting"
+  },
+  "tv": {
+    "title": "TV",
+    "hint": "Fullscreen interface for a TV or media PC, driven by arrow keys, Enter and Back or a remote. Launch with --tv to start in it."
+  },
+  "utilities": {
+    "writeLogs": "Write logs to disk",
+    "writeLogsHint": "Helps when reporting bugs. ~12 MB cap.",
+    "logFolder": "Log folder",
+    "openFolder": "Open folder",
+    "refreshApp": "Refresh App",
+    "refreshAppHint": "Clear cache and reload the application",
+    "refreshAppButton": "Refresh"
+  },
+  "quality": {
+    "title": "Audio quality",
+    "hint": "Caps the quality requested from Tidal. Playback steps down automatically when a track isn't available at this tier.",
+    "high": "AAC · up to 320 kbps",
+    "lossless": "FLAC · 16-bit / 44.1 kHz",
+    "hiRes": "FLAC · up to 24-bit / 192 kHz"
+  },
+  "playback": {
+    "autoplay": "Autoplay",
+    "autoplayHint": "Play similar tracks when the queue ends",
+    "gapless": "Gapless playback",
+    "gaplessHint": "Seamless transitions between continuous tracks",
+    "normalMode": "Normal mode",
+    "gaplessUnsupported": "Not available with this GStreamer installation",
+    "gaplessNormalOnly": "Available in normal mode only",
+    "normalize": "Normalize volume",
+    "normalizeHint": "Even out volume differences between tracks",
+    "normalizeOff": "Disabled while bit-perfect output is on",
+    "normalizeOffTooltip": "Disabled in bit-perfect mode",
+    "animatedCovers": "Animated album covers",
+    "animatedCoversHint": "Play motion covers in the player when available",
+    "allowExplicit": "Allow explicit content",
+    "allowExplicitHint": "Allow playing tracks marked as explicit",
+    "allowAi": "Allow AI content",
+    "allowAiHint": "Allow playing tracks labeled as AI-generated"
+  },
+  "contentOff": {
+    "aiTitle": "Turn off AI content?",
+    "explicitTitle": "Turn off explicit content?",
+    "message": "Turning this off clears your current queue.",
+    "cancel": "Not now",
+    "confirm": "Yes, turn off"
+  },
+  "themes": {
+    "presets": "Presets",
+    "custom": "Custom",
+    "accent": "Accent",
+    "background": "Background",
+    "pickAccent": "Pick accent color",
+    "pickBackground": "Pick background color",
+    "hexColor": "Hex color",
+    "preview": "Preview",
+    "reset": "Reset to default"
+  },
+  "copy": "Copy",
+  "copied": "Copied",
+  "server": {
+    "error": "Server error",
+    "running": "Running",
+    "stopped": "Stopped",
+    "port": "Port"
+  },
+  "scrobble": {
+    "privateSession": "Private session",
+    "privateSessionHint": "Keep plays out of your scrobbles and TIDAL history until SONE closes",
+    "paused": "Paused while private session is on",
+    "reportPlays": "Report plays to TIDAL",
+    "reportPlaysHint": "Add plays to your TIDAL listening history",
+    "connectedAs": "Scrobbling as <name>{{username}}</name>",
+    "notConnected": "Not connected",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "openingBrowser": "Opening browser…",
+    "gettingLink": "Getting a sign-in link…",
+    "signInCode": "{{service}} sign-in",
+    "scanToAuthorize": "Scan with your phone and allow access, then choose I've authorized.",
+    "authorizeInBrowser": "Authorize in the browser, then come back and click below.",
+    "authorized": "I've authorized",
+    "startFailed": "Failed to start auth flow",
+    "authFailed": "Authentication failed",
+    "invalidToken": "Invalid token",
+    "pasteToken": "Paste token to connect",
+    "userToken": "User token",
+    "tokenPage": "Get your token from <page>listenbrainz.org/settings</page>",
+    "tokenPageCode": "ListenBrainz settings",
+    "scanForToken": "Scan with your phone to get your token from listenbrainz.org/settings, then enter it below.",
+    "pending": "Pending scrobbles",
+    "pendingHint": "auto-retries on reconnect"
+  },
+  "discord": {
+    "richPresence": "Discord Rich Presence",
+    "richPresenceHint": "Show what you're listening to on Discord",
+    "snapTitle": "Snap blocks the connection to Discord",
+    "snapHint": "Strict confinement denies access to Discord's socket. Run this relay before starting SONE, and leave it running:",
+    "snapAlternative": "Or install the Flatpak or a native package.",
+    "statusText": "Status text",
+    "tags": "Customize with tags:",
+    "inServer": "In a server",
+    "onProfile": "On your profile"
+  },
+  "mcp": {
+    "server": "MCP server",
+    "serverHint": "Expose SONE to AI clients that support MCP",
+    "updateFailed": "Failed to update MCP server",
+    "connectionDetails": "Connection details",
+    "transport": "Transport",
+    "showToken": "Reveal token",
+    "hideToken": "Hide token",
+    "clientConfig": "Client config",
+    "clientConfigHint": "Standard <code>mcpServers</code> format — drop into Claude, Cursor, Cline, Windsurf, or any MCP client.",
+    "regenerate": "Regenerate token",
+    "regenerateHint": "Disconnects connected clients",
+    "regenerateConfirm": "Regenerate token? Any connected MCP clients will need to reconnect with the new URL.",
+    "regenerateFailed": "Failed to regenerate token",
+    "unreachable": "Couldn't reach the server — toggle it off and on to retry.",
+    "enableHint": "Enable the server to get a connection URL."
+  },
+  "overlay": {
+    "title": "Browser source overlay",
+    "hint": "Expose a local page for OBS/Streamlabs — add it as a Browser Source",
+    "updateFailed": "Failed to update overlay server",
+    "url": "Browser source URL",
+    "obsSource": "In OBS: <path>Sources → + → Browser</path>",
+    "obsSize": "Paste the URL above and set the size to <size>400 × 120</size>.",
+    "startFailed": "Couldn't start the server — try toggling it off and on.",
+    "enableHint": "Enable the overlay to get a URL for OBS.",
+    "networkInterface": "Network interface",
+    "localOnly": "<address>127.0.0.1</address> = local only",
+    "allInterfaces": "<address>0.0.0.0</address> = all interfaces (accessible on LAN)",
+    "hostFailed": "Invalid host address",
+    "portFailed": "Failed to apply port",
+    "portHint": "Default: 5578. Changing the port restarts the server.",
+    "apply": "Apply"
   }
 }

@@ -22,6 +22,8 @@ const FIXED_STRINGS = [
   "Sone", // tray tooltip
   "GitHub|GPL-3\\.0|@lullabyX",
   "SONE Miniplayer", // window title, matched by window managers
+  "TIDAL via SONE|Listening to|Listen on TIDAL", // Discord preview
+  "Streamable HTTP|URL|\\u002Foverlay|~\\u002F\\.config\\u002Fsone\\u002Flogs",
   "\\{track\\} by \\{artist\\} on \\{album\\}", // Discord status template
 ];
 
@@ -112,6 +114,7 @@ const NOT_SHOWN = [
   "VariableDeclarator[id.name='mixMeta'] Property[key.name='name'] *",
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
   "VariableDeclarator[id.name='RECOMMENDED'] > *", // ends a saved source's name
+  "VariableDeclarator[id.name='discordLine'] *", // what Discord shows
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
   "CallExpression[callee.name='c'] > *", // key codes in shortcuts.ts
@@ -146,21 +149,6 @@ const HARDCODED_TEXT = [
 
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
-  // Task 10: settings, shortcuts and updates
-  "src/components/settings/ColorPicker.tsx",
-  "src/components/settings/ContentOffDialog.tsx",
-  "src/components/settings/DiscordTab.tsx",
-  "src/components/settings/GeneralTab.tsx",
-  "src/components/settings/McpTab.tsx",
-  "src/components/settings/NetworkTab.tsx",
-  "src/components/settings/OverlayTab.tsx",
-  "src/components/settings/PlaybackTab.tsx",
-  "src/components/settings/proxySubmit.ts",
-  "src/components/settings/QualityPicker.tsx",
-  "src/components/settings/ScrobbleTab.tsx",
-  "src/components/settings/SettingsSheet.tsx",
-  "src/components/settings/ThemesTab.tsx",
-  "src/components/settings/UtilitiesTab.tsx",
   // Task 11: TV mode
   "src/components/tv/TvAbout.tsx",
   "src/components/tv/TvApp.tsx",

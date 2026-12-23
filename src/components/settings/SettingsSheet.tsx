@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   X,
   Volume2,
@@ -35,35 +36,35 @@ export type TabId =
   | "mcp"
   | "overlay";
 
-const GROUPS: {
-  label: string;
-  tabs: { id: TabId; label: string; icon: LucideIcon }[];
-}[] = [
+const GROUPS = [
   {
-    label: "Experience",
+    id: "experience",
     tabs: [
-      { id: "playback", label: "Playback", icon: Volume2 },
-      { id: "themes", label: "Themes", icon: Palette },
+      { id: "playback", icon: Volume2 },
+      { id: "themes", icon: Palette },
     ],
   },
   {
-    label: "Integrations",
+    id: "integrations",
     tabs: [
-      { id: "scrobble", label: "Scrobbling", icon: Radio },
-      { id: "discord", label: "Discord", icon: MessageSquare },
-      { id: "mcp", label: "MCP", icon: Cpu },
-      { id: "overlay", label: "OBS Overlay", icon: Tv2 },
+      { id: "scrobble", icon: Radio },
+      { id: "discord", icon: MessageSquare },
+      { id: "mcp", icon: Cpu },
+      { id: "overlay", icon: Tv2 },
     ],
   },
   {
-    label: "System",
+    id: "system",
     tabs: [
-      { id: "general", label: "General", icon: AppWindow },
-      { id: "network", label: "Network", icon: Globe },
-      { id: "utilities", label: "Utilities", icon: FileText },
+      { id: "general", icon: AppWindow },
+      { id: "network", icon: Globe },
+      { id: "utilities", icon: FileText },
     ],
   },
-];
+] as const satisfies {
+  id: string;
+  tabs: { id: TabId; icon: LucideIcon }[];
+}[];
 
 function DiscordGlyph({ size = 16 }: { size?: number }) {
   return (
@@ -93,6 +94,7 @@ export default function SettingsSheet({
    *  Anything else turns one deep link into a changed default. */
   initialTab?: TabId;
 }) {
+  const { t } = useTranslation(["settings", "common"]);
   const [active, setActive] = useState<TabId>(initialTab);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -123,7 +125,7 @@ export default function SettingsSheet({
       >
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-th-border-subtle">
           <h2 className="text-[20px] font-extrabold text-th-text-primary">
-            Settings
+            {t("common:settings")}
           </h2>
           <button
             onClick={onClose}
@@ -136,11 +138,11 @@ export default function SettingsSheet({
         <div className="flex flex-1 min-h-0">
           <nav className="w-[204px] shrink-0 border-r border-th-border-subtle py-4 px-3 flex flex-col gap-0.5 overflow-y-auto">
             {GROUPS.map((group) => (
-              <Fragment key={group.label}>
+              <Fragment key={group.id}>
                 <p className="text-[9.5px] font-bold tracking-[1.1px] uppercase text-th-text-faint px-[11px] mt-3.5 mb-1 first:mt-0.5">
-                  {group.label}
+                  {t(`groups.${group.id}`)}
                 </p>
-                {group.tabs.map(({ id, label, icon: Icon }) => {
+                {group.tabs.map(({ id, icon: Icon }) => {
                   const on = active === id;
                   return (
                     <button
@@ -160,7 +162,7 @@ export default function SettingsSheet({
                       ) : (
                         <Icon size={17} className="shrink-0" />
                       )}
-                      {label}
+                      {t(`tabs.${id}`)}
                     </button>
                   );
                 })}
