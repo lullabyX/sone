@@ -41,8 +41,8 @@ pub fn is_terminal_sub_status(body: &str) -> bool {
     sub_status(body).is_some_and(|s| TERMINAL_SUB_STATUSES.contains(&s))
 }
 
-/// Body for a synthesized 429. `retryAfterSecs` is machine-readable for the
-/// frontend; `userMessage` is what the user actually sees in an error banner.
+/// Body for a synthesized 429. The frontend builds its own text from
+/// `retryAfterSecs`; `userMessage` says the same in English, for logs.
 fn rate_limited_error(secs: u64) -> SoneError {
     SoneError::Api {
         status: 429,
