@@ -1,0 +1,384 @@
+//! Runs the exclusive writer, or the whole player, on a simulated DAC with no
+//! app around it.
+
+use crate::audio::dac::sim::{SimDac, Wrote};
+use crate::audio::{
+    shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand, AudioPlayer, EventSink,
+    PcmFormat, WriterCommand,
+};
+use crate::signal_path::SignalPathTracker;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// How long a rig waits for something that should happen.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// Held by every rig. The simulated DAC plays in real time, which tests running
+/// side by side would disturb, and every player start resets the process-wide
+/// rank of the curl source.
+pub fn one_rig_at_a_time() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Registers a simulated DAC and returns the device name that opens it. Never
+/// a bare number: `device_reserve` would take `sim:3` for sound card 3.
+pub fn sim_device(formats: &[&'static str], rates: &[u32]) -> (String, Arc<SimDac>) {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let key = format!("rig-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let dac = SimDac::register(&key, formats, rates);
+    (format!("sim:{key}"), dac)
+}
+
+pub struct Clip {
+    /// The WAV's sample bytes.
+    pub pcm: Vec<u8>,
+    file: tempfile::NamedTempFile,
+}
+
+/// A stereo WAV of noise that uses every bit of its depth and has no all-zero
+/// frame.
+pub fn clip(bits: u16, rate: u32, millis: u32, seed: u32) -> Clip {
+    let frame = 2 * bits as usize / 8;
+    let frames = (u64::from(rate) * u64::from(millis) / 1000) as usize;
+    // Splitmix64: neighbouring seeds give unrelated noise.
+    let mut state = u64::from(seed);
+    let mut pcm = Vec::with_capacity(frames * frame);
+    for _ in 0..frames {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        let mut bytes = z.to_le_bytes();
+        if bytes[..frame].iter().all(|b| *b == 0) {
+            bytes[0] = 1;
+        }
+        pcm.extend_from_slice(&bytes[..frame]);
+    }
+    clip_of(bits, rate, pcm)
+}
+
+/// A stereo WAV holding exactly these sample bytes.
+pub fn clip_of(bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
+    let frame = 2 * bits / 8;
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * u32::from(frame)).to_le_bytes());
+    wav.extend_from_slice(&frame.to_le_bytes());
+    wav.extend_from_slice(&bits.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&pcm);
+    let file = tempfile::NamedTempFile::new().expect("temp dir is writable");
+    std::fs::write(file.path(), wav).expect("write wav");
+    Clip { pcm, file }
+}
+
+impl Clip {
+    pub fn uri(&self) -> String {
+        format!("file://{}", self.file.path().display())
+    }
+}
+
+/// Every `Bytes` entry joined, in order.
+pub fn written(log: &[Wrote]) -> Vec<u8> {
+    log.iter()
+        .filter_map(|w| match w {
+            Wrote::Bytes(bytes) => Some(bytes.as_slice()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+/// Position of `needle` in `hay`, if it is there in one piece.
+pub fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// What the audio threads emitted.
+#[derive(Default)]
+struct Events {
+    seen: Mutex<Seen>,
+    arrived: Condvar,
+}
+
+#[derive(Default)]
+struct Seen {
+    all: Vec<(String, Value, usize)>,
+    /// Per name, how many `wait` has returned.
+    returned: HashMap<String, usize>,
+}
+
+impl Events {
+    fn lock(&self) -> MutexGuard<'_, Seen> {
+        self.seen.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn sink(self: &Arc<Self>, dac: &Arc<SimDac>) -> EventSink {
+        let (events, dac) = (Arc::clone(self), Arc::clone(dac));
+        EventSink(Arc::new(move |event, payload| {
+            let accepted = dac.written_len();
+            events
+                .lock()
+                .all
+                .push((event.to_string(), payload, accepted));
+            events.arrived.notify_all();
+        }))
+    }
+
+    fn wait(&self, event: &str) -> Value {
+        let deadline = Instant::now() + PATIENCE;
+        let mut seen = self.lock();
+        loop {
+            let nth = seen.returned.get(event).copied().unwrap_or(0);
+            let next = seen.all.iter().filter(|(name, ..)| name == event).nth(nth);
+            if let Some((_, payload, _)) = next {
+                let payload = payload.clone();
+                seen.returned.insert(event.to_string(), nth + 1);
+                return payload;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !left.is_zero(),
+                "no `{event}` within {PATIENCE:?}; seen: {:?}",
+                seen.all
+            );
+            seen = self
+                .arrived
+                .wait_timeout(seen, left)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+    }
+
+    fn count(&self, event: &str) -> usize {
+        let seen = self.lock();
+        seen.all.iter().filter(|(name, ..)| name == event).count()
+    }
+
+    fn all(&self) -> Vec<(String, Value, usize)> {
+        self.lock().all.clone()
+    }
+}
+
+/// A whole player in exclusive mode on its own simulated DAC, gapless on.
+pub struct Rig {
+    pub player: AudioPlayer,
+    pub dac: Arc<SimDac>,
+    events: Arc<Events>,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Rig {
+    pub fn new(formats: &[&'static str], rates: &[u32]) -> Rig {
+        let turn = one_rig_at_a_time();
+        let (device, dac) = sim_device(formats, rates);
+        let events = Arc::new(Events::default());
+        let player = AudioPlayer::with_events(
+            events.sink(&dac),
+            Arc::new(SignalPathTracker::detached()),
+            crate::ProxySettings::default(),
+        );
+        // First of all: outside exclusive mode a player uses the speakers.
+        player.set_exclusive_mode(true, Some(device)).unwrap();
+        player.set_gapless(true).unwrap();
+        // Answered only once the worker runs, and with it past the curl rank.
+        player.is_finished().unwrap();
+        Rig {
+            player,
+            dac,
+            events,
+            _turn: turn,
+        }
+    }
+
+    pub fn bit_perfect(self) -> Rig {
+        self.player.set_bit_perfect(true).unwrap();
+        self
+    }
+
+    /// Waits up to 10 s for the next not yet returned event of that name;
+    /// panics listing the events seen.
+    pub fn wait(&self, event: &str) -> Value {
+        self.events.wait(event)
+    }
+
+    pub fn count(&self, event: &str) -> usize {
+        self.events.count(event)
+    }
+
+    /// Every event so far: name, payload, and how many bytes the DAC had
+    /// accepted when it was emitted.
+    pub fn events(&self) -> Vec<(String, Value, usize)> {
+        self.events.all()
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        // Not `stop()`: it panics when the audio thread is dead, and a panic
+        // while a failed test unwinds would abort the whole run.
+        let stopped = self
+            .player
+            .query_cmd(PATIENCE, |reply| AudioCommand::Stop { only: None, reply });
+        if let Err(e) = stopped {
+            eprintln!("rig: the player did not stop: {e}");
+        }
+    }
+}
+
+/// Runs `f` on its own thread and panics if it has not returned within `limit`.
+pub fn within<T: Send + 'static>(limit: Duration, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = mpsc::channel();
+    let running = std::thread::spawn(move || {
+        tx.send(f()).ok();
+    });
+    match rx.recv_timeout(limit) {
+        Ok(value) => value,
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("not done within {limit:?}"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(running.join().expect_err("it sends unless it panics"))
+        }
+    }
+}
+
+/// A bare ALSA writer on a simulated DAC, fed by hand.
+pub struct WriterRig {
+    pub tx: crossbeam_channel::Sender<WriterCommand>,
+    pub dac: Arc<SimDac>,
+    pub writer_gen: Arc<AtomicU64>,
+    pub paused: Arc<AtomicBool>,
+    pub combined_vol: Arc<AtomicU32>,
+    pub frames_written: Arc<AtomicU64>,
+    events: Arc<Events>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl WriterRig {
+    pub fn new(
+        formats: &[&'static str],
+        rates: &[u32],
+        open: &PcmFormat,
+        bit_perfect: bool,
+    ) -> WriterRig {
+        let turn = one_rig_at_a_time();
+        let (device, dac) = sim_device(formats, rates);
+        let events = Arc::new(Events::default());
+        let writer_gen = Arc::new(AtomicU64::new(0));
+        let paused = Arc::new(AtomicBool::new(false));
+        let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
+        let frames_written = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, thread, ..) = spawn_alsa_writer(
+            &device,
+            open,
+            events.sink(&dac),
+            Arc::new(AtomicBool::new(false)),
+            Arc::clone(&frames_written),
+            Arc::new(AtomicU32::new(open.sample_rate)),
+            Arc::clone(&writer_gen),
+            Arc::new(AtomicU64::new(u64::MAX)),
+            Arc::clone(&paused),
+            Arc::clone(&stop),
+            bit_perfect,
+            Arc::clone(&combined_vol),
+            Arc::new(SignalPathTracker::detached()),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+        )
+        .expect("the simulated DAC opens");
+        WriterRig {
+            tx,
+            dac,
+            writer_gen,
+            paused,
+            combined_vol,
+            frames_written,
+            events,
+            stop,
+            thread: Some(thread),
+            _turn: turn,
+        }
+    }
+
+    /// As `Rig::wait`.
+    pub fn wait(&self, event: &str) -> Value {
+        self.events.wait(event)
+    }
+
+    pub fn count(&self, event: &str) -> usize {
+        self.events.count(event)
+    }
+
+    /// As `Rig::events`.
+    pub fn events(&self) -> Vec<(String, Value, usize)> {
+        self.events.all()
+    }
+
+    /// Blocks (up to 10 s) until `written` contains `bytes`.
+    pub fn wait_written(&self, bytes: &[u8]) {
+        let deadline = Instant::now() + PATIENCE;
+        while find(&written(&self.dac.log()), bytes).is_none() {
+            assert!(
+                Instant::now() < deadline,
+                "{} bytes not written within {PATIENCE:?}; {} written in all; events: {:?}",
+                bytes.len(),
+                self.dac.written_len(),
+                self.events()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for WriterRig {
+    fn drop(&mut self) {
+        let left_running = shutdown_writer(
+            Some(self.tx.clone()),
+            self.thread.take(),
+            Some(Arc::clone(&self.stop)),
+            &self.paused,
+            PATIENCE,
+        );
+        if left_running.is_some() {
+            eprintln!("rig: the writer did not stop");
+        }
+    }
+}
+
+/// A stereo format.
+pub fn pcm_format(format: &str, rate: u32) -> PcmFormat {
+    PcmFormat {
+        sample_rate: rate,
+        channels: 2,
+        gst_format: format.to_string(),
+        bytes_per_sample: match format {
+            "S16LE" => 2,
+            "S24LE" => 3,
+            "S24_32LE" | "S32LE" | "F32LE" => 4,
+            other => panic!("{other} is not a format the writer knows"),
+        },
+    }
+}
+
+pub fn data(bytes: &[u8], fmt: &PcmFormat, generation: u64) -> WriterCommand {
+    WriterCommand::Data(AudioChunk {
+        data: bytes.to_vec(),
+        format: fmt.clone(),
+        generation,
+    })
+}

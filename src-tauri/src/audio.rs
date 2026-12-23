@@ -10,6 +10,30 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use tauri::Emitter;
 
+mod dac;
+mod handoff;
+
+use dac::Dac;
+
+/// Where the audio threads send events for the interface.
+#[derive(Clone)]
+#[allow(clippy::type_complexity)]
+pub struct EventSink(Arc<dyn Fn(&str, serde_json::Value) + Send + Sync>);
+
+impl EventSink {
+    pub fn app(handle: tauri::AppHandle) -> Self {
+        Self(Arc::new(move |event, payload| {
+            handle.emit(event, payload).ok();
+        }))
+    }
+
+    /// Same shape as tauri's `emit`, so call sites keep their text.
+    pub fn emit<S: Serialize>(&self, event: &str, payload: S) -> Result<(), ()> {
+        (self.0)(event, serde_json::to_value(payload).map_err(drop)?);
+        Ok(())
+    }
+}
+
 /// Read the real GStreamer registry.
 ///
 /// `gst::init()` is idempotent, and `main.rs` sets `GST_PLUGIN_PATH` before
@@ -1394,13 +1418,14 @@ fn pipeline_error_message(message: &str) -> serde_json::Value {
 
 #[cfg(target_os = "linux")]
 fn configure_alsa_hwparams(
-    pcm: &alsa::PCM,
+    pcm: &Dac,
     fmt: &PcmFormat,
     bit_perfect: bool,
 ) -> Result<PcmFormat, String> {
     use alsa::pcm::{Access, Format, HwParams};
     use alsa::ValueOr;
 
+    pcm.accepts(fmt, bit_perfect)?;
     let hwp = HwParams::any(pcm).map_err(|e| format!("HwParams::any failed: {e}"))?;
     hwp.set_access(Access::RWInterleaved)
         .map_err(|e| format!("set_access: {e}"))?;
@@ -1570,10 +1595,10 @@ fn configure_alsa_hwparams(
 const RESERVED_OPEN_RETRIES: u32 = 40;
 
 #[cfg(target_os = "linux")]
-fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<alsa::PCM> {
+fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<Dac> {
     let mut retries = busy_retries;
     loop {
-        match alsa::PCM::new(device, alsa::Direction::Playback, false) {
+        match Dac::open(device) {
             Err(e) if e.errno() == libc::EBUSY && retries > 0 => {
                 retries -= 1;
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1596,7 +1621,7 @@ fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<alsa::PCM>
 fn spawn_alsa_writer(
     device: &str,
     initial_format: &PcmFormat,
-    app_handle: tauri::AppHandle,
+    app_handle: EventSink,
     tearing_down: Arc<AtomicBool>,
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
@@ -1641,10 +1666,10 @@ fn spawn_alsa_writer(
         }
     };
 
-    let supported_gst_formats = probe_supported_gst_formats(&pcm);
+    let supported_gst_formats = pcm.limit_formats(probe_supported_gst_formats(&pcm));
     log::debug!("[alsa-writer] DAC supported GStreamer formats: {:?}", supported_gst_formats);
 
-    let supported_rates = probe_supported_rates(&pcm);
+    let supported_rates = pcm.limit_rates(probe_supported_rates(&pcm));
     log::debug!("[alsa-writer] DAC supported rates: {:?}", supported_rates);
 
     // Adjust initial format to something the DAC actually supports.
@@ -1675,6 +1700,7 @@ fn spawn_alsa_writer(
 
     let requested_for_fallback = initial_format.clone();
     let initial_format = configure_alsa_hwparams(&pcm, &initial_format, bit_perfect)?;
+    pcm.configured(&initial_format);
     pcm.prepare().map_err(|e| format!("pcm.prepare: {e}"))?;
     current_sample_rate.store(initial_format.sample_rate, Ordering::Relaxed);
     let negotiated_fmt = initial_format.clone();
@@ -1737,7 +1763,7 @@ fn spawn_alsa_writer(
             /// then belong to no track, and `tearing_down` already belongs to
             /// the next one (it suppresses that track's `track-finished`).
             fn report_fault(
-                app: &tauri::AppHandle,
+                app: &EventSink,
                 tearing_down: &AtomicBool,
                 stop: &AtomicBool,
                 payload: serde_json::Value,
@@ -1767,7 +1793,7 @@ fn spawn_alsa_writer(
                 }
             }
 
-            fn write_bytes(pcm: &alsa::PCM, data: &[u8], fmt: &PcmFormat, fw: &AtomicU64, silence_buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
+            fn write_bytes(pcm: &Dac, data: &[u8], fmt: &PcmFormat, fw: &AtomicU64, silence_buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
                 let frame_size = fmt.channels as usize * fmt.bytes_per_sample as usize;
                 if frame_size == 0 { return Ok(()); }
                 let mut offset = 0;
@@ -1809,7 +1835,7 @@ fn spawn_alsa_writer(
                 Ok(())
             }
 
-            fn write_silence(pcm: &alsa::PCM, buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
+            fn write_silence(pcm: &Dac, buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
                 let result = {
                     let io = pcm.io_bytes();
                     io.writei(buf)
@@ -1891,10 +1917,11 @@ fn spawn_alsa_writer(
                 sr: &AtomicU32,
                 sbuf: &mut Vec<u8>,
                 bit_perfect: bool,
-            ) -> Result<(alsa::PCM, PcmFormat), String> {
-                let pcm = alsa::PCM::new(device, alsa::Direction::Playback, false)
+            ) -> Result<(Dac, PcmFormat), String> {
+                let pcm = Dac::open(device)
                     .map_err(|e| format!("Failed to reopen ALSA device: {e}"))?;
                 let negotiated = configure_alsa_hwparams(&pcm, fmt, bit_perfect)?;
+                pcm.configured(&negotiated);
                 pcm.prepare().map_err(|e| format!("pcm.prepare: {e}"))?;
                 sr.store(negotiated.sample_rate, Ordering::Relaxed);
                 let silence_frames = (negotiated.sample_rate as usize * 50) / 1000;
@@ -2304,7 +2331,7 @@ fn claim_end_of_track(eos: &AtomicBool, writer_gen: &AtomicU64, generation: u64)
 /// back paused (see `PlayUrl`).
 fn requeue_track(
     cmd_tx: &mpsc::Sender<AudioCommand>,
-    app_handle: &tauri::AppHandle,
+    app_handle: &EventSink,
     live: gst::glib::WeakRef<gst::Pipeline>,
     uri: String,
     position_secs: f32,
@@ -2497,6 +2524,14 @@ pub struct AudioPlayer {
 impl AudioPlayer {
     pub fn new(
         app_handle: tauri::AppHandle,
+        signal_path: Arc<SignalPathTracker>,
+        proxy_settings: crate::ProxySettings,
+    ) -> Self {
+        Self::with_events(EventSink::app(app_handle), signal_path, proxy_settings)
+    }
+
+    pub(crate) fn with_events(
+        app_handle: EventSink,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: crate::ProxySettings,
     ) -> Self {
@@ -5573,6 +5608,8 @@ mod proxy_source_tests {
 
     #[test]
     fn the_curl_source_is_promoted_only_while_credentials_are_in_use() {
+        // Every player start resets the rank.
+        let _turn = handoff::rig::one_rig_at_a_time();
         let _ = gst::init();
         let Some(curl) = gst::ElementFactory::find("curlhttpsrc") else {
             panic!("curlhttpsrc missing: it is a declared dependency of this app");
