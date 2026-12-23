@@ -18,12 +18,13 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
+    "lint:i18n": "eslint -c eslint.i18n.config.js --quiet src/",
     "lint:rust": "cd src-tauri && cargo clippy -- -D warnings",
     "fmt:rust": "cd src-tauri && cargo fmt",
     "fmt:rust:check": "cd src-tauri && cargo fmt --check",
     "knip": "knip",
     "test": "vitest run",
-    "check": "eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cd src-tauri && cargo clippy -- -D warnings && cargo fmt --check && cd .. && knip"
+    "check": "pnpm lint:i18n && eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cd src-tauri && cargo clippy -- -D warnings && cargo fmt --check && cd .. && knip"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
