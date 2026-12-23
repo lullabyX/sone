@@ -120,7 +120,7 @@
   },
   "tv": {
     "title": "TV",
-    "hint": "Vollbildansicht für Fernseher oder Medien-PC, bedienbar mit Pfeiltasten, Enter und Zurück oder einer Fernbedienung. Mit --tv startet SONE direkt darin."
+    "hint": "Vollbildansicht für Fernseher oder Medien-PC, bedienbar mit Pfeiltasten, Eingabetaste und Zurück oder einer Fernbedienung. Mit --tv startet SONE direkt darin."
   },
   "utilities": {
     "writeLogs": "Protokolle speichern",

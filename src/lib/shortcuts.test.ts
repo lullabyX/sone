@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
   migrateBindingsV1ToV2,
   fillMissingBindings,
@@ -7,8 +7,10 @@ import {
   ACTION_BY_ID,
   ACTION_REGISTRY,
   comboEquals,
+  formatCombo,
   type KeyCombo,
 } from "./shortcuts";
+import { loadLanguage } from "../i18n";
 
 const combo = (
   code: string,
@@ -41,6 +43,44 @@ const V1_PRISTINE = {
 };
 
 const migrate = (v1: unknown) => migrateBindingsV1ToV2(JSON.stringify(v1));
+
+describe("formatCombo", () => {
+  afterEach(() => loadLanguage("en"));
+
+  const all = { mod: true, shift: true, alt: true };
+
+  it("names keys as English keyboards do", () => {
+    expect(formatCombo(null)).toBe("—");
+    expect(formatCombo(combo("KeyR", all))).toBe("Ctrl + Alt + Shift + R");
+    expect(
+      ["Space", "Escape", "Enter", "Tab", "Backspace", "Delete", "Home", "End"]
+        .concat("PageUp", "PageDown", "ArrowUp", "Slash", "Digit0", "F5")
+        .map((code) => formatCombo(combo(code))),
+    ).toEqual(
+      [
+        "Space",
+        "Esc",
+        "Enter",
+        "Tab",
+        "Backspace",
+        "Del",
+        "Home",
+        "End",
+      ].concat("PgUp", "PgDn", "↑", "/", "0", "F5"),
+    );
+    expect(formatCombo(combo("Numpad5"))).toBe("Num5");
+  });
+
+  it("names keys as the language's own keyboards do", async () => {
+    await loadLanguage("de");
+    expect(formatCombo(combo("Delete", all))).toBe(
+      "Strg + Alt + Umschalt + Entf",
+    );
+    await loadLanguage("fr");
+    expect(formatCombo(combo("Escape"))).toBe("Échap");
+    expect(formatCombo(combo("KeyR", all))).toBe("Ctrl + Alt + Maj + R");
+  });
+});
 
 describe("migrateBindingsV1ToV2", () => {
   it("returns null when there is no v1 map", () => {

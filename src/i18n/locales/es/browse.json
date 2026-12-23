@@ -101,6 +101,19 @@
       "toggleShortcuts": "Mostrar atajos de teclado",
       "closeWindow": "Cerrar ventana",
       "quitApp": "Salir de SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Mayús",
+      "space": "Espacio",
+      "escape": "Esc",
+      "enter": "Enter",
+      "backspace": "Retroceso",
+      "delete": "Supr",
+      "home": "Inicio",
+      "end": "Fin",
+      "pageUp": "Re Pág",
+      "pageDown": "Av Pág"
     }
   },
   "about": {

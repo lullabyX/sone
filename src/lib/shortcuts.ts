@@ -1,5 +1,6 @@
 import type { ParseKeys } from "i18next";
 import { atomWithStorage } from "jotai/utils";
+import i18n, { type english } from "../i18n";
 
 export const ACTION_IDS = [
   "playPause",
@@ -392,21 +393,24 @@ export function keyFromEvent(e: KeyboardEvent): KeyCombo | null {
   };
 }
 
+const NAMED_KEYS: Record<string, keyof typeof english.browse.shortcuts.keys> = {
+  Space: "space",
+  Escape: "escape",
+  Enter: "enter",
+  Backspace: "backspace",
+  Delete: "delete",
+  Home: "home",
+  End: "end",
+  PageUp: "pageUp",
+  PageDown: "pageDown",
+};
+
 const CODE_DISPLAY: Record<string, string> = {
-  Space: "Space",
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
   ArrowRight: "→",
-  Escape: "Esc",
-  Enter: "Enter",
   Tab: "Tab",
-  Backspace: "Backspace",
-  Delete: "Del",
-  Home: "Home",
-  End: "End",
-  PageUp: "PgUp",
-  PageDown: "PgDn",
   Equal: "=",
   Minus: "-",
   Slash: "/",
@@ -421,6 +425,8 @@ const CODE_DISPLAY: Record<string, string> = {
 };
 
 function codeDisplay(code: string): string {
+  if (NAMED_KEYS[code])
+    return i18n.t(`browse:shortcuts.keys.${NAMED_KEYS[code]}`);
   if (CODE_DISPLAY[code]) return CODE_DISPLAY[code];
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
@@ -432,9 +438,9 @@ function codeDisplay(code: string): string {
 export function formatCombo(combo: KeyCombo | null): string {
   if (!combo) return "—";
   const parts: string[] = [];
-  if (combo.mod) parts.push("Ctrl");
+  if (combo.mod) parts.push(i18n.t("browse:shortcuts.keys.ctrl"));
   if (combo.alt) parts.push("Alt");
-  if (combo.shift) parts.push("Shift");
+  if (combo.shift) parts.push(i18n.t("browse:shortcuts.keys.shift"));
   parts.push(codeDisplay(combo.code));
   return parts.join(" + ");
 }

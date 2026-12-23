@@ -101,6 +101,19 @@
       "toggleShortcuts": "Mostrar atalhos de teclado",
       "closeWindow": "Fechar janela",
       "quitApp": "Encerrar o SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Shift",
+      "space": "Espaço",
+      "escape": "Esc",
+      "enter": "Enter",
+      "backspace": "Backspace",
+      "delete": "Del",
+      "home": "Home",
+      "end": "End",
+      "pageUp": "PgUp",
+      "pageDown": "PgDn"
     }
   },
   "about": {

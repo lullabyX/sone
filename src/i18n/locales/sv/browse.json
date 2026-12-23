@@ -101,6 +101,19 @@
       "toggleShortcuts": "Visa kortkommandon",
       "closeWindow": "Stäng fönstret",
       "quitApp": "Avsluta SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Skift",
+      "space": "Blanksteg",
+      "escape": "Esc",
+      "enter": "Retur",
+      "backspace": "Backsteg",
+      "delete": "Del",
+      "home": "Home",
+      "end": "End",
+      "pageUp": "PgUp",
+      "pageDown": "PgDn"
     }
   },
   "about": {
