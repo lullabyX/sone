@@ -45,8 +45,11 @@ export async function showLanguage(pref: LanguagePref): Promise<boolean> {
 /** For every window but the main one: shows the saved language, then whatever
  *  the main window changes to. */
 export async function followLanguage(): Promise<void> {
+  let showing: Promise<boolean> | undefined;
   await listen<LanguagePref>(LANGUAGE_CHANGED, ({ payload }) => {
-    void showLanguage(payload);
+    showing = showLanguage(payload);
   }).catch((err) => console.warn("Failed to follow the language:", err));
-  await showLanguage(readLanguagePref());
+  // What the main window said is newer than what was saved.
+  showing ??= showLanguage(readLanguagePref());
+  await showing;
 }
