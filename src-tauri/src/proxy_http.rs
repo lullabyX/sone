@@ -220,11 +220,8 @@ impl ProxiedHttp {
     /// Direct, whatever proxy the developer's shell exports.
     #[cfg(test)]
     pub(crate) fn unproxied() -> Self {
-        Self::wrap(build_client_with(
-            &ProxyPlan::Direct,
-            &HostCaps::assume_all_present(),
-            CapturedProxies::default,
-        ))
+        let client = reqwest::Client::builder().no_proxy().build();
+        Self::wrap(client.map_err(|e| BlockReason::new(e.to_string())))
     }
 
     /// A cell that can never hand out a client. Used where the settings do not
@@ -670,13 +667,9 @@ mod tests {
     /// captured environment, and a machine with `http_proxy` set would send
     /// these loopback requests somewhere else entirely.
     fn direct_cell() -> (ProxiedHttp, reqwest::Client) {
-        let c = build_client_with(
-            &ProxyPlan::Direct,
-            &HostCaps::assume_all_present(),
-            CapturedProxies::default,
-        )
-        .unwrap();
-        (ProxiedHttp::wrap(Ok(c.clone())), c)
+        let cell = ProxiedHttp::unproxied();
+        let c = cell.client().unwrap();
+        (cell, c)
     }
 
     /// One connection, one 404, then gone. Enough to prove an origin answered.
