@@ -77,6 +77,7 @@ import {
 import { themeAtom } from "../atoms/theme";
 import { tvModeAtom, tvVolumeOnTvAtom } from "../atoms/tv";
 import { TV_VOLUME_STEP } from "./tv/tvKeys";
+import { receiveEqStateAtom } from "../atoms/equalizer";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
 import { privateSessionAtom } from "../atoms/session";
 import {
@@ -85,6 +86,7 @@ import {
   recreateThemeFile,
 } from "../lib/themeFile";
 import type { ThemeFile } from "../lib/theme";
+import { eqGetState, type EqState } from "../api/equalizer";
 
 // Stable action callbacks (no atom subscriptions)
 import {
@@ -1102,6 +1104,22 @@ export function AppInitializer() {
       .catch(() => {});
     return () => {
       unlisten.then((fn) => fn());
+    };
+  }, [store]);
+
+  // ================================================================
+  //  EQUALIZER
+  // ================================================================
+  useEffect(() => {
+    const receive = (state: EqState) => store.set(receiveEqStateAtom, state);
+    const unlisten = listen<EqState>("eq-changed", (e) => receive(e.payload));
+    // Asked for once it listens, so that no change is missed in between.
+    void unlisten
+      .then(() => eqGetState(false))
+      .then(receive)
+      .catch(() => {});
+    return () => {
+      void unlisten.then((fn) => fn());
     };
   }, [store]);
 

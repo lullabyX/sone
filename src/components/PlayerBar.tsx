@@ -41,6 +41,7 @@ import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useVideoPlayback } from "../hooks/useVideoPlayback";
 import { useProgressScrub } from "../hooks/useProgressScrub";
 import { videoElementRef } from "../lib/videoElement";
+import { playerExtrasRef } from "../lib/containerColumns";
 import { useFavorites } from "../hooks/useFavorites";
 import { useDrawer } from "../hooks/useDrawer";
 import { useNavigation } from "../hooks/useNavigation";
@@ -49,6 +50,7 @@ import { TrackArtists } from "./TrackArtists";
 import QualityBadge from "./QualityBadge";
 import SignalPathPanel from "./SignalPathPanel";
 import VolumeSlider from "./VolumeSlider";
+import EqButton from "./equalizer/EqButton";
 import TrackContextMenu from "./TrackContextMenu";
 import PlaySourceText from "./PlaySourceText";
 
@@ -774,8 +776,16 @@ export default function PlayerBar() {
       <TransportControls />
 
       {/* Right: Volume & Extras */}
-      <div className="flex items-center justify-end gap-4 w-[30%] min-w-[180px]">
-        <QualityBadge onClick={() => setSignalPathOpen(true)} />
+      {/* Wide enough for all of it, as long as the other two groups keep their
+          180 and 228px. Only the volume slider shrinks. */}
+      <div
+        ref={playerExtrasRef}
+        className="group/extras flex items-center justify-end gap-[clamp(4px,calc((100%-244px)/8),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),308px)]"
+      >
+        <div className="shrink-0 empty:hidden group-data-tight/extras:w-min">
+          <QualityBadge onClick={() => setSignalPathOpen(true)} />
+        </div>
+        <EqButton />
         <DrawerButtons />
         <MiniPlayerButton />
         <MaximizeButton />

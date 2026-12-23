@@ -47,6 +47,9 @@
     "unmute": "Slå på ljudet",
     "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge"
   },
+  "equalizer": {
+    "title": "Equalizer"
+  },
   "video": {
     "play": "Spela videon",
     "expand": "Förstora videon",

@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import type { EqState } from "../../api/equalizer";
+import {
+  eqStateAtom,
+  eqWindowAtom,
+  type EqWindow,
+} from "../../atoms/equalizer";
+import { isPlayingAtom } from "../../atoms/playback";
+import { loadLanguage } from "../../i18n";
+import EqButton from "./EqButton";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(async () => {
+  cleanup();
+  vi.useRealTimers();
+  await loadLanguage("en");
+});
+
+const ON = { changing: true, quieterDb: 5 };
+/** Between two songs, and when nothing plays. */
+const SILENT = { changing: false, quieterDb: 5 };
+const OFF = { changing: false, quieterDb: 0 };
+
+function setup(state: Partial<EqState> | null = null, isPlaying = false) {
+  const store = createStore();
+  store.set(eqStateAtom, state as EqState | null);
+  store.set(isPlayingAtom, isPlaying);
+  render(
+    <Provider store={store}>
+      <EqButton />
+    </Provider>,
+  );
+  return {
+    store,
+    becomes: (next: Partial<EqState>) =>
+      act(() => store.set(eqStateAtom, next as EqState)),
+  };
+}
+
+const button = () => screen.getByRole("button", { name: "Equalizer" });
+const isLit = () => button().classList.contains("text-th-accent");
+
+it("is named and has a tooltip", async () => {
+  setup();
+  expect(button().title).toBe("Equalizer");
+  await act(() => loadLanguage("fr"));
+  expect(screen.getByRole("button", { name: "Égaliseur" })).toBeTruthy();
+});
+
+it("opens the panel", () => {
+  const { store } = setup();
+  expect(button().getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button());
+  expect(store.get(eqWindowAtom)).toBe("panel");
+});
+
+it.each<EqWindow>(["panel", "editor"])("closes everything from the %s", (w) => {
+  const { store } = setup();
+  act(() => store.set(eqWindowAtom, w));
+  expect(button().getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(button());
+  expect(store.get(eqWindowAtom)).toBe("closed");
+});
+
+describe("accent", () => {
+  it("shows only while the sound is changed", () => {
+    const { becomes, store } = setup();
+    expect(isLit()).toBe(false);
+    becomes(SILENT);
+    expect(isLit()).toBe(false);
+    act(() => store.set(eqWindowAtom, "panel"));
+    expect(isLit()).toBe(false);
+    becomes(ON);
+    expect(isLit()).toBe(true);
+  });
+
+  it("goes at once when the equalizer is switched off", () => {
+    const { becomes } = setup(ON, true);
+    becomes(OFF);
+    expect(isLit()).toBe(false);
+  });
+
+  it("stays while the next song loads, however long that takes", () => {
+    const { becomes } = setup(ON, true);
+    becomes(SILENT);
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(isLit()).toBe(true);
+    becomes(ON);
+    expect(isLit()).toBe(true);
+  });
+
+  it("stays when a paused song is skipped", () => {
+    const { becomes } = setup(ON, false);
+    becomes(SILENT);
+    act(() => vi.advanceTimersByTime(500));
+    expect(isLit()).toBe(true);
+    becomes(ON);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(isLit()).toBe(true);
+  });
+
+  it("goes soon after the music has stopped", () => {
+    const { becomes, store } = setup(ON, true);
+    act(() => store.set(isPlayingAtom, false));
+    becomes(SILENT);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(isLit()).toBe(false);
+  });
+});

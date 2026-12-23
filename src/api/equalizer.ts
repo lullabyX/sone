@@ -1,0 +1,146 @@
+import { invoke } from "@tauri-apps/api/core";
+import i18n from "../i18n";
+
+export type Shape = "peak" | "lowShelf" | "highShelf";
+
+export interface Band {
+  shape: Shape;
+  freq: number;
+  gain: number;
+  q: number;
+}
+
+/** Gains in dB of the five dots, from Deep to Air. */
+export type Taste = [number, number, number, number, number];
+
+export interface Credit {
+  maker: string;
+  measuredBy: string | null;
+  link: string | null;
+  viaOpra: boolean;
+}
+
+export interface Preset {
+  id: string;
+  kind: "headphones" | "own";
+  /** Empty when nobody named it; `unnamed` then says which name to show. */
+  name: string;
+  unnamed: "myPreset" | "customCorrection" | null;
+  version: string | null;
+  credit: Credit | null;
+  basedOn: string | null;
+  bands: Band[];
+  /** What "Undo all edits" returns to; empty when started from nothing. */
+  original: Band[];
+  taste: Taste | null;
+  /** Only being tried in "Other versions". */
+  trial: boolean;
+}
+
+interface OutputId {
+  key: string;
+  /** Empty for the key "default". */
+  name: string;
+}
+
+export interface OutputView extends OutputId {
+  /** Empty while the output isn't known; nothing can be changed then. */
+  key: string;
+  on: boolean;
+  taste: Taste;
+  tasteMoved: boolean;
+  preset: string | null;
+  alsoUsedOn: OutputId[];
+}
+
+export interface EqState {
+  /** Counts the states: the highest one is the newest. */
+  rev: number;
+  status: "ready" | "bitPerfect" | "afterTrack";
+  current: OutputView;
+  /** An exclusive output waiting for the next track. */
+  next: OutputView | null;
+  presets: Preset[];
+  /** The sound playing now is changed by the equalizer. */
+  changing: boolean;
+  /** Above 0 whenever the equalizer is on and not flat, also when nothing plays. */
+  quieterDb: number;
+  canHold: boolean;
+  delayMs: number;
+  canTellOutputs: boolean;
+  sharedPorts: boolean;
+}
+
+export interface Version {
+  id: string;
+  label: string;
+  credit: Credit;
+  reduced: boolean;
+}
+
+/** The strings are ids of versions. */
+export type Choice =
+  | { use: string }
+  | { ask: { options: Version[]; notSure: string } };
+
+export interface ModelHit {
+  id: string;
+  name: string;
+}
+
+export interface FoundModel {
+  model: ModelHit & { versions: Version[] };
+  choice: Choice;
+}
+
+export type UndoToken = number;
+export type Toggled = "on" | "off" | "bitPerfect";
+
+/** `watch` starts following the output, so only for when someone looks. */
+export const eqGetState = (watch: boolean) =>
+  invoke<EqState>("eq_get_state", { watch });
+export const eqSetOn = (output: string, on: boolean) =>
+  invoke<void>("eq_set_on", { output, on });
+export const eqSetTaste = (output: string, taste: Taste) =>
+  invoke<void>("eq_set_taste", { output, taste });
+export const eqResetTaste = (output: string) =>
+  invoke<UndoToken>("eq_reset_taste", { output });
+export const eqHold = (output: string, on: boolean) =>
+  invoke<void>("eq_hold", { output, on });
+export const eqUsePreset = (output: string, id: string | null) =>
+  invoke<UndoToken>("eq_use_preset", { output, id });
+export const eqLoadLists = () =>
+  invoke<{ incomplete: boolean }>("eq_load_lists");
+export const eqSearch = (query: string) =>
+  invoke<ModelHit[]>("eq_search", { query });
+export const eqModel = (modelId: string) =>
+  invoke<FoundModel>("eq_model", { modelId });
+export const eqPick = (output: string, versionId: string, trial: boolean) =>
+  invoke<boolean>("eq_pick", { output, versionId, trial });
+export const eqEndTrial = () => invoke<void>("eq_end_trial");
+export const eqPaste = (output: string, name: string, text: string) =>
+  invoke<void>("eq_paste", { output, name, text });
+export const eqSaveOwn = (output: string, name: string) =>
+  invoke<void>("eq_save_own", { output, name });
+export const eqUpdateOwn = (output: string) =>
+  invoke<void>("eq_update_own", { output });
+export const eqEditBands = (output: string, bands: Band[]) =>
+  invoke<void>("eq_edit_bands", { output, bands });
+export const eqUndoEdits = (id: string) =>
+  invoke<UndoToken>("eq_undo_edits", { id });
+export const eqRename = (id: string, name: string) =>
+  invoke<void>("eq_rename", { id, name });
+export const eqRemove = (id: string) => invoke<UndoToken>("eq_remove", { id });
+export const eqUndo = (token: UndoToken) =>
+  invoke<boolean>("eq_undo", { token });
+export const eqToggle = () => invoke<Toggled>("eq_toggle");
+
+/** The text for a failed command. Tauri's own errors are plain English
+ *  strings, so they get the general one. */
+export function eqErrorText(err: unknown): string {
+  const { kind, ...details } = (err ?? {}) as { kind?: unknown };
+  const key = `errors:equalizer.${String(kind)}`;
+  return typeof kind === "string" && i18n.exists(key, { returnObjects: false })
+    ? i18n.t(key as "errors:unexpected", details)
+    : i18n.t("errors:unexpected");
+}

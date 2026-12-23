@@ -47,6 +47,9 @@
     "unmute": "Riattiva audio",
     "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect"
   },
+  "equalizer": {
+    "title": "Equalizzatore"
+  },
   "video": {
     "play": "Riproduci video",
     "expand": "Ingrandisci video",

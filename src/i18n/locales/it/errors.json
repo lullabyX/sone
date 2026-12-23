@@ -2,6 +2,20 @@
   "unexpected": "Si è verificato un errore imprevisto",
   "proxyRefused": "Il proxy ha rifiutato la richiesta",
   "rateLimited": "Troppe richieste: nuovo tentativo tra {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE non riesce a capire quale uscita è in uso",
+    "unknownModel": "Queste cuffie non sono più nell’elenco. Cerca di nuovo.",
+    "unknownPreset": "Questo preset non esiste più",
+    "notOwn": "Solo i tuoi preset si possono modificare così",
+    "noOriginal": "Questo preset non ha una versione precedente",
+    "tooManyBands": "Un preset può avere al massimo {{max}} regolazioni",
+    "bandOutOfRange": "Una regolazione è fuori dall’intervallo consentito",
+    "nothingToRead": "Nessuna regolazione trovata in questo testo",
+    "textTooLong": "Questo testo è troppo lungo",
+    "unreadableLine": "Impossibile leggere la riga {{line}}: {{text}}",
+    "listsUnavailable": "Impossibile caricare l’elenco delle cuffie",
+    "presetUnavailable": "Impossibile scaricare questo preset. Il suono resta com’è."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Questo brano è a 32 bit, ma il DAC non supporta i 32 bit: disattiva la modalità bit-perfect per riprodurlo",

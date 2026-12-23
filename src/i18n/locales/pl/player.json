@@ -47,6 +47,9 @@
     "unmute": "Wyłącz wyciszenie",
     "disabledBitPerfect": "Regulacja głośności nie działa w trybie bit-perfect"
   },
+  "equalizer": {
+    "title": "Korektor"
+  },
   "video": {
     "play": "Odtwórz wideo",
     "expand": "Powiększ wideo",

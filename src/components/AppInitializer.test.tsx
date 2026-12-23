@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 const handlers = vi.hoisted(
   () => ({}) as Record<string, (e: { payload: unknown }) => void>,
@@ -50,6 +51,7 @@ import {
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
+import { eqStateAtom } from "../atoms/equalizer";
 import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
@@ -460,4 +462,60 @@ it("keeps what a radio is based on when the queue is saved and restored", async 
   const after = await start();
   expect(after.get(playbackSourceAtom)).toEqual(radio);
   expect(after.get(contextSourceAtom)).toEqual(radio);
+});
+
+describe("equalizer state", () => {
+  const start = async (answer: () => Promise<unknown>) => {
+    const asked = vi.fn();
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd !== "eq_get_state") return Promise.resolve(undefined);
+      asked(args, "eq-changed" in handlers);
+      return answer();
+    });
+    delete handlers["eq-changed"];
+    const store = createStore();
+    const { unmount } = render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    const receives = (state: object) =>
+      act(() => handlers["eq-changed"]({ payload: state }));
+    return { store, asked, receives, unmount };
+  };
+
+  it("is asked for once it listens, without following the output", async () => {
+    const first = { rev: 4 };
+    const { store, asked } = await start(() => Promise.resolve(first));
+    expect(asked.mock.calls).toEqual([[{ watch: false }, true]]);
+    expect(store.get(eqStateAtom)).toBe(first);
+  });
+
+  it("is the newest one, whatever order they come in", async () => {
+    let answer = (_: unknown) => {};
+    const { store, receives } = await start(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    receives({ rev: 6 });
+    await act(async () => answer({ rev: 5 }));
+    expect(store.get(eqStateAtom)?.rev).toBe(6);
+    receives({ rev: 8 });
+    receives({ rev: 7 });
+    expect(store.get(eqStateAtom)?.rev).toBe(8);
+  });
+
+  it("stops listening when it goes", async () => {
+    const stop = vi.fn();
+    vi.mocked(listen).mockImplementation((name, cb) => {
+      handlers[name] = cb as (e: { payload: unknown }) => void;
+      return Promise.resolve(name === "eq-changed" ? stop : () => {});
+    });
+    const { unmount } = await start(() => Promise.resolve({ rev: 1 }));
+    unmount();
+    await act(async () => {});
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
 });

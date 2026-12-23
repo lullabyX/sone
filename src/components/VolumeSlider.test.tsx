@@ -114,6 +114,10 @@ it("names its slider", () => {
   expect(screen.getByRole("slider", { name: "Volume" })).toBeTruthy();
 });
 
+it("keeps enough width to be used", () => {
+  expect(setup().el.classList).toContain("min-w-[72px]");
+});
+
 describe("VolumeSlider mute button", () => {
   it("unmutes to the level from before mute", () => {
     const { store } = setup({ volume: 0.6 });
