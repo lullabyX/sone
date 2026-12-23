@@ -3,6 +3,7 @@ import i18n, { type english } from "../../i18n";
 import {
   formatFixed,
   formatKhz,
+  formatPercent,
   formatUpperCase,
 } from "../../lib/localeFormat";
 import type { StreamInfo, Track } from "../../types";
@@ -342,7 +343,7 @@ export function buildSignalFlow(
     cable2Alterations.push({
       state: "altered",
       label: changeLabel("volume"),
-      detail: `${amplitudeToSliderPercent(userVol)}% (${gainFactorToDb(userVol)})`,
+      detail: `${formatPercent(amplitudeToSliderPercent(userVol))} (${gainFactorToDb(userVol)})`,
       reason: i18n.t("player:signalPath.reason.volume"),
     });
   }
@@ -383,7 +384,7 @@ export function buildSignalFlow(
     cable2Alterations.push({
       state: "altered",
       label: changeLabel("osVolume"),
-      detail: `${sp!.osMixer!.sinkVolumePercent}% (${gainFactorToDb(sp!.osMixer!.sinkVolume)})`,
+      detail: `${formatPercent(sp!.osMixer!.sinkVolumePercent)} (${gainFactorToDb(sp!.osMixer!.sinkVolume)})`,
       reason: i18n.t("player:signalPath.reason.osVolume", {
         server: sp!.osMixer!.server,
       }),

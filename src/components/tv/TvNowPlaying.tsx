@@ -72,7 +72,7 @@ import { useTrackCredits } from "../../hooks/useTrackCredits";
 import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
-import { formatDate, formatKhz } from "../../lib/localeFormat";
+import { formatDate, formatKhz, formatPercent } from "../../lib/localeFormat";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -214,8 +214,8 @@ function VolumeControl() {
           style={{ width: `${pct}%` }}
         />
       </span>
-      <span className="w-[2.2rem] text-right text-[0.75rem] text-th-text-secondary tabular-nums">
-        {pct}%
+      <span className="min-w-[2.2rem] whitespace-nowrap text-right text-[0.75rem] text-th-text-secondary tabular-nums">
+        {formatPercent(pct)}
       </span>
     </div>
   );

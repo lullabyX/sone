@@ -269,7 +269,8 @@
     "current": "Skärmmarginal: {{margin}}",
     "currentOff": "Skärmmarginal: Av",
     "instructions": "Flytta pilarna tills spetsarna nuddar skärmens kanter.",
-    "sides": "Sidor {{x}} % · Över- och underkant {{y}} %",
+    "sides": "Sidor {{x, number}} % · Över- och underkant {{y, number}} %",
+    "amount": "{{value, number}} %",
     "arrowKeys": "← → smalare / bredare · ↑ ↓ högre / lägre",
     "saveOrCancel": "<key>OK</key> för att spara · <key>Tillbaka</key> för att avbryta"
   },

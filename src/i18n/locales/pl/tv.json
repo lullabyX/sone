@@ -289,7 +289,8 @@
     "current": "Margines ekranu: {{margin}}",
     "currentOff": "Margines ekranu: brak",
     "instructions": "Przesuwaj strzałki, aż ich czubki dotkną krawędzi ekranu.",
-    "sides": "Boki {{x}}% · Góra i dół {{y}}%",
+    "sides": "Boki {{x, number}}% · Góra i dół {{y, number}}%",
+    "amount": "{{value, number}}%",
     "arrowKeys": "← → węższy / szerszy · ↑ ↓ wyższy / niższy",
     "saveOrCancel": "<key>OK</key> zapisuje · <key>Wstecz</key> anuluje"
   },

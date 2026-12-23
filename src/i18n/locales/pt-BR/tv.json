@@ -279,7 +279,8 @@
     "current": "Margem da tela: {{margin}}",
     "currentOff": "Margem da tela: nenhuma",
     "instructions": "Mova as setas até as pontas encostarem nas bordas da tela.",
-    "sides": "Laterais {{x}}% · Em cima e embaixo {{y}}%",
+    "sides": "Laterais {{x, number}}% · Em cima e embaixo {{y, number}}%",
+    "amount": "{{value, number}}%",
     "arrowKeys": "← → mais estreita / mais larga · ↑ ↓ mais alta / mais baixa",
     "saveOrCancel": "<key>OK</key> para salvar · <key>Voltar</key> para cancelar"
   },

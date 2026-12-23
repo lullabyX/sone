@@ -279,7 +279,8 @@
     "current": "Marge de l’écran : {{margin}}",
     "currentOff": "Marge de l’écran : aucune",
     "instructions": "Déplacez les flèches jusqu’à ce que leurs pointes touchent les bords de l’écran.",
-    "sides": "Côtés {{x}} % · Haut et bas {{y}} %",
+    "sides": "Côtés {{x, number}} % · Haut et bas {{y, number}} %",
+    "amount": "{{value, number}} %",
     "arrowKeys": "Image : ← → moins large / plus large · ↑ ↓ plus haute / moins haute",
     "saveOrCancel": "<key>OK</key> pour enregistrer · <key>Retour</key> pour annuler"
   },

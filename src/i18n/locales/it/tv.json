@@ -279,7 +279,8 @@
     "current": "Margine dello schermo: {{margin}}",
     "currentOff": "Margine dello schermo: Nessuno",
     "instructions": "Sposta le frecce finché le punte non toccano i bordi dello schermo.",
-    "sides": "Lati {{x}}% · Sopra e sotto {{y}}%",
+    "sides": "Lati {{x, number}}% · Sopra e sotto {{y, number}}%",
+    "amount": "{{value, number}}%",
     "arrowKeys": "← → immagine più stretta / più larga · ↑ ↓ più alta / più bassa",
     "saveOrCancel": "<key>OK</key> per salvare · <key>Indietro</key> per annullare"
   },

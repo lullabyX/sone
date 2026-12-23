@@ -29,6 +29,10 @@ export const formatFixed = (n: number, digits: number): string =>
     useGrouping: false,
   });
 
+/** 50 → "50%", "50 %" */
+export const formatPercent = (n: number): string =>
+  (n / 100).toLocaleString(locale, { style: "percent" });
+
 /** A sample rate in kHz, without the unit: "48", "44,1". */
 export const formatKhz = (hz: number): string =>
   formatFixed(hz / 1000, hz % 1000 === 0 ? 0 : 1);

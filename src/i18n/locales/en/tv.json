@@ -269,7 +269,8 @@
     "current": "Screen margin: {{margin}}",
     "currentOff": "Screen margin: Off",
     "instructions": "Move the arrows until their tips touch the edges of your screen.",
-    "sides": "Sides {{x}} % · Top and bottom {{y}} %",
+    "sides": "Sides {{x, number}} % · Top and bottom {{y, number}} %",
+    "amount": "{{value, number}} %",
     "arrowKeys": "← → narrower / wider · ↑ ↓ taller / shorter",
     "saveOrCancel": "<key>OK</key> to save · <key>Back</key> to cancel"
   },

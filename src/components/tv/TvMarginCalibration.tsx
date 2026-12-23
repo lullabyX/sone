@@ -27,12 +27,14 @@ const clamp = (v: number) =>
 
 const isOff = ({ x, y }: TvOverscan) => x === 0 && y === 0;
 
+const amount = (value: number) => i18n.t("tv:screenMargin.amount", { value });
+
 export const formatTvOverscan = ({ x, y }: TvOverscan) =>
   isOff({ x, y })
     ? i18n.t("tv:screenMargin.off")
     : x === y
-      ? `${x} %`
-      : `${x} % × ${y} %`;
+      ? amount(x)
+      : `${amount(x)} × ${amount(y)}`;
 
 const CORNERS = [
   { Icon: ArrowUpLeft, at: "top-0 left-0" },
