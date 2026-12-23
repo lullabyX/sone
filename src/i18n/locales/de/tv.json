@@ -96,6 +96,14 @@
     "actionsKey": "Aktionen",
     "doneKey": "fertig"
   },
+  "carry": {
+    "moveToSpot": "An eine Stelle verschieben…",
+    "moving_one": "{{count}} Titel wird verschoben",
+    "moving_other": "{{count}} Titel werden verschoben",
+    "moveKey": "verschieben",
+    "dropKey": "hier ablegen",
+    "cancelKey": "abbrechen"
+  },
   "link": {
     "title": "Link",
     "scanToOpen": "Scanne den Code mit dem Handy, um den Link zu öffnen",

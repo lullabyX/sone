@@ -100,6 +100,15 @@
     "actionsKey": "ações",
     "doneKey": "concluir"
   },
+  "carry": {
+    "moveToSpot": "Mover para outra posição…",
+    "moving_one": "Movendo {{count}} música",
+    "moving_many": "Movendo {{count}} de músicas",
+    "moving_other": "Movendo {{count}} músicas",
+    "moveKey": "mover",
+    "dropKey": "soltar aqui",
+    "cancelKey": "cancelar"
+  },
   "link": {
     "title": "Link",
     "scanToOpen": "Escaneie com o celular para abrir este link",

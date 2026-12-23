@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { dragCardTransform } from "../hooks/useRowDrag";
 
 /** The "N songs" card that follows the pointer during a row drag. */
@@ -16,6 +17,7 @@ export default function DragCard({
   count: number;
   title: string;
 }) {
+  const { t } = useTranslation("menus");
   return createPortal(
     <div
       ref={ref}
@@ -28,8 +30,12 @@ export default function DragCard({
         <span className="truncate">{title}</span>
       ) : (
         <span>
-          <span className="text-th-accent tabular-nums">{count}</span>
-          {" songs"}
+          <Trans
+            t={t}
+            i18nKey="reorder.dragCount"
+            count={count}
+            components={{ n: <span className="text-th-accent tabular-nums" /> }}
+          />
         </span>
       )}
     </div>,

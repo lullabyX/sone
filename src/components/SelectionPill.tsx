@@ -163,7 +163,7 @@ function Pill() {
   if (reorder)
     buttons.push({
       id: "move",
-      label: "Move",
+      label: t("reorder.move"),
       icon: <ArrowUpDown size={16} />,
       onClick: () => setMoveOpen((o) => !o),
       buttonRef: moveBtnRef,
@@ -192,20 +192,20 @@ function Pill() {
   const moveItems: MenuEntry[] = reorder
     ? [
         {
-          label: "Move to top",
+          label: t("reorder.moveToTop"),
           icon: <ArrowUpToLine size={16} />,
           run: () => void reorder.moveToTop(selection.selectedTracks()),
           disabled: !reorder.enabled,
           title: reorder.blockedReason ?? undefined,
         },
         {
-          label: "Move to bottom",
+          label: t("reorder.moveToBottom"),
           icon: <ArrowDownToLine size={16} />,
           run: () => void reorder.moveToBottom(selection.selectedTracks()),
           disabled: !reorder.enabled,
           title: reorder.blockedReason ?? undefined,
         },
-        { hint: MOVE_HINT },
+        { hint: t("reorder.nudgeHint") },
       ]
     : [];
 
@@ -392,8 +392,6 @@ function PillButton({
     </button>
   );
 }
-
-const MOVE_HINT = "Alt+↑ / Alt+↓ moves one step";
 
 type MenuEntry =
   | {

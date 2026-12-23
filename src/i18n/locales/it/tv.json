@@ -100,6 +100,15 @@
     "actionsKey": "azioni",
     "doneKey": "fine"
   },
+  "carry": {
+    "moveToSpot": "Sposta in un altro punto…",
+    "moving_one": "Spostamento di {{count}} brano",
+    "moving_many": "Spostamento di {{count}} di brani",
+    "moving_other": "Spostamento di {{count}} brani",
+    "moveKey": "sposta",
+    "dropKey": "rilascia qui",
+    "cancelKey": "annulla"
+  },
   "link": {
     "title": "Link",
     "scanToOpen": "Scansiona con il telefono per aprire il link",

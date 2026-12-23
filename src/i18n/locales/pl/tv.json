@@ -104,6 +104,16 @@
     "actionsKey": "opcje",
     "doneKey": "gotowe"
   },
+  "carry": {
+    "moveToSpot": "Przenieś w inne miejsce…",
+    "moving_one": "Przenoszenie: {{count}} utwór",
+    "moving_few": "Przenoszenie: {{count}} utwory",
+    "moving_many": "Przenoszenie: {{count}} utworów",
+    "moving_other": "Przenoszenie: {{count}} utworu",
+    "moveKey": "przesuń",
+    "dropKey": "upuść tutaj",
+    "cancelKey": "anuluj"
+  },
   "link": {
     "title": "Link",
     "scanToOpen": "Zeskanuj telefonem, aby otworzyć ten link",

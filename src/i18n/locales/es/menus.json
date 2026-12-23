@@ -222,6 +222,26 @@
     "undoFailed": "No se pudieron restaurar las canciones en “{{playlist}}”",
     "undoFailedUnnamed": "No se pudieron restaurar las canciones en la playlist"
   },
+  "reorder": {
+    "move": "Mover",
+    "moveToTop": "Mover al principio",
+    "moveToBottom": "Mover al final",
+    "nudgeHint": "Alt+↑ / Alt+↓ mueve un lugar",
+    "onlyCustomOrder": "Solo en orden personalizado",
+    "customOrder": "Orden personalizado · arrastrar para reordenar",
+    "sortedBy": "Orden: {{sort}}",
+    "backToCustom": "Volver al orden personalizado",
+    "sortedSwitch": "Orden: {{sort}}. Para reordenar, hay que volver al orden personalizado",
+    "dragCount_one": "<n>{{count, number}}</n> canción",
+    "dragCount_many": "<n>{{count, number}}</n> de canciones",
+    "dragCount_other": "<n>{{count, number}}</n> canciones",
+    "moved_one": "Se movió {{count}} canción",
+    "moved_many": "Se movieron {{count}} de canciones",
+    "moved_other": "Se movieron {{count}} canciones",
+    "moveFailed_one": "No se pudo mover {{count}} canción",
+    "moveFailed_many": "No se pudieron mover {{count}} de canciones",
+    "moveFailed_other": "No se pudieron mover {{count}} canciones"
+  },
   "playback": {
     "playFailed": "No se pudo reproducir",
     "nothingPlayable": "No hay canciones que se puedan reproducir",

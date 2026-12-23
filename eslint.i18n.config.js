@@ -89,6 +89,7 @@ const DEVELOPER_ERRORS = [
   "The rest of (Loved Tracks|the playlist) didn't load",
   "image load failed|empty image|no 2d (canvas )?context",
   "failed to load image for cropping|canvas\\.toBlob failed|failed to read blob",
+  "page changed|cannot move entries before one of themselves", // playlist moves
 ].join("|");
 
 // Saved with the queue, like the play source's name.
