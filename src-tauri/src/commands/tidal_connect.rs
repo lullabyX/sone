@@ -101,6 +101,12 @@ pub async fn tidal_connect_select_device(
                             duration_secs: rs.duration_ms / 1000.0,
                         };
                         use tauri::Emitter;
+                        log::info!(
+                            "[select] receiver-owned playback adopted from WS notifications: {} playing {} at {:.0}s (no httpapi needed)",
+                            dev.name,
+                            if payload.title.is_empty() { "(untitled media)" } else { &payload.title },
+                            payload.position_secs
+                        );
                         let _ = app.emit("tidal-connect:receiver-now-playing", &payload);
                         adopted = true;
                         break;

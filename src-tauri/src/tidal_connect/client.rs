@@ -940,6 +940,17 @@ impl TidalConnectClient {
         let mut frame = payload;
         frame["command"] = json!("loadCloudQueue");
         let current_media_info = frame.get("currentMediaInfo").cloned();
+        // Optimistic media bookkeeping BEFORE dispatch: while a previous
+        // cloud cast is still loaded, the receiver's load-time
+        // notifyMediaChanged can race ahead of this command's response, and
+        // comparing against the NEW media makes that report a no-op instead
+        // of a spurious queue advance.
+        if let Some(media) = &current_media_info {
+            let lock = self.session.read().await;
+            if let Some(session) = lock.as_ref() {
+                *session.current_media.write().await = Some(media.clone());
+            }
+        }
         self.request(frame, "loadCloudQueue", Duration::from_secs(10))
             .await?;
         let lock = self.session.read().await;
