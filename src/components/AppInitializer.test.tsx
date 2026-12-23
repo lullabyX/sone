@@ -53,6 +53,7 @@ import { proxySettingsAtom } from "../atoms/proxy";
 import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
+import { setFormatLocale } from "../lib/localeFormat";
 
 afterEach(() => {
   cleanup();
@@ -79,6 +80,27 @@ it("MPRIS SetFullscreen opens the maximized player and the state is reported bac
   expect(invoke).toHaveBeenLastCalledWith("update_mpris_fullscreen", {
     fullscreen: true,
   });
+});
+
+it("writes the rates of a resampled track the way the language does", async () => {
+  render(
+    <Provider store={createStore()}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  const resample = () =>
+    act(() =>
+      handlers["audio-resampled"]({ payload: { from: 44100, to: 48000 } }),
+    );
+  resample();
+  expect(screen.getByText(/44\.1kHz.*48kHz/)).toBeTruthy();
+  setFormatLocale("de", []);
+  resample();
+  setFormatLocale("en", []);
+  expect(screen.getByText(/44,1kHz.*48kHz/)).toBeTruthy();
 });
 
 it("keeps the update check's answer for TV Settings", async () => {

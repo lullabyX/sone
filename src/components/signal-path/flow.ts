@@ -1,6 +1,10 @@
 import type { SignalPath } from "../../atoms/playback";
 import i18n, { type english } from "../../i18n";
-import { formatUpperCase } from "../../lib/localeFormat";
+import {
+  formatFixed,
+  formatKhz,
+  formatUpperCase,
+} from "../../lib/localeFormat";
 import type { StreamInfo, Track } from "../../types";
 import {
   amplitudeToSliderPercent,
@@ -48,9 +52,7 @@ const channelCount = (channels: number): string =>
   i18n.t("player:signalPath.node.channels", { channels });
 
 function shortRate(hz: number | null | undefined): string {
-  if (!hz) return "—";
-  if (hz % 1000 === 0) return `${hz / 1000}k`;
-  return `${(hz / 1000).toFixed(1)}k`;
+  return hz ? `${formatKhz(hz)}k` : "—";
 }
 
 /** "S24_32LE/192 kHz → S16LE/48 kHz": one conversion in a single short
@@ -113,9 +115,7 @@ export function buildSignalFlow(
 
   const sourceQualityLine = [
     sourceCodec,
-    sourceBits && sourceRate
-      ? `${sourceBits}/${(sourceRate / 1000).toFixed(sourceRate % 1000 === 0 ? 0 : 1)}`
-      : null,
+    sourceBits && sourceRate ? `${sourceBits}/${formatKhz(sourceRate)}` : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -350,7 +350,7 @@ export function buildSignalFlow(
     cable2Alterations.push({
       state: "altered",
       label: changeLabel("replayGain"),
-      detail: `${gainFactorToDb(normFactor)} (×${normFactor.toFixed(3)})`,
+      detail: `${gainFactorToDb(normFactor)} (×${formatFixed(normFactor, 3)})`,
       short: gainFactorToDb(normFactor),
       reason: i18n.t("player:signalPath.reason.replayGain"),
     });

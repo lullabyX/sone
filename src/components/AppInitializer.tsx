@@ -138,6 +138,7 @@ import {
   getTrackArtistDiscordDisplay,
   formatStreamQuality,
 } from "../utils/itemHelpers";
+import { formatNumber } from "../lib/localeFormat";
 import { ensureQid, advanceCounterPast } from "../lib/qid";
 import {
   filterSnapshotTracks,
@@ -1151,10 +1152,10 @@ export function AppInitializer() {
       "audio-resampled",
       (event) => {
         const { from, to } = event.payload;
-        const fromKhz = from >= 1000 ? `${from / 1000}kHz` : `${from}Hz`;
-        const toKhz = to >= 1000 ? `${to / 1000}kHz` : `${to}Hz`;
+        const rate = (hz: number) =>
+          hz >= 1000 ? `${formatNumber(hz / 1000)}kHz` : `${hz}Hz`;
         showToast(
-          i18n.t("browse:toast.resampling", { from: fromKhz, to: toKhz }),
+          i18n.t("browse:toast.resampling", { from: rate(from), to: rate(to) }),
           "info",
         );
       },

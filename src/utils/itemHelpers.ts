@@ -36,16 +36,17 @@ export function videoToTrack(v: TidalVideo): Track {
 /**
  * Format stream details as a quality string, e.g. "24-BIT 192KHZ FLAC".
  * Returns "" when no stream info is available. Mirrors the Discord/MPRIS
- * quality_text the backend receives.
+ * quality_text the backend receives. SONE's own screens pass `formatKhz` for
+ * the number to follow the app language.
  */
-export function formatStreamQuality(info: StreamInfo | null): string {
+export function formatStreamQuality(
+  info: StreamInfo | null,
+  khz = (hz: number) => (hz / 1000).toFixed(hz % 1000 === 0 ? 0 : 1),
+): string {
   if (!info) return "";
   const parts: string[] = [];
   if (info.bitDepth) parts.push(`${info.bitDepth}-BIT`);
-  if (info.sampleRate) {
-    const khz = info.sampleRate / 1000;
-    parts.push(`${info.sampleRate % 1000 ? khz.toFixed(1) : khz}KHZ`);
-  }
+  if (info.sampleRate) parts.push(`${khz(info.sampleRate)}KHZ`);
   if (info.codec) parts.push(info.codec.toUpperCase());
   return parts.join(" ");
 }

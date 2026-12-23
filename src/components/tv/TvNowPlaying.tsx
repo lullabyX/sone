@@ -72,7 +72,7 @@ import { useTrackCredits } from "../../hooks/useTrackCredits";
 import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
-import { formatDate } from "../../lib/localeFormat";
+import { formatDate, formatKhz } from "../../lib/localeFormat";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -886,7 +886,7 @@ export default function TvNowPlaying() {
     "data-tv-has-menu": true,
     ref: tvMenuRef(() => nav.trackMenu(track)),
   };
-  const quality = isVideo ? "" : formatStreamQuality(streamInfo);
+  const quality = isVideo ? "" : formatStreamQuality(streamInfo, formatKhz);
   // The rail reads the path fresh, then again every 2s while it is shown (as
   // the desktop dialog does): the mixer's and the DAC's rates are only known
   // while the output runs, and the track can change under it.
