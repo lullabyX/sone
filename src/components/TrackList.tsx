@@ -37,6 +37,7 @@ import { useFavorites } from "../hooks/useFavorites";
 import { useToast } from "../contexts/ToastContext";
 import {
   usePageContentElement,
+  usePageOverlaySlot,
   usePageScrollElement,
 } from "../contexts/PageScrollContext";
 import { isTrackUnavailable } from "../lib/trackAvailability";
@@ -56,6 +57,14 @@ import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { isKeyClaimed } from "../lib/keyClaim";
 import { comboKey, shortcutsAtom } from "../lib/shortcuts";
+import { pageZoom, useRowDrag } from "../hooks/useRowDrag";
+import DragCard from "./DragCard";
+
+type RowPointerDown = (
+  e: React.PointerEvent<HTMLElement>,
+  key: string,
+  track: Track,
+) => void;
 
 interface TrackListProps {
   tracks: Track[];
@@ -110,6 +119,18 @@ export interface SelectAllTotal {
 }
 
 const CTRL_A = comboKey({ code: "KeyA", mod: true, shift: false, alt: false });
+const ALT_UP = comboKey({
+  code: "ArrowUp",
+  mod: false,
+  shift: false,
+  alt: true,
+});
+const ALT_DOWN = comboKey({
+  code: "ArrowDown",
+  mod: false,
+  shift: false,
+  alt: true,
+});
 const noSelectionAtom = atom(false);
 
 function isEditable(el: EventTarget | null): boolean {
@@ -147,6 +168,32 @@ function formatDateAdded(dateString?: string): string {
   });
 }
 
+/** Scrolls the selection's leading row (in the direction of travel) back
+ *  into view if a nudge took it out. */
+function revealLeadingRow(
+  list: HTMLElement | null,
+  scroller: HTMLElement | null,
+  slot: HTMLElement | null,
+  dir: -1 | 1,
+) {
+  if (!list || !scroller) return;
+  const rows = [...list.querySelectorAll('[data-selected="true"]')].map((el) =>
+    el.getBoundingClientRect(),
+  );
+  if (rows.length === 0) return;
+  const lead = rows.reduce((a, b) =>
+    (dir < 0 ? b.top < a.top : b.top > a.top) ? b : a,
+  );
+  const view = scroller.getBoundingClientRect();
+  const pill = slot?.getBoundingClientRect();
+  const bottom = pill && pill.height > 0 ? pill.top : view.bottom;
+  const zoom = pageZoom();
+  if (lead.top < view.top) scroller.scrollTop -= (view.top - lead.top) / zoom;
+  else if (lead.bottom > bottom) {
+    scroller.scrollTop += (lead.bottom - bottom) / zoom;
+  }
+}
+
 // ─── Memoized TrackRow ─────────────────────────────────────────────────────
 
 interface TrackRowProps {
@@ -168,6 +215,7 @@ interface TrackRowProps {
   selectable: boolean;
   /** True while the scope holds any selection. */
   selecting: boolean;
+  onDragPointerDown?: RowPointerDown;
 }
 
 const TrackRow = memo(function TrackRow({
@@ -188,6 +236,7 @@ const TrackRow = memo(function TrackRow({
   rowKey,
   selectable,
   selecting,
+  onDragPointerDown,
 }: TrackRowProps) {
   const { t } = useTranslation(["menus", "common"]);
   const favoriteTrackIds = useAtomValue(favoriteTrackIdsAtom);
@@ -338,6 +387,11 @@ const TrackRow = memo(function TrackRow({
       onClickCapture={handleClickCapture}
       onClick={handleClick}
       onContextMenu={isBlocked ? undefined : handleRowContextMenu}
+      onPointerDown={
+        onDragPointerDown && !isBlocked
+          ? (e) => onDragPointerDown(e, rowKey, track)
+          : undefined
+      }
       className={`grid gap-4 px-4 py-2.5 rounded-md transition-colors items-center ${rowState}${
         isSelected ? " bg-th-accent/10" : ""
       }${selecting ? " select-none" : ""}`}
@@ -451,6 +505,7 @@ const TrackRow = memo(function TrackRow({
       {showAlbum && (
         <div className="flex items-center min-w-0">
           <span
+            data-row-link
             className="text-[14px] text-th-text-muted truncate hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
@@ -590,6 +645,7 @@ interface VirtualTrackRowsProps {
   rowKeys: string[];
   selectable: boolean;
   selecting: boolean;
+  onDragPointerDown?: RowPointerDown;
 }
 
 function VirtualTrackRows({
@@ -612,6 +668,7 @@ function VirtualTrackRows({
   rowKeys: keys,
   selectable,
   selecting,
+  onDragPointerDown,
 }: VirtualTrackRowsProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const scrollEl = usePageScrollElement();
@@ -740,6 +797,7 @@ function VirtualTrackRows({
                 rowKey={keys[v.index]}
                 selectable={selectable}
                 selecting={selecting}
+                onDragPointerDown={onDragPointerDown}
               />
             </div>
           );
@@ -951,6 +1009,7 @@ function TrackListBody({
   selectAllTotal,
   filtered = false,
   inCollection,
+  reorder,
 }: TrackListProps) {
   const { t } = useTranslation(["menus", "common"]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -1005,6 +1064,42 @@ function TrackListBody({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sel, store]);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollEl = usePageScrollElement();
+  const overlaySlot = usePageOverlaySlot();
+  const { onRowPointerDown, drag, cardRef, lineRef } = useRowDrag({
+    reorder,
+    sel,
+    keys,
+    tracks,
+    hasMore,
+    listRef,
+  });
+
+  useEffect(() => {
+    if (!sel || !reorder?.enabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isKeyClaimed(e)) return;
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const dir = e.code === "ArrowUp" ? -1 : e.code === "ArrowDown" ? 1 : 0;
+      if (dir === 0) return;
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (!sel.isActiveScope()) return;
+      const combo = dir < 0 ? ALT_UP : ALT_DOWN;
+      const bindings = Object.values(store.get(shortcutsAtom));
+      if (bindings.some((c) => comboKey(c) === combo)) return;
+      const selected = sel.selectedTracks();
+      if (selected.length === 0) return;
+      e.preventDefault();
+      reorder.nudge(selected, dir);
+      requestAnimationFrame(() =>
+        revealLeadingRow(listRef.current, scrollEl, overlaySlot, dir),
+      );
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sel, store, reorder, scrollEl, overlaySlot]);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
   useEffect(() => {
@@ -1167,7 +1262,24 @@ function TrackListBody({
       )}
 
       {/* Track Rows */}
-      <div className="flex flex-col">
+      <div ref={listRef} className="relative flex flex-col">
+        {reorder && (
+          <div
+            ref={lineRef}
+            aria-hidden
+            className="absolute left-0 right-0 top-0 h-0.5 rounded-full bg-th-accent pointer-events-none z-10"
+            style={{ display: "none" }}
+          />
+        )}
+        {drag && (
+          <DragCard
+            ref={cardRef}
+            x={drag.x}
+            y={drag.y}
+            count={drag.count}
+            title={drag.title}
+          />
+        )}
         {sortLoading ? (
           Array.from({ length: 20 }).map((_, i) => (
             <div
@@ -1229,6 +1341,7 @@ function TrackListBody({
             rowKeys={keys}
             selectable={sel !== null}
             selecting={selecting}
+            onDragPointerDown={onRowPointerDown}
           />
         ) : (
           tracks.map((track, index) => (
@@ -1251,6 +1364,7 @@ function TrackListBody({
               rowKey={keys[index]}
               selectable={sel !== null}
               selecting={selecting}
+              onDragPointerDown={onRowPointerDown}
             />
           ))
         )}

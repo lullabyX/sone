@@ -31,3 +31,6 @@ export const videoCoversAtom = atomWithStorage("sone.videoCovers.v1", true);
 
 /** Selection pills on screen; toasts lift above them while any is. */
 export const selectionPillsAtom = atom(0);
+
+/** Songs are being dragged to a new place in a list. */
+export const rowDragActiveAtom = atom(false);
