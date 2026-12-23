@@ -7,6 +7,7 @@ import {
   startTransition,
 } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
 import { useToast } from "../contexts/ToastContext";
 import { useFolders } from "../hooks/useFolders";
 import { useContextMenu } from "../hooks/useContextMenu";
@@ -35,6 +36,7 @@ function RenameFolderModal({
   currentName: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation(["menus", "common"]);
   const { renameFolder } = useFolders();
   const { showToast } = useToast();
 
@@ -62,13 +64,13 @@ function RenameFolderModal({
     setSaving(true);
     try {
       await renameFolder(folderId, name.trim());
-      showToast(`Renamed to "${name.trim()}"`);
+      showToast(t("folder.renamed", { name: name.trim() }));
       onClose();
     } catch {
-      setError("Failed to rename folder");
+      setError(t("folder.renameFailed"));
       setSaving(false);
     }
-  }, [canSave, saving, renameFolder, folderId, name, showToast, onClose]);
+  }, [canSave, saving, renameFolder, folderId, name, showToast, onClose, t]);
 
   return (
     <div
@@ -90,7 +92,7 @@ function RenameFolderModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-4">
           <h2 className="text-[18px] font-semibold text-th-text-primary">
-            Rename folder
+            {t("folder.renameTitle")}
           </h2>
           <button
             className="p-1 text-th-text-muted hover:text-th-text-primary rounded-full transition-colors"
@@ -106,7 +108,7 @@ function RenameFolderModal({
             <input
               ref={inputRef}
               type="text"
-              placeholder="Folder name"
+              placeholder={t("folder.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
@@ -129,7 +131,7 @@ function RenameFolderModal({
             className="px-6 py-2.5 bg-th-accent text-th-on-accent text-[14px] font-semibold rounded-full hover:bg-th-accent-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {saving && <Loader2 size={16} className="animate-spin" />}
-            Save
+            {t("common:save")}
           </button>
         </div>
       </div>
@@ -145,6 +147,7 @@ export default function FolderContextMenu({
   cursorPosition,
   onClose,
 }: FolderContextMenuProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const { deleteFolder, movePlaylistTo } = useFolders();
   const { showToast } = useToast();
   const currentView = useAtomValue(currentViewAtom);
@@ -167,7 +170,7 @@ export default function FolderContextMenu({
     setLoadingAction("delete");
     try {
       await deleteFolder(folderId);
-      showToast(`Deleted "${folderName}"`);
+      showToast(t("folder.deleted", { name: folderName }));
       if (
         currentView.type === "libraryViewAll" &&
         currentView.folderId === folderId
@@ -176,7 +179,7 @@ export default function FolderContextMenu({
         startTransition(() => setCurrentView(homeView));
       }
     } catch {
-      showToast("Failed to delete folder", "error");
+      showToast(t("folder.deleteFailed"), "error");
     }
     setLoadingAction(null);
     onClose();
@@ -188,6 +191,7 @@ export default function FolderContextMenu({
     setCurrentView,
     onClose,
     showToast,
+    t,
   ]);
 
   const menuItemClass =
@@ -205,7 +209,7 @@ export default function FolderContextMenu({
         {/* Rename */}
         <button className={menuItemClass} onClick={() => setShowRename(true)}>
           <Pencil size={18} className="shrink-0 text-th-text-muted" />
-          <span>Rename</span>
+          <span>{t("folder.rename")}</span>
         </button>
 
         {/* Create playlist */}
@@ -214,7 +218,7 @@ export default function FolderContextMenu({
           onClick={() => setShowCreatePlaylist(true)}
         >
           <ListMusic size={18} className="shrink-0 text-th-text-muted" />
-          <span>Create playlist</span>
+          <span>{t("common:createPlaylist")}</span>
         </button>
 
         {/* Divider */}
@@ -227,7 +231,7 @@ export default function FolderContextMenu({
           disabled={!!loadingAction}
         >
           <Trash2 size={18} className="shrink-0" />
-          <span>Delete folder</span>
+          <span>{t("folder.delete")}</span>
         </button>
       </div>
 
@@ -264,10 +268,7 @@ export default function FolderContextMenu({
                 },
               });
             } catch {
-              showToast(
-                "Playlist created but could not be moved to folder",
-                "error",
-              );
+              showToast(t("folder.playlistNotMoved"), "error");
             }
             onClose();
           }}
@@ -285,25 +286,24 @@ export default function FolderContextMenu({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-th-text-primary mb-2">
-              Delete folder?
+              {t("folder.deleteTitle")}
             </h3>
             <p className="text-sm text-th-text-secondary mb-6">
-              Are you sure you want to delete "{folderName}"? This can't be
-              undone.
+              {t("folder.deleteMessage", { name: folderName })}
             </p>
             <div className="flex justify-end gap-3">
               <button
                 className="px-4 py-2 rounded-lg text-sm font-medium text-th-text-secondary hover:text-th-text-primary hover:bg-th-hl-med transition-colors"
                 onClick={() => setShowDeleteConfirm(false)}
               >
-                Cancel
+                {t("common:cancel")}
               </button>
               <button
                 className="px-4 py-2 rounded-lg text-sm font-medium bg-th-error text-white hover:brightness-110 transition-all disabled:opacity-50"
                 onClick={handleDeleteFolder}
                 disabled={!!loadingAction}
               >
-                {isLoading("delete") ? "Deleting…" : "Delete"}
+                {isLoading("delete") ? t("deleting") : t("common:delete")}
               </button>
             </div>
           </div>
