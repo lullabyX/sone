@@ -10,6 +10,7 @@
 
 import { useCallback, useRef } from "react";
 import { useStore } from "jotai";
+import type { createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import {
   isPlayingAtom,
@@ -34,6 +35,7 @@ import {
   queueEpochAtom,
   isVolumeLocked,
 } from "../atoms/playback";
+import { activeDeviceAtom, isCastingAtom } from "../atoms/tidalConnect";
 import {
   currentVideoAtom,
   videoStreamAtom,
@@ -175,7 +177,21 @@ function fisherYatesShuffle<T>(arr: T[]): T[] {
 const DEVICE_RETRY_DELAY = 500;
 const DEVICE_MAX_RETRIES = 10;
 const MAX_HISTORY_TRACKS = 500;
+/** How many upcoming tracks ride along in one cast playlist push. Mirrors
+ *  `CAST_QUEUE_LOOKAHEAD` in the backend (commands/playback.rs): each entry is
+ *  a TIDAL resolve done before the push, and the receiver reads the list once. */
+const CAST_QUEUE_LOOKAHEAD = 12;
 const PLAY_REENTRY_GUARD_MS = 250;
+
+/** Hard ceiling on one play_tidal_track attempt. A backend that never
+ *  answers must not hold `markPlaybackLoading(true)` forever — that gate
+ *  freezes the progress bar and the transport glyphs (2026-10-17 incident):
+ *  timing out turns the hang into a rollback + toast so the user regains
+ *  the controls and can simply retry. */
+const PLAY_ATTEMPT_TIMEOUT_MS = 20_000;
+/** Same ceiling for resume/transport invokes that gate UI state. */
+const TRANSPORT_TIMEOUT_MS = 10_000;
+
 // Play/Shuffle on an artist keeps the manual queue; on any other collection it clears it.
 const MANUAL_QUEUE_KEEPING_SOURCES = new Set(["artist", "artist-tracks"]);
 
@@ -190,6 +206,26 @@ export function cancelPendingResume() {
   }
 }
 
+async function withInvokeTimeout<T>(args: { cmd: string; payload: Record<string, unknown>; timeoutMs: number }): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `backend did not answer '${args.cmd}' within ${args.timeoutMs / 1000}s`,
+          ),
+        ),
+      args.timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([invoke<T>(args.cmd, args.payload), timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** Invoke play_tidal_track with automatic device-busy retry.
  *  When PipeWire holds the ALSA device after pipeline teardown, this retries
  *  with 500ms delays (up to 5s) while keeping the UI responsive. */
@@ -198,14 +234,51 @@ async function invokePlayWithRetry(
   useTrackGain: boolean,
   onFirstRetry: () => void,
   startSecs?: number,
+  queueTrackIds?: number[],
+  queueTrackTitles?: string[],
+  // Mid-song handoff (native TIDAL Connect parity): the wall position to
+  // resume at when a cast begins partway through the playing track.
+  startPositionSecs?: number,
+  // Paused handoff (receiver only): start the cast and pause it once the
+  // receiver confirms play. The renderer flips the play state itself.
+  startPaused?: boolean,
+  // Cloud-queue cast (receiver only): repeat/shuffle the receiver applies to
+  // its own queue walk (local playback never consumes these).
+  queueRepeat?: "off" | "all" | "one",
+  queueShuffled?: boolean,
 ): Promise<StreamInfo> {
   for (let attempt = 0; attempt <= DEVICE_MAX_RETRIES; attempt++) {
     try {
       const before = currentResumePoint();
-      const info = await invoke<StreamInfo>("play_tidal_track", {
-        trackId,
-        useTrackGain,
-        startSecs: startSecs ?? null,
+      const positionArg =
+        startPositionSecs && startPositionSecs > 0
+          ? { startPositionSecs }
+          : {};
+      const pausedArg = startPaused ? { startPaused: true } : {};
+      const repeatArg =
+        queueRepeat && queueRepeat !== "off"
+          ? { queueRepeat }
+          : {};
+      const shuffleArg = queueShuffled ? { queueShuffled: true } : {};
+      const info = await withInvokeTimeout<StreamInfo>({
+        cmd: "play_tidal_track",
+        // `queueTrackIds`/`queueTrackTitles` ride only a cast push: the backend
+        // turns the list into ONE native `.m3u8` playlist on the receiver, which
+        // then plays track to track with no push (and no ~10 s gap) between them.
+        // The cloud-queue transport additionally carries queueRepeat/queueShuffled.
+        payload: {
+          ...(queueTrackIds && queueTrackIds.length > 0
+            ? { queueTrackIds, queueTrackTitles }
+            : {}),
+          trackId,
+          useTrackGain,
+          startSecs: startSecs ?? null,
+          ...positionArg,
+          ...pausedArg,
+          ...repeatArg,
+          ...shuffleArg,
+        },
+        timeoutMs: PLAY_ATTEMPT_TIMEOUT_MS,
       });
       // Changed meanwhile: an error that beat the reply set one for this very
       // play, or a seek moved it, which the caller applies.
@@ -221,6 +294,40 @@ async function invokePlayWithRetry(
     }
   }
   throw new Error("device_busy"); // unreachable
+}
+
+/** Upcoming track ids and titles for a native cast playlist, in play order (manual queue
+ *  first, then the context queue - the same order playNext drains them).
+ *  Video items and filtered tracks are skipped so the receiver never receives
+ *  an entry the app would refuse to play. Repeat/shuffle ride the cloud-queue
+ *  transport: the receiver walks the queue itself, so it needs the same
+ *  repeat/shuffle state the local player would apply. */
+function castQueueLookahead(store: ReturnType<typeof createStore>): {
+  ids: number[];
+  titles: string[];
+  repeat: "off" | "all" | "one";
+  shuffled: boolean;
+} {
+  const prefs = readContentPrefs(store);
+  const ids: number[] = [];
+  const titles: string[] = [];
+  for (const t of [...store.get(manualQueueAtom), ...store.get(queueAtom)]) {
+    if (t.itemType === "video") continue;
+    if (isTrackUnavailable(t) || isContentBlocked(t, prefs)) continue;
+    if (ids.includes(t.id)) continue;
+    ids.push(t.id);
+    const artist = t.artists?.[0]?.name || t.artist?.name || "";
+    const title = artist ? `${artist} - ${t.title}` : t.title;
+    titles.push(title);
+    if (ids.length >= CAST_QUEUE_LOOKAHEAD) break;
+  }
+  const repeatValue = store.get(repeatAtom);
+  return {
+    ids,
+    titles,
+    repeat: repeatValue === 2 ? "one" : repeatValue === 1 ? "all" : "off",
+    shuffled: store.get(shuffleAtom),
+  };
 }
 
 export function usePlaybackActions() {
@@ -319,6 +426,14 @@ export function usePlaybackActions() {
         /** With retryOnRateLimit: a retried track that turns out dead advances
          *  within its own collection, as the clicked-into-a-collection callers do. */
         contextFirst?: boolean;
+        /** Mid-song handoff (native TIDAL Connect parity): resume the cast
+         *  at this wall position instead of restarting the track. Only
+         *  meaningful for a cast push; local playback uses it to resume too. */
+        startPositionSecs?: number;
+        /** Paused handoff (receiver only): start the cast and pause it once
+         *  the receiver confirms play; the cast-play-confirmed event drives
+         *  the actual pause through the normal path. */
+        startPaused?: boolean;
       },
     ): Promise<PlayResult> => {
       const blocked = contentBlockReason(track, readContentPrefs(store));
@@ -406,6 +521,13 @@ export function usePlaybackActions() {
       store.set(currentTrackAtom, stamped);
 
       try {
+        // Native cast playlist: while casting, hand the backend the upcoming
+        // queue so the receiver gets ONE `.m3u8` it plays through on its own
+        // (no push per track, no ~10 s dead air at each boundary). Local
+        // playback keeps its own gapless pipeline and sends nothing.
+        const lookahead = store.get(isCastingAtom)
+          ? castQueueLookahead(store)
+          : undefined;
         const info = await invokePlayWithRetry(
           stamped.id,
           store.get(useTrackGainAtom),
@@ -413,6 +535,13 @@ export function usePlaybackActions() {
             store.set(isPlayingAtom, false);
             showToast("Preparing exclusive audio…", "info");
           },
+          undefined,
+          lookahead?.ids,
+          lookahead?.titles,
+          opts?.startPositionSecs,
+          opts?.startPaused,
+          lookahead?.repeat,
+          lookahead?.shuffled,
         );
 
         if (generation !== playGenerationRef.current) {
@@ -423,6 +552,20 @@ export function usePlaybackActions() {
         store.set(consecutiveFailCountAtom, 0);
         // Playback confirmed — release the load gate and anchor from 0.
         markPlaybackLoading(false);
+        // Mid-song handoff: re-anchor the bar at the transferred position
+        // (the cast carries the wall offset; the interpolator restarted at 0
+        // when the same track was re-set as current).
+        if (opts?.startPositionSecs && opts.startPositionSecs > 0) {
+          notifySeek(opts.startPositionSecs);
+        }
+        // Paused handoff: the end state is paused (the backend pauses the
+        // receiver via the cast-play-confirmed event a moment later), so
+        // surface paused intent immediately instead of a play-then-pause
+        // flicker.
+        if (opts?.startPaused) {
+          store.set(isPlayingAtom, false);
+          store.set(userPausedAtom, true);
+        }
 
         // Notify backend for scrobbling
         invoke("notify_track_started", {
@@ -539,7 +682,11 @@ export function usePlaybackActions() {
       const track = store.get(currentTrackAtom);
       if (!track) return;
 
-      const isFinished = await invoke<boolean>("is_track_finished");
+      const isFinished = await withInvokeTimeout<boolean>({
+        cmd: "is_track_finished",
+        payload: {},
+        timeoutMs: TRANSPORT_TIMEOUT_MS,
+      });
       if (isFinished) {
         // Where an error stopped the track, if it did; otherwise a replay of a
         // finished track from the top.
@@ -589,7 +736,11 @@ export function usePlaybackActions() {
           }).catch(() => {});
         }
       } else {
-        await invoke("resume_track");
+        await withInvokeTimeout<void>({
+          cmd: "resume_track",
+          payload: {},
+          timeoutMs: TRANSPORT_TIMEOUT_MS,
+        });
       }
       store.set(isPlayingAtom, true);
     } catch (error) {
@@ -649,9 +800,10 @@ export function usePlaybackActions() {
    *  Mirrors playTrack's success path WITHOUT invoking play: bumps the generation
    *  guard (aborts any in-flight playTrack writes), pushes history, stamps source
    *  context, sets current/streamInfo, preserves user-pause intent, and fires the
-   *  scrobble notify. */
+   *  scrobble notify. `info` may be null on a cast advance whose entry metadata
+   *  did not come back: the atom then keeps the last known stream. */
   const advanceToTrack = useCallback(
-    (track: Track, info: StreamInfo) => {
+    (track: Track, info: StreamInfo | null) => {
       ++playGenerationRef.current; // abort any in-flight playTrack writes
       clearResumePoint();
       const stamped = ensureQid(normalizeTrack(track));
@@ -670,7 +822,7 @@ export function usePlaybackActions() {
       (stamped as any)._playingFrom = store.get(playbackSourceAtom);
       (stamped as any)._contextFrom = store.get(contextSourceAtom);
       store.set(currentTrackAtom, stamped); // cascades MPRIS/Discord/position reset
-      store.set(streamInfoAtom, info);
+      if (info) store.set(streamInfoAtom, info);
       // At a gapless advance the pipeline is definitionally rolling, so the new track IS
       // playing unless the USER paused. Use explicit pause intent via the GLOBAL
       // userPausedAtom (written by every pauseTrack/resumeTrack path, instance-independent),
@@ -692,16 +844,66 @@ export function usePlaybackActions() {
     [store],
   );
 
+  /** Adopt a native cast-playlist advance: the receiver moved to the next
+   *  entry of the `.m3u8` it is playing, so the audio is ALREADY running and
+   *  nothing may be invoked. The app only catches its bookkeeping up: pop
+   *  through the queues up to the track the receiver is playing now (entries
+   *  the backend dropped as unplayable are popped silently, exactly like
+   *  playNext's skip drain) and adopt it via advanceToTrack. */
+  const advanceCastTrack = useCallback(
+    (trackId: number, info: StreamInfo | null) => {
+      const manual = store.get(manualQueueAtom);
+      const mi = manual.findIndex((t) => t.id === trackId);
+      if (mi >= 0) {
+        store.set(manualQueueAtom, manual.slice(mi + 1));
+        advanceToTrack(manual[mi], info);
+        return;
+      }
+      const queue = store.get(queueAtom);
+      const qi = queue.findIndex((t) => t.id === trackId);
+      if (qi >= 0) {
+        const played = queue.slice(0, qi + 1);
+        store.set(queueAtom, queue.slice(qi + 1));
+        const orig = store.get(originalQueueAtom);
+        if (orig) {
+          const playedQids = new Set(played.map((t) => (t as { _qid?: string })._qid));
+          store.set(
+            originalQueueAtom,
+            orig.filter((t) => !playedQids.has((t as { _qid?: string })._qid)),
+          );
+        }
+        advanceToTrack(queue[qi], info);
+        return;
+      }
+      // The queue no longer holds the entry (edited mid-album, or the entry
+      // came from a lookahead the app already dropped). Audio reality wins:
+      // adopt what metadata the backend sent, else leave the UI to the next
+      // advance or the playlist end.
+      console.warn(
+        "[cast] native advance to track",
+        trackId,
+        "not found in the queues; UI not advanced",
+      );
+    },
+    [store, advanceToTrack],
+  );
+
   const setVolume = useCallback(
     async (level: number) => {
-      if (isVolumeLocked(store)) {
+      const activeDevice = store.get(activeDeviceAtom);
+      const isRemote = !!activeDevice && !activeDevice.isLocal;
+      // Remote casting receivers (e.g. WiiM Amp DAC) perform hardware
+      // attenuation and stay fully controllable (PR #282): the volume lock
+      // only covers the local DAC path.
+      if (isVolumeLocked(store) && !isRemote) {
         store.set(tvVolumeLockedPingAtom, (n) => n + 1);
         return;
       }
       store.set(volumeAtom, level); // the <video> element reads this atom
       // Never push a non-unity level to the GStreamer pipeline while bit-perfect
-      // is on — that would attenuate (and un-bit-perfect) audio playback.
-      if (store.get(bitPerfectAtom)) return;
+      // is on, UNLESS we are casting to a remote device (set_volume routes to
+      // the remote DAC).
+      if (store.get(bitPerfectAtom) && !isRemote) return;
       try {
         await invoke("set_volume", { level });
       } catch (error) {
@@ -1076,9 +1278,20 @@ export function usePlaybackActions() {
         }
 
         // Stop old pipeline to prevent stale track-finished events. It also
-        // ends the listen, so there is nothing left to resume.
-        await invoke("stop_track").catch(() => {});
-        clearResumePoint();
+        // ends the listen, so there is nothing left to resume. While casting,
+        // skip this entirely: `stop_track`'s cast branch stops the RECEIVER
+        // media and wipes `cast_host`/`cast_status`, so on a natural album
+        // advance it re-stopped a just-stopped engine and destroyed the
+        // settle-before-push signal — the push then landed inside the A98
+        // fresh-stop jam window (2026-10-24: 3/3 deterministic advances into
+        // the 12 s jam cycle). A cast advance has no local pipeline worth
+        // stopping, and play_tidal_track's push supersedes the old stream.
+        if (!store.get(isCastingAtom)) {
+          await invoke("stop_track").catch(() => {});
+        }
+        if (!store.get(isCastingAtom)) {
+          clearResumePoint();
+        }
 
         // Skip-loop helpers (issue #71). Counter resets on explicit user skip
         // so mashing Next across removed tracks never trips the cap. Only real
@@ -1931,6 +2144,7 @@ export function usePlaybackActions() {
     playAllFromSource,
     predictNextTrack,
     advanceToTrack,
+    advanceCastTrack,
     playNextLockRef,
     playGenerationRef,
     autoplayIdsRef,

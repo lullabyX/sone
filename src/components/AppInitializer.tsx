@@ -77,6 +77,14 @@ import { TV_VOLUME_STEP } from "./tv/tvKeys";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
 import { privateSessionAtom } from "../atoms/session";
 import {
+  activeDeviceAtom,
+  localDevice,
+  pausedHandoffPendingAtom,
+  receiverNowPlayingAtom,
+  type ConnectDevice,
+  type ReceiverNowPlaying,
+} from "../atoms/tidalConnect";
+import {
   syncThemeToFile,
   applyExternalThemeFile,
   recreateThemeFile,
@@ -232,6 +240,7 @@ export function AppInitializer() {
     seekTo,
     predictNextTrack,
     advanceToTrack,
+    advanceCastTrack,
     autoplayIdsRef,
   } = usePlaybackActions();
   const pendingNextRef = useRef<PendingNext | null>(null);
@@ -1079,6 +1088,148 @@ export function AppInitializer() {
   }, [store]);
 
   // ================================================================
+  //  TIDAL CONNECT (remote casting & volume sync)
+  // ================================================================
+  useEffect(() => {
+    // 1. Listen for hardware volume changes from remote device (WiiM Amp)
+    const unlistenVol = listen<number>("tidal-connect:volume", (e) => {
+      const active = store.get(activeDeviceAtom);
+      if (active && !active.isLocal) {
+        store.set(volumeAtom, e.payload);
+      }
+    });
+
+    // 2. Listen for receiver disconnect / session closure. The WS control
+    // session idles out on its own as a normal part of the push-URL lifecycle
+    // (certified receivers drop it ~30 s in, and it is not restored until the
+    // next cast needs it), so this event must NOT be read as "the device is
+    // gone": doing that reset a deliberate selection to local while the
+    // backend kept casting, which silently disabled the native album playlist
+    // (the renderer only sends the queue lookahead while it believes it is
+    // casting) and routed the UI's volume/transport elsewhere. Re-query the
+    // backend, which owns selection truth and clears it only on an explicit
+    // local select or a device teardown.
+    const unlistenDisc = listen("tidal-connect:disconnected", () => {
+      invoke<ConnectDevice | null>("tidal_connect_get_active_device")
+        .then((dev) => {
+          if (!dev || dev.isLocal) {
+            store.set(activeDeviceAtom, localDevice);
+            store.set(receiverNowPlayingAtom, null);
+          }
+        })
+        .catch(() => {
+          store.set(activeDeviceAtom, localDevice);
+          store.set(receiverNowPlayingAtom, null);
+        });
+    });
+
+    // Paused handoff handshake: the backend arms this by waiting for the
+    // receiver's first confirmed play (a pause sent during priming reads as
+    // a jam to the cast watchdog), then emits. Pause through the normal
+    // path so reporters and MPRIS stay in sync. Always clears the flag -
+    // including the fail-open timeout payload - so it can never pause a
+    // later unrelated cast.
+    const unlistenPauseHandoff = listen<boolean>(
+      "tidal-connect:cast-play-confirmed",
+      (e) => {
+        if (!store.get(pausedHandoffPendingAtom)) return;
+        store.set(pausedHandoffPendingAtom, false);
+        if (e.payload) {
+          invoke("pause_track").catch((err) =>
+            console.warn("[cast] paused handoff: pause_track failed", err),
+          );
+        }
+      },
+    );
+
+    // Receiver-state adoption probe (PR #282 comment, 2026-11-25): emitted
+    // right after a selection when the receiver is already playing its own
+    // content. Cleared on every fresh selection (the backend emits
+    // device-selected before its probe) so a stale line never outlives the
+    // receiver state it describes.
+    const unlistenReceiverNowPlaying = listen<ReceiverNowPlaying>(
+      "tidal-connect:receiver-now-playing",
+      (e) => store.set(receiverNowPlayingAtom, e.payload),
+    );
+
+    // 2b. Backend-driven selection (SONE_CAST_DEVICE autoselect): the modal
+    // sets the atom locally on RPC select, but a backend select must mirror
+    // into the renderer or set_volume keeps targeting the local DAC.
+    const unlistenSel = listen<ConnectDevice>(
+      "tidal-connect:device-selected",
+      (e) => {
+        store.set(receiverNowPlayingAtom, null);
+        if (e.payload && !e.payload.isLocal) {
+          store.set(activeDeviceAtom, e.payload);
+        }
+      },
+    );
+
+    // 3. Push-URL cast track end: the receiver finished the track on its own
+    // (LinkPlay transport); advance the queue like a manual skip would.
+    const unlistenEnded = listen("tidal-connect:track-ended", () => {
+      const active = store.get(activeDeviceAtom);
+      if (!active || active.isLocal) return;
+      playNext().catch((err) =>
+        console.warn("[cast] failed to advance after track end", err),
+      );
+    });
+
+    // 3a. Native playlist advance: the receiver moved to the next entry of the
+    // cast `.m3u8` BY ITSELF (preloaded ~90 s early, no gap, no push). The
+    // audio is already playing, so this only catches the UI up - invoking
+    // playback here would restart the track and bring the gap back.
+    const unlistenAdvanced = listen<{
+      index: number;
+      trackId: number;
+      streamInfo: StreamInfo | null;
+    }>("tidal-connect:track-advanced", (e) => {
+      const active = store.get(activeDeviceAtom);
+      if (!active || active.isLocal) return;
+      advanceCastTrack(e.payload.trackId, e.payload.streamInfo ?? null);
+    });
+
+    // 3. Synchronize active device on startup. Retried for ~12 s: on
+    // SONE_CAST_DEVICE autoselect the backend stores the selection one to
+    // two seconds in, i.e. after this first sync returns None and before
+    // any subsequent UI action would re-read it.
+    const syncActiveDevice = () =>
+      invoke<ConnectDevice | null>("tidal_connect_get_active_device")
+        .then((dev) => {
+          if (dev) store.set(activeDeviceAtom, dev);
+          else {
+            store.set(activeDeviceAtom, localDevice);
+            return false;
+          }
+          return true;
+        })
+        .catch(() => false);
+    void syncActiveDevice();
+    let syncTriesLeft = 5;
+    const syncRetry = window.setInterval(() => {
+      if (store.get(activeDeviceAtom)?.id !== localDevice.id) {
+        clearInterval(syncRetry);
+        return;
+      }
+      syncTriesLeft -= 1;
+      syncActiveDevice().then((selected) => {
+        if (selected || syncTriesLeft <= 0) clearInterval(syncRetry);
+      });
+    }, 2500);
+
+    return () => {
+      clearInterval(syncRetry);
+      unlistenVol.then((fn) => fn());
+      unlistenDisc.then((fn) => fn());
+      unlistenSel.then((fn) => fn());
+      unlistenEnded.then((fn) => fn());
+      unlistenAdvanced.then((fn) => fn());
+      unlistenPauseHandoff.then((fn) => fn());
+      unlistenReceiverNowPlaying.then((fn) => fn());
+    };
+  }, [store, playNext, advanceCastTrack]);
+
+  // ================================================================
   //  AUDIO ERROR HANDLING
   //  Async GStreamer bus errors (device busy, pipeline failures, etc.)
   // ================================================================
@@ -1348,6 +1499,31 @@ export function AppInitializer() {
     const unsubVideoPlaying = store.sub(videoPlayingAtom, pushStatus);
     const unsubVideo = store.sub(currentVideoAtom, pushStatus);
     return () => {
+      unsubPlaying();
+      unsubVideoPlaying();
+      unsubVideo();
+    };
+  }, [store]);
+
+  // Position heartbeat: the MCP state mirror reads its position from the
+  // "sone:playback-position" DOM event (no React subscription, to keep the
+  // per-second tick off the render path), so something must dispatch it.
+  // One tick per second while the app runs; play/pause changes dispatch an
+  // immediate update so the published snapshot never lags a state flip.
+  useEffect(() => {
+    const dispatch = () => {
+      window.dispatchEvent(
+        new CustomEvent("sone:playback-position", {
+          detail: { position: getInterpolatedPosition() },
+        }),
+      );
+    };
+    const heartbeat = setInterval(dispatch, 1000);
+    const unsubPlaying = store.sub(isPlayingAtom, dispatch);
+    const unsubVideoPlaying = store.sub(videoPlayingAtom, dispatch);
+    const unsubVideo = store.sub(currentVideoAtom, dispatch);
+    return () => {
+      clearInterval(heartbeat);
       unsubPlaying();
       unsubVideoPlaying();
       unsubVideo();

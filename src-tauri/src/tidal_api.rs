@@ -1095,6 +1095,10 @@ pub struct StreamInfo {
     /// `None` for BTS (single-URL) streams.
     #[serde(default)]
     pub manifest: Option<String>,
+    /// Base64-encoded MPD/DASH manifest when returned by TIDAL API.
+    /// Preserved so playback dispatch can construct data URIs without re-encoding.
+    #[serde(default)]
+    pub manifest_b64: Option<String>,
     /// "application/dash+xml" | "application/vnd.tidal.bts"
     #[serde(default)]
     pub manifest_mime_type: Option<String>,
@@ -1890,7 +1894,9 @@ impl TidalClient {
     /// `AppState::proxied_http` directly. Leaving a public accessor here is a
     /// second door onto the one cell, and a second door is how a consumer ends
     /// up holding a client the plan never sanctioned.
-    #[cfg(test)]
+    /// Escape hatch for the one consumer that must speak to a NON-Tidal-API
+    /// host with the same proxy posture: the connectqueue cloud queue in
+    /// `tidal_connect/cloud_queue.rs`. Same cell, different destination.
     pub fn raw_client(&self) -> Result<reqwest::Client, crate::proxy::BlockReason> {
         self.http.client()
     }
@@ -4483,6 +4489,7 @@ impl TidalClient {
                 asset_presentation: data.asset_presentation.clone(),
                 preview_reason: data.preview_reason.clone(),
                 manifest: Some(manifest_str),
+                manifest_b64: Some(data.manifest),
                 manifest_mime_type: None,
                 manifest_hash: None,
                 track_id: None,
@@ -4528,6 +4535,7 @@ impl TidalClient {
             asset_presentation: data.asset_presentation,
             preview_reason: data.preview_reason,
             manifest: None,
+            manifest_b64: None,
             manifest_mime_type: None,
             manifest_hash: None,
             track_id: None,
@@ -8563,6 +8571,49 @@ mod proxy_routing_tests {
             tc.raw_client().is_err(),
             "a client built earlier must observe the swap"
         );
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn inspect_live_stream_manifest() {
+        let config_dir = dirs::config_dir().unwrap().join("sone");
+        let settings_path = config_dir.join("settings.json");
+        let crypto = crate::crypto::Crypto::new(&config_dir).expect("crypto init");
+        let data = std::fs::read(&settings_path).expect("read settings");
+        let plain = crypto.decrypt(&data).expect("decrypt settings");
+        let settings: crate::Settings =
+            serde_json::from_slice(&plain).expect("parse settings");
+
+        let tokens = settings.auth_tokens.expect("auth tokens present");
+        let caps = HostCaps::assume_all_present();
+        let http = ProxiedHttp::from_plan(&crate::proxy::ProxyPlan::Direct, &caps);
+        let mut client = TidalClient::new(http);
+        client.tokens = Some(tokens);
+        client.country_code = "US".into();
+
+        let track_id = 493533404;
+        println!("Testing track {}", track_id);
+
+        for quality in &["HI_RES_LOSSLESS", "LOSSLESS"] {
+            println!("=== Requesting quality: {} ===", quality);
+            match client.get_stream_url(track_id, quality).await {
+                Ok(info) => {
+                    println!(
+                        "Success: url='{}', codec={:?}, audio_quality={:?}, manifest_len={}",
+                        info.url,
+                        info.codec,
+                        info.audio_quality,
+                        info.manifest.as_ref().map(|m| m.len()).unwrap_or(0)
+                    );
+                    if let Some(ref m) = info.manifest {
+                        println!("Manifest content:\n{}", m);
+                    }
+                }
+                Err(e) => {
+                    println!("Error for {}: {:?}", quality, e);
+                }
+            }
+        }
     }
 }
 

@@ -11,8 +11,12 @@ import {
   signalPathAtom,
   streamInfoAtom,
   currentTrackAtom,
+  volumeAtom,
+  isPlayingAtom,
 } from "../atoms/playback";
+import { activeDeviceAtom } from "../atoms/tidalConnect";
 import FlowDiagramBody from "./signal-path/FlowDiagramBody";
+import CastFlowDiagram from "./signal-path/CastFlowDiagram";
 import {
   dacDisplayName,
   outputModeFacts,
@@ -62,6 +66,14 @@ export default function SignalPathPanel({
   const sp = useAtomValue(signalPathAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
   const currentTrack = useAtomValue(currentTrackAtom);
+  const activeDevice = useAtomValue(activeDeviceAtom);
+  const volume = useAtomValue(volumeAtom);
+  const isPlaying = useAtomValue(isPlayingAtom);
+  // A non-local selection routes EVERY play/transport/volume command to the
+  // cast path by design, so the local pipeline is effectively idle and the
+  // panel must show the cast truth instead of the local snapshot (which is
+  // either stale or "no track").
+  const isCasting = !!activeDevice && !activeDevice.isLocal;
 
   useSignalPathRefresh(open);
 
@@ -91,10 +103,23 @@ export default function SignalPathPanel({
   const sourceSummary = signalSourceSummary(streamInfo);
   const qualityLabel = getAudioQualityBadge(streamInfo?.audioQuality)?.label;
   const { verdict, headline } = signalSummary(sp, streamInfo, currentTrack);
+  // Cast truth (PR #282): the word "idle" belongs to the LOCAL pipeline,
+  // which is unused while a receiver is selected. Phrase the state from
+  // the receiver's perspective and keep the green cast ring.
+  let shownHeadline = headline;
+  let verdictKey: keyof typeof VERDICT = verdict;
+  if (isCasting) {
+    shownHeadline = currentTrack
+      ? isPlaying
+        ? `Casting to ${activeDevice.name} — the receiver plays the source directly`
+        : `Casting to ${activeDevice.name} — playback paused on the receiver`
+      : `Casting enabled to ${activeDevice.name} — no track playing on the receiver`;
+    verdictKey = "pristine";
+  }
 
-  const verdictWord = VERDICT[verdict].word;
+  const verdictWord = isCasting ? "CASTING" : VERDICT[verdictKey].word;
   const preview = isSubscriptionPreview(streamInfo);
-  const { ringColor, wordColor, dotColor } = VERDICT[verdict];
+  const { ringColor, wordColor, dotColor } = VERDICT[verdictKey];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -165,7 +190,7 @@ export default function SignalPathPanel({
                   </div>
 
                   <div className="text-[13px] text-th-text-primary max-w-[360px] mb-4 leading-relaxed">
-                    {headline}
+                    {shownHeadline}
                   </div>
 
                   {preview && (
@@ -175,8 +200,10 @@ export default function SignalPathPanel({
                   )}
 
                   {/* Source quality + DAC name — gives the compact view enough
-                    factual context to be useful without expanding. */}
-                  {(sourceSummary || dacDisplayName(sp)) && (
+                    factual context to be useful without expanding. In cast
+                    mode the DAC line is replaced by the receiver's identity,
+                    because the local DAC is out of the picture. */}
+                  {(sourceSummary || dacDisplayName(sp) || isCasting) && (
                     <div className="flex flex-col items-center gap-0.5 mb-4 max-w-[360px]">
                       {sourceSummary && (
                         <div className="text-[11px] font-mono text-th-text-muted">
@@ -191,25 +218,42 @@ export default function SignalPathPanel({
                           )}
                         </div>
                       )}
-                      {dacDisplayName(sp) && (
+                      {isCasting ? (
                         <div className="text-[11px] text-th-text-muted truncate max-w-[360px]">
-                          {dacDisplayName(sp)}
+                          {activeDevice.modelName} · hardware volume{" "}
+                          {Math.round(volume * 100)}%
                         </div>
+                      ) : (
+                        dacDisplayName(sp) && (
+                          <div className="text-[11px] text-th-text-muted truncate max-w-[360px]">
+                            {dacDisplayName(sp)}
+                          </div>
+                        )
                       )}
                     </div>
                   )}
 
-                  {modeFacts.length > 0 && (
+                  {isCasting ? (
                     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] font-mono text-th-text-faint mb-6 uppercase tracking-wider">
-                      {modeFacts.map((fact, i) => (
-                        <Fragment key={fact}>
-                          {i > 0 && (
-                            <span className="text-th-text-faint/40">·</span>
-                          )}
-                          <span>{fact}</span>
-                        </Fragment>
-                      ))}
+                      <span>tidal connect</span>
+                      <span className="text-th-text-faint/40">·</span>
+                      <span>{activeDevice.host}</span>
+                      <span className="text-th-text-faint/40">·</span>
+                      <span>no local samples</span>
                     </div>
+                  ) : (
+                    modeFacts.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] font-mono text-th-text-faint mb-6 uppercase tracking-wider">
+                        {modeFacts.map((fact, i) => (
+                          <Fragment key={fact}>
+                            {i > 0 && (
+                              <span className="text-th-text-faint/40">·</span>
+                            )}
+                            <span>{fact}</span>
+                          </Fragment>
+                        ))}
+                      </div>
+                    )
                   )}
 
                   <button
@@ -255,7 +299,7 @@ export default function SignalPathPanel({
                       {verdictWord}
                     </div>
                     <div className="text-[11px] text-th-text-muted mt-0.5 truncate">
-                      {headline}
+                      {shownHeadline}
                     </div>
                     {preview && (
                       <div className="text-[11px] font-medium text-th-error mt-0.5">
@@ -265,12 +309,22 @@ export default function SignalPathPanel({
                   </div>
                 </div>
 
-                <FlowDiagramBody
-                  sp={sp}
-                  streamInfo={streamInfo}
-                  currentTrack={currentTrack}
-                  onBack={() => setExpanded(false)}
-                />
+                {isCasting ? (
+                  <CastFlowDiagram
+                    activeDevice={activeDevice}
+                    currentTrack={currentTrack}
+                    streamInfo={streamInfo}
+                    volume={volume}
+                    onBack={() => setExpanded(false)}
+                  />
+                ) : (
+                  <FlowDiagramBody
+                    sp={sp}
+                    streamInfo={streamInfo}
+                    currentTrack={currentTrack}
+                    onBack={() => setExpanded(false)}
+                  />
+                )}
               </div>
             </div>
           </div>
