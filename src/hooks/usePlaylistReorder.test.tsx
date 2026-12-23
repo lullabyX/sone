@@ -241,6 +241,50 @@ describe("usePlaylistReorder", () => {
     expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 1 });
   });
 
+  it("nudging another selection mid-burst keeps both on screen without a reload", async () => {
+    vi.useFakeTimers();
+    // Queuing a write bumps the playlist's revision at once.
+    move.mockImplementation(async (pid: string) => markPlaylistChanged(pid));
+    const rows = five();
+    const { reorder, order, rowsRevisionRef, args } = setup(rows);
+
+    act(() => reorder().nudge([rows[4]], -1));
+    act(() => reorder().nudge([rows[0]], 1));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(sent()).toEqual([["p", [{ ids: ["e"], before: "d" }]]]);
+    expect(rowsRevisionRef.current.revision).toBe(playlistRevision("p"));
+    expect(order()).toEqual(["b", "a", "c", "e", "d"]);
+
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(sent()[1]).toEqual(["p", [{ ids: ["a"], before: "c" }]]);
+    expect(rowsRevisionRef.current.revision).toBe(playlistRevision("p"));
+    expect(order()).toEqual(["b", "a", "c", "e", "d"]);
+    expect(args.reload).not.toHaveBeenCalled();
+  });
+
+  it("a reload between switching selection and the first write leaves the page to reload", async () => {
+    vi.useFakeTimers();
+    move.mockImplementation(async (pid: string) => markPlaylistChanged(pid));
+    const rows = five();
+    const { reorder, rowsRef, rowsRevisionRef } = setup(rows);
+
+    let reloaded!: { id: string; revision: number };
+    act(() => {
+      reorder().nudge([rows[4]], -1);
+      reorder().nudge([rows[0]], 1);
+      // A reload lands before the first burst goes out.
+      rowsRef.current = five();
+      reloaded = { id: "p", revision: playlistRevision("p") };
+      rowsRevisionRef.current = reloaded;
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(sent()).toEqual([["p", [{ ids: ["e"], before: "d" }]]]);
+    expect(rowsRevisionRef.current).toBe(reloaded);
+    expect(reloaded.revision).not.toBe(playlistRevision("p"));
+  });
+
   it("undo after a reload that loaded only part of the playlist leaves the rows to a reload", async () => {
     const rows = five().slice(0, 3);
     const hook = setup(rows, { hasMore: true });
