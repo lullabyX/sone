@@ -17,8 +17,7 @@ use crate::SoneError;
 const VERSION: u64 = 1;
 const SAVE_DELAY: Duration = Duration::from_millis(300);
 const FLAT: Taste = [0.0; 5];
-const DEFAULT_NAME: &str = "My preset";
-const CUSTOM_NAME: &str = "Custom correction";
+const MAX_NAME_CHARS: usize = 100;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +36,14 @@ pub enum PresetKind {
     Own,
 }
 
+/// Which translated name the interface shows for a preset nobody named.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unnamed {
+    MyPreset,
+    CustomCorrection,
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
@@ -44,6 +51,9 @@ pub struct Preset {
     pub id: String,
     pub kind: PresetKind,
     pub name: String,
+    /// Set exactly when an own preset has an empty `name`.
+    #[serde(default)]
+    pub unnamed: Option<Unnamed>,
     pub version: Option<String>,
     pub credit: Option<Credit>,
     /// The name of the headphone preset an own one was built on.
@@ -112,10 +122,14 @@ fn snap(t: Taste) -> Taste {
     })
 }
 
-fn clean_name(name: &str) -> String {
-    match name.trim() {
-        "" => DEFAULT_NAME.into(),
-        name => name.into(),
+impl Preset {
+    fn set_own_name(&mut self, name: &str) {
+        let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
+        self.unnamed = match name.as_str() {
+            "" => self.unnamed.or(Some(Unnamed::MyPreset)),
+            _ => None,
+        };
+        self.name = name.trim_end().into();
     }
 }
 
@@ -208,7 +222,10 @@ impl Data {
         for i in 0..self.presets.len() {
             let p = &mut self.presets[i];
             p.taste = match p.kind {
-                PresetKind::Own => Some(snap(p.taste.unwrap_or(FLAT))),
+                PresetKind::Own => {
+                    p.set_own_name(&p.name.clone());
+                    Some(snap(p.taste.unwrap_or(FLAT)))
+                }
                 PresetKind::Headphones => None,
             };
             let id = p.id.clone();
@@ -356,8 +373,12 @@ impl EqStore {
         self.data.presets.clone()
     }
 
-    pub fn outputs_using(&self, preset: &str) -> Vec<String> {
-        self.users(preset).map(|(_, p)| p.name.clone()).collect()
+    pub fn outputs_using(&self, preset: &str) -> Vec<OutputId> {
+        let id = |(key, p): (&String, &Profile)| OutputId {
+            key: key.clone(),
+            name: p.name.clone(),
+        };
+        self.users(preset).map(id).collect()
     }
 
     pub fn name_output(&mut self, output: &str, name: &str) {
@@ -422,7 +443,7 @@ impl EqStore {
             None => {
                 p.taste = own.then(|| p.taste.map_or_else(|| self.effective_taste(output), snap));
                 if own {
-                    p.name = clean_name(&p.name);
+                    p.set_own_name(&p.name.clone());
                 }
                 self.data.count_own_id(&id);
                 self.data.presets.push(p);
@@ -451,7 +472,7 @@ impl EqStore {
     pub fn save_own(&mut self, output: &str, name: &str) -> String {
         let profile = self.profile(output);
         let bands = self.correction(&profile);
-        self.add_own(output, name, bands.clone(), bands)
+        self.add_own(output, name, Unnamed::MyPreset, bands.clone(), bands)
     }
 
     pub fn update_own(&mut self, output: &str) -> Result<(), EqError> {
@@ -489,7 +510,7 @@ impl EqStore {
                 self.output_changed(output);
             }
             None => {
-                self.add_own(output, CUSTOM_NAME, bands, Vec::new());
+                self.add_own(output, "", Unnamed::CustomCorrection, bands, Vec::new());
             }
         }
         Ok(())
@@ -508,7 +529,7 @@ impl EqStore {
         if self.find(id)?.1.kind != PresetKind::Own {
             return Err(EqError::NotOwn);
         }
-        self.change_preset(id, |p| p.name = clean_name(name));
+        self.change_preset(id, |p| p.set_own_name(name));
         Ok(())
     }
 
@@ -621,15 +642,17 @@ impl EqStore {
         &mut self,
         output: &str,
         name: &str,
+        unnamed: Unnamed,
         bands: Vec<Band>,
         original: Vec<Band>,
     ) -> String {
         let profile = self.profile(output);
         let source = self.data.preset_of(&profile);
-        let preset = Preset {
+        let mut preset = Preset {
             id: String::new(),
             kind: PresetKind::Own,
-            name: clean_name(name),
+            name: String::new(),
+            unnamed: Some(unnamed),
             version: None,
             credit: source.and_then(|p| p.credit.clone()),
             based_on: source.and_then(|p| match p.kind {
@@ -641,6 +664,7 @@ impl EqStore {
             taste: Some(self.data.effective(&profile)),
             trial: false,
         };
+        preset.set_own_name(name);
         let id = self.data.new_own_id();
         self.data.presets.push(Preset {
             id: id.clone(),
@@ -890,6 +914,7 @@ mod tests {
             id: "opra:hd650".into(),
             kind: PresetKind::Headphones,
             name: "HD 650".into(),
+            unnamed: None,
             version: Some("2020".into()),
             credit: Some(Credit {
                 maker: "oratory1990".into(),
@@ -921,6 +946,12 @@ mod tests {
 
     fn preset(store: &EqStore, id: &str) -> Preset {
         find(store, id).expect("preset is in the list")
+    }
+
+    #[track_caller]
+    fn unnamed(p: &Preset) -> Option<Unnamed> {
+        assert_eq!(p.name, "");
+        p.unnamed
     }
 
     fn find(store: &EqStore, id: &str) -> Option<Preset> {
@@ -1241,7 +1272,7 @@ mod tests {
         let id = store.profile(A).preset.unwrap();
         let own = preset(&store, &id);
         assert_eq!(own.kind, PresetKind::Own);
-        assert_eq!(own.name, "Custom correction");
+        assert_eq!(unnamed(&own), Some(Unnamed::CustomCorrection));
         assert!(own.original.is_empty());
         assert_eq!(own.taste, Some(X));
         assert_eq!(store.bands_for(A), with_dots(&[peak(200.0, 1.0)], &X));
@@ -1294,7 +1325,7 @@ mod tests {
         store.add_and_use(A, pasted).unwrap();
         assert_eq!(ids(&store), ["own:1", "own:2"]);
         let own = preset(&store, "own:2");
-        assert_eq!(own.name, "My preset");
+        assert_eq!(unnamed(&own), Some(Unnamed::MyPreset));
         assert_eq!(own.taste, Some(X));
         assert_eq!(store.bands_for(A), with_dots(&hd650().bands, &X));
     }
@@ -1418,11 +1449,46 @@ mod tests {
         assert_eq!(preset(&store, "opra:hd650").name, "HD 650");
 
         let own = store.save_own(A, " \t");
-        assert_eq!(preset(&store, &own).name, "My preset");
+        assert_eq!(unnamed(&preset(&store, &own)), Some(Unnamed::MyPreset));
         store.rename(&own, " Evening ").unwrap();
-        assert_eq!(preset(&store, &own).name, "Evening");
+        let renamed = preset(&store, &own);
+        assert_eq!((renamed.name.as_str(), renamed.unnamed), ("Evening", None));
         store.rename(&own, "").unwrap();
-        assert_eq!(preset(&store, &own).name, "My preset");
+        assert_eq!(unnamed(&preset(&store, &own)), Some(Unnamed::MyPreset));
+    }
+
+    #[test]
+    fn a_name_is_what_someone_typed_or_which_one_to_show() {
+        let (dir, mut store) = fresh();
+        store.edit_bands(A, vec![peak(200.0, 1.0)]).unwrap();
+        let id = store.profile(A).preset.unwrap();
+        store.rename(&id, "  ").unwrap();
+        let own = preset(&store, &id);
+        assert_eq!(unnamed(&own), Some(Unnamed::CustomCorrection));
+        let json = serde_json::to_value(&own).unwrap();
+        assert_eq!(
+            (&json["name"], &json["unnamed"]),
+            (&"".into(), &"customCorrection".into())
+        );
+
+        // A preset's name goes into the file and into every message to the interface.
+        store.rename(&id, &"ü".repeat(5000)).unwrap();
+        assert_eq!(preset(&store, &id).name, "ü".repeat(100));
+
+        store.rename(&id, "").unwrap();
+        store.flush();
+        assert_eq!(preset(&EqStore::open(file(&dir)), &id), preset(&store, &id));
+
+        // Someone changed the file.
+        let text = fs::read_to_string(file(&dir)).unwrap();
+        for (from, to, expected) in [
+            (r#""myPreset""#, "null", Some(Unnamed::MyPreset)),
+            (r#""name": """#, r#""name": "Mine""#, None),
+        ] {
+            assert!(text.contains(from));
+            fs::write(file(&dir), text.replace(from, to)).unwrap();
+            assert_eq!(preset(&EqStore::open(file(&dir)), &id).unnamed, expected);
+        }
     }
 
     #[test]
@@ -1440,7 +1506,8 @@ mod tests {
         store.remember_pcm("front:4", pcm.clone());
 
         let mut store = reopen(&dir, store);
-        let mut names = store.outputs_using(&own);
+        let users = store.outputs_using(&own);
+        let mut names: Vec<_> = users.into_iter().map(|o| o.name).collect();
         names.sort();
         assert_eq!(names, ["Laptop, Speakers", "iFi"]);
         assert_eq!(store.moved_to().as_deref(), Some("sink"));

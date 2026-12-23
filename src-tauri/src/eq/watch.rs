@@ -660,7 +660,7 @@ mod tests {
         let thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
         thread.join().unwrap();
         let state = rig.hub.state();
-        assert_eq!(state.current.name, "Default output");
+        assert_eq!(state.current.key, "default");
         assert!(!state.can_tell_outputs);
         assert_eq!(rig.server().subscriptions.len(), 1);
         assert_eq!(rig.server().reads.len(), 0);

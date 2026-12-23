@@ -18,7 +18,6 @@ use super::OutputId;
 pub(super) const NO_DEVICE: &str = "sink:auto_null";
 /// The key of an output we can't identify. It has no sound of its own and nothing is saved for it.
 const UNKNOWN: &str = "";
-const DEFAULT_NAME: &str = "Default output";
 
 /// How the pipeline playing now was built, whatever the settings say.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -58,12 +57,14 @@ pub enum Status {
 pub struct OutputView {
     /// Empty while the output isn't known; it can't be changed then.
     pub key: String,
+    /// Empty for `DEFAULT_OUTPUT`, which the interface has a translated name for. Without a key,
+    /// it is empty or the id of the exclusive device.
     pub name: String,
     pub on: bool,
     pub taste: Taste,
     pub taste_moved: bool,
     pub preset: Option<String>,
-    pub also_used_on: Vec<String>,
+    pub also_used_on: Vec<OutputId>,
 }
 
 #[derive(Clone, Default, PartialEq, Debug, Serialize)]
@@ -264,9 +265,6 @@ impl Equalizer {
         let found = device.as_deref().and_then(|d| self.look_up(d));
         self.change(|f| {
             f.has_pactl = Some(has_pactl);
-            if !has_pactl {
-                f.names.insert(DEFAULT_OUTPUT.into(), DEFAULT_NAME.into());
-            }
             if let Some(r) = r.filter(|r| r.output.key != NO_DEVICE) {
                 f.normal_output_is(r);
             }
@@ -462,7 +460,7 @@ impl Facts {
         match (&self.normal, self.has_pactl) {
             (_, Some(false)) => OutputId {
                 key: DEFAULT_OUTPUT.into(),
-                name: DEFAULT_NAME.into(),
+                name: String::new(),
             },
             (Some(o), _) => o.clone(),
             (None, _) => unknown(""),
@@ -608,11 +606,10 @@ impl Facts {
             .as_deref()
             .map(|id| self.store.outputs_using(id));
         let mut also_used_on = users.unwrap_or_default();
-        // Two outputs can have the same name.
-        if let Some(this) = also_used_on.iter().position(|n| *n == profile.name) {
-            also_used_on.remove(this);
-        }
-        also_used_on.retain(|name| !name.is_empty());
+        also_used_on.retain_mut(|other| {
+            other.name = self.name_of(other);
+            other.key != o.key && (other.key == DEFAULT_OUTPUT || !other.name.is_empty())
+        });
         OutputView {
             key: o.key.clone(),
             name: self.name_of(o),
@@ -783,6 +780,7 @@ mod tests {
             id: id.into(),
             kind: PresetKind::Headphones,
             name: id.into(),
+            unnamed: None,
             version: None,
             credit: None,
             based_on: None,
@@ -1070,7 +1068,8 @@ mod tests {
         rig.hub.output_seen(None, false);
         let s = rig.hub.state();
         assert_eq!(s.current.key, "default");
-        assert_eq!(s.current.name, "Default output");
+        // The interface has a translated name for it.
+        assert_eq!(s.current.name, "");
         assert!(!s.can_tell_outputs);
 
         rig.dots("default", X);
@@ -1142,7 +1141,7 @@ mod tests {
         let rig = Rig::playing_normal();
         rig.hub.edit(|s| {
             s.set_taste("default", X);
-            s.name_output("default", "Default output");
+            s.name_output("default", "A name");
         });
         rig.hub.set_modes(exclusive("hw:9,0"));
         let slot = rig.opens("hw:9,0", 9, 0);
@@ -1240,24 +1239,20 @@ mod tests {
     }
 
     #[test]
-    fn also_used_on_leaves_out_this_output_once() {
+    fn also_used_on_leaves_out_only_this_output() {
         let rig = Rig::new();
-        rig.sees(DAC, "Same name");
         rig.sees(DAC2, "Same name");
         rig.sees(TV, "TV");
+        rig.sees(DAC, "Same name");
         rig.hub.edit(|s| {
-            for output in [DAC, DAC2, TV] {
+            for output in [DAC, DAC2, TV, "default", "usb:never:seen/0"] {
                 s.add_and_use(output, preset("p", 3.0)).unwrap();
             }
         });
-        assert_eq!(
-            rig.hub.state().current.also_used_on,
-            ["Same name", "Same name"]
-        );
-        rig.sees(DAC, "Same name");
-        let mut others = rig.hub.state().current.also_used_on;
-        others.sort();
-        assert_eq!(others, ["Same name", "TV"]);
+        let others = rig.hub.state().current.also_used_on;
+        let others: Vec<_> = others.iter().map(|o| (&*o.key, &*o.name)).collect();
+        // Without `pactl` there is no name, which the interface knows by the key.
+        assert_eq!(others, [("default", ""), (TV, "TV"), (DAC2, "Same name")]);
     }
 
     #[test]
