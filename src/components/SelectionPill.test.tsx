@@ -654,4 +654,106 @@ describe("SelectionPill", () => {
     expect(screen.getByRole("menuitem", { name: "Add to queue" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });
+
+  describe("move", () => {
+    const fakeReorder = (enabled = true) => ({
+      enabled,
+      blockedReason: enabled ? null : "Only in custom order",
+      sortLabel: null,
+      moveBefore: vi.fn(() => Promise.resolve()),
+      moveToTop: vi.fn(() => Promise.resolve()),
+      moveToBottom: vi.fn(() => Promise.resolve()),
+      nudge: vi.fn(),
+      flush: vi.fn(() => Promise.resolve()),
+    });
+    const own = (reorder: ReturnType<typeof fakeReorder>) => ({
+      playlistId: "p",
+      isUserPlaylist: true,
+      reorder,
+    });
+    const toolbarLabels = () =>
+      within(pill() as HTMLElement)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"));
+
+    it("sits between love and remove and moves the selection to the top or bottom", () => {
+      const reorder = fakeReorder();
+      const tracks = [mkTrack(1), mkTrack(2), mkTrack(3)];
+      const { pick } = setup(tracks, own(reorder));
+      pick("entry-3", "entry-1");
+      const labels = toolbarLabels();
+      expect(labels.indexOf("Move")).toBe(labels.indexOf("Love") + 1);
+      expect(labels.indexOf("Remove")).toBe(labels.indexOf("Move") + 1);
+
+      fireEvent.click(button("Move"));
+      const menu = screen.getByRole("menu");
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((i) => i.textContent),
+      ).toEqual(["Move to top", "Move to bottom"]);
+      expect(menu.textContent).toContain("Alt+↑ / Alt+↓ moves one step");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Move to top" }));
+      expect(reorder.moveToTop).toHaveBeenCalledWith([tracks[0], tracks[2]]);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(pill()!.textContent).toContain("2 selected");
+
+      fireEvent.click(button("Move"));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Move to bottom" }));
+      expect(reorder.moveToBottom).toHaveBeenCalledWith([tracks[0], tracks[2]]);
+    });
+
+    it("is disabled outside custom order", () => {
+      const reorder = fakeReorder(false);
+      const { pick } = setup([mkTrack(1)], own(reorder));
+      pick("entry-1");
+      const move = button("Move") as HTMLButtonElement;
+      expect(move.disabled).toBe(true);
+      expect(move.title).toBe("Only in custom order");
+      fireEvent.click(move);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("is absent without reorder", () => {
+      const { pick } = setup([mkTrack(1)], {
+        playlistId: "p",
+        isUserPlaylist: true,
+      });
+      pick("entry-1");
+      expect(noButton("Move")).toBe(true);
+    });
+
+    it("compact mode puts move under more", () => {
+      pillWidth = 400;
+      const reorder = fakeReorder();
+      const { pick } = setup([mkTrack(1), mkTrack(2)], own(reorder));
+      pick("entry-2");
+      expect(noButton("Move")).toBe(true);
+      fireEvent.click(button("More actions"));
+      const menu = screen.getByRole("menu");
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((i) => i.textContent),
+      ).toEqual(["Add to queue", "Move to top", "Move to bottom", "Remove"]);
+      expect(menu.textContent).toContain("Alt+↑ / Alt+↓ moves one step");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Move to bottom" }));
+      expect(reorder.moveToBottom).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 2 }),
+      ]);
+    });
+
+    it("compact mode disables the move items outside custom order", () => {
+      pillWidth = 400;
+      const reorder = fakeReorder(false);
+      const { pick } = setup([mkTrack(1)], own(reorder));
+      pick("entry-1");
+      fireEvent.click(button("More actions"));
+      const top = screen.getByRole("menuitem", {
+        name: "Move to top",
+      }) as HTMLButtonElement;
+      expect(top.disabled).toBe(true);
+      expect(top.title).toBe("Only in custom order");
+    });
+  });
 });
