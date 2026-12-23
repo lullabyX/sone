@@ -234,6 +234,7 @@ it("menu key opens actions for the selection", async () => {
   // In list order, not the order they were picked.
   expect(tracks).toEqual([a, c]);
   expect(extra!.map((i) => i.label)).toEqual([
+    "Move",
     "Remove from this playlist",
     "Stop selecting",
   ]);
@@ -378,7 +379,7 @@ it("a song that can't be played offers no Select and can't be ticked", async () 
   fireEvent.click(rowMore("T2"));
   expect(
     vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-  ).toEqual(["Remove from this playlist"]);
+  ).toEqual(["Move", "Remove from this playlist"]);
   selectFromMenu(nav, "T1");
   fireEvent.click(rowButton("T2"));
   fireEvent.click(rowButton("T3"));

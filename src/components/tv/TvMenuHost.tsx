@@ -1396,7 +1396,7 @@ const TvMenuHost = forwardRef<
 
   const select = async (item: TvMenuItem, index: number) => {
     const from = stackRef.current[stackRef.current.length - 1];
-    if (loadingFor === from) return;
+    if (loadingFor === from || item.disabled) return;
     if (item.submenu) return openSubmenu(from, index, item.submenu);
     if (item.ask) {
       // The prompt opens over the menu, which stays for Back.
@@ -1475,7 +1475,8 @@ const TvMenuHost = forwardRef<
         <div className="flex flex-col gap-[0.2rem]">
           {spec.items.map((item, i) => {
             const Icon = item.icon;
-            const actionable = !!(item.onSelect || item.submenu || item.ask);
+            const actionable =
+              !item.disabled && !!(item.onSelect || item.submenu || item.ask);
             const lines = item.detail !== undefined || item.note !== undefined;
             // Read, not chosen: the path rows take no focus.
             if (item.path) {

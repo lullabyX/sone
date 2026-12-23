@@ -7,6 +7,8 @@ import {
 } from "react";
 import type { Track } from "../types";
 import {
+  arrange,
+  idsOf,
   moveBlock,
   needsEnd,
   nudge as nudgeOrder,
@@ -67,16 +69,6 @@ interface Burst {
    *  burst is sent: the rows-revision object they were shown at (null: not
    *  shown). Shown at send time only if no reload replaced it since. */
   shownAt?: object | null;
-}
-
-const idsOf = (rows: Track[]) =>
-  rows.flatMap((t) => (t.itemUuid ? [t.itemUuid] : []));
-
-/** `rows` in `order`; rows without an entry id keep their place. */
-function arrange(rows: Track[], order: string[]): Track[] {
-  const byId = new Map(rows.map((t) => [t.itemUuid, t]));
-  let k = 0;
-  return rows.map((t) => (t.itemUuid ? byId.get(order[k++])! : t));
 }
 
 const applySteps = (order: string[], steps: MoveStep[]) =>

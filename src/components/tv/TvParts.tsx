@@ -444,6 +444,7 @@ export function TvTrackRow({
   number,
   blockedNoMenu,
   selected,
+  carried,
   menu: menuOverride,
   onSelect,
 }: {
@@ -465,6 +466,8 @@ export function TvTrackRow({
   blockedNoMenu?: boolean;
   /** Ticked in a selection: a check in place of the number. */
   selected?: boolean;
+  /** Being moved to a new spot ("Move to a spot…"). */
+  carried?: boolean;
   /** Replaces the row's own menu (a selection's actions), blocked or not. */
   menu?: () => TvMenuSpec;
   onSelect: () => void;
@@ -484,9 +487,14 @@ export function TvTrackRow({
   return (
     <div
       className={`tv-track-row flex items-center gap-[0.4rem]${
-        selected ? " rounded-[0.6rem] bg-th-accent/10" : ""
+        carried
+          ? " rounded-[0.6rem] bg-th-accent/20"
+          : selected
+            ? " rounded-[0.6rem] bg-th-accent/10"
+            : ""
       }`}
       data-selected={selected || undefined}
+      data-carried={carried || undefined}
       data-tv-row-id={rowId}
       data-tv-index={position ?? index}
     >

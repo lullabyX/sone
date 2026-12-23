@@ -33,6 +33,8 @@ export interface TvMenuItem {
   /** A second line under the label, and a quieter third one; both wrap. */
   detail?: string;
   note?: string;
+  /** Shown greyed out (say why in `detail`); choosing it does nothing. */
+  disabled?: boolean;
   /** Read-only information: focusable so a long list scrolls, but not greyed
    *  out like an entry that can't be chosen. */
   info?: boolean;

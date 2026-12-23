@@ -1698,7 +1698,7 @@ describe("sorting", () => {
     fireEvent.click(rowMore("T1"));
     expect(
       vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-    ).toEqual(["Select", "Remove from this playlist"]);
+    ).toEqual(["Select", "Move", "Remove from this playlist"]);
     fireEvent.click(screen.getByRole("button", { name: /Sort/ }));
     const spec = vi.mocked(nav.openMenu).mock.lastCall![0];
     expect(spec.items.map((i) => i.label)).toContain("Date added");
@@ -1771,9 +1771,15 @@ describe("sorting", () => {
     expect(store.get(trackSortPrefsAtom)).toEqual({});
     await waitFor(() => {
       fireEvent.click(rowMore("T1"));
-      expect(
-        vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-      ).toEqual(["Select", "Remove from this playlist"]);
+      const extra = vi.mocked(nav.trackMenu).mock.lastCall![1]!;
+      expect(extra.map((i) => i.label)).toEqual([
+        "Select",
+        "Move",
+        "Remove from this playlist",
+      ]);
+      // Playlist order again: Move works.
+      expect(extra[1].disabled).toBeUndefined();
+      expect(extra[1].submenu).toBeDefined();
     });
   });
 

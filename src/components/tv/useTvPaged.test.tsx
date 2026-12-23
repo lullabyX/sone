@@ -249,3 +249,23 @@ it("shift moves where the next page starts and keeps the rows", async () => {
   await act(() => result.current.loadMore());
   expect(fp).toHaveBeenLastCalledWith(99, null);
 });
+
+it("reorder replaces the rows, keeps paging, and shows at once in latest", async () => {
+  const fp = vi
+    .fn<FetchPage<number>>()
+    .mockResolvedValue({ items: [3], hasMore: false, nextOffset: 200 });
+  const seed = { items: [1, 2], hasMore: true, nextOffset: 100 };
+  const { result } = renderHook(() => useTvPaged(fp, "k", seed));
+  act(() => {
+    result.current.reorder([2, 1]);
+    expect(result.current.latest().items).toEqual([2, 1]);
+  });
+  expect(result.current).toMatchObject({
+    items: [2, 1],
+    offset: 100,
+    hasMore: true,
+  });
+  await act(() => result.current.loadMore());
+  expect(fp).toHaveBeenLastCalledWith(100, null);
+  expect(result.current.items).toEqual([2, 1, 3]);
+});

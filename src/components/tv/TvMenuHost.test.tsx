@@ -1511,3 +1511,31 @@ describe("several songs", () => {
     ).toBeTruthy();
   });
 });
+
+it("a disabled entry is greyed out with its reason and does nothing", () => {
+  const { ref } = renderMenuHost();
+  const onSelect = vi.fn();
+  const submenu = vi.fn(() => ({ title: "Sub", items: [] }));
+  act(() =>
+    ref.current!.open({
+      title: "Song",
+      items: [
+        {
+          label: "Move",
+          detail: "Only in custom order",
+          disabled: true,
+          onSelect,
+          submenu,
+        },
+      ],
+    }),
+  );
+  const move = screen.getByRole("menuitem", { name: /Move/ });
+  expect(move.getAttribute("aria-disabled")).toBe("true");
+  expect(move.hasAttribute("data-tv-focusable")).toBe(true);
+  expect(move.textContent).toContain("Only in custom order");
+  fireEvent.click(move);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(submenu).not.toHaveBeenCalled();
+  expect(screen.getByRole("menu", { name: "Song" })).toBeTruthy();
+});
