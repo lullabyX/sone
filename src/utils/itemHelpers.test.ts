@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect } from "vitest";
 import i18n from "../i18n";
 import { formatKhz, setFormatLocale } from "../lib/localeFormat";
-import type { DirectHitItem } from "../types";
+import type { DirectHitItem, Track } from "../types";
 import {
   buildTrackFromHit,
   buildVideoTrackFromHit,
@@ -26,6 +26,7 @@ import {
   getRewindYear,
   getRewindCoverUrl,
   getTaskUrl,
+  shortReleaseDate,
 } from "./itemHelpers";
 
 describe("formatStreamQuality", () => {
@@ -493,6 +494,24 @@ describe("getTrackArtistDisplay", () => {
 
   it("honours an empty fallback so a caller can render nothing", () => {
     expect(getTrackArtistDisplay({}, "")).toBe("");
+  });
+});
+
+describe("shortReleaseDate", () => {
+  const released = (releaseDate?: string) =>
+    ({ album: { id: 1, title: "A", releaseDate } }) as Track;
+  afterEach(() => setFormatLocale("en", []));
+
+  it("writes the date in the app language", () => {
+    const track = released("2020-06-25T12:00:00");
+    expect(shortReleaseDate(track)).toBe("6/25/2020");
+    setFormatLocale("de", []);
+    expect(shortReleaseDate(track)).toBe("25.6.2020");
+  });
+
+  it("is null without a date", () => {
+    expect(shortReleaseDate(released())).toBeNull();
+    expect(shortReleaseDate(null)).toBeNull();
   });
 });
 
