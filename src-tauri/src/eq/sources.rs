@@ -32,8 +32,8 @@ const MB: usize = 1024 * 1024;
 const PRESET_MAX_BYTES: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const OPRA_TIMEOUT: Duration = Duration::from_secs(120);
-/// Longer than `TIMEOUT`, so that reqwest's own timeout comes first: `observe_at` counts it.
-const SILENCE: Duration = Duration::from_secs(35);
+/// Without any data, also while connecting.
+const SILENCE: Duration = Duration::from_secs(10);
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -557,20 +557,17 @@ impl Inner {
         let silence = self.config.silence;
         let silent = |_| Failure::NoAnswer(format!("nothing for {silence:?}"));
 
-        let (generation, client) = self.http.client_at();
+        // Not reported to `observe_at`: these servers being down says nothing about the proxy.
+        let client = self.http.client().map_err(|_| Failure::Blocked)?;
         let request = client
-            .map_err(|_| Failure::Blocked)?
             .get(url)
             .header(USER_AGENT, "SONE")
             .header(ACCEPT_ENCODING, "gzip")
             .timeout(timeout)
             .send();
-        let response = tokio::time::timeout(silence, request)
+        let mut response = tokio::time::timeout(silence, request)
             .await
-            .map_err(silent)?;
-        let mut response = self
-            .http
-            .observe_at(generation, response)
+            .map_err(silent)?
             .map_err(no_answer)?;
         if response.status() != StatusCode::OK {
             return Err(Failure::Status(response.status()));
@@ -914,6 +911,8 @@ mod tests {
         End,
         Silence,
         Endless(Vec<u8>),
+        /// These pieces, each after a pause.
+        Slow(Vec<Vec<u8>>, Duration),
     }
 
     #[derive(Clone)]
@@ -1016,6 +1015,13 @@ mod tests {
                 After::Endless(more) => loop {
                     socket.write_all(&more).await.ok()?;
                 },
+                After::Slow(pieces, pause) => {
+                    for piece in pieces {
+                        tokio::time::sleep(pause).await;
+                        socket.write_all(&piece).await.ok()?;
+                    }
+                    socket.shutdown().await.ok()
+                }
             }
         }
 
@@ -1393,6 +1399,7 @@ mod tests {
     #[test]
     fn addresses() {
         let config = Config::real();
+        assert_eq!(config.silence.as_secs(), 10);
         let [index, recommended, opra] = &config.lists;
         for (list, url, rows, bytes, seconds) in [
             (
@@ -2033,26 +2040,87 @@ mod tests {
         assert_eq!(site.asked(), [""; 0]);
     }
 
+    // The counter behind the advice to turn off the proxy.
     #[tokio::test]
-    async fn an_unanswered_request_is_reported() {
-        let (site, cache) = (Site::new().await, cache());
+    async fn a_proxy_without_an_answer_is_not_called_unreachable() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
             .unwrap();
-        let http = direct();
-        let mut config = site.config();
-        for list in &mut config.lists[..2] {
-            list.url = format!("http://{closed}/x");
-            list.backup = format!("http://{closed}/y");
+        for proxy in [closed, silent.local_addr().unwrap()] {
+            let (site, cache) = (Site::working().await, cache());
+            let plan = ProxyPlan::Http {
+                host: proxy.ip().to_string(),
+                port: proxy.port(),
+                creds: None,
+            };
+            let http = ProxiedHttp::from_plan(&plan, &HostCaps::assume_all_present());
+            let mut config = site.config();
+            config.silence = Duration::from_millis(300);
+            let sources = Sources::with(config, http.clone(), cache.path().into());
+            assert_eq!(sources.lists().await, Err(EqError::ListsUnavailable));
+            assert!(!http.unreachable(), "{proxy}");
+            for _ in 0..2 {
+                assert!(sources.autoeq_preset(HD_650).await.is_err());
+            }
+            assert!(!http.unreachable(), "{proxy}");
+            assert_eq!(site.asked(), [""; 0]);
         }
-        config.lists[2].url = format!("http://{closed}/z");
-        config.lists[2].backup = config.lists[2].url.clone();
-        let sources = Sources::with(config, http.clone(), cache.path().into());
-        assert!(sources.lists().await.is_err());
-        assert!(http.unreachable());
-        assert!(sources.autoeq_preset(HD_650).await.is_err());
-        assert!(!http.unreachable(), "a 404 is an answer");
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_leads_to_the_backup() {
+        let after = After::Silence;
+        let gate = Some(Arc::new(Semaphore::new(0)));
+        for silent in [
+            Reply { gate, ..reply("") },
+            Reply {
+                after,
+                ..reply("{")
+            },
+        ] {
+            let (site, backup, cache) = (Site::working().await, Site::new().await, cache());
+            site.set(OPRA, silent);
+            backup.set(OPRA_BACKUP, gzipped(OPRA_JSONL));
+            let mut config = site.config();
+            config.silence = Duration::from_millis(300);
+            config.lists[Kind::Opra as usize].backup = format!("{}{OPRA_BACKUP}", backup.address);
+            let started = Instant::now();
+            let lists = Sources::with(config, direct(), cache.path().into())
+                .lists()
+                .await
+                .unwrap();
+            assert!(started.elapsed() < Duration::from_secs(5));
+            assert_eq!((lists.incomplete, lists.opra.len()), (false, 11));
+            assert_eq!(backup.asked(), [OPRA_BACKUP]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_server_gets_the_full_time() {
+        let (site, cache) = (Site::working().await, cache());
+        let pieces = OPRA_JSONL.as_bytes().chunks(OPRA_JSONL.len() / 7 + 1);
+        let pieces = pieces.map(<[u8]>::to_vec).collect();
+        let after = After::Slow(pieces, Duration::from_millis(250));
+        site.set(OPRA, Reply { after, ..reply("") });
+        let mut config = site.config();
+        config.silence = Duration::from_secs(1);
+        let started = Instant::now();
+        let lists = Sources::with(config, direct(), cache.path().into())
+            .lists()
+            .await
+            .unwrap();
+        assert!(started.elapsed() > Duration::from_millis(1500));
+        assert_eq!((lists.incomplete, lists.opra.len()), (false, 11));
+        assert_eq!(site.asked(), sorted([INDEX, RECOMMENDED, OPRA]));
+
+        // But no more than that.
+        let mut config = site.config();
+        config.lists[Kind::Opra as usize].timeout = Duration::from_millis(600);
+        let dir = tempfile::tempdir().unwrap();
+        let sources = Sources::with(config, direct(), dir.path().into());
+        assert!(sources.lists().await.unwrap().incomplete);
     }
 
     #[test]
