@@ -155,6 +155,8 @@
     "lovedSome_other": "Loved {{done}} of {{count}} songs — something went wrong",
     "unloved_one": "Removed {{count}} song from Loved Tracks",
     "unloved_other": "Removed {{count}} songs from Loved Tracks",
+    "unlovedSome_one": "Removed {{done}} of {{count}} song — something went wrong",
+    "unlovedSome_other": "Removed {{done}} of {{count}} songs — something went wrong",
     "removedSome_one": "Removed {{done}} of {{count}} song — something went wrong",
     "removedSome_other": "Removed {{done}} of {{count}} songs — something went wrong",
     "removedFrom_one": "Removed {{count}} song from {{playlist}}",

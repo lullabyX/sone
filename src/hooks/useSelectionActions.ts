@@ -151,7 +151,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     if (failed > 0) {
       showToast(
         unlove
-          ? i18n.t("menus:selection.removedSome", {
+          ? i18n.t("menus:selection.unlovedSome", {
               done,
               count: targets.length,
             })
