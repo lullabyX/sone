@@ -431,11 +431,11 @@ export default function MoveToFolderMenu({
         </div>
 
         {/* Action */}
-        <div className="shrink-0 w-5 flex items-center justify-center">
+        <div className="shrink-0 min-w-5 flex items-center justify-center">
           {isMoving ? (
             <Loader2 size={16} className="text-th-text-muted animate-spin" />
           ) : isMoved ? (
-            <span className="text-th-accent text-[11px] font-semibold">
+            <span className="-mx-2 whitespace-nowrap text-th-accent text-[11px] font-semibold">
               {t("folderPicker.moved")}
             </span>
           ) : null}

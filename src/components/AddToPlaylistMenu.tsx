@@ -551,11 +551,11 @@ export default function AddToPlaylistMenu({
         <span className="text-[14px] text-th-text-secondary truncate pr-3 group-hover/row:text-th-text-primary transition-colors">
           {playlist.title}
         </span>
-        <div className="shrink-0 w-5 flex items-center justify-center">
+        <div className="shrink-0 min-w-5 flex items-center justify-center">
           {isAdding ? (
             <Loader2 size={16} className="text-th-text-muted animate-spin" />
           ) : isAdded ? (
-            <span className="text-th-accent text-[11px] font-semibold">
+            <span className="-mx-2 whitespace-nowrap text-th-accent text-[11px] font-semibold">
               {t("playlistPicker.added")}
             </span>
           ) : (
@@ -606,11 +606,11 @@ export default function AddToPlaylistMenu({
         </div>
 
         {/* Action */}
-        <div className="shrink-0 w-5 flex items-center justify-center">
+        <div className="shrink-0 min-w-5 flex items-center justify-center">
           {isAdding ? (
             <Loader2 size={16} className="text-th-text-muted animate-spin" />
           ) : isAdded ? (
-            <span className="text-th-accent text-[11px] font-semibold">
+            <span className="-mx-2 whitespace-nowrap text-th-accent text-[11px] font-semibold">
               {t("playlistPicker.added")}
             </span>
           ) : (
