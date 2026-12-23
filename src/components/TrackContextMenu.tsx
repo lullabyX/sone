@@ -29,8 +29,10 @@ import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 import { getTrack } from "../api/tidal";
 import {
   useIsRowSelected,
+  useSelectionScopeOptions,
   useTrackSelectionActions,
 } from "../contexts/TrackSelectionContext";
+import MoveMenuItems from "./MoveMenuItems";
 
 interface TrackContextMenuProps {
   track: Track;
@@ -74,6 +76,11 @@ export default function TrackContextMenu({
 
   const isFav = favoriteTrackIds.has(track.id);
   const canRemoveFromPlaylist = !!playlistId && !!isUserPlaylist;
+  const scope = useSelectionScopeOptions();
+  const reorder =
+    canRemoveFromPlaylist && scope.playlistId === playlistId
+      ? scope.reorder
+      : undefined;
   const contentPrefs = useContentPrefs();
   const unavailable =
     isTrackUnavailable(track) || isContentBlocked(track, contentPrefs);
@@ -346,6 +353,13 @@ export default function TrackContextMenu({
         {canRemoveFromPlaylist && (
           <>
             <div className="my-1 border-t border-th-inset" />
+            {reorder && (
+              <MoveMenuItems
+                reorder={reorder}
+                tracks={() => [track]}
+                onClose={onClose}
+              />
+            )}
             <button
               className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-error hover:text-th-error"
               onClick={handleRemoveFromPlaylist}

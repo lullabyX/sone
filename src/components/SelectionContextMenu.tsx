@@ -16,6 +16,7 @@ import { useContextMenu } from "../hooks/useContextMenu";
 import { useSelectionActions } from "../hooks/useSelectionActions";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
+import MoveMenuItems from "./MoveMenuItems";
 
 interface SelectionContextMenuProps {
   anchorRef: React.RefObject<HTMLButtonElement | null>;
@@ -33,7 +34,9 @@ export default function SelectionContextMenu({
   onClose,
 }: SelectionContextMenuProps) {
   const { t } = useTranslation(["menus", "common"]);
-  const { count } = useTrackSelection();
+  const { count, selectedTracks } = useTrackSelection();
+  const options = useSelectionScopeOptions();
+  const { reorder } = options;
   const {
     playNext,
     addToQueue,
@@ -42,7 +45,7 @@ export default function SelectionContextMenu({
     remove,
     canRemove,
     playlistTrackIds,
-  } = useSelectionActions(useSelectionScopeOptions());
+  } = useSelectionActions(options);
 
   const [addIds, setAddIds] = useState<number[] | null>(null);
   const playlistBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -105,17 +108,24 @@ export default function SelectionContextMenu({
           </span>
         </button>
 
+        {(reorder || canRemove) && (
+          <div className="my-1 border-t border-th-inset" />
+        )}
+        {reorder && (
+          <MoveMenuItems
+            reorder={reorder}
+            tracks={selectedTracks}
+            onClose={onClose}
+          />
+        )}
         {canRemove && (
-          <>
-            <div className="my-1 border-t border-th-inset" />
-            <button
-              className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-error hover:text-th-error"
-              onClick={run(() => void remove())}
-            >
-              <Trash2 size={18} className="shrink-0" />
-              <span>{t("removeFromPlaylist")}</span>
-            </button>
-          </>
+          <button
+            className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-error hover:text-th-error"
+            onClick={run(() => void remove())}
+          >
+            <Trash2 size={18} className="shrink-0" />
+            <span>{t("removeFromPlaylist")}</span>
+          </button>
         )}
       </div>
 

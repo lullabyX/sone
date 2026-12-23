@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Provider } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { ToastProvider } from "../contexts/ToastContext";
+import { trackSortPrefsAtom } from "../atoms/favorites";
 import { PageScrollProvider } from "../contexts/PageScrollContext";
 import {
   __resetPlaylistEditsForTests,
@@ -65,11 +73,11 @@ const titles = () =>
 const moves = () =>
   vi.mocked(invoke).mock.calls.filter(([c]) => c === "move_playlist_entries");
 
-function renderPlaylist() {
+function renderPlaylist(store = signedIn(42)) {
   const scroller = document.createElement("div");
   document.body.appendChild(scroller);
   return render(
-    <Provider store={signedIn(42)}>
+    <Provider store={store}>
       <PageScrollProvider element={scroller}>
         <ToastProvider>
           <PlaylistView playlistId="p" onBack={vi.fn()} />
@@ -137,5 +145,45 @@ describe("PlaylistView reorder", () => {
         loads,
       ),
     );
+  });
+
+  it("the chip says custom order on your own playlist and hides while filtering", async () => {
+    renderPlaylist();
+    await screen.findByText("Gamma");
+    await screen.findByText("Custom order · drag to rearrange");
+
+    fireEvent.change(screen.getByPlaceholderText(/Filter playlist/), {
+      target: { value: "alp" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(/Custom order|Sorted by/)).toBeNull(),
+    );
+  });
+
+  it("when sorted the chip goes back to custom order", async () => {
+    const store = signedIn(42);
+    store.set(trackSortPrefsAtom, { p: { order: "ARTIST", direction: "ASC" } });
+    renderPlaylist(store);
+    await screen.findByText("Gamma");
+    expect(screen.getByText(/Sorted by Artist/)).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to custom order" }),
+    );
+    await screen.findByText("Custom order · drag to rearrange");
+    expect(store.get(trackSortPrefsAtom).p).toBeUndefined();
+  });
+
+  it("no chip on someone else's playlist", async () => {
+    api.getPlaylistDetails.mockResolvedValue({
+      uuid: "p",
+      title: "P",
+      numberOfTracks: 3,
+      creator: { id: 7 },
+    });
+    renderPlaylist();
+    await screen.findByText("Gamma");
+    await waitFor(() => expect(list.reorder).toBeUndefined());
+    expect(screen.queryByText(/Custom order|Sorted by/)).toBeNull();
   });
 });

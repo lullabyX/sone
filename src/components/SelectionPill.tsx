@@ -1,4 +1,7 @@
 import {
+  ArrowDownToLine,
+  ArrowUpDown,
+  ArrowUpToLine,
   Check,
   Heart,
   ListEnd,
@@ -53,8 +56,9 @@ export default function SelectionPill() {
 }
 
 const bar = "flex items-center gap-0.5 h-11 pl-4 pr-1.5 rounded-full border";
-const btn =
-  "flex items-center justify-center gap-2 h-8 rounded-full shrink-0 text-[13px] font-medium transition-colors hover:bg-th-hl-faint";
+const btnBase =
+  "flex items-center justify-center gap-2 h-8 rounded-full shrink-0 text-[13px] font-medium transition-colors";
+const btn = `${btnBase} hover:bg-th-hl-faint`;
 const plain = "text-th-text-secondary hover:text-th-text-primary";
 const danger = "text-th-error";
 const summary = "mr-2 text-[13px] font-semibold whitespace-nowrap";
@@ -73,6 +77,7 @@ function Pill() {
     canRemove,
     playlistTrackIds,
   } = useSelectionActions(options);
+  const { reorder } = options;
   useAtomValue(selection.listsAtom);
   const hidden = selection.hiddenCount();
   const filtered = selection.isFiltered();
@@ -106,9 +111,12 @@ function Pill() {
 
   const playlistBtnRef = useRef<HTMLButtonElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const moveBtnRef = useRef<HTMLButtonElement>(null);
   const [addIds, setAddIds] = useState<number[] | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const closeMove = useCallback(() => setMoveOpen(false), []);
 
   const labels = mode === "full";
   const divider = (
@@ -151,6 +159,17 @@ function Pill() {
       inCompact: true,
     },
   ];
+  if (reorder)
+    buttons.push({
+      id: "move",
+      label: "Move",
+      icon: <ArrowUpDown size={16} />,
+      onClick: () => setMoveOpen((o) => !o),
+      buttonRef: moveBtnRef,
+      disabled: !reorder.enabled,
+      title: reorder.blockedReason ?? undefined,
+      divided: true,
+    });
   if (canRemove)
     buttons.push({
       id: "remove",
@@ -158,7 +177,7 @@ function Pill() {
       icon: <Trash2 size={16} />,
       onClick: () => void remove(),
       tone: danger,
-      divided: true,
+      divided: !reorder,
     });
   const selectedText = t("selection.selected", { count: selection.count });
   const hint =
@@ -167,6 +186,25 @@ function Pill() {
       : filtered
         ? t("selection.hiddenByFilter", { count: hidden })
         : t("selection.notShown", { count: hidden });
+  const moveItems: MenuEntry[] = reorder
+    ? [
+        {
+          label: "Move to top",
+          icon: <ArrowUpToLine size={16} />,
+          run: () => void reorder.moveToTop(selection.selectedTracks()),
+          disabled: !reorder.enabled,
+          title: reorder.blockedReason ?? undefined,
+        },
+        {
+          label: "Move to bottom",
+          icon: <ArrowDownToLine size={16} />,
+          run: () => void reorder.moveToBottom(selection.selectedTracks()),
+          disabled: !reorder.enabled,
+          title: reorder.blockedReason ?? undefined,
+        },
+        { hint: MOVE_HINT },
+      ]
+    : [];
 
   return (
     <div
@@ -257,8 +295,15 @@ function Pill() {
           onClose={() => setAddIds(null)}
         />
       )}
+      {moveOpen && reorder?.enabled && !compact && (
+        <PillMenu
+          anchorRef={moveBtnRef}
+          onClose={closeMove}
+          items={moveItems}
+        />
+      )}
       {moreOpen && (
-        <MoreMenu
+        <PillMenu
           anchorRef={moreBtnRef}
           onClose={closeMore}
           items={[
@@ -267,6 +312,7 @@ function Pill() {
               icon: <ListPlus size={16} />,
               run: addToQueue,
             },
+            ...moveItems,
             ...(canRemove
               ? [
                   {
@@ -291,6 +337,8 @@ interface PillAction {
   onClick: () => void;
   tone?: string;
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  disabled?: boolean;
+  title?: string;
   /** Set off from the button before it. */
   divided?: boolean;
   /** Stays a button of its own when the bar is compact. */
@@ -314,6 +362,8 @@ function PillButton({
   onClick,
   tone = plain,
   buttonRef,
+  disabled,
+  title,
 }: {
   label: string;
   icon: ReactNode;
@@ -321,14 +371,17 @@ function PillButton({
   onClick: () => void;
   tone?: string;
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  disabled?: boolean;
+  title?: string;
 }) {
   return (
     <button
       ref={buttonRef}
       type="button"
       aria-label={label}
-      title={labels ? undefined : label}
-      className={`${btn} ${tone} ${labels ? "px-3" : "w-8"}`}
+      title={title ?? (labels ? undefined : label)}
+      disabled={disabled}
+      className={`${disabled ? `${btnBase} text-th-text-secondary opacity-40 cursor-default` : `${btn} ${tone}`} ${labels ? "px-3" : "w-8"}`}
       onClick={onClick}
     >
       {icon}
@@ -337,14 +390,27 @@ function PillButton({
   );
 }
 
-function MoreMenu({
+const MOVE_HINT = "Alt+↑ / Alt+↓ moves one step";
+
+type MenuEntry =
+  | {
+      label: string;
+      icon: ReactNode;
+      run: () => void;
+      tone?: string;
+      disabled?: boolean;
+      title?: string;
+    }
+  | { hint: string };
+
+function PillMenu({
   anchorRef,
   onClose,
   items,
 }: {
   anchorRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
-  items: { label: string; icon: ReactNode; run: () => void; tone?: string }[];
+  items: MenuEntry[];
 }) {
   const { menuRef, style } = useContextMenu({
     anchorRef,
@@ -360,21 +426,32 @@ function MoreMenu({
         className="z-[9999] w-max min-w-[200px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
         style={style}
       >
-        {items.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            role="menuitem"
-            className={`w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] ${item.tone ?? "text-th-text-secondary hover:text-th-text-primary"}`}
-            onClick={() => {
-              onClose();
-              item.run();
-            }}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </button>
-        ))}
+        {items.map((item) =>
+          "hint" in item ? (
+            <div
+              key={item.hint}
+              className="px-4 pt-1 pb-2 text-[12px] text-th-text-faint"
+            >
+              {item.hint}
+            </div>
+          ) : (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              title={item.title}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left text-[14px] ${item.disabled ? "text-th-text-secondary opacity-40 cursor-default" : `hover:bg-th-hl-faint ${item.tone ?? "text-th-text-secondary hover:text-th-text-primary"}`}`}
+              onClick={() => {
+                onClose();
+                item.run();
+              }}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ),
+        )}
       </div>
     </MenuPortal>
   );

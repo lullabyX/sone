@@ -16,6 +16,7 @@ import {
 } from "../contexts/TrackSelectionContext";
 import { manualQueueAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom } from "../atoms/favorites";
+import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import type { Track } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
@@ -47,7 +48,12 @@ function setup(tracks: Track[], options: SelectionScopeOptions = {}) {
     <Provider store={store}>
       <ToastProvider>
         <TrackSelectionProvider scopeId="page" options={options}>
-          <TrackList tracks={tracks} onPlay={vi.fn()} />
+          <TrackList
+            tracks={tracks}
+            onPlay={vi.fn()}
+            playlistId={options.playlistId}
+            isUserPlaylist={options.isUserPlaylist}
+          />
         </TrackSelectionProvider>
       </ToastProvider>
     </Provider>,
@@ -65,6 +71,22 @@ function setup(tracks: Track[], options: SelectionScopeOptions = {}) {
 
 const item = (label: string) =>
   screen.queryByText(label, { selector: "span" })?.closest("button") ?? null;
+const labels = () =>
+  Array.from(document.querySelectorAll("button"))
+    .map((b) => b.textContent ?? "")
+    .filter((t) => /^(Move to|Remove from)/.test(t));
+function fakeReorder(enabled = true) {
+  return {
+    enabled,
+    blockedReason: enabled ? null : "Only in custom order",
+    sortLabel: null,
+    moveBefore: vi.fn(() => Promise.resolve()),
+    moveToTop: vi.fn(() => Promise.resolve()),
+    moveToBottom: vi.fn(() => Promise.resolve()),
+    nudge: vi.fn(),
+    flush: vi.fn(() => Promise.resolve()),
+  } satisfies PlaylistReorder;
+}
 const esc = () => fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
 
 beforeEach(() => {
@@ -222,5 +244,59 @@ describe("TrackContextMenu selection", () => {
     expect(selected()).toEqual(["entry-1", "entry-2"]);
     act(() => esc());
     expect(selected()).toEqual([]);
+  });
+});
+
+describe("TrackContextMenu move", () => {
+  it("moves that one song on your own playlist, above remove", () => {
+    const reorder = fakeReorder();
+    const tracks = [mkTrack(1), mkTrack(2), mkTrack(3)];
+    const { row, pick, selected } = setup(tracks, {
+      playlistId: "p",
+      isUserPlaylist: true,
+      reorder,
+    });
+    pick("entry-1");
+    fireEvent.contextMenu(row("entry-2"));
+    expect(item("Share")).not.toBeNull();
+    expect(labels()).toEqual([
+      "Move to top",
+      "Move to bottom",
+      "Remove from playlist",
+    ]);
+    fireEvent.click(item("Move to bottom")!);
+    expect(reorder.moveToBottom).toHaveBeenCalledWith([tracks[1]]);
+    expect(item("Share")).toBeNull();
+    expect(selected()).toEqual(["entry-1"]);
+
+    fireEvent.contextMenu(row("entry-3"));
+    fireEvent.click(item("Move to top")!);
+    expect(reorder.moveToTop).toHaveBeenCalledWith([tracks[2]]);
+  });
+
+  it("is disabled outside custom order", () => {
+    const reorder = fakeReorder(false);
+    const { row } = setup([mkTrack(1), mkTrack(2)], {
+      playlistId: "p",
+      isUserPlaylist: true,
+      reorder,
+    });
+    fireEvent.contextMenu(row("entry-2"));
+    expect((item("Move to top") as HTMLButtonElement).disabled).toBe(true);
+    expect((item("Move to top") as HTMLButtonElement).title).toBe(
+      "Only in custom order",
+    );
+    fireEvent.click(item("Move to top")!);
+    expect(reorder.moveToTop).not.toHaveBeenCalled();
+  });
+
+  it("is absent without reorder", () => {
+    const { row } = setup([mkTrack(1), mkTrack(2)], {
+      playlistId: "p",
+      isUserPlaylist: true,
+    });
+    fireEvent.contextMenu(row("entry-2"));
+    expect(item("Remove from playlist")).not.toBeNull();
+    expect(item("Move to top")).toBeNull();
   });
 });
