@@ -101,6 +101,7 @@ const VolumeSlider = memo(function VolumeSlider({
               : undefined
           }
           disabled={locked}
+          data-control="volume"
           aria-label="Volume"
           className={`absolute inset-0 w-full h-full opacity-0 z-10 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}
         />

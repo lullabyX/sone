@@ -222,18 +222,17 @@ html.tv-mode {
 /* On the TV the app is always full screen, and a track's actions are in the
    Now Playing menu; the player's own fullscreen and "More options" buttons
    (a desktop context menu) are left out. */
-.tv-mode [data-tv-video] button[title="Fullscreen"],
-.tv-mode [data-tv-video] button[title="Exit fullscreen"],
-.tv-mode [data-tv-video] button[title="More options"] {
+.tv-mode [data-tv-video] button[data-control="fullscreen"],
+.tv-mode [data-tv-video] button[data-control="more-options"] {
   display: none;
 }
 
 /* The full-screen video keeps only what a remote needs: like, previous,
    play/pause, next, quality and volume. Shuffle, repeat and the rest live in
    Now Playing; Back minimizes. */
-.tv-mode [data-tv-video] button[title="Shuffle"],
-.tv-mode [data-tv-video] button[title="Repeat"],
-.tv-mode [data-tv-video] button[title="Minimize video"] {
+.tv-mode [data-tv-video] button[data-control="shuffle"],
+.tv-mode [data-tv-video] button[data-control="repeat"],
+.tv-mode [data-tv-video] button[data-control="minimize-video"] {
   display: none;
 }
 

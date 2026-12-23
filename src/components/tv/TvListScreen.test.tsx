@@ -21,6 +21,7 @@ import {
   range,
   rawFolderItem,
   rawPlaylistItem,
+  relabelControls,
   renderTv,
   savedPage,
   setupTvTest,
@@ -365,6 +366,22 @@ it("filters after loading everything", async () => {
     screen.getByRole("button", { name: "Filter" }),
   );
   expect(api.getFavoriteAlbums).toHaveBeenCalledTimes(2);
+});
+
+it("clearing the filter focuses the filter button in any language", async () => {
+  api.getFavoriteAlbums.mockResolvedValue({
+    items: albums(1, 3),
+    totalNumberOfItems: 3,
+  });
+  albumsScreen(vi.fn(async () => "Album 1"));
+  await screen.findByText("Album 1");
+  const filter = screen.getByRole("button", { name: "Filter" });
+  fireEvent.click(filter);
+  const clear = await screen.findByRole("button", { name: "Clear" });
+  relabelControls();
+  act(() => clear.focus());
+  fireEvent.click(clear);
+  expect(document.activeElement).toBe(filter);
 });
 
 it("a filter whose pages fail to load offers Try again, which loads the rest", async () => {

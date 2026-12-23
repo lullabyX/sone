@@ -226,7 +226,7 @@ export default function TvSearch() {
     record(h);
     setQuery(h);
     const key =
-      keysRef.current?.querySelector<HTMLElement>('[aria-label="Search"]') ??
+      keysRef.current?.querySelector<HTMLElement>('[data-control="search"]') ??
       null;
     if (key) focusElement(key);
     pendingFocus.current = { q: h.trim(), from: key };

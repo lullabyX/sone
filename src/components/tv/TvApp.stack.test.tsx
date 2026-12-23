@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useContext, useEffect, type ReactNode } from "react";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -72,17 +72,22 @@ vi.mock(
 import { invoke } from "@tauri-apps/api/core";
 import { refreshApp } from "../../lib/refreshApp";
 import { allPlaylistsAtom } from "../../atoms/playlists";
+import { currentTrackAtom, volumeAtom } from "../../atoms/playback";
 import { currentVideoAtom, videoExpandedAtom } from "../../atoms/video";
 import { DISMISS_PRIORITY, registerDismissable } from "../../lib/dismissStack";
 import { useShortcuts } from "../../hooks/useShortcuts";
 import { DEFAULT_BINDINGS, shortcutsAtom } from "../../lib/shortcuts";
 import type { Playlist } from "../../types";
+import VideoPlayer from "../VideoPlayer";
 import TvApp from "./TvApp";
+import tvCss from "./tv.css?raw";
 import { TvScreenContext, useTvNav, type TvNav } from "./TvNavContext";
 import { queuePlaylistEdit } from "../../lib/playlistEdits";
 import {
   deferred,
+  mkTrack,
   pressKey,
+  relabelControls,
   renderTv,
   setupTvTest,
   signedIn,
@@ -396,7 +401,7 @@ describe("the layers and the rail", () => {
   const fullScreenVideo = (store: ReturnType<typeof signedIn>) => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<div id="video" role="dialog"><video></video><button title="Previous">prev</button><button>play</button></div>`,
+      `<div id="video" role="dialog"><video></video><button title="Previous">prev</button><button data-control="play">play</button></div>`,
     );
     act(() => {
       store.set(currentVideoAtom, { id: 5 } as never);
@@ -579,5 +584,94 @@ describe("the layers and the rail", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "nowPlaying: open P" }),
     );
+  });
+});
+
+describe("the full-screen video's controls, in any language", () => {
+  const onVideo = () => {
+    const store = signedIn(42);
+    store.set(currentVideoAtom, { id: 5, title: "V", duration: 60 } as never);
+    store.set(videoExpandedAtom, true);
+    store.set(currentTrackAtom, mkTrack(5));
+    store.set(volumeAtom, 0.5);
+    renderTv(
+      <>
+        <VideoPlayer />
+        <TvApp />
+      </>,
+      { store },
+    );
+    const byLabel = (name: string) =>
+      document.querySelector<HTMLElement>(
+        `[role="dialog"] :is([title="${name}"], [aria-label="${name}"])`,
+      )!;
+    const controls = Object.fromEntries(
+      [
+        "Previous",
+        "Next",
+        "Quality",
+        "Volume",
+        "Fullscreen",
+        "More options",
+        "Shuffle",
+        "Repeat",
+        "Minimize video",
+      ].map((name) => [name, byLabel(name)]),
+    );
+    return { store, controls };
+  };
+  const press = (key: string) =>
+    pressKey(document.activeElement ?? document.body, { key });
+  let restore = () => {};
+  beforeEach(() => (restore = stubLayout()));
+  afterEach(() => restore());
+
+  it("Down starts on play/pause", () => {
+    const { controls } = onVideo();
+    relabelControls();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(controls.Previous.nextElementSibling);
+  });
+
+  it("Right on the volume slider raises the volume", () => {
+    const { store, controls } = onVideo();
+    relabelControls();
+    act(() => controls.Volume.focus());
+    press("ArrowRight");
+    expect(store.get(volumeAtom)).toBeCloseTo(0.55);
+  });
+
+  it("picking a quality puts focus back on its button", async () => {
+    const { controls } = onVideo();
+    relabelControls();
+    fireEvent.click(controls.Quality);
+    const low = screen.getByRole("button", { name: "Low" });
+    act(() => low.focus());
+    press("Enter");
+    fireEvent.click(low);
+    await waitFor(() => expect(document.activeElement).toBe(controls.Quality));
+  });
+
+  it("hides the desktop-only buttons and keeps the rest", () => {
+    const style = document.createElement("style");
+    style.textContent = tvCss;
+    document.head.append(style);
+    try {
+      const { controls } = onVideo();
+      document.documentElement.classList.add("tv-mode");
+      relabelControls();
+      const hidden = Object.keys(controls).filter(
+        (name) => getComputedStyle(controls[name]).display === "none",
+      );
+      expect(hidden).toEqual([
+        "Fullscreen",
+        "More options",
+        "Shuffle",
+        "Repeat",
+        "Minimize video",
+      ]);
+    } finally {
+      style.remove();
+    }
   });
 });

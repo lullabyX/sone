@@ -375,6 +375,7 @@ export function TvButton({
   active,
   autoFocus,
   title,
+  control,
 }: {
   icon?: ReactNode;
   label?: string;
@@ -383,10 +384,13 @@ export function TvButton({
   active?: boolean;
   autoFocus?: boolean;
   title?: string;
+  /** Name code finds the button by (`data-control`). */
+  control?: string;
 }) {
   return (
     <button
       data-tv-focusable
+      data-control={control}
       data-tv-autofocus={autoFocus || undefined}
       onClick={onClick}
       title={title ?? label}

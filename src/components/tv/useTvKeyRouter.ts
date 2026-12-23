@@ -79,11 +79,10 @@ function readVideoFacts(store: Store): TvKeyFacts["video"] {
     dialog.contains(active);
   // The quality picker's list follows its button while open.
   const list = dialog?.querySelector(
-    "button[title='Quality']",
+    "[data-control='quality']",
   )?.nextElementSibling;
   const inQualityList = list instanceof HTMLElement && list.contains(active);
-  const onVolume =
-    inControls && active.matches("input[type='range'][aria-label='Volume']");
+  const onVolume = inControls && active.matches("[data-control='volume']");
   return { inControls, inQualityList, onVolume };
 }
 
