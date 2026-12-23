@@ -237,6 +237,31 @@ describe("TrackList drag to rearrange", () => {
     expect(reorder.moveBefore).not.toHaveBeenCalled();
   });
 
+  it("the window losing focus cancels the drag, so the next click drops nothing", () => {
+    const reorder = fakeReorder();
+    const { row, store } = setup(tracks, reorder);
+    fireEvent.pointerDown(row(1), { ...at(30), button: 0 });
+    fireEvent.pointerMove(window, at(130));
+    fireEvent.blur(window);
+    expect(store.get(rowDragActiveAtom)).toBe(false);
+    expect(document.querySelector("[data-drag-card]")).toBeNull();
+    fireEvent.pointerMove(window, at(250));
+    fireEvent.pointerUp(window, at(250));
+    expect(reorder.moveBefore).not.toHaveBeenCalled();
+  });
+
+  it("losing the pointer capture cancels the drag", () => {
+    const reorder = fakeReorder();
+    const { row, store } = setup(tracks, reorder);
+    fireEvent.pointerDown(row(1), { ...at(30), button: 0 });
+    fireEvent.pointerMove(window, at(130));
+    fireEvent.lostPointerCapture(row(1), { pointerId: 1 });
+    expect(store.get(rowDragActiveAtom)).toBe(false);
+    fireEvent.pointerMove(window, at(250));
+    fireEvent.pointerUp(window, at(250));
+    expect(reorder.moveBefore).not.toHaveBeenCalled();
+  });
+
   it("modified presses, other buttons and the row's buttons don't drag", () => {
     const reorder = fakeReorder();
     const { row, getAllByTitle } = setup(tracks, reorder);

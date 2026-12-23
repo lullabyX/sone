@@ -289,6 +289,8 @@ export function useRowDrag({
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onCancel);
         window.removeEventListener("dragstart", noNativeDrag);
+        window.removeEventListener("blur", abort);
+        list?.removeEventListener("lostpointercapture", onLostCapture);
         cancelRef.current = () => {};
         abortRef.current = () => {};
       };
@@ -322,15 +324,24 @@ export function useRowDrag({
 
       const noNativeDrag = (ev: DragEvent) => ev.preventDefault();
 
-      cancelRef.current = stopVisuals;
-      abortRef.current = () => {
+      // The release can go missing (Alt+Tab mid-drag): don't wait for it.
+      const abort = () => {
         stopVisuals();
         end();
       };
+      const onLostCapture = (ev: PointerEvent) => {
+        if (ev.pointerId === pointerId) abort();
+      };
+      const list = listRef.current;
+
+      cancelRef.current = stopVisuals;
+      abortRef.current = abort;
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);
       window.addEventListener("dragstart", noNativeDrag);
+      window.addEventListener("blur", abort);
+      list?.addEventListener("lostpointercapture", onLostCapture);
     },
     [store, listRef],
   );
