@@ -1449,6 +1449,13 @@ mod tests {
         for i in 0..20 {
             let dots = [f64::from(i) / 2.0, 1.0, 0.0, 0.0, 0.0];
             store.set_taste(A, dots);
+            // Flush while the thread is still writing what it took.
+            let shared = &store.saver.as_ref().unwrap().shared;
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while shared.queue_guard().unsaved.is_some() {
+                assert!(Instant::now() < deadline, "the thread took nothing");
+                std::thread::yield_now();
+            }
             store.flush();
             assert_eq!(EqStore::open(file(&dir)).effective_taste(A), dots);
         }
