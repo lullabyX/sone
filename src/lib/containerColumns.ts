@@ -104,11 +104,6 @@ export const cardScrollRef = observeWidth((el, width) => {
   el.style.setProperty("--cols-promo", String(cols.promo));
 });
 
-/** For the player bar's right group: too narrow for the format above the badge. */
-export const playerExtrasRef = observeWidth((el, width) => {
-  el.toggleAttribute("data-narrow", width < 400);
-});
-
 /** For MediaGrid: sets `--media-grid-cols`. */
 export const mediaGridRef = observeWidth((el, width) => {
   el.style.setProperty(

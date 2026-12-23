@@ -1,12 +1,22 @@
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import type { PropsWithChildren } from "react";
 
-import { PlayingFromLabel } from "./PlayerBar";
-import { playbackSourceAtom } from "../atoms/playback";
+import PlayerBar, { PlayingFromLabel } from "./PlayerBar";
+import {
+  currentTrackAtom,
+  playbackSourceAtom,
+  streamInfoAtom,
+} from "../atoms/playback";
 import { currentViewAtom } from "../atoms/navigation";
-import type { PlaybackSource } from "../types";
+import { ToastProvider } from "../contexts/ToastContext";
+import type { PlaybackSource, Track } from "../types";
+
+vi.mock("@tauri-apps/api/event", async (original) => ({
+  ...(await original<object>()),
+  listen: () => Promise.resolve(() => {}),
+}));
 
 // PlayingFromLabel reads playbackSourceAtom and uses useNavigation (pure jotai
 // setters) — no Tauri bridge involved, so a jotai Provider is all we need.
@@ -90,5 +100,33 @@ describe("PlayingFromLabel", () => {
       type: "mix",
       mixInfo: { title: "Band Radio", radioOf },
     });
+  });
+});
+
+describe("the right group", () => {
+  afterEach(cleanup);
+
+  it("shows the format and the badge on one line each, at every width", () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1, title: "Song", duration: 1 } as Track);
+    store.set(streamInfoAtom, {
+      url: "",
+      audioQuality: "HI_RES_LOSSLESS",
+      bitDepth: 24,
+      sampleRate: 192000,
+      codec: "FLAC",
+    });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <PlayerBar />
+        </ToastProvider>
+      </Provider>,
+    );
+    for (const text of ["24-BIT 192kHz FLAC", "HI-RES LOSSLESS"]) {
+      const shown = screen.getByText(text);
+      expect(shown.closest(".whitespace-nowrap")).toBeTruthy();
+      expect(shown.closest('[class*="hidden"]')).toBeNull();
+    }
   });
 });

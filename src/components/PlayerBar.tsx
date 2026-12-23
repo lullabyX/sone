@@ -41,7 +41,6 @@ import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useVideoPlayback } from "../hooks/useVideoPlayback";
 import { useProgressScrub } from "../hooks/useProgressScrub";
 import { videoElementRef } from "../lib/videoElement";
-import { playerExtrasRef } from "../lib/containerColumns";
 import { useFavorites } from "../hooks/useFavorites";
 import { useDrawer } from "../hooks/useDrawer";
 import { useNavigation } from "../hooks/useNavigation";
@@ -666,7 +665,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider widthClass="w-[72px] grow max-w-[120px]" />
+      <VolumeSlider widthClass="w-[72px] shrink-0 grow max-w-[120px]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -776,13 +775,12 @@ export default function PlayerBar() {
       <TransportControls />
 
       {/* Right: Volume & Extras */}
-      {/* 308px hold everything once the gaps and the volume slider have shrunk;
-          408px are the least the other two groups need. */}
-      <div
-        ref={playerExtrasRef}
-        className="group/extras flex items-center justify-end gap-[clamp(4px,calc((100%-244px)/8),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),308px)]"
-      >
-        <QualityBadge onClick={() => setSignalPathOpen(true)} />
+      {/* 276px: the longest format ("16-BIT 44.1kHz MP4A.40.2"), five icons and
+          the smallest volume slider. 408px: the least the other groups need. */}
+      <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),320px)]">
+        <div className="contents whitespace-nowrap">
+          <QualityBadge onClick={() => setSignalPathOpen(true)} />
+        </div>
         <EqButton />
         <DrawerButtons />
         <MiniPlayerButton />
