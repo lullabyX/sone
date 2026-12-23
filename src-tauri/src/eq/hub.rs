@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use serde::Serialize;
 
@@ -11,10 +11,11 @@ use super::engine::{EqSlot, EqTarget};
 use super::filter::{design, level, Band, Taste};
 use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading, DEFAULT_OUTPUT};
 use super::store::{EqStore, Preset};
+use super::watch::{watch, SystemPactl};
 use super::OutputId;
 
 /// What the sound server plays into when there is no device.
-const NO_DEVICE: &str = "sink:auto_null";
+pub(super) const NO_DEVICE: &str = "sink:auto_null";
 /// The key of an output we can't identify. It has no sound of its own and nothing is saved for it.
 const UNKNOWN: &str = "";
 const DEFAULT_NAME: &str = "Default output";
@@ -26,6 +27,12 @@ pub enum Playing {
     Normal,
     Exclusive,
     BitPerfect,
+}
+
+impl Playing {
+    fn has_stream(self) -> bool {
+        self == Self::Normal
+    }
 }
 
 /// The audio settings.
@@ -117,7 +124,16 @@ pub struct Equalizer {
     proc: PathBuf,
     on_change: Box<dyn Fn(EqState) + Send + Sync>,
     write: Box<dyn Fn() + Send + Sync>,
+    pactl: OnceLock<SystemPactl>,
+    /// Makes the watcher read the output again.
+    wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
     facts: Mutex<Facts>,
+}
+
+impl Drop for Equalizer {
+    fn drop(&mut self) {
+        self.wake_watcher();
+    }
 }
 
 impl Equalizer {
@@ -158,6 +174,8 @@ impl Equalizer {
             proc,
             on_change,
             write,
+            pactl: OnceLock::new(),
+            wake: OnceLock::new(),
             facts: Mutex::new(facts),
         })
     }
@@ -173,7 +191,57 @@ impl Equalizer {
     }
 
     pub fn set_playing(&self, p: Playing) {
-        self.change(|f| f.playing = p);
+        let before = self.change(|f| std::mem::replace(&mut f.playing, p));
+        // The output is now read from the stream, or no longer, and the sound server may have
+        // nothing to report.
+        if before.has_stream() != p.has_stream() {
+            self.wake_watcher();
+        }
+    }
+
+    /// SONE should have a stream on the sound server.
+    pub fn expects_stream(&self) -> bool {
+        self.lock().playing.has_stream()
+    }
+
+    /// Some output has something set.
+    pub fn is_used(&self) -> bool {
+        self.lock().store.is_used()
+    }
+
+    /// Follows changes of output from now on. Later calls only read the output again: PipeWire
+    /// doesn't report that a paused stream was moved.
+    pub fn ensure_watching(self: &Arc<Self>) {
+        let mut started = false;
+        self.pactl.get_or_init(|| {
+            started = true;
+            let pactl = SystemPactl::default();
+            watch(pactl.clone(), Arc::downgrade(self));
+            pactl
+        });
+        if !started {
+            self.wake_watcher();
+        }
+    }
+
+    /// Ends the watcher's processes for good. SONE's own end does that too, but a restart that
+    /// keeps the process would inherit them.
+    pub fn stop_watching(&self) {
+        self.pactl.get_or_init(SystemPactl::default).stop();
+    }
+
+    pub(super) fn wake_with(&self, wake: Box<dyn Fn() + Send + Sync>) {
+        self.wake.set(wake).ok();
+    }
+
+    fn wake_watcher(&self) {
+        if let Some(wake) = self.wake.get() {
+            wake();
+        }
+    }
+
+    pub(super) fn sys(&self) -> &Path {
+        &self.sys
     }
 
     pub fn set_modes(&self, m: Modes) {

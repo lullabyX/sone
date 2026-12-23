@@ -6,6 +6,7 @@ pub mod hub;
 pub mod output;
 pub mod parse;
 pub mod store;
+pub mod watch;
 
 use serde::{Deserialize, Serialize};
 
