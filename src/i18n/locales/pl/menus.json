@@ -167,6 +167,8 @@
     "notShown_few": "{{count}} niewidoczne",
     "notShown_many": "{{count}} niewidocznych",
     "notShown_other": "{{count}} niewidocznego",
+    "playNext": "Odtwórz następnie",
+    "addToQueue": "Dodaj do kolejki",
     "love": "Do ulubionych",
     "unlove": "Usuń z ulubionych",
     "loveAll": "Dodaj do ulubionych",

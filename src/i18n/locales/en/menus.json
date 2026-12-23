@@ -139,6 +139,8 @@
     "hiddenByFilter_other": "{{count}} hidden by filter",
     "notShown_one": "{{count}} not shown",
     "notShown_other": "{{count}} not shown",
+    "playNext": "Play next",
+    "addToQueue": "Add to queue",
     "love": "Love",
     "unlove": "Unlove",
     "loveAll": "Love all",

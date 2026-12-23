@@ -139,6 +139,8 @@
     "hiddenByFilter_other": "{{count}} dolda av filtret",
     "notShown_one": "{{count}} visas inte",
     "notShown_other": "{{count}} visas inte",
+    "playNext": "Spela härnäst",
+    "addToQueue": "Lägg till i kön",
     "love": "Favoritmarkera",
     "unlove": "Ta bort favorit",
     "loveAll": "Favoritmarkera alla",

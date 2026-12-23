@@ -247,6 +247,20 @@ describe("SelectionPill labels", () => {
     expect(noButton("Add to queue")).toBe(true);
   });
 
+  it("are shorter than in menus where a language needs it", async () => {
+    await loadLanguage("es");
+    pillWidth = 479;
+    const { pick } = setup([mkTrack(1)]);
+    pick("entry-1");
+    fireEvent.click(button("Más acciones"));
+    expect(
+      screen.getByRole("menuitem", { name: "Agregar a la fila" }),
+    ).toBeTruthy();
+    resizeTo(1000);
+    expect(button("A la fila")).toBeTruthy();
+    expect(button("A continuación")).toBeTruthy();
+  });
+
   it("are read out once", () => {
     const { pick } = setup([mkTrack(1)], ownPlaylist);
     pick("entry-1");

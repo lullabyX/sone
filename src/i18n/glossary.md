@@ -29,6 +29,8 @@ Music terms that stay English everywhere they are used: single and playlist (exc
 
 (m), (f), (n) give the gender where endings depend on it; Swedish (en), (ett).
 
+The selection bar has shorter texts of its own (`menus:selection`): German "Als Nächstes", Spanish "A continuación" and "A la fila".
+
 | English                 | de                                  | es                            | pt-BR                     | pl                            | fr                                 | it                            | sv                      |
 | ----------------------- | ----------------------------------- | ----------------------------- | ------------------------- | ----------------------------- | ---------------------------------- | ----------------------------- | ----------------------- |
 | track, song             | Titel (m)                           | canción (f)                   | música (f)                | utwór (m)                     | titre (m)                          | brano (m)                     | låt (en)                |
@@ -43,8 +45,8 @@ Music terms that stay English everywhere they are used: single and playlist (exc
 | track radio             | Titelradio                          | radio de la canción           | rádio da música           | radio utworu                  | radio du titre                     | radio del brano               | låtradio                |
 | video                   | Video (n)                           | video (m)                     | vídeo (m)                 | wideo (n, not declined)       | vidéo (f)                          | video (m)                     | video (en), videor      |
 | play                    | Abspielen                           | Reproducir                    | Tocar                     | Odtwórz                       | Lire                               | Riproduci                     | Spela                   |
-| play next               | Als Nächstes                        | Poner a continuación          | Tocar a seguir            | Odtwórz następnie             | Lire ensuite                       | Riproduci dopo                | Spela härnäst           |
-| add to queue            | In die Warteschlange                | Agregar a la fila, A la fila  | Adicionar à fila          | Dodaj do kolejki              | Ajouter à la file                  | Aggiungi alla coda            | Lägg till i kön         |
+| play next               | Als Nächstes abspielen              | Reproducir a continuación     | Tocar a seguir            | Odtwórz następnie             | Lire ensuite                       | Riproduci dopo                | Spela härnäst           |
+| add to queue            | In die Warteschlange                | Agregar a la fila             | Adicionar à fila          | Dodaj do kolejki              | Ajouter à la file                  | Aggiungi alla coda            | Lägg till i kön         |
 | add, remove             | hinzufügen, entfernen               | agregar, quitar               | adicionar, remover        | dodaj, usuń                   | ajouter, retirer                   | aggiungi, rimuovi             | lägg till, ta bort      |
 | delete (for good)       | löschen                             | eliminar                      | excluir                   | usuń                          | supprimer                          | elimina                       | radera                  |
 | clear (the queue)       | Leeren                              | Vaciar                        | Limpar                    | Wyczyść                       | Vider                              | Svuota                        | Rensa                   |

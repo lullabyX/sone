@@ -153,6 +153,8 @@
     "notShown_one": "{{count}} não exibida",
     "notShown_many": "{{count}} não exibidas",
     "notShown_other": "{{count}} não exibidas",
+    "playNext": "Tocar a seguir",
+    "addToQueue": "Adicionar à fila",
     "love": "Favoritar",
     "unlove": "Desfavoritar",
     "loveAll": "Favoritar todas",

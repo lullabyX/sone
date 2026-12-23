@@ -145,8 +145,8 @@ function Pill() {
               {hint && <span className="font-normal">{` · ${hint}`}</span>}
             </span>
             {[
-              t("common:playNext"),
-              t("common:addToQueue"),
+              t("selection.playNext"),
+              t("selection.addToQueue"),
               t("common:addToPlaylist"),
               loveLabel,
             ].map((label) => (
@@ -192,14 +192,14 @@ function Pill() {
         )}
 
         <PillButton
-          label={t("common:playNext")}
+          label={t("selection.playNext")}
           icon={<ListEnd size={16} />}
           labels={labels}
           onClick={playNext}
         />
         {!compact && (
           <PillButton
-            label={t("common:addToQueue")}
+            label={t("selection.addToQueue")}
             icon={<ListPlus size={16} />}
             labels={labels}
             onClick={addToQueue}
