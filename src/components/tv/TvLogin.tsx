@@ -11,7 +11,11 @@ import { authTokensAtom, isAuthenticatedAtom } from "../../atoms/auth";
 import { tvModeAtom, tvSignInReturnAtom } from "../../atoms/tv";
 import type { AuthTokens } from "../../types";
 import { useAuth } from "../../hooks/useAuth";
-import { formatSoneError, isNetworkError } from "../../lib/errorUtils";
+import {
+  formatSoneError,
+  isNetworkError,
+  safeErrorMessage,
+} from "../../lib/errorUtils";
 import { focusFirstIn } from "../../lib/spatialNav";
 import { TvButton } from "./TvParts";
 import TvProxyNotice from "./TvProxyNotice";
@@ -83,8 +87,8 @@ export default function TvLogin() {
         await getUserPlaylists(tokens.user_id).catch(() => {});
       }
     }).then(keep);
-    listen<string>("pkce-login-error", (event) => {
-      setTvError(event.payload || "Signing in failed.");
+    listen<unknown>("pkce-login-error", (event) => {
+      setTvError(safeErrorMessage(event.payload, "Signing in failed."));
     }).then(keep);
     listen("pkce-login-cancelled", () => {
       setTvError(null);

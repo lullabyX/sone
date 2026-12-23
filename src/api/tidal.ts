@@ -1289,7 +1289,10 @@ export async function hasPkceDefaults(): Promise<boolean> {
 
 /** `zoom` (TV mode): open the sign-in window maximized, its page scaled. */
 export async function startPkceLoginWindow(zoom?: number): Promise<void> {
-  return invoke("start_pkce_login_window", { zoom: zoom ?? null });
+  return invoke("start_pkce_login_window", {
+    title: i18n.t("auth:loginWindowTitle"),
+    zoom: zoom ?? null,
+  });
 }
 
 export async function startPkceBrowserLogin(): Promise<

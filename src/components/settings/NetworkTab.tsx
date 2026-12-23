@@ -3,6 +3,7 @@ import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown } from "lucide-react";
 import { proxySettingsAtom, type ProxySettings } from "../../atoms/proxy";
+import i18n from "../../i18n";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 import { shouldSubmitProxy, submitProxy, proxyTestError } from "./proxySubmit";
@@ -53,11 +54,15 @@ export default function NetworkTab() {
     setBannerStatus("testing");
     setBannerMessage("Testing…");
     try {
-      const msg = await invoke<string>("test_proxy_connection", {
+      const status = await invoke<string | null>("test_proxy_connection", {
         settings: proxySettings,
       });
       setBannerStatus("ok");
-      setBannerMessage(msg || "Connected");
+      setBannerMessage(
+        status
+          ? i18n.t("settings:proxy.unexpectedStatus", { status })
+          : i18n.t("settings:proxy.connected"),
+      );
     } catch (e: unknown) {
       console.error("Proxy connection test failed:", e);
       setBannerStatus("err");

@@ -6658,7 +6658,7 @@ impl TidalClient {
                 }
             }
         }
-        Err(SoneError::Parse("artwork processing timed out".into()))
+        Err(SoneError::user("profile.pictureTimedOut"))
     }
 
     pub async fn delete_profile_picture(&self, artist_id: u64) -> Result<(), SoneError> {

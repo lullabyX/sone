@@ -12,7 +12,7 @@ import {
   startPkceBrowserLogin,
   completePkceBrowserLogin,
 } from "../api/tidal";
-import { formatSoneError } from "../lib/errorUtils";
+import { formatSoneError, safeErrorMessage } from "../lib/errorUtils";
 import {
   Loader2,
   ExternalLink,
@@ -208,8 +208,8 @@ export default function Login() {
       setStep("idle");
       setStatus("");
     }).then((u) => unsubs.push(u));
-    listen<string>("pkce-login-error", (event) => {
-      setError(event.payload || "PKCE login failed.");
+    listen<unknown>("pkce-login-error", (event) => {
+      setError(safeErrorMessage(event.payload, "PKCE login failed."));
       setStep("idle");
       setStatus("");
     }).then((u) => unsubs.push(u));

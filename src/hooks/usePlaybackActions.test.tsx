@@ -246,6 +246,28 @@ describe("repeat-one says why when a track is refused", () => {
     message: { reason: "high-resolution audio cannot be proxied here" },
   };
 
+  it("reports a coded playback error as text", async () => {
+    const { result } = setup();
+    playResult = () =>
+      Promise.reject({
+        kind: "User",
+        message: { code: "audio.rateUnsupported", detail: "96" },
+      });
+    const seen: unknown[] = [];
+    const onError = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("playback-error", onError);
+    try {
+      await act(async () => {
+        await result.current.playTrack(track({ id: 8 }));
+      });
+    } finally {
+      window.removeEventListener("playback-error", onError);
+    }
+    expect(seen).toEqual([
+      "DAC doesn't support 96kHz — turn off bit-perfect mode for compatibility",
+    ]);
+  });
+
   it("does not fail silently when repeat-one hits a blocked proxy", async () => {
     // Precondition: the helper already reads ProxyBlocked's object `message`.
     expect(getProxyBlockedReason(proxyBlocked)).toContain("cannot be proxied");

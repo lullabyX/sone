@@ -1,1 +1,46 @@
-{}
+{
+  "unexpected": "An unexpected error occurred",
+  "proxyRefused": "The proxy refused this request",
+  "rateLimited": "Too many requests — retrying in {{seconds}}s",
+  "backend": {
+    "audio": {
+      "formatUnsupported": "Audio device does not support any compatible sample format",
+      "rateUnsupported": "DAC doesn't support {{detail}}kHz — turn off bit-perfect mode for compatibility"
+    },
+    "auth": {
+      "clientIdAndTokenRequired": "Client ID and refresh token are required",
+      "clientIdRequired": "Client ID is required",
+      "codeMissing": "Tidal redirect did not include an authorization code",
+      "loginWindow": "Failed to create login window: {{detail}}",
+      "loginWindowSetup": "Failed to set up login window: {{detail}}",
+      "noCredentialsFound": "Could not find any credentials or tokens in the pasted text.",
+      "pkceMissing": "PKCE credentials are not embedded in this build"
+    },
+    "overlay": {
+      "hostEmpty": "Host cannot be empty",
+      "hostInvalid": "Invalid host address: {{detail}}",
+      "portRange": "Port must be between 1024 and 65535"
+    },
+    "profile": {
+      "pictureTimedOut": "artwork processing timed out"
+    },
+    "proxy": {
+      "testFailed": "Connection failed: {{detail}}",
+      "testNotConfigured": "No proxy configured — enable one before testing"
+    },
+    "render": {
+      "saveFailed": "Could not save the rendering mode",
+      "trialRunning": "A rendering mode trial is still running"
+    },
+    "scrobble": {
+      "notConfigured": "{{detail}} not configured"
+    },
+    "update": {
+      "busy": "An update is already in progress",
+      "noAppImage": "The latest release has no AppImage update",
+      "notAppImage": "SONE isn't running from an AppImage",
+      "notWritable": "Can't update here: {{detail}} isn't writable. Download the new version from the release page.",
+      "unverifiable": "This build can't verify updates. Download the new version from the release page."
+    }
+  }
+}

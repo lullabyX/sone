@@ -1,1 +1,6 @@
-{}
+{
+  "proxy": {
+    "connected": "Connection successful",
+    "unexpectedStatus": "Tidal responded with status {{status}}"
+  }
+}

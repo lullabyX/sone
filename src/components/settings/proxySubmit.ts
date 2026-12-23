@@ -59,10 +59,9 @@ export async function submitProxy(
 /**
  * The reason the "Test connection" probe failed.
  *
- * `test_proxy_connection` is `Result<String, String>`, so its rejection is a
- * plain string carrying the precise cause — "proxy port must not be 0",
- * "invalid proxy host: …", the GStreamer version refusal. Replacing that with
- * one fixed sentence about "host, port, and credentials" is what the banner
+ * A refusal arrives as `ProxyBlocked` with the precise cause — "proxy port must
+ * not be 0", "invalid proxy host: …", the GStreamer version refusal. Replacing
+ * that with one fixed sentence about "host, port, and credentials" is what the banner
  * used to do, and it named none of them.
  */
 export function proxyTestError(err: unknown): string {

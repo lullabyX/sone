@@ -112,6 +112,20 @@ it("closing the on-TV sign-in clears its error and puts focus back on it", async
   }
 });
 
+it.each([
+  [
+    { kind: "User", message: { code: "auth.codeMissing", detail: null } },
+    "Tidal redirect did not include an authorization code",
+  ],
+  ["API error (400): x", "API error (400): x"],
+  [null, "Signing in failed."],
+])("shows why the on-TV sign-in failed", async (payload, text) => {
+  renderTv(<TvLogin />);
+  await screen.findByRole("button", { name: "Sign in on this TV" });
+  act(() => handlers["pkce-login-error"]({ payload }));
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
 const inBanner = () =>
   document.activeElement?.closest(".tv-proxy-notice") ?? null;
 const tvStore = () => {

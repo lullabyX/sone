@@ -77,15 +77,13 @@ pub fn set_render_mode(
     let mode = RenderMode::parse(&mode)
         .ok_or_else(|| SoneError::Parse(format!("invalid render mode: {mode}")))?;
     if active_trial(&state).is_some() {
-        return Err(SoneError::Io(
-            "A rendering mode trial is still running".into(),
-        ));
+        return Err(SoneError::user("render.trialRunning"));
     }
     let dir = config_dir(&state)?;
     let mut sidecar = render_mode::read_sidecar(dir);
     sidecar.pending = Some(mode);
     if !render_mode::write_sidecar(dir, &sidecar) {
-        return Err(SoneError::Io("Could not save the rendering mode".into()));
+        return Err(SoneError::user("render.saveFailed"));
     }
     render_mode::request_restart(&app);
     Ok(())
@@ -105,7 +103,7 @@ pub fn confirm_render_mode(state: State<'_, AppState>) -> Result<(), SoneError> 
     };
     let sidecar = render_mode::confirmed_sidecar(render_mode::read_sidecar(dir), &trial);
     if !render_mode::write_sidecar(dir, &sidecar) {
-        return Err(SoneError::Io("Could not save the rendering mode".into()));
+        return Err(SoneError::user("render.saveFailed"));
     }
     *slot = None;
     Ok(())
