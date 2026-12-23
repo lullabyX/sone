@@ -22,6 +22,7 @@ let trackResetTime = 0;
 // position doesn't climb from 0 during the load gap, or past the old track's
 // end during an in-place replay. Gapless advances never set this.
 let loadingTrack = false;
+const loadingListeners = new Set<() => void>();
 // How long after a track change to apply the guard.
 const SETTLE_WINDOW_MS = 3000;
 // A poll exceeding the expected position by more than this is treated as the
@@ -34,6 +35,12 @@ let resumePoint: { trackId: number; secs: number } | null = null;
 let audioErrors = 0;
 
 // ─── Private helpers ─────────────────────────────────────────────────────
+
+function setLoading(loading: boolean) {
+  if (loading === loadingTrack) return;
+  loadingTrack = loading;
+  loadingListeners.forEach((listener) => listener());
+}
 
 async function fetchAndAnchor() {
   const gen = trackGeneration;
@@ -105,7 +112,7 @@ export function notifySeek(targetSecs: number) {
   lastFetchTime = performance.now();
   // A seek is an explicit, known anchor — clear any pending load gate so the
   // position interpolates from the seek target immediately.
-  loadingTrack = false;
+  setLoading(false);
   // A deliberate seek explicitly anchors the position; close any open
   // track-change settle window so the 300ms correction poll (and subsequent
   // polls) are trusted even when the user seeked far forward.
@@ -181,10 +188,18 @@ export function peekResumePoint(
  * immediately and the settle window handles the concat transient.
  */
 export function markPlaybackLoading(loading: boolean) {
-  loadingTrack = loading;
+  setLoading(loading);
   // On start, re-anchor the clock so interpolation resumes from the frozen
   // position at the confirmed-start instant rather than back-dating elapsed.
   if (!loading) lastFetchTime = performance.now();
+}
+
+export const isPlaybackLoading = () => loadingTrack;
+
+/** For useSyncExternalStore. */
+export function subscribePlaybackLoading(listener: () => void) {
+  loadingListeners.add(listener);
+  return () => void loadingListeners.delete(listener);
 }
 
 /**
@@ -262,6 +277,6 @@ export function destroyPositionInterpolator() {
   lastKnownPosition = 0;
   lastFetchTime = 0;
   trackResetTime = 0;
-  loadingTrack = false;
+  setLoading(false);
   playing = false;
 }

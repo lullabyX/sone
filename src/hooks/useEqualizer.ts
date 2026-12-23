@@ -42,6 +42,9 @@ interface Dots {
 }
 type Change = { dots: Dots } | { run: () => Promise<void> };
 
+/** Enough for the backend to have taken a call that runs on another thread. */
+const HEAD_START_MS = 20;
+
 /** As long as an error toast stays. */
 const SAME_ERROR_MS = 3000;
 
@@ -139,6 +142,18 @@ function createChanges(store: Store) {
         pump();
       });
     },
+    /** Like `add`, but the changes after it don't wait for the answer. */
+    start<T>(call: () => Promise<T>): Promise<T> {
+      return new Promise((resolve, reject) => {
+        const run = () =>
+          Promise.race([
+            call().then(resolve, reject),
+            new Promise<void>((r) => setTimeout(r, HEAD_START_MS)),
+          ]);
+        waiting.push({ run });
+        pump();
+      });
+    },
   };
 }
 
@@ -190,12 +205,12 @@ function createActions(
       forOutput(output, () => succeeds(() => eqHold(output, isHeld)), false),
     usePreset: (output: string, id: string | null) =>
       forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
-    /** False if it failed, or if something newer was chosen meanwhile. Not in
-     *  the queue, as it can take a download. */
+    /** False if it failed, or if something newer was chosen meanwhile. It can
+     *  take a download, so the changes after it don't wait for it. */
     async pick(output: string, versionId: string, trial: boolean) {
       if (output === "") return false;
       try {
-        return await eqPick(output, versionId, trial);
+        return await changes.start(() => eqPick(output, versionId, trial));
       } catch (err) {
         onError(err);
         return false;

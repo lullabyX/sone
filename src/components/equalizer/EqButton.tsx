@@ -1,9 +1,13 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom, useAtomValue } from "jotai";
 import { SlidersHorizontal } from "lucide-react";
 import { eqStateAtom, eqWindowAtom } from "../../atoms/equalizer";
 import { isPlayingAtom } from "../../atoms/playback";
+import {
+  isPlaybackLoading,
+  subscribePlaybackLoading,
+} from "../../lib/playbackPosition";
 
 const BETWEEN_SONGS_MS = 1000;
 
@@ -12,18 +16,23 @@ const BETWEEN_SONGS_MS = 1000;
 function useIsChanging(): boolean {
   const state = useAtomValue(eqStateAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
+  const isLoading = useSyncExternalStore(
+    subscribePlaybackLoading,
+    isPlaybackLoading,
+  );
   // Off or flat it takes nothing away, so then this isn't a gap.
   const wouldChange = (state?.quieterDb ?? 0) > 0;
   const isChanging = !!state?.changing || (wouldChange && isPlaying);
 
-  // Skipping a paused song also ends in one that plays.
+  // While a paused song is skipped or a busy device tried again, nothing counts
+  // as playing. The light stays on then, but doesn't come on.
   const [justChanged, setJustChanged] = useState(isChanging);
   if (isChanging && !justChanged) setJustChanged(true);
   useEffect(() => {
-    if (isChanging) return;
+    if (isChanging || isLoading) return;
     const timer = setTimeout(() => setJustChanged(false), BETWEEN_SONGS_MS);
     return () => clearTimeout(timer);
-  }, [isChanging]);
+  }, [isChanging, isLoading]);
 
   return isChanging || (wouldChange && justChanged);
 }

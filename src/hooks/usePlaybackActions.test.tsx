@@ -29,6 +29,7 @@ import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getProxyBlockedReason } from "../lib/errorUtils";
 import {
+  isPlaybackLoading,
   setResumePoint,
   clearResumePoint,
   noteAudioError,
@@ -808,6 +809,20 @@ describe("rate-limited click", () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(7000));
     expect(store.get(currentTrackAtom)?.id).toBe(50);
+  });
+
+  it("a video started while a song loads ends the loading", async () => {
+    playResult = () => new Promise(() => {});
+    const { result } = setup();
+    act(() => void result.current.playSingle(c[0]));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(isPlaybackLoading()).toBe(true);
+    await act(() =>
+      result.current.playSingle(
+        track({ id: 50, itemType: "video" } as Partial<Track>),
+      ),
+    );
+    expect(isPlaybackLoading()).toBe(false);
   });
 
   it("a newer click from another component cancels the older retry", async () => {
