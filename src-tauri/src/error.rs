@@ -161,7 +161,8 @@ impl From<serde_json::Error> for SoneError {
 
 impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
-        SoneError::Network(e.to_string())
+        // Shown to the user, and the URL can carry a search or a token.
+        SoneError::Network(e.without_url().to_string())
     }
 }
 
@@ -205,6 +206,24 @@ mod tests {
                 "message": { "code": "overlay.hostEmpty", "detail": null }
             })
         );
+    }
+
+    #[tokio::test]
+    async fn network_errors_leave_out_the_url() {
+        let port = {
+            let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            unused.local_addr().unwrap().port()
+        };
+        let request = reqwest::Client::builder().no_proxy().build().unwrap();
+        let failed = request
+            .get(format!("http://127.0.0.1:{port}/search?token=secret"))
+            .send()
+            .await
+            .unwrap_err();
+        assert!(failed.to_string().contains("token=secret"));
+        let err = SoneError::from(failed);
+        assert!(matches!(&err, SoneError::Network(m) if m.starts_with("error sending request")));
+        assert!(!err.to_string().contains("http"), "{err}");
     }
 
     #[test]
