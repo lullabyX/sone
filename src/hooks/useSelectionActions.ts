@@ -184,10 +184,10 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
 
   const remove = useCallback(async () => {
     if (!canRemove || !playlistId) return;
-    // A pending move goes out before the removal, in the order made.
-    if (reorder) await reorder.flush();
     const tracks = selectedTracks().filter((t) => t.itemUuid);
     if (tracks.length === 0) return;
+    // A pending move goes out before the removal, in the order made.
+    if (reorder) await reorder.flush();
     const n = tracks.length;
     onRemoved?.(tracks);
     clear();
