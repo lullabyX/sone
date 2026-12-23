@@ -21,7 +21,7 @@ export const LANGUAGES: readonly { code: LanguageCode; name: string }[] = [
   { code: "sv", name: "Svenska" },
 ];
 
-const LANGUAGE_KEY = "sone.language.v1";
+export const LANGUAGE_KEY = "sone.language.v1";
 
 const baseOf = (tag: string) => tag.split("-")[0];
 

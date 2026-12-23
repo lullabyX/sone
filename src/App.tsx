@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import Layout from "./components/Layout";
 import TitleBar from "./components/TitleBar";
 import ResizeEdges from "./components/ResizeEdges";
@@ -26,10 +26,12 @@ import RenderTrialDialog from "./components/RenderTrialDialog";
 import TooltipLayer from "./components/TooltipLayer";
 import VideoPlayer from "./components/VideoPlayer";
 import { useAuth } from "./hooks/useAuth";
+import { useLanguageSync } from "./hooks/useLanguageSync";
 import { useNavigation } from "./hooks/useNavigation";
 import { useAtomValue, useSetAtom } from "jotai";
 import { currentViewAtom } from "./atoms/navigation";
 import { isAuthCheckingAtom, isAuthenticatedAtom } from "./atoms/auth";
+import { pagesVersionAtom } from "./atoms/language";
 import { currentVideoAtom } from "./atoms/video";
 import { decorationsAtom, hideTitleBarAtom } from "./atoms/ui";
 import { tvModeAtom } from "./atoms/tv";
@@ -66,6 +68,7 @@ function AppContent() {
   const isAuthChecking = useAtomValue(isAuthCheckingAtom);
   const { navigateHome, navigateToExplore } = useNavigation();
   const currentView = useAtomValue(currentViewAtom);
+  const pagesVersion = useAtomValue(pagesVersionAtom);
   const tvMode = useAtomValue(tvModeAtom);
   const setTvMode = useSetAtom(tvModeAtom);
 
@@ -230,7 +233,7 @@ function AppContent() {
   return (
     <Layout>
       <ErrorBoundary resetKey={resetKey} onGoHome={navigateHome}>
-        {renderView()}
+        <Fragment key={pagesVersion}>{renderView()}</Fragment>
       </ErrorBoundary>
     </Layout>
   );
@@ -248,6 +251,7 @@ function App() {
   useZoom();
   useTheme();
   useTvLaunch();
+  useLanguageSync();
 
   // Disable the default browser/webview context menu globally
   useEffect(() => {

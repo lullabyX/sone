@@ -186,5 +186,12 @@
     "tryAgainIn": "Too many requests — try again in {{seconds}}s",
     "skippingUnavailable": "Track unavailable — skipping",
     "stoppedAfterFailures": "Multiple tracks failed to play — stopped"
+  },
+  "tray": {
+    "show": "Show",
+    "playPause": "Play / Pause",
+    "next": "Next Track",
+    "previous": "Previous Track",
+    "quit": "Quit"
   }
 }

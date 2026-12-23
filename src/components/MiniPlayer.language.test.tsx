@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 
 const events = vi.hoisted(() => ({
   update: undefined as ((e: { payload: unknown }) => void) | undefined,
+  language: undefined as ((e: { payload: string }) => void) | undefined,
 }));
 vi.mock("./ResizeEdges", () => ({ default: () => null }));
 vi.mock("@tauri-apps/api/window", () => ({
@@ -15,13 +16,22 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   emitTo: vi.fn(() => Promise.resolve()),
+  listen: (name: string, handler: (e: { payload: string }) => void) => {
+    if (name === "language-changed") events.language = handler;
+    return Promise.resolve(() => {});
+  },
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(() => Promise.resolve(undefined)),
+  invoke: vi.fn(async (cmd: string) =>
+    cmd === "get_system_languages" ? [] : undefined,
+  ),
 }));
 
+import { invoke } from "@tauri-apps/api/core";
 import type { MiniplayerState } from "../hooks/useMiniplayerEmitter";
 import i18n from "../i18n";
+import { followLanguage } from "../i18n/showLanguage";
+import { setTestLanguages } from "../i18n/testLanguages";
 import MiniPlayer from "./MiniPlayer";
 
 const state: MiniplayerState = {
@@ -78,4 +88,24 @@ it("names the source and a missing artist in its own window's language", async (
   expect(screen.getByText("Wiedergabe aus Lieblingstitel")).toBeTruthy();
   expect(screen.getByText("Unbekannt")).toBeTruthy();
   expect(screen.getByTitle("Lautstärke gesperrt")).toBeTruthy();
+});
+
+it("starts in the saved language, follows the main window and never changes the backend's", async () => {
+  setTestLanguages({
+    de: { player: { playingFrom: "Wiedergabe aus <name>{{name}}</name>" } },
+  });
+  localStorage.setItem("sone.language.v1", '"de"');
+  await followLanguage();
+  render(<MiniPlayer />);
+  act(() => events.update!({ payload: state }));
+  expect(screen.getByText("Wiedergabe aus Lieblingstitel")).toBeTruthy();
+
+  act(() => events.language!({ payload: "en" }));
+  expect(await screen.findByText("Playing from Loved Tracks")).toBeTruthy();
+  act(() => events.language!({ payload: "de" }));
+  expect(await screen.findByText("Wiedergabe aus Lieblingstitel")).toBeTruthy();
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain(
+    "set_language",
+  );
+  localStorage.removeItem("sone.language.v1");
 });

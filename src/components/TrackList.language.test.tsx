@@ -9,6 +9,7 @@ import {
 import { Provider } from "jotai";
 import { ToastProvider } from "../contexts/ToastContext";
 import i18n from "../i18n";
+import "../i18n/showLanguage";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -30,6 +31,7 @@ const tracks = [
     mixes: { TRACK_MIX: "mix-1" },
     dateAdded: new Date().toISOString(),
   }),
+  mkTrack(2, { title: "Old", dateAdded: "2020-05-14T12:00:00Z" }),
 ];
 
 function showList() {
@@ -62,10 +64,12 @@ it("follows a language change in the header and in rows whose props stay the sam
   const row = showList();
   expect(screen.getByText("Title")).toBeTruthy();
   expect(row.textContent).toContain("This week");
+  expect(screen.getByText("May 14, 2020")).toBeTruthy();
 
   await act(() => i18n.changeLanguage("de"));
   expect(screen.getByText("Titel")).toBeTruthy();
   expect(row.textContent).toContain("Diese Woche");
+  expect(screen.getByText("14. Mai 2020")).toBeTruthy();
   expect(row.querySelector('[title="Weitere Optionen"]')).not.toBeNull();
 });
 

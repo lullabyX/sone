@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import i18n from "../i18n";
 import {
   clearCache,
+  clearPageCache,
   getAlbumPage,
   getArtistBio,
   getArtistPage,
@@ -62,6 +63,7 @@ describe("page cache and language", () => {
     );
     const pending = getHomePage();
     await i18n.changeLanguage("pl");
+    clearPageCache();
     const page = { home: { sections: [] }, isStale: false };
     answer(page);
     expect(await pending).toBe(page);
@@ -69,8 +71,37 @@ describe("page cache and language", () => {
     await getHomePage();
     expect(invoke).toHaveBeenCalledTimes(2);
     await i18n.changeLanguage("en");
+    clearPageCache();
     await getHomePage();
     expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it("doesn't keep a page pending across a switch there and back", async () => {
+    let answer!: (page: unknown) => void;
+    invoke.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const pending = getHomePage();
+    for (const language of ["pl", "en"]) {
+      await i18n.changeLanguage(language);
+      clearPageCache();
+    }
+    answer({ home: { sections: [] }, isStale: false });
+    await pending;
+    await getHomePage();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops only pages when they are cleared", async () => {
+    await getHomePage();
+    await getMixItems("m");
+    await getArtistBio(1);
+    clearPageCache();
+    await getArtistBio(1);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    await getHomePage();
+    await getMixItems("m");
+    expect(invoke).toHaveBeenCalledTimes(5);
   });
 
   it("still drops a refreshed mix by its id, in every language", async () => {

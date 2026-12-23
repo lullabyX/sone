@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { favoriteTrackIdsAtom } from "../../atoms/favorites";
+import { pagesVersionAtom } from "../../atoms/language";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import i18n from "../../i18n";
 import type { TvView } from "./tvItems";
@@ -113,6 +114,19 @@ it("a radio keeps the subtitle its page came with", async () => {
   );
   expect(await screen.findByText(/^A1, A2 and more/)).toBeTruthy();
   expect(screen.queryByText(/Based on/)).toBeNull();
+});
+
+it("a mix shows the title it loads after a language switch", async () => {
+  api.getMixItems.mockResolvedValue(mix({ mixType: "DISCOVERY_MIX" }));
+  const view: TvView = { type: "mix", mixId: "m", title: "Card title" };
+  const { unmount } = renderTv(<TvTrackListScreen view={view} />);
+  expect(await screen.findByText("Card title")).toBeTruthy();
+  unmount();
+
+  const store = signedIn(42);
+  store.set(pagesVersionAtom, 1);
+  renderTv(<TvTrackListScreen view={view} />, { store });
+  expect(await screen.findByText("Server title")).toBeTruthy();
 });
 
 it("Loved Tracks follows a language change without loading again", async () => {

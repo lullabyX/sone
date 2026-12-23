@@ -7,8 +7,10 @@ import {
   Share,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import SourcePlayButton from "./SourcePlayButton";
+import { pagesVersionAtom } from "../atoms/language";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useFavorites } from "../hooks/useFavorites";
 import i18n from "../i18n";
@@ -108,8 +110,12 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
   const isTrackRadio = mixType === "TRACK_MIX";
 
   const radioOf = mixInfo?.radioOf;
-  const title = mixInfo?.title || fetchedTitle;
-  const subtitle = mixInfo?.subtitle || fetchedSubtitle;
+  // After a language switch, what the opened card said may be in the old one.
+  const preferFetched = useAtomValue(pagesVersionAtom) > 0 && !radioOf;
+  const title =
+    (preferFetched && fetchedTitle) || mixInfo?.title || fetchedTitle;
+  const subtitle =
+    (preferFetched && fetchedSubtitle) || mixInfo?.subtitle || fetchedSubtitle;
   const storedName = title || "Mix";
   const displayTitle = radioOf
     ? radioTitle(radioOf)
