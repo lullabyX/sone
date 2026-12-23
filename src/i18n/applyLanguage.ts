@@ -51,7 +51,7 @@ export async function applyLanguage(pref: LanguagePref): Promise<LanguageCode> {
 }
 
 /** applyLanguage for an app that may draw before it is done: pages loaded until
- *  then are in another language and load again. */
+ *  then are in English and load again in any other language. */
 export async function startLanguage(
   store: Store,
   pref: LanguagePref,
@@ -59,8 +59,8 @@ export async function startLanguage(
 ): Promise<void> {
   const applying = applyLanguage(pref);
   const request = latest;
-  await applying;
-  if (request === latest && hasDrawn()) reloadPages(store);
+  const shown = await applying;
+  if (request === latest && shown !== "en" && hasDrawn()) reloadPages(store);
 }
 
 /** Changes the language of the running app and saves the choice. False if the

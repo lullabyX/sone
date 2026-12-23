@@ -246,6 +246,13 @@ describe("startLanguage", () => {
     expect(await getHomePage()).toEqual({ language: "de" });
   });
 
+  it("loads no page again when the language is English, as pages were", async () => {
+    await startLanguage(store, "en", () => true);
+    expect(told()).toEqual(["en"]);
+    expect(resetHomeFeed).not.toHaveBeenCalled();
+    expect(version()).toBe(0);
+  });
+
   it("shows only the area whose file is broken in English", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     setTestLanguages({ de: { ...de, browse: es.common } });
