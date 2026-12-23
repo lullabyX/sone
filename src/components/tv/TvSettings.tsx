@@ -363,14 +363,27 @@ export default function TvSettings() {
 
       {language.options.length > 0 && (
         <TvSettingsSection title={t("settings:language.title")}>
-          {language.options.map(({ pref, name }) => (
-            <TvSettingsRow
-              key={pref}
-              title={name}
-              checked={language.selected === pref}
-              onSelect={() => void language.choose(pref)}
-            />
-          ))}
+          <TvSettingsRow
+            title={t("settings:language.appLanguage")}
+            value={
+              <span className="text-[0.8rem] text-th-text-muted">
+                {
+                  language.options.find((o) => o.pref === language.selected)
+                    ?.name
+                }
+              </span>
+            }
+            onSelect={() =>
+              nav.openMenu({
+                title: t("settings:language.appLanguage"),
+                items: language.options.map(({ pref, name }) => ({
+                  label: name,
+                  checked: language.selected === pref,
+                  onSelect: () => language.choose(pref),
+                })),
+              })
+            }
+          />
         </TvSettingsSection>
       )}
 
