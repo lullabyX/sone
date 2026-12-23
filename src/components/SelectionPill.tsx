@@ -117,17 +117,20 @@ function Pill() {
   const compact = mode === "compact";
   const buttons: PillAction[] = [
     {
+      id: "playNext",
       label: t("selection.playNext"),
       icon: <ListEnd size={16} />,
       onClick: playNext,
       inCompact: true,
     },
     {
+      id: "addToQueue",
       label: t("selection.addToQueue"),
       icon: <ListPlus size={16} />,
       onClick: addToQueue,
     },
     {
+      id: "addToPlaylist",
       label: t("common:addToPlaylist"),
       icon: <ListMusic size={16} />,
       onClick: () => setAddIds((ids) => (ids ? null : playlistTrackIds())),
@@ -135,6 +138,7 @@ function Pill() {
       inCompact: true,
     },
     {
+      id: "love",
       label: unloveAll ? t("selection.unlove") : t("selection.love"),
       icon: (
         <Heart
@@ -149,6 +153,7 @@ function Pill() {
   ];
   if (canRemove)
     buttons.push({
+      id: "remove",
       label: t("common:remove"),
       icon: <Trash2 size={16} />,
       onClick: () => void remove(),
@@ -177,8 +182,8 @@ function Pill() {
               {selectedText}
               {hint && <span className="font-normal">{` · ${hint}`}</span>}
             </span>
-            {buttons.map(({ label, divided }) => (
-              <Fragment key={label}>
+            {buttons.map(({ id, label, divided }) => (
+              <Fragment key={id}>
                 {divided && divider}
                 <LabelWidth label={label} />
               </Fragment>
@@ -218,8 +223,8 @@ function Pill() {
 
         {buttons
           .filter(({ inCompact }) => inCompact || !compact)
-          .map(({ divided, inCompact: _, ...button }) => (
-            <Fragment key={button.label}>
+          .map(({ id, divided, inCompact: _, ...button }) => (
+            <Fragment key={id}>
               {divided && divider}
               <PillButton {...button} labels={labels} />
             </Fragment>
@@ -280,6 +285,7 @@ function Pill() {
 }
 
 interface PillAction {
+  id: string;
   label: string;
   icon: ReactNode;
   onClick: () => void;

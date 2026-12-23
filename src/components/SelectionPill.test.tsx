@@ -318,6 +318,17 @@ describe("SelectionPill", () => {
     expect(calls("add_favorite_track")).toEqual([]);
   });
 
+  it("keeps the focus on the love button when it turns into unlove", async () => {
+    const { pick } = setup([mkTrack(1)]);
+    pick("entry-1");
+    const love = button("Love");
+    love.focus();
+    fireEvent.click(love);
+    await screen.findByText("Loved 1 song");
+    expect(button("Unlove")).toBe(love);
+    expect(document.activeElement).toBe(love);
+  });
+
   it("love adds only the unloved songs", async () => {
     const { store, pick } = setup([mkTrack(1), mkTrack(2)]);
     store.set(favoriteTrackIdsAtom, new Set([1]));
