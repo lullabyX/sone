@@ -13,17 +13,13 @@ import { tvModeAtom, tvSignInReturnAtom } from "../../atoms/tv";
 import type { AuthTokens } from "../../types";
 import { useAuth } from "../../hooks/useAuth";
 import i18n from "../../i18n";
-import {
-  formatSoneError,
-  isNetworkError,
-  safeErrorMessage,
-} from "../../lib/errorUtils";
+import { formatSoneError, isNetworkError } from "../../lib/errorUtils";
 import { focusFirstIn } from "../../lib/spatialNav";
 import { TvButton } from "./TvParts";
 import TvProxyNotice from "./TvProxyNotice";
 import { TvQrCode } from "./TvQrCode";
 import { useTvLocalNav } from "./useTvLocalNav";
-import { offlineText } from "./tvErrorText";
+import { offlineText, tvErrorText } from "./tvErrorText";
 import "./tv.css";
 
 type State =
@@ -102,7 +98,7 @@ export default function TvLogin() {
       }
     }).then(keep);
     listen<unknown>("pkce-login-error", (event) => {
-      setTvError(safeErrorMessage(event.payload, i18n.t("tv:login.failed")));
+      setTvError(tvErrorText(event.payload, i18n.t("tv:login.failed")));
     }).then(keep);
     listen("pkce-login-cancelled", () => {
       setTvError(null);

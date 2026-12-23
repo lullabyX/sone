@@ -1,8 +1,9 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { startPkceLoginWindow } from "../../api/tidal";
 import { tvModeAtom, tvSignInReturnAtom } from "../../atoms/tv";
+import { loadLanguage } from "../../i18n";
 import TvLogin from "./TvLogin";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -120,6 +121,11 @@ it.each([
     { kind: "User", message: { code: "auth.codeMissing", detail: null } },
     "Tidal redirect did not include an authorization code",
   ],
+  [{ kind: "Parse", message: "bad reply" }, "bad reply"],
+  [
+    { kind: "Network", message: "error sending request" },
+    "Can't reach TIDAL. Check the network connection, then try again.",
+  ],
   ["API error (400): x", "API error (400): x"],
   [null, "Signing in failed."],
 ])("shows why the on-TV sign-in failed", async (payload, text) => {
@@ -127,6 +133,23 @@ it.each([
   await screen.findByRole("button", { name: "Sign in on this TV" });
   act(() => handlers["pkce-login-error"]({ payload }));
   expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("shows why the on-TV sign-in failed in the app's language", async () => {
+  await loadLanguage("de");
+  onTestFinished(async () => void (await loadLanguage("en")));
+  renderTv(<TvLogin />);
+  await act(async () => {});
+  act(() =>
+    handlers["pkce-login-error"]({
+      payload: { kind: "User", message: { code: "auth.codeMissing" } },
+    }),
+  );
+  expect(
+    screen.getByText(
+      "Die Weiterleitung von TIDAL enthielt keinen Autorisierungscode",
+    ),
+  ).toBeTruthy();
 });
 
 const inBanner = () =>

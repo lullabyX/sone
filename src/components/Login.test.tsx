@@ -1,7 +1,15 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { Provider, createStore } from "jotai";
+import { listen } from "@tauri-apps/api/event";
 import { tvModeAtom, tvSignInReturnAtom } from "../atoms/tv";
+import { loadLanguage } from "../i18n";
 import Login from "./Login";
 
 vi.mock("../hooks/useAuth", () => ({
@@ -47,6 +55,26 @@ const renderLogin = (fromTv: boolean) => {
   );
   return { ...r, store };
 };
+
+it.each([
+  [
+    { kind: "User", message: { code: "auth.codeMissing", detail: null } },
+    "Die Weiterleitung von TIDAL enthielt keinen Autorisierungscode",
+  ],
+  [{ kind: "Api", message: { status: 400, body: "bad code" } }, "bad code"],
+  [{ kind: "Parse", message: "bad reply" }, "bad reply"],
+  ["API error (400): x", "API error (400): x"],
+])("shows why the sign-in window failed", async (payload, text) => {
+  await loadLanguage("de");
+  onTestFinished(async () => void (await loadLanguage("en")));
+  renderLogin(false);
+  const [, failed] = vi
+    .mocked(listen)
+    .mock.calls.filter(([name]) => name === "pkce-login-error")
+    .pop()!;
+  act(() => failed({ event: "pkce-login-error", id: 1, payload }));
+  expect(await screen.findByText(text)).toBeTruthy();
+});
 
 it("offers no way back to TV sign-in unless it came from there", async () => {
   renderLogin(false);

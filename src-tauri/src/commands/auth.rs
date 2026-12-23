@@ -738,7 +738,7 @@ pub async fn start_pkce_login_window(
                                 let _ = app.emit("pkce-login-success", &tokens);
                             }
                             Err(e) => {
-                                let _ = app.emit("pkce-login-error", format!("{}", e));
+                                let _ = app.emit("pkce-login-error", &e);
                             }
                         }
                     });
