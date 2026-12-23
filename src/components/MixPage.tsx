@@ -7,16 +7,20 @@ import {
   Share,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import SourcePlayButton from "./SourcePlayButton";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useFavorites } from "../hooks/useFavorites";
+import i18n from "../i18n";
 import { getMixItems } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
+import { radioSubtitle, radioTitle } from "../lib/radioLabel";
 import type { PlayableSource } from "../lib/trackSources";
 import NotFoundPage from "./NotFoundPage";
 import {
   type Track,
   type MediaItemType,
+  type RadioOf,
   getTidalArtistImageUrl,
 } from "../types";
 import TrackList from "./TrackList";
@@ -35,6 +39,7 @@ interface MixPageProps {
     image?: string;
     subtitle?: string;
     mixType?: string;
+    radioOf?: RadioOf;
     artistId?: number;
     artistName?: string;
     artistPicture?: string;
@@ -43,6 +48,7 @@ interface MixPageProps {
 }
 
 export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
+  const { t } = useTranslation(["library", "common"]);
   const playSource = usePlaySource();
   const { showToast } = useToast();
 
@@ -80,7 +86,9 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
           if (getApiStatus(err) === 404) {
             setNotFound(true);
           } else {
-            setError(safeErrorMessage(err, "Failed to load mix"));
+            setError(
+              safeErrorMessage(err, i18n.t("library:mix.loadFailedDetail")),
+            );
           }
         }
       } finally {
@@ -99,14 +107,26 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
 
   const isTrackRadio = mixType === "TRACK_MIX";
 
+  const radioOf = mixInfo?.radioOf;
+  const title = mixInfo?.title || fetchedTitle;
+  const subtitle = mixInfo?.subtitle || fetchedSubtitle;
+  const storedName = title || "Mix";
+  const displayTitle = radioOf
+    ? radioTitle(radioOf)
+    : title || t("common:media.mix");
+  const displaySubtitle = radioOf
+    ? radioSubtitle(radioOf) || fetchedSubtitle
+    : subtitle;
+  const displayImage = mixInfo?.image || fetchedImage;
+
   const mixMeta = {
     type: isTrackRadio ? "radio" : "mix",
     id: mixId,
-    name:
-      mixInfo?.title || fetchedTitle || (isTrackRadio ? "Track Radio" : "Mix"),
-    image: mixInfo?.image || fetchedImage || undefined,
-    subtitle: mixInfo?.subtitle || fetchedSubtitle || undefined,
+    name: title || (isTrackRadio ? "Track Radio" : "Mix"),
+    image: displayImage || undefined,
+    subtitle: subtitle || undefined,
     mixType: mixInfo?.mixType ?? mixType ?? undefined,
+    radioOf,
   };
   const mixPlayable = (): PlayableSource => ({ meta: mixMeta, loaded: tracks });
 
@@ -131,8 +151,8 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
       } else {
         await addFavoriteMix(mixId, {
           id: mixId,
-          title: displayTitle,
-          subTitle: displaySubtitle || "",
+          title: storedName,
+          subTitle: subtitle || "",
           mixType: mixType ?? undefined,
           images: displayImage
             ? { SMALL: { url: displayImage }, MEDIUM: { url: displayImage } }
@@ -150,10 +170,6 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
     y: number;
   } | null>(null);
 
-  const displayTitle = mixInfo?.title || fetchedTitle || "Mix";
-  const displaySubtitle = mixInfo?.subtitle || fetchedSubtitle;
-  const displayImage = mixInfo?.image || fetchedImage;
-
   const seedArtist =
     mixInfo?.artistId != null
       ? {
@@ -168,17 +184,17 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
   const mixMediaItem: MediaItemType = {
     type: "mix",
     mixId,
-    title: displayTitle,
+    title: storedName,
     image: displayImage ?? undefined,
-    subtitle: displaySubtitle ?? undefined,
+    subtitle: subtitle ?? undefined,
   };
 
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(getShareUrl(mixMediaItem));
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy link", "error");
+      showToast(t("common:shareLinkFailed"), "error");
     }
   };
 
@@ -200,14 +216,14 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
             <Music size={48} className="text-th-text-disabled" />
           )}
           <p className="text-th-text-primary font-semibold text-lg">
-            {isTrackRadio ? "Couldn't load track radio" : "Couldn't load mix"}
+            {isTrackRadio ? t("mix.radioLoadFailed") : t("mix.loadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -247,7 +263,9 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
             </div>
             <div className="flex flex-col gap-2 pb-1 min-w-0">
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
-                {isTrackRadio ? "Track Radio" : "Mix"}
+                {isTrackRadio
+                  ? t("common:radio.trackRadio")
+                  : t("common:media.mix")}
               </span>
               <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
                 {displayTitle}
@@ -278,7 +296,7 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
               )}
               <div className="text-[12px] text-th-text-muted uppercase tracking-wide mt-2">
                 <span>
-                  {tracks.length} TRACK{tracks.length !== 1 ? "S" : ""}
+                  {t("common:count.tracks", { count: tracks.length })}
                 </span>
                 {totalDuration > 0 && (
                   <span> ({formatTotalDuration(totalDuration)})</span>
@@ -301,7 +319,7 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                 className="flex items-center gap-2 px-6 py-2.5 bg-th-button/40 text-th-text-primary font-bold text-sm rounded-full hover:bg-th-button/60 hover:scale-[1.03] transition-[transform,filter,background-color] duration-150"
               >
                 <Shuffle size={18} />
-                Shuffle
+                {t("common:shufflePlay")}
               </button>
             </div>
             {/* Right — labelled action buttons */}
@@ -314,9 +332,13 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                     : "text-th-text-muted hover:text-th-text-primary"
                 }`}
                 title={
-                  mixFavorited ? "Remove from favorites" : "Add to favorites"
+                  mixFavorited
+                    ? t("common:removeFromFavorites")
+                    : t("common:addToFavorites")
                 }
-                aria-label={mixFavorited ? "Unfavorite mix" : "Favorite mix"}
+                aria-label={
+                  mixFavorited ? t("mix.unfavorite") : t("mix.favorite")
+                }
               >
                 <Heart
                   size={22}
@@ -324,18 +346,20 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                   strokeWidth={mixFavorited ? 0 : 2}
                 />
                 <span className="text-[11px] font-medium">
-                  {mixFavorited ? "Added" : "Add"}
+                  {mixFavorited ? t("mix.added") : t("action.add")}
                 </span>
               </button>
 
               <button
                 onClick={handleShare}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="Copy share link"
-                aria-label="Share mix"
+                title={t("action.copyShareLink")}
+                aria-label={t("mix.share")}
               >
                 <Share size={22} />
-                <span className="text-[11px] font-medium">Share</span>
+                <span className="text-[11px] font-medium">
+                  {t("common:share")}
+                </span>
               </button>
 
               <button
@@ -344,11 +368,13 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                   setContextMenu({ x: e.clientX, y: e.clientY });
                 }}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="More options"
-                aria-label="More options"
+                title={t("common:moreOptions")}
+                aria-label={t("common:moreOptions")}
               >
                 <MoreHorizontal size={22} />
-                <span className="text-[11px] font-medium">More</span>
+                <span className="text-[11px] font-medium">
+                  {t("action.more")}
+                </span>
               </button>
 
               {contextMenu && (
@@ -389,18 +415,16 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                 />
               )}
               <p className="text-th-text-primary font-semibold text-lg mb-2">
-                {isTrackRadio ? "No radio tracks found" : "This mix is empty"}
+                {isTrackRadio ? t("mix.radioEmpty") : t("mix.empty")}
               </p>
               <p className="text-th-text-muted text-sm">
-                {isTrackRadio
-                  ? "We couldn't find similar tracks for this track."
-                  : "No tracks found in this mix."}
+                {isTrackRadio ? t("mix.radioEmptyHint") : t("mix.emptyHint")}
               </p>
               <button
                 onClick={onBack}
                 className="mt-4 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
               >
-                Go back
+                {t("common:goBack")}
               </button>
             </div>
           )}

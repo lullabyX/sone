@@ -19,6 +19,7 @@ import {
   startTransition,
 } from "react";
 import { useAtom, useAtomValue } from "jotai";
+import { useTranslation } from "react-i18next";
 import { trackSortPrefsAtom } from "../atoms/favorites";
 import { authTokensAtom, userNameAtom } from "../atoms/auth";
 import { usePlaySource } from "../hooks/usePlaySource";
@@ -27,6 +28,7 @@ import { usePlaylists } from "../hooks/usePlaylists";
 import { usePlaylistRecommendations } from "../hooks/usePlaylistRecommendations";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { getPlaylistTracksPage, getPlaylistDetails } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
 import {
@@ -79,6 +81,7 @@ export default function PlaylistView({
   playlistInfo,
   onBack,
 }: PlaylistViewProps) {
+  const { t } = useTranslation(["library", "common"]);
   const [trackSortPrefs, setTrackSortPrefs] = useAtom(trackSortPrefsAtom);
   const userName = useAtomValue(userNameAtom);
   const userId = useAtomValue(authTokensAtom)?.user_id;
@@ -184,7 +187,6 @@ export default function PlaylistView({
   const loadMoreRef = useRef<Promise<void> | null>(null);
   const rawTracksRef = useRef<Track[]>([]);
 
-  const RECOMMENDED_TRACKS_LABEL = "Recommended Tracks";
   const {
     visible: visibleRecs,
     loading: loadingRecs,
@@ -201,10 +203,13 @@ export default function PlaylistView({
       removeRec(track.id);
       try {
         await addTrackToPlaylist(playlistId, track.id);
-        showToast(`Added "${track.title}" to playlist`, "success");
+        showToast(
+          i18n.t("library:playlist.trackAdded", { title: track.title }),
+          "success",
+        );
       } catch {
         restoreRec(track);
-        showToast("Failed to add track", "error");
+        showToast(i18n.t("common:addTracksFailed", { count: 1 }), "error");
       }
     },
     [playlistId, addTrackToPlaylist, showToast, removeRec, restoreRec],
@@ -304,9 +309,11 @@ export default function PlaylistView({
         } else if (isReload) {
           // Keep the rows up; the next change or edit loads them again.
           rowsStaleRef.current = true;
-          showToast("Couldn't refresh the playlist", "error");
+          showToast(i18n.t("library:playlist.refreshFailed"), "error");
         } else {
-          setError(safeErrorMessage(err, "Failed to load playlist"));
+          setError(
+            safeErrorMessage(err, i18n.t("library:playlist.loadFailedDetail")),
+          );
         }
       } finally {
         if (generationRef.current !== gen) return;
@@ -517,12 +524,13 @@ export default function PlaylistView({
 
   const playSource = usePlaySource();
 
+  const storedName = effectiveInfo?.title || "Playlist";
   const playlistPlayable = useCallback(
     (): PlayableSource => ({
       meta: {
         type: "playlist",
         id: playlistId,
-        name: effectiveInfo?.title || "Playlist",
+        name: storedName,
         image: effectiveInfo?.image,
       },
       loaded: rawTracksRef.current,
@@ -534,13 +542,7 @@ export default function PlaylistView({
         sortDirection ?? undefined,
       ),
     }),
-    [
-      playlistId,
-      effectiveInfo?.title,
-      effectiveInfo?.image,
-      sortColumn,
-      sortDirection,
-    ],
+    [playlistId, storedName, effectiveInfo?.image, sortColumn, sortDirection],
   );
 
   const handlePlayTrack = useCallback(
@@ -557,7 +559,7 @@ export default function PlaylistView({
           meta: {
             type: "playlist-recs",
             id: playlistId,
-            name: `${effectiveInfo?.title || "Playlist"}: Recommended`,
+            name: `${storedName}: Recommended`,
             image: effectiveInfo?.image,
           },
           loaded: visibleRecs,
@@ -565,13 +567,7 @@ export default function PlaylistView({
         { startAt: track },
       );
     },
-    [
-      playSource,
-      visibleRecs,
-      playlistId,
-      effectiveInfo?.title,
-      effectiveInfo?.image,
-    ],
+    [playSource, visibleRecs, playlistId, storedName, effectiveInfo?.image],
   );
 
   const handlePlayAll = () => {
@@ -608,14 +604,14 @@ export default function PlaylistView({
     try {
       await updatePlaylist(
         playlistId,
-        displayTitle,
+        storedName,
         effectiveInfo?.description || "",
         newAccessType,
       );
       showToast(
         newAccessType === "PUBLIC"
-          ? "Playlist is now public"
-          : "Playlist is now private",
+          ? t("playlist.nowPublic")
+          : t("playlist.nowPrivate"),
       );
     } catch {
       setResolvedAccessType(prevAccessType);
@@ -631,13 +627,13 @@ export default function PlaylistView({
   const [showDescriptionModal, setShowDescriptionModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
 
-  const displayTitle = effectiveInfo?.title || "Playlist";
+  const displayTitle = effectiveInfo?.title || t("common:media.playlist");
   const displayDescription = effectiveInfo?.description;
   // Show "You" for user's own playlists, actual creator name for public ones
   const displayCreator = effectiveInfo?.isUserPlaylist
     ? userName && userName !== "TIDAL User"
       ? userName
-      : "You"
+      : t("common:you")
     : effectiveInfo?.creatorName || undefined;
   // totalTracks is the total item count from /items (tracks + videos); subtract
   // videos so the "Tracks" figure counts audio only.
@@ -653,7 +649,7 @@ export default function PlaylistView({
   const playlistMediaItem: MediaItemType = {
     type: "playlist",
     uuid: playlistId,
-    title: displayTitle,
+    title: storedName,
     image: effectiveInfo?.image,
     creatorName: effectiveInfo?.creatorName,
   };
@@ -661,9 +657,9 @@ export default function PlaylistView({
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(getShareUrl(playlistMediaItem));
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy link", "error");
+      showToast(t("common:shareLinkFailed"), "error");
     }
   };
 
@@ -709,14 +705,14 @@ export default function PlaylistView({
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <Music size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Couldn't load playlist
+            {t("playlist.loadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -745,7 +741,7 @@ export default function PlaylistView({
             </div>
             <div className="flex flex-col gap-2 pb-1 min-w-0">
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
-                Playlist
+                {t("common:media.playlist")}
               </span>
               <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
                 {displayTitle}
@@ -765,7 +761,7 @@ export default function PlaylistView({
                       onClick={() => setShowDescriptionModal(true)}
                       className="text-[13px] text-th-text-primary font-semibold hover:underline mt-1"
                     >
-                      Read more
+                      {t("common:readMore")}
                     </button>
                   )}
                 </div>
@@ -775,7 +771,7 @@ export default function PlaylistView({
                   {playlistCountLabel(
                     displayTrackCount,
                     effectiveInfo?.numberOfVideos,
-                  ).toUpperCase()}
+                  )}
                 </span>
                 {metaDuration != null && metaDuration > 0 && (
                   <span> ({formatTotalDuration(metaDuration)})</span>
@@ -798,7 +794,7 @@ export default function PlaylistView({
                 className="flex items-center gap-2 px-6 py-2.5 bg-th-button/40 text-th-text-primary font-bold text-sm rounded-full hover:bg-th-button/60 hover:scale-[1.03] transition-[transform,filter,background-color] duration-150"
               >
                 <Shuffle size={18} />
-                Shuffle
+                {t("common:shufflePlay")}
               </button>
             </div>
             {/* Right — labelled action buttons */}
@@ -813,13 +809,13 @@ export default function PlaylistView({
                   }`}
                   title={
                     playlistFavorited
-                      ? "Remove from favorites"
-                      : "Add to favorites"
+                      ? t("common:removeFromFavorites")
+                      : t("common:addToFavorites")
                   }
                   aria-label={
                     playlistFavorited
-                      ? "Unfavorite playlist"
-                      : "Favorite playlist"
+                      ? t("playlist.unfavorite")
+                      : t("playlist.favorite")
                   }
                 >
                   <Heart
@@ -828,7 +824,7 @@ export default function PlaylistView({
                     strokeWidth={playlistFavorited ? 0 : 2}
                   />
                   <span className="text-[11px] font-medium">
-                    {playlistFavorited ? "Added" : "Add"}
+                    {playlistFavorited ? t("playlist.added") : t("action.add")}
                   </span>
                 </button>
               )}
@@ -838,11 +834,13 @@ export default function PlaylistView({
                   <button
                     onClick={() => setShowEditModal(true)}
                     className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                    title="Edit playlist"
-                    aria-label="Edit playlist"
+                    title={t("common:editPlaylist")}
+                    aria-label={t("common:editPlaylist")}
                   >
                     <Pencil size={22} />
-                    <span className="text-[11px] font-medium">Edit</span>
+                    <span className="text-[11px] font-medium">
+                      {t("action.edit")}
+                    </span>
                   </button>
                   <button
                     onClick={handleToggleAccess}
@@ -851,16 +849,20 @@ export default function PlaylistView({
                         ? "text-th-accent hover:brightness-110"
                         : "text-th-text-muted hover:text-th-text-primary"
                     }`}
-                    title={isPublic ? "Make private" : "Make public"}
+                    title={
+                      isPublic
+                        ? t("playlist.makePrivate")
+                        : t("playlist.makePublic")
+                    }
                     aria-label={
                       isPublic
-                        ? "Make playlist private"
-                        : "Make playlist public"
+                        ? t("playlist.makePlaylistPrivate")
+                        : t("playlist.makePlaylistPublic")
                     }
                   >
                     {isPublic ? <Unlock size={22} /> : <Lock size={22} />}
                     <span className="text-[11px] font-medium">
-                      {isPublic ? "Public" : "Private"}
+                      {isPublic ? t("playlist.public") : t("playlist.private")}
                     </span>
                   </button>
                 </>
@@ -869,11 +871,13 @@ export default function PlaylistView({
               <button
                 onClick={handleShare}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="Copy share link"
-                aria-label="Share playlist"
+                title={t("action.copyShareLink")}
+                aria-label={t("playlist.share")}
               >
                 <Share size={22} />
-                <span className="text-[11px] font-medium">Share</span>
+                <span className="text-[11px] font-medium">
+                  {t("common:share")}
+                </span>
               </button>
 
               <button
@@ -882,11 +886,13 @@ export default function PlaylistView({
                   setContextMenu({ x: e.clientX, y: e.clientY });
                 }}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="More options"
-                aria-label="More options"
+                title={t("common:moreOptions")}
+                aria-label={t("common:moreOptions")}
               >
                 <MoreHorizontal size={22} />
-                <span className="text-[11px] font-medium">More</span>
+                <span className="text-[11px] font-medium">
+                  {t("action.more")}
+                </span>
               </button>
 
               {contextMenu && (
@@ -905,7 +911,7 @@ export default function PlaylistView({
         {/* Search / Filter bar */}
         <div className="px-8 pb-4">
           <DebouncedFilterInput
-            placeholder="Filter playlist on title, artist or album"
+            placeholder={t("playlist.filter")}
             onChange={setSearchQuery}
             onFocus={handleSearchFocus}
           />
@@ -950,7 +956,7 @@ export default function PlaylistView({
           {tracks.length > 0 && !hasMore && visibleRecs.length > 0 && (
             <div className="mt-10">
               <h2 className="text-[18px] font-bold text-th-text-primary mb-4">
-                {RECOMMENDED_TRACKS_LABEL}
+                {t("playlist.recommended")}
               </h2>
               <TrackList
                 tracks={visibleRecs}
@@ -971,7 +977,7 @@ export default function PlaylistView({
                     size={16}
                     className={loadingRecs ? "animate-spin" : ""}
                   />
-                  Refresh
+                  {t("common:refresh")}
                 </button>
               </div>
             </div>
@@ -981,10 +987,10 @@ export default function PlaylistView({
             <div className="py-16 text-center">
               <Music size={48} className="text-th-text-disabled mx-auto mb-4" />
               <p className="text-th-text-primary font-semibold text-lg mb-2">
-                This playlist is empty
+                {t("playlist.empty")}
               </p>
               <p className="text-th-text-muted text-sm">
-                Add tracks in TIDAL to see them here.
+                {t("playlist.emptyHint")}
               </p>
             </div>
           )}
@@ -1022,7 +1028,9 @@ export default function PlaylistView({
                 <h3 className="text-[15px] font-bold text-th-text-primary leading-tight truncate">
                   {displayTitle}
                 </h3>
-                <p className="text-[13px] text-th-text-muted">Description</p>
+                <p className="text-[13px] text-th-text-muted">
+                  {t("playlist.description")}
+                </p>
               </div>
               <button
                 onClick={() => setShowDescriptionModal(false)}
@@ -1054,7 +1062,7 @@ export default function PlaylistView({
         <EditPlaylistModal
           playlist={{
             uuid: playlistId,
-            title: displayTitle,
+            title: storedName,
             description: effectiveInfo.description,
             accessType:
               resolvedAccessType ??

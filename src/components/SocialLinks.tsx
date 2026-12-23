@@ -1,4 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useTranslation } from "react-i18next";
 import type { ExternalLink } from "../types";
 import { splitLinks, SOCIAL_TYPES, type SocialType } from "../lib/socialLinks";
 
@@ -30,14 +31,15 @@ const SOCIAL_META: Record<SocialType, { label: string; path: string }> = {
 /** "Social" section for the profile — renders the user's social links (icon +
  *  label) and opens each externally. Renders nothing when there are none. */
 export default function SocialLinks({ links }: { links: ExternalLink[] }) {
+  const { t } = useTranslation("library");
   const { socials } = splitLinks(links);
-  const present = SOCIAL_TYPES.filter((t) => socials[t]);
+  const present = SOCIAL_TYPES.filter((type) => socials[type]);
   if (present.length === 0) return null;
 
   return (
     <div className="px-8 pb-8">
       <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight mb-4">
-        Social
+        {t("social.links")}
       </h2>
       <div className="flex flex-col gap-3">
         {present.map((type) => {

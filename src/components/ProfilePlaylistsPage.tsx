@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useNavigation } from "../hooks/useNavigation";
 import type { ProfilePlaylist } from "../types";
 import TidalImage from "./TidalImage";
@@ -20,6 +21,7 @@ export default function ProfilePlaylistsPage({
   playlists,
   profileName,
 }: ProfilePlaylistsPageProps) {
+  const { t } = useTranslation(["library", "common"]);
   const { navigateToPlaylist } = useNavigation();
   const count = playlists.length;
 
@@ -28,15 +30,15 @@ export default function ProfilePlaylistsPage({
       <PageContainer>
         <div className="px-8 pt-10 pb-6">
           <h1 className="text-[32px] font-extrabold text-th-text-primary leading-tight tracking-tight">
-            Public playlists
+            {t("profile.publicPlaylists")}
           </h1>
           <p className="text-[14px] text-th-text-muted mt-1">
-            {count} {count === 1 ? "playlist" : "playlists"}
+            {t("common:count.playlists", { count })}
           </p>
         </div>
         <div className="px-8 pb-8">
           {count === 0 ? (
-            <MediaGridEmpty message="No public playlists" />
+            <MediaGridEmpty message={t("profile.noPublicPlaylists")} />
           ) : (
             <MediaGrid>
               {playlists.map((pl) => (

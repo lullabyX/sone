@@ -1,1 +1,154 @@
-{}
+{
+  "action": {
+    "add": "Add",
+    "edit": "Edit",
+    "more": "More",
+    "copyShareLink": "Copy share link",
+    "shareLinkFailed": "Failed to copy share link"
+  },
+  "album": {
+    "loadFailed": "Couldn't load album",
+    "loadFailedDetail": "Failed to load album",
+    "favorite": "Favorite album",
+    "unfavorite": "Unfavorite album",
+    "added": "Added",
+    "share": "Share album",
+    "volume": "Volume {{number}}"
+  },
+  "artist": {
+    "loadFailed": "Couldn't load artist",
+    "loadFailedDetail": "Failed to load artist",
+    "radio": "Artist radio",
+    "biography": "Biography",
+    "bioSource": "Artist bio from {{source}}",
+    "empty": "No content available",
+    "emptyHint": "This artist doesn't have any tracks or albums yet."
+  },
+  "artistTracks": {
+    "loadFailedDetail": "Failed to load tracks",
+    "empty": "No tracks available",
+    "emptyHint": "This artist doesn't have any popular tracks yet."
+  },
+  "avatar": {
+    "crop": "Crop photo",
+    "cropHint": "TIDAL requires a square photo. Drag to reposition, then zoom to frame it.",
+    "zoom": "Zoom",
+    "set": "Set photo",
+    "working": "Working…"
+  },
+  "collection": {
+    "albums": "Your favorite albums",
+    "artists": "Artists you follow",
+    "mixes": "Mixes & Radios you liked",
+    "filterPlaylists": "Filter by title or creator",
+    "filterAlbums": "Filter by title or artist",
+    "filterArtists": "Filter by name",
+    "filterMixes": "Filter by title",
+    "artistCount_one": "{{count}} artist",
+    "artistCount_other": "{{count}} artists",
+    "mixCount_one": "{{count}} mix",
+    "mixCount_other": "{{count}} mixes",
+    "noPlaylists": "No playlists yet",
+    "noAlbums": "No albums yet",
+    "noArtists": "No artists yet",
+    "noMixes": "No mixes yet",
+    "noPlaylistMatches": "No playlists match your search",
+    "noAlbumMatches": "No albums match your search",
+    "noArtistMatches": "No artists match your search",
+    "noMixMatches": "No mixes match your search"
+  },
+  "favorites": {
+    "notSignedIn": "Not authenticated",
+    "loadFailed": "Couldn't load favorites",
+    "loadFailedDetail": "Failed to load favorites",
+    "empty": "No loved tracks yet",
+    "emptyHint": "Heart tracks on TIDAL to see them here.",
+    "noVideos": "No favorite videos yet",
+    "noVideosHint": "Favorite a video and it'll show up here.",
+    "goToVideos": "Go to videos",
+    "noMatches": "No results",
+    "noMatchesHint": "No videos match “{{query}}”."
+  },
+  "mix": {
+    "loadFailed": "Couldn't load mix",
+    "radioLoadFailed": "Couldn't load track radio",
+    "loadFailedDetail": "Failed to load mix",
+    "favorite": "Favorite mix",
+    "unfavorite": "Unfavorite mix",
+    "added": "Added",
+    "share": "Share mix",
+    "empty": "This mix is empty",
+    "emptyHint": "No tracks found in this mix.",
+    "radioEmpty": "No radio tracks found",
+    "radioEmptyHint": "We couldn't find similar tracks for this track."
+  },
+  "playlist": {
+    "loadFailed": "Couldn't load playlist",
+    "loadFailedDetail": "Failed to load playlist",
+    "refreshFailed": "Couldn't refresh the playlist",
+    "trackAdded": "Added \"{{title}}\" to playlist",
+    "nowPublic": "Playlist is now public",
+    "nowPrivate": "Playlist is now private",
+    "makePublic": "Make public",
+    "makePrivate": "Make private",
+    "makePlaylistPublic": "Make playlist public",
+    "makePlaylistPrivate": "Make playlist private",
+    "public": "Public",
+    "private": "Private",
+    "favorite": "Favorite playlist",
+    "unfavorite": "Unfavorite playlist",
+    "added": "Added",
+    "share": "Share playlist",
+    "filter": "Filter playlist on title, artist or album",
+    "recommended": "Recommended Tracks",
+    "empty": "This playlist is empty",
+    "emptyHint": "Add tracks in TIDAL to see them here.",
+    "description": "Description"
+  },
+  "profile": {
+    "signIn": "Sign in to view your profile.",
+    "loadFailed": "Couldn't load profile",
+    "loadFailedDetail": "Failed to load profile",
+    "unavailable": "Profile unavailable",
+    "edit": "Edit profile",
+    "addBio": "Add bio",
+    "pictureRemoved": "Profile picture removed",
+    "pictureRemoveFailed": "Failed to remove picture",
+    "publicPlaylists": "Public playlists",
+    "noPublicPlaylists": "No public playlists"
+  },
+  "profileEdit": {
+    "visibility": "Information you add to your profile will be visible to everyone on and off TIDAL.",
+    "picture": "Profile picture",
+    "choosePicture": "Choose profile picture",
+    "pictureUploaded": "Picture uploaded — it may take a moment to appear",
+    "pictureUploadFailed": "Failed to upload picture",
+    "name": "Name",
+    "username": "Username",
+    "usernameHint": "Use only the letters a-z, numbers 0-9 and underscores.",
+    "link": "Link",
+    "bio": "Bio",
+    "charactersLeft_one": "{{count}} character remaining",
+    "charactersLeft_other": "{{count}} characters remaining",
+    "bioUnavailable": "Bio editing is unavailable for this profile.",
+    "saving": "Saving…",
+    "saved": "Profile updated",
+    "saveFailed": "Failed to save profile"
+  },
+  "saveForLater": {
+    "loadFailed": "Couldn't load Save for Later",
+    "empty": "Nothing saved yet",
+    "emptyHint": "Use Save for Later in any menu to keep something here.",
+    "noAlbums": "No albums saved",
+    "noTracks": "No tracks saved",
+    "noArtists": "No artists saved",
+    "noPlaylists": "No playlists saved",
+    "noMixes": "No mixes & radio saved",
+    "noVideos": "No videos saved"
+  },
+  "social": {
+    "links": "Social",
+    "media": "Social media",
+    "hint": "Your public profile will show links to social media accounts you add here."
+  }
+}

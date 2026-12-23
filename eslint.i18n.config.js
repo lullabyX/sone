@@ -7,7 +7,7 @@ const MESSAGE = "Move this text to src/i18n/locales/en";
 const NAMES = [
   "SONE|TIDAL|Last\\.fm|Libre\\.fm|ListenBrainz|Discord",
   "[Ff]acebook|[Ii]nstagram|[Tt]ik[Tt]ok|[Ss]napchat|[Xx]",
-  "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|EP",
+  "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|API|EP",
   "Hi-Res|HI-RES|Lossless|LOSSLESS|High|HIGH|LOW",
   "kHz|KHZ|Hz|kbps|dB|\\d+-bit|-BIT|v",
   "Ctrl|Alt|Shift|Enter|Escape|Esc|Tab|Space|Backspace|Del|End|PgUp|PgDn|Num|Numpad",
@@ -108,6 +108,8 @@ const NOT_SHOWN = [
   "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
   `${STORED_SUBTITLE} > *`,
   `${STORED_MIX_TEXT} *`,
+  "VariableDeclarator[id.name='storedName'] *", // saved with the queue or a favorite
+  "VariableDeclarator[id.name='mixMeta'] Property[key.name='name'] *",
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
@@ -143,21 +145,6 @@ const HARDCODED_TEXT = [
 
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
-  // Task 8: library, collections, track lists and menus
-  "src/components/AlbumView.tsx",
-  "src/components/ArtistPage.tsx",
-  "src/components/ArtistTracksPage.tsx",
-  "src/components/AvatarCropper.tsx",
-  "src/components/FavoritesView.tsx",
-  "src/components/LibraryViewAll.tsx",
-  "src/components/MixPage.tsx",
-  "src/components/PlaylistView.tsx",
-  "src/components/ProfileEditModal.tsx",
-  "src/components/ProfilePage.tsx",
-  "src/components/ProfilePlaylistsPage.tsx",
-  "src/components/SaveForLaterPage.tsx",
-  "src/components/SocialLinks.tsx",
-  "src/components/SocialMediaPanel.tsx",
   // Task 9: player, lyrics and signal path
   "src/components/MaximizedPlayer.tsx",
   "src/components/MiniPlayer.tsx",
