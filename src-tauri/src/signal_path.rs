@@ -67,11 +67,22 @@ pub struct SignalPath {
 
 pub struct SignalPathTracker {
     state: Mutex<SignalPath>,
-    app_handle: tauri::AppHandle,
+    /// None only in tests.
+    app_handle: Option<tauri::AppHandle>,
 }
 
 impl SignalPathTracker {
     pub fn new(app_handle: tauri::AppHandle) -> Self {
+        Self::with_handle(Some(app_handle))
+    }
+
+    /// Emits nowhere.
+    #[cfg(test)]
+    pub fn detached() -> Self {
+        Self::with_handle(None)
+    }
+
+    fn with_handle(app_handle: Option<tauri::AppHandle>) -> Self {
         Self {
             state: Mutex::new(SignalPath {
                 user_volume: 1.0,
@@ -87,7 +98,9 @@ impl SignalPathTracker {
     }
 
     fn emit(&self, snap: SignalPath) {
-        let _ = self.app_handle.emit("signal-path-changed", snap);
+        if let Some(app_handle) = &self.app_handle {
+            let _ = app_handle.emit("signal-path-changed", snap);
+        }
     }
 
     /// Clear per-track signal info but keep mode flags / volume / device.
