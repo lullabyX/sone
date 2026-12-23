@@ -1,22 +1,28 @@
 //! TIDAL Connect: local cast subsystem.
 //!
 //! [Maintainer walkthrough] Casting to a certified receiver (e.g. WiiM Amp)
-//! does NOT stream audio from Sone. The receiver pulls audio from TIDAL's CDN
-//! itself using tokens Sone supplies. Sone processes are:
+//! does NOT stream audio from Sone. The receiver pulls audio from TIDAL's
+//! CDN itself using tokens Sone supplies. Sone processes are:
 //!
-//! 1..charCodeAt discovery (`discovery.rs`) finds `_tidalconnect._tcp` devices on the LAN.
-//! 2. `client.rs` keeps a TIDAL Connect TLS WebSocket session for richer
-//!    events. It is NOT the transport: never send `loadLocalQueue` here (it
-//!    crashes the receiver's process; the receiver relies on
-//!    `oauthServerInfo` access/refresh tokens inside `loadLocalQueue`).
-//! 3. The real transport (`linkplay.rs`, `cast_host`) is the receiver's own
-//!    httpapi: `setPlayerCmd:play:<url>` with a URL Sone serves.
-//! 4. `manifest_server.rs` serves the DASH manifests the receiver HTML-fetches;
-//!    casts push either a single `.mpd` (trimmed or full) or a native playlist
-//!    `.m3u8` so the receiver preloads the entire album.
-//! 5. The 1-second poller (`ensure_cast_poller`, below) reads the receiver
-//!    status, emits volume/advance/track-ended events to the frontend, and
-//!    re-pushes when a push jams.
+//! 1. discovery (`discovery.rs`) finds `_tidalconnect._tcp` devices on the LAN.
+//! 2. `client.rs` keeps a TIDAL Connect TLS WebSocket session. Since the
+//!    `loadCloudQueue` transport (Tideway #443/#444 parity) this session IS
+//!    the media control path: Sone creates a queue on
+//!    `connectqueue.tidal.com` (`cloud_queue.rs`) and loads it with
+//!    `loadCloudQueue`; the receiver then fetches/advances by itself. NEVER
+//!    send `loadLocalQueue` here (it crashes the receiver's process).
+//! 3. The FALLBACK transport (`linkplay.rs`, `cast_host`) is the receiver's
+//!    own httpapi: `setPlayerCmd:play:<url>` with a URL Sone serves. Gated on
+//!    `linkplay_capable` (devices whose httpapi answered a probe); a
+//!    non-LinkPlay receiver never gets an httpapi attempt.
+//! 4. `manifest_server.rs` serves the DASH manifests the fallback path
+//!    HTML-fetches; fallback casts push either a single `.mpd` (trimmed or
+//!    full) or a native playlist `.m3u8` so the receiver preloads the album.
+//! 5. The 1-second poller (`ensure_cast_poller`, below) reads the fallback
+//!    cast's receiver status, emits volume/advance/track-ended events to the
+//!    frontend, and re-pushes when a push jams. Cloud-queue casts don't
+//!    poll: their events come from the WS session notifications in
+//!    `client.rs`.
 //!
 //! Invariants that carry over from production debugging (full history:
 //! `AGENTS.md` section 5.3 at the repository root):
@@ -37,13 +43,14 @@ use tokio::sync::RwLock;
 use crate::tidal_api::StreamInfo;
 
 pub mod client;
+pub mod cloud_queue;
 pub mod discovery;
 pub mod linkplay;
 pub mod manifest_server;
 pub mod models;
 pub mod protocol;
 
-pub use client::TidalConnectClient;
+pub use client::{ReceiverState, TidalConnectClient};
 pub use discovery::DiscoveryEngine;
 pub use linkplay::{CastStatus, LinkPlayClient, PlayerStatusRaw, PollOutcome};
 pub use manifest_server::ManifestServer;
@@ -113,9 +120,10 @@ pub struct TidalConnectState {
     pub discovery: RwLock<DiscoveryEngine>,
     pub active_device: RwLock<Option<ConnectDevice>>,
     pub client: Arc<TidalConnectClient>,
-    /// Push-URL transport (LinkPlay httpapi). Replaces the crashing
-    /// loadLocalQueue route for all media operations; the TIDAL Connect
-    /// WebSocket session stays up purely for its richer events.
+    /// Push-URL transport (LinkPlay httpapi). FALLBACK ONLY since the
+    /// `loadCloudQueue` transport: used when the cloud path fails on a
+    /// LinkPlay-capable receiver. The TIDAL Connect WebSocket session stays
+    /// up for its richer events (cloud casts ride the session itself).
     pub linkplay: Arc<LinkPlayClient>,
     /// Host (`ip:port` style host-only, e.g. `192.168.1.68`) of the receiver
     /// we are currently casting to via LinkPlay, if any.
@@ -151,6 +159,28 @@ pub struct TidalConnectState {
     /// every push would otherwise keep itself selected forever, and each push
     /// yanks the amp off whatever input the user is actually watching.
     pub last_cast_activity: RwLock<Instant>,
+    /// Bookkeeping for the active cloud-queue cast (`loadCloudQueue`): the
+    /// queue/item ids the receiver is walking, plus repeat/shuffle context.
+    /// `None` for push-URL (LinkPlay fallback) casts.
+    pub cloud_queue: RwLock<Option<CloudCastState>>,
+    /// Device ids whose LinkPlay httpapi answered a probe at selection time.
+    /// The push-URL fallback (and everything httpapi touches: volume pushes,
+    /// status polls) is gated on this, so a non-LinkPlay receiver (Samsung
+    /// HW-Q990H, no httpapi on 443) NEVER gets an httpapi attempt.
+    pub linkplay_capable: RwLock<std::collections::HashSet<String>>,
+}
+
+/// Cloud-queue cast bookkeeping. The receiver owns playback (it advances its
+/// own queue and fetches audio from TIDAL's CDN); Sone tracks the opaque
+/// server-assigned ids it handed over so a later queue edit or item selection
+/// can address the right instances (duplicate track ids need opaque ids).
+#[derive(Clone, Debug)]
+pub struct CloudCastState {
+    pub queue_id: String,
+    pub item_ids: Vec<String>,
+    pub track_ids: Vec<u64>,
+    pub repeat_mode: String,
+    pub shuffled: bool,
 }
 
 pub fn new_state(device_http: reqwest::Client) -> TidalConnectStateRef {
@@ -167,6 +197,8 @@ pub fn new_state(device_http: reqwest::Client) -> TidalConnectStateRef {
         last_natural_end: RwLock::new(None),
         last_cast_stop: RwLock::new(None),
         last_cast_activity: RwLock::new(Instant::now()),
+        cloud_queue: RwLock::new(None),
+        linkplay_capable: RwLock::new(std::collections::HashSet::new()),
     })
 }
 
@@ -222,14 +254,24 @@ pub fn spawn_cast_idle_watchdog(state: TidalConnectStateRef) {
                 continue;
             }
             // A cast that is actually playing is not idle, even if the UI has
-            // been quiet for longer than the window.
+            // been quiet for longer than the window. Cloud-queue casts have
+            // no LinkPlay poller to stamp `cast_status`, so the receiver's
+            // WS play reports (client.ws_activity_ms) count too.
             let playing = state
                 .cast_status
                 .read()
                 .await
                 .as_ref()
                 .map(|s| s.status == "play")
-                .unwrap_or(false);
+                .unwrap_or(false)
+                || {
+                    let last_ws = state.client.ws_activity_ms();
+                    last_ws > 0
+                        && std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64 - last_ws < window.as_millis() as i64)
+                            .unwrap_or(false)
+                };
             if playing {
                 continue;
             }
@@ -691,4 +733,5 @@ pub async fn teardown_cast(state_ref: &TidalConnectStateRef) {
     }
     *state_ref.cast_host.write().await = None;
     *state_ref.cast_status.write().await = None;
+    *state_ref.cloud_queue.write().await = None;
 }

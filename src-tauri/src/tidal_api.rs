@@ -1894,7 +1894,9 @@ impl TidalClient {
     /// `AppState::proxied_http` directly. Leaving a public accessor here is a
     /// second door onto the one cell, and a second door is how a consumer ends
     /// up holding a client the plan never sanctioned.
-    #[cfg(test)]
+    /// Escape hatch for the one consumer that must speak to a NON-Tidal-API
+    /// host with the same proxy posture: the connectqueue cloud queue in
+    /// `tidal_connect/cloud_queue.rs`. Same cell, different destination.
     pub fn raw_client(&self) -> Result<reqwest::Client, crate::proxy::BlockReason> {
         self.http.client()
     }
