@@ -5,6 +5,7 @@ import {
   formatFixed,
   formatKhz,
   formatNumber,
+  formatPercent,
   formatUpperCase,
   setFormatLocale,
 } from "./localeFormat";
@@ -84,6 +85,17 @@ describe("formatKhz", () => {
     expect(rates.map(formatKhz)).toEqual(["48", "44.1", "22.1", "2822.4"]);
     setFormatLocale("de", []);
     expect(rates.map(formatKhz)).toEqual(["48", "44,1", "22,1", "2822,4"]);
+  });
+});
+
+describe("formatPercent", () => {
+  it("spaces the sign the way the language does", () => {
+    expect(formatPercent(7)).toBe("7%");
+    expect(formatPercent(100)).toBe("100%");
+    setFormatLocale("de", []);
+    expect(formatPercent(7)).toBe("7\u00a0%");
+    setFormatLocale("it", []);
+    expect(formatPercent(7)).toBe("7%");
   });
 });
 

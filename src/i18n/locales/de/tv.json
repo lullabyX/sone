@@ -269,7 +269,8 @@
     "current": "Bildschirmrand: {{margin}}",
     "currentOff": "Bildschirmrand: Aus",
     "instructions": "Bewege die Pfeile, bis ihre Spitzen den Rand des Bildschirms berühren.",
-    "sides": "Seiten {{x}} % · Oben und unten {{y}} %",
+    "sides": "Seiten {{x, number}} % · Oben und unten {{y, number}} %",
+    "amount": "{{value, number}} %",
     "arrowKeys": "← → schmaler / breiter · ↑ ↓ höher / niedriger",
     "saveOrCancel": "<key>OK</key> zum Speichern · <key>Zurück</key> zum Abbrechen"
   },

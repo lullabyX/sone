@@ -8,6 +8,7 @@ import {
   tvVolumeLockedPingAtom,
   tvVolumeOnTvAtom,
 } from "../../atoms/tv";
+import { formatPercent } from "../../lib/localeFormat";
 
 const HUD_MS = 2000;
 
@@ -68,8 +69,8 @@ export default function TvVolumeHud() {
                 style={{ width: `${pct}%` }}
               />
             </span>
-            <span className="w-[2.8rem] text-right text-[0.95rem] font-semibold text-th-text-primary tabular-nums">
-              {pct}%
+            <span className="min-w-[2.8rem] whitespace-nowrap text-right text-[0.95rem] font-semibold text-th-text-primary tabular-nums">
+              {formatPercent(pct)}
             </span>
           </>
         )}

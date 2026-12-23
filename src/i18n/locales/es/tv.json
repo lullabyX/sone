@@ -279,7 +279,8 @@
     "current": "Margen de pantalla: {{margin}}",
     "currentOff": "Margen de pantalla: desactivado",
     "instructions": "Las puntas de las flechas tienen que tocar los bordes de la pantalla.",
-    "sides": "Lados {{x}} % · Arriba y abajo {{y}} %",
+    "sides": "Lados {{x, number}} % · Arriba y abajo {{y, number}} %",
+    "amount": "{{value, number}} %",
     "arrowKeys": "← → más angosta / más ancha · ↑ ↓ más alta / más baja",
     "saveOrCancel": "<key>OK</key> para guardar · <key>Atrás</key> para cancelar"
   },
