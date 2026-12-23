@@ -69,8 +69,9 @@ pub(super) fn refuse_real_32_bit(sink_pad: &gst::Pad, dac_supported: Vec<String>
 mod tests {
     use super::*;
     use crate::audio::handoff::rig::*;
-    use crate::audio::{pipeline_error_message, worker_error};
+    use crate::audio::{pipeline_error_message, worker_error, WriterCommand};
     use crate::error::SoneError;
+    use std::sync::{Arc, Mutex};
 
     const REFUSAL: &str =
         r#"{"kind":"User","message":{"code":"audio.bitDepth32Unsupported","detail":null}}"#;
@@ -96,6 +97,11 @@ mod tests {
         assert!(
             written(&rig.dac.log()).iter().all(|b| *b == 0),
             "changed samples reached the DAC"
+        );
+        assert_eq!(
+            rig.count("audio-bit-depth-changed"),
+            0,
+            "announced as playing, then refused"
         );
     }
 
@@ -124,6 +130,7 @@ mod tests {
             rig.player.play_url(&padded.uri(), None).unwrap();
             rig.wait("track-finished");
             assert_eq!(rig.count("audio-error"), 0, "{dac}");
+            assert_eq!(rig.count("audio-bit-depth-changed"), 1, "{dac}");
             assert!(
                 find(&written(&rig.dac.log()), &sent).is_some(),
                 "{dac}: samples changed"
@@ -132,15 +139,87 @@ mod tests {
     }
 
     #[test]
+    fn a_format_change_is_announced_for_a_track_started_partway_through() {
+        let source = clip(24, 48_000, 1_000, 6);
+        let padded = clip_of(32, 48_000, in_32_bit_slots(&source.pcm));
+        let rig = Rig::new(&["S24LE", "S16LE"], &[48_000]).bit_perfect();
+        rig.player.play_url(&padded.uri(), Some(0.5)).unwrap();
+        rig.wait("track-finished");
+        let second_half = &source.pcm[source.pcm.len() / 2..];
+        assert!(find(&written(&rig.dac.log()), second_half).is_some());
+        assert_eq!(rig.count("audio-bit-depth-changed"), 1);
+    }
+
+    #[test]
     fn a_32_bit_file_that_starts_silent_is_refused_at_its_first_real_sample() {
-        let mut pcm = vec![0u8; 48_000 * 8 / 5]; // 200 ms of digital silence
+        // The queues hold about 11 s (277 buffers of 40 ms): with more than that,
+        // some has to be played before the real sample is reached.
+        const SECOND: usize = 48_000 * 8;
+        let mut pcm = vec![0u8; 12 * SECOND];
         pcm.extend_from_slice(&clip(32, 48_000, 200, 3).pcm);
         let source = clip_of(32, 48_000, pcm);
         let rig = Rig::new(&["S24_32LE"], &[48_000]).bit_perfect();
         rig.player.play_url(&source.uri(), None).unwrap();
         let error = rig.wait("audio-error");
         assert_eq!(error["message"], refusal());
-        assert!(written(&rig.dac.log()).iter().all(|b| *b == 0));
+        let written = written(&rig.dac.log());
+        assert!(written.len() >= SECOND / 2, "the silence did not play");
+        assert!(written.iter().all(|b| *b == 0));
+    }
+
+    /// On a bare pad: in a player, the teardown can hide what slipped through.
+    #[test]
+    fn nothing_after_the_refused_sample_gets_through() {
+        gst::init().unwrap();
+        let passed = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&passed);
+        let pad = gst::Pad::builder(gst::PadDirection::Sink)
+            .chain_function(move |_, _, buffer| {
+                seen.lock()
+                    .unwrap()
+                    .extend_from_slice(&buffer.map_readable().unwrap());
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .event_function(|_, _, _| true)
+            .build();
+        refuse_real_32_bit(&pad, vec!["S24_32LE".into(), "S16LE".into()]);
+        pad.set_active(true).unwrap();
+        let caps = gst::Caps::builder("audio/x-raw")
+            .field("format", "S32LE")
+            .field("layout", "interleaved")
+            .field("rate", 48_000)
+            .field("channels", 2)
+            .build();
+        assert!(pad.send_event(gst::event::StreamStart::new("test")));
+        assert!(pad.send_event(gst::event::Caps::new(&caps)));
+        let segment = gst::FormattedSegment::<gst::ClockTime>::new();
+        assert!(pad.send_event(gst::event::Segment::new(&segment)));
+
+        let padded = |seed| in_32_bit_slots(&clip(24, 48_000, 20, seed).pcm);
+        let before = padded(7);
+        for data in [before.clone(), clip(32, 48_000, 20, 8).pcm, padded(9)] {
+            pad.chain(gst::Buffer::from_slice(data)).unwrap();
+        }
+        assert!(*passed.lock().unwrap() == before);
+    }
+
+    /// A start position is a seek: audio from before it may never be played.
+    #[test]
+    fn a_seek_before_the_first_audio_does_not_lose_the_announcement() {
+        let fmt = pcm_format("S24LE", 48_000);
+        let rig = WriterRig::new(&["S24LE"], &[48_000], &fmt, true);
+        rig.tx
+            .send(WriterCommand::PendingPromotion {
+                from: "S32LE".into(),
+                generation: 0,
+            })
+            .unwrap();
+        rig.tx.send(WriterCommand::FormatHint(fmt.clone())).unwrap();
+        rig.tx.send(WriterCommand::SeekFlush).unwrap();
+        let audio = clip(24, 48_000, 100, 10).pcm;
+        rig.tx.send(data(&audio, &fmt, 0)).unwrap();
+        rig.wait_written(&audio);
+        assert_eq!(rig.count("audio-bit-depth-changed"), 1);
     }
 
     #[test]

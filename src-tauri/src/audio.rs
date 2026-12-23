@@ -1353,7 +1353,7 @@ fn pick_capsfilter_format(source: &str, dac_supported: &[String]) -> String {
 
 /// Whether playing `source` on this DAC would drop audio bits. Float sources
 /// (decoded AAC) have no fixed bit depth, so they never count. A 32-bit
-/// source counts as 24-bit: no stream is deeper, some decoders pad to 32.
+/// source counts too: `depth` tells real 32-bit from padding, on wider DACs.
 #[cfg(target_os = "linux")]
 fn cuts_bit_depth(source: &str, dac_supported: &[String]) -> bool {
     matches!(source, "S24LE" | "S24_32LE" | "S32LE") && dac_supported.iter().all(|f| f == "S16LE")
@@ -2081,7 +2081,6 @@ fn spawn_alsa_writer(
                                 }
                             }
                         }
-                        resolve_pending(&mut pending_promotion_from, &current_fmt);
                     }
 
                     Ok(WriterCommand::Resampling { from, to }) => {
@@ -2210,7 +2209,6 @@ fn spawn_alsa_writer(
                                 Ok(WriterCommand::SeekFlush) => {
                                     pcm.drop().ok();
                                     pcm.prepare().ok();
-                                    pending_promotion_from = None;
                                     break;
                                 }
                                 Ok(WriterCommand::FormatHint(new_fmt)) => {
@@ -2246,7 +2244,6 @@ fn spawn_alsa_writer(
                                             }
                                         }
                                     }
-                                    resolve_pending(&mut pending_promotion_from, &current_fmt);
                                 }
                                 Ok(WriterCommand::Resampling { from, to }) => {
                                     sp.record_resample(from, to);
@@ -2275,7 +2272,6 @@ fn spawn_alsa_writer(
                     Ok(WriterCommand::SeekFlush) => {
                         pcm.drop().ok();
                         pcm.prepare().ok();
-                        pending_promotion_from = None;
                     }
 
                     Ok(WriterCommand::Shutdown) => {
