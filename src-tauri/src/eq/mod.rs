@@ -5,6 +5,7 @@ pub mod filter;
 pub mod hub;
 pub mod output;
 pub mod parse;
+pub mod sources;
 pub mod store;
 pub mod watch;
 
@@ -37,4 +38,8 @@ pub enum EqError {
     TooManyBands { max: usize },
     #[error("a filter is outside the supported range")]
     BandOutOfRange,
+    #[error("couldn't load the headphone lists")]
+    ListsUnavailable,
+    #[error("couldn't download the preset")]
+    PresetUnavailable,
 }
