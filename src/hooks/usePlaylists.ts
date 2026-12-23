@@ -39,6 +39,18 @@ interface RestoreOutcome {
   error: unknown;
 }
 
+interface MoveOutcome {
+  moved: number;
+  error: unknown;
+}
+
+/** Entries to move together, in order, before the entry `before` (an
+ *  itemUuid) or to the end when null. */
+interface PlaylistMoveStep {
+  tracks: Track[];
+  before: string | null;
+}
+
 /** A bulk playlist edit that failed; `removed` is what landed before it did.
  *  `cause` is the raw SoneError — never render it directly. */
 export class PlaylistEditError extends Error {
@@ -406,6 +418,52 @@ export function usePlaylists() {
     [updatePlaylistTrackCount, refreshUserPlaylists],
   );
 
+  /** Moves entries by their own ids, step by step, in one queued write.
+   *  Throws a PlaylistEditError when the server refused part-way or the
+   *  write was dropped because an earlier one failed. */
+  const movePlaylistEntries = useCallback(
+    async (playlistId: string, steps: PlaylistMoveStep[]): Promise<void> => {
+      // Each entry moves once, with the first step that names it.
+      const seen = new Set<string>();
+      const payload = steps
+        .map((step) => ({
+          entries: step.tracks.flatMap((t) => {
+            if (!t.itemUuid) throw new Error("Playlist entry has no id");
+            if (seen.has(t.itemUuid)) return [];
+            seen.add(t.itemUuid);
+            return [
+              { trackId: t.id, itemId: t.itemUuid, itemType: t.itemType },
+            ];
+          }),
+          positionBefore: step.before,
+        }))
+        .filter((step) => step.entries.length > 0);
+      try {
+        const sent = await queuePlaylistEdit(
+          playlistId,
+          async () => {
+            const outcome = await invoke<MoveOutcome>("move_playlist_entries", {
+              playlistId,
+              steps: payload,
+            });
+            if (outcome.error) throw new PlaylistEditError([], outcome.error);
+          },
+          { positional: true },
+        );
+        if (!sent) throw new PlaylistEditError([], "dropped");
+      } catch (error) {
+        console.error("Failed to move playlist entries:", error);
+        throw error instanceof PlaylistEditError
+          ? error
+          : new PlaylistEditError([], error);
+      } finally {
+        invalidateCache(`playlist:${playlistId}`);
+        invalidateCache(`playlist-page:${playlistId}`);
+      }
+    },
+    [],
+  );
+
   const deletePlaylist = useCallback(
     async (playlistId: string): Promise<void> => {
       if (!authTokens?.user_id) throw new Error("Not authenticated");
@@ -488,6 +546,7 @@ export function usePlaylists() {
     removeTrackFromPlaylist,
     removePlaylistEntries,
     restorePlaylistEntries,
+    movePlaylistEntries,
     addTracksToPlaylist,
   };
 }
