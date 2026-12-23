@@ -1,7 +1,7 @@
 use super::rig::*;
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::dac::Dac;
-use crate::audio::{build_appsink_pipeline, configure_alsa_hwparams, WriterCommand};
+use crate::audio::{build_appsink_pipeline, configure_alsa_hwparams, PcmFormat, WriterCommand};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -410,5 +410,501 @@ fn a_pipeline_being_closed_sends_nothing_more() {
         });
         assert_eq!(sent, 0, "bit_perfect={bit_perfect}: commands were sent");
         assert!(rx.try_recv().is_err(), "bit_perfect={bit_perfect}");
+    }
+}
+
+// The writer switching to an armed deck.
+
+/// A 16-bit 48 kHz writer on a DAC that takes everything these tests send.
+fn switching_writer(bit_perfect: bool) -> (WriterRig, PcmFormat) {
+    let fmt = pcm_format("S16LE", 48_000);
+    let formats = ["S32LE", "S24LE", "S16LE"];
+    let w = WriterRig::new(&formats, &[48_000, 96_000], &fmt, bit_perfect);
+    (w, fmt)
+}
+
+/// Every open: how many bytes had been written before it, its format and rate.
+fn opens(log: &[Wrote]) -> Vec<(usize, String, u32)> {
+    let mut before = 0;
+    let mut opens = Vec::new();
+    for entry in log {
+        match entry {
+            Wrote::Open { format, rate, .. } => opens.push((before, format.clone(), *rate)),
+            Wrote::Bytes(bytes) => before += bytes.len(),
+            Wrote::Dropped(_) => {}
+        }
+    }
+    opens
+}
+
+fn assert_only_silence_dropped(w: &WriterRig) {
+    for lost in dropped(&w.dac) {
+        assert!(
+            lost.iter().all(|b| *b == 0),
+            "{} bytes were never played",
+            lost.len()
+        );
+    }
+}
+
+/// How many bytes the DAC had accepted when the nth event of that name came.
+fn accepted_at(w: &WriterRig, event: &str, nth: usize) -> usize {
+    w.events()
+        .iter()
+        .filter(|(name, ..)| name == event)
+        .nth(nth)
+        .unwrap_or_else(|| panic!("no {event} number {nth}"))
+        .2
+}
+
+fn armed_id(w: &WriterRig) -> Option<u64> {
+    w.shared.slot.lock().unwrap().armed.as_ref().map(|d| d.id)
+}
+
+fn open_fmt(w: &WriterRig) -> Option<PcmFormat> {
+    w.shared.open_fmt.lock().unwrap().clone()
+}
+
+#[test]
+fn two_tracks_in_one_format_join_with_nothing_between() {
+    for bit_perfect in [true, false] {
+        let (w, fmt) = switching_writer(bit_perfect);
+        let (a, b) = (clip(16, 48_000, 700, 100), clip(16, 48_000, 300, 101));
+        let (deck, _) = w.arm(7, 0, 1.0);
+        deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+        deck.send(end_of_track(0)).unwrap();
+        w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+        w.tx.send(end_of_track(0)).unwrap();
+        w.wait("track-finished");
+
+        let log = w.dac.log();
+        let joined = [a.pcm.as_slice(), b.pcm.as_slice()].concat();
+        let start = find(&written(&log), &joined).expect("something went between the tracks");
+        assert!(opens(&log).iter().all(|(at, ..)| *at <= start));
+        let names: Vec<_> = w.events().into_iter().map(|(name, ..)| name).collect();
+        assert_eq!(names, ["track-advanced", "track-finished"]);
+        assert_eq!(w.events()[0].1["trackId"], 7);
+        assert_eq!(
+            accepted_at(&w, "track-advanced", 0),
+            start + a.pcm.len(),
+            "announced away from the join"
+        );
+        assert_eq!(
+            w.frames_written.load(Ordering::Relaxed) as usize,
+            b.pcm.len() / 4
+        );
+        assert_eq!(w.shared.slot.lock().unwrap().promoted, Some(7));
+    }
+}
+
+#[test]
+fn a_track_in_another_format_waits_for_the_end_of_the_first() {
+    let (w, fmt) = switching_writer(true);
+    let fmt24 = pcm_format("S24LE", 48_000);
+    let (a, b) = (clip(16, 48_000, 700, 102), clip(24, 48_000, 300, 103));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &fmt24, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    w.wait_written(&b.pcm);
+
+    assert_only_silence_dropped(&w);
+    let log = w.dac.log();
+    let all = written(&log);
+    let a_end = find(&all, &a.pcm).unwrap() + a.pcm.len();
+    let after: Vec<_> = opens(&log).into_iter().filter(|o| o.0 >= a_end).collect();
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!((after[0].1.as_str(), after[0].2), ("S24LE", 48_000));
+    assert!(accepted_at(&w, "track-advanced", 0) <= find(&all, &b.pcm).unwrap());
+    assert_eq!(w.count("track-finished"), 0);
+}
+
+#[test]
+fn a_next_track_the_dac_refuses_leaves_the_first_to_end_normally() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S32LE", "S24LE", "S16LE"], &[48_000], &fmt, true);
+    let (a, b) = (clip(16, 48_000, 700, 104), clip(16, 96_000, 300, 105));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &pcm_format("S16LE", 96_000), 0))
+        .unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(w.count("track-finished"), 1);
+    assert_eq!(w.count("track-advanced"), 0);
+    assert_eq!(w.count("audio-error"), 0);
+    assert_only_silence_dropped(&w);
+    let last = opens(&w.dac.log()).pop().unwrap();
+    assert_eq!((last.1.as_str(), last.2), ("S16LE", 48_000));
+}
+
+#[test]
+fn a_stale_hint_does_not_reopen_the_device_after_a_join() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, 106), clip(16, 48_000, 300, 107));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(WriterCommand::FormatHint(pcm_format("S16LE", 96_000)))
+        .unwrap();
+    deck.send(WriterCommand::FormatHint(fmt.clone())).unwrap();
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    w.wait_written(&[a.pcm.as_slice(), b.pcm.as_slice()].concat());
+    let log = w.dac.log();
+    let start = find(&written(&log), &a.pcm).unwrap();
+    assert!(opens(&log).iter().all(|(at, ..)| *at <= start));
+}
+
+#[test]
+fn a_next_track_with_no_audio_yet_takes_over_once_the_first_is_heard() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 300, 108), clip(16, 48_000, 300, 109));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    let start = Instant::now();
+    w.wait("track-advanced");
+    assert!(start.elapsed() < Duration::from_secs(2));
+    let a_end = find(&written(&w.dac.log()), &a.pcm).unwrap() + a.pcm.len();
+    assert!(
+        accepted_at(&w, "track-advanced", 0) >= a_end + bytes_in(500),
+        "it took over before the first was heard"
+    );
+    assert_eq!(w.count("track-finished"), 0);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    deck.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    let log = w.dac.log();
+    assert!(find(&written(&log), &b.pcm).is_some());
+    assert_eq!(opens(&log).len(), 1);
+}
+
+#[test]
+fn a_slow_next_track_takes_over_the_moment_its_audio_is_there() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 300, 110), clip(16, 48_000, 300, 111));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait_written(&[a.pcm.as_slice(), &[0; 9_600]].concat()); // its tail has begun
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&b.pcm);
+    let all = written(&w.dac.log());
+    let a_end = find(&all, &a.pcm).unwrap() + a.pcm.len();
+    let gap = find(&all, &b.pcm).unwrap() - a_end;
+    assert!(gap < bytes_in(500), "{gap} bytes of silence");
+}
+
+#[test]
+fn a_next_track_that_went_away_is_not_waited_for() {
+    let (w, fmt) = switching_writer(true);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    drop(deck);
+    w.tx.send(data(&clip(16, 48_000, 300, 112).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    assert_eq!(w.count("track-advanced"), 0);
+}
+
+#[test]
+fn a_next_track_without_any_audio_is_passed_through() {
+    let (w, fmt) = switching_writer(true);
+    let a = clip(16, 48_000, 300, 113);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(end_of_track(0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    w.wait("track-finished");
+    let a_end = find(&written(&w.dac.log()), &a.pcm).unwrap() + a.pcm.len();
+    assert_eq!(accepted_at(&w, "track-advanced", 0), a_end);
+    assert!(accepted_at(&w, "track-finished", 0) >= a_end + bytes_in(500));
+}
+
+#[test]
+fn a_paused_player_does_not_move_to_the_next_track() {
+    let (w, fmt) = switching_writer(true);
+    let a = clip(16, 48_000, 700, 114);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&clip(16, 48_000, 300, 115).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&a.pcm);
+    w.paused.store(true, Ordering::Release);
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(w.count("track-advanced"), 0);
+    w.paused.store(false, Ordering::Release);
+    w.wait("track-advanced");
+}
+
+#[test]
+fn a_pause_while_the_first_track_plays_out_holds_the_change_of_format() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, 143), clip(24, 48_000, 300, 144));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &pcm_format("S24LE", 48_000), 0))
+        .unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait_written(&a.pcm);
+    w.paused.store(true, Ordering::Release);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(w.count("track-advanced"), 0);
+    assert_eq!(opens(&w.dac.log()).len(), 1);
+    w.paused.store(false, Ordering::Release);
+    w.wait("track-advanced");
+    w.wait_written(&b.pcm);
+    assert_only_silence_dropped(&w);
+}
+
+#[test]
+fn an_ending_a_seek_overtook_does_not_switch() {
+    let (w, fmt) = switching_writer(true);
+    let a = clip(16, 48_000, 700, 116);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&clip(16, 48_000, 300, 117).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&a.pcm);
+    w.writer_gen.store(1, Ordering::Release);
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(w.count("track-advanced"), 0);
+    assert_eq!(armed_id(&w), Some(7));
+}
+
+#[test]
+fn a_late_end_of_the_first_track_does_not_end_the_second() {
+    let (w, fmt) = switching_writer(true);
+    w.writer_gen.store(5, Ordering::Release);
+    let (a, b) = (clip(16, 48_000, 700, 118), clip(16, 48_000, 1_500, 119));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 5)).unwrap();
+    w.tx.send(end_of_track(5)).unwrap();
+    w.wait("track-advanced");
+    w.tx.send(end_of_track(5)).unwrap();
+    w.wait_written(&b.pcm);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(w.count("track-finished"), 0);
+    deck.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+}
+
+#[test]
+fn normalization_changes_on_the_first_sample_of_the_next_track() {
+    let (w, fmt) = switching_writer(false);
+    let (a, b) = (clip(16, 48_000, 700, 120), clip(16, 48_000, 300, 121));
+    let (deck, _) = w.arm(7, 0, 0.5);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    let halved = b.pcm.chunks(2).flat_map(|s| {
+        let s = i16::from_le_bytes([s[0], s[1]]);
+        ((s as f32 * 0.5).round() as i16).to_le_bytes()
+    });
+    let expected: Vec<u8> = a.pcm.iter().copied().chain(halved).collect();
+    w.wait_written(&expected);
+    assert_eq!(f32::from_bits(w.combined_vol.load(Ordering::Relaxed)), 0.5);
+}
+
+#[test]
+fn bit_perfect_never_scales_the_next_track() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, 122), clip(16, 48_000, 300, 123));
+    let (deck, _) = w.arm(7, 0, 0.5);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    w.wait_written(&[a.pcm.as_slice(), b.pcm.as_slice()].concat());
+    assert_eq!(f32::from_bits(w.combined_vol.load(Ordering::Relaxed)), 1.0);
+}
+
+#[test]
+fn a_new_play_drops_the_track_that_took_over() {
+    let (w, fmt) = switching_writer(true);
+    let (b1, b2) = (clip(16, 48_000, 300, 125), clip(16, 48_000, 300, 126));
+    let c = clip(16, 48_000, 300, 127);
+    let (deck, deck_gen) = w.arm(7, 0, 1.0);
+    deck.send(data(&b1.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&clip(16, 48_000, 700, 124).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    deck_gen.store(1, Ordering::Release);
+    w.tx.send(WriterCommand::Flush).unwrap();
+    w.tx.send(data(&c.pcm, &fmt, 1)).unwrap();
+    w.tx.send(end_of_track(1)).unwrap();
+    let _ = deck.send(data(&b2.pcm, &fmt, 0));
+    w.wait("track-finished");
+    let all = written(&w.dac.log());
+    assert!(find(&all, &c.pcm).is_some(), "the new track lost its audio");
+    assert!(find(&all, &b2.pcm).is_none());
+    assert!(
+        deck.send(end_of_track(0)).is_err(),
+        "the old track's channel is still held"
+    );
+}
+
+#[test]
+fn a_seek_while_waiting_for_the_next_track_does_not_switch() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, 128), clip(16, 48_000, 300, 129));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    w.writer_gen.store(1, Ordering::Release);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(w.count("track-advanced"), 0);
+    assert_eq!(armed_id(&w), Some(7));
+
+    // It is still the next track once the audio the seek asked for ends.
+    let rest = clip(16, 48_000, 300, 130);
+    w.tx.send(WriterCommand::SeekFlush).unwrap();
+    w.tx.send(data(&rest.pcm, &fmt, 1)).unwrap();
+    w.tx.send(end_of_track(1)).unwrap();
+    w.wait("track-advanced");
+    w.wait_written(&[rest.pcm.as_slice(), b.pcm.as_slice()].concat());
+}
+
+#[test]
+fn the_open_format_is_known_only_while_a_track_has_audio_out() {
+    let (w, fmt) = switching_writer(true);
+    let a = clip(16, 48_000, 300, 131);
+    assert_eq!(open_fmt(&w), None);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&a.pcm);
+    assert_eq!(open_fmt(&w), Some(fmt.clone()));
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    assert_eq!(open_fmt(&w), None);
+
+    let again = clip(16, 48_000, 300, 132);
+    w.tx.send(data(&again.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&again.pcm);
+    assert_eq!(open_fmt(&w), Some(fmt.clone()), "started from idle");
+    w.tx.send(WriterCommand::Flush).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(open_fmt(&w), None);
+
+    let fmt24 = pcm_format("S24LE", 48_000);
+    let b = clip(24, 48_000, 300, 133);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    // Late, so that the switch comes before its first audio.
+    w.wait("track-advanced");
+    assert_eq!(open_fmt(&w), None);
+    deck.send(data(&b.pcm, &fmt24, 0)).unwrap();
+    w.wait_written(&b.pcm);
+    assert_eq!(open_fmt(&w), Some(fmt24));
+}
+
+#[test]
+fn a_third_track_joins_the_second() {
+    let (w, fmt) = switching_writer(true);
+    // The decks' clocks are behind the first track's.
+    w.writer_gen.store(5, Ordering::Release);
+    let a = clip(16, 48_000, 700, 134);
+    let (b, c) = (clip(16, 48_000, 1_500, 135), clip(16, 48_000, 300, 136));
+    let (deck_b, _) = w.arm(7, 0, 1.0);
+    for piece in b.pcm.chunks(bytes_in(50)) {
+        deck_b.send(data(piece, &fmt, 0)).unwrap();
+    }
+    deck_b.send(end_of_track(0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 5)).unwrap();
+    w.tx.send(end_of_track(5)).unwrap();
+    w.wait("track-advanced");
+    let (deck_c, _) = w.arm(8, 0, 1.0);
+    deck_c.send(data(&c.pcm, &fmt, 0)).unwrap();
+    deck_c.send(end_of_track(0)).unwrap();
+    assert_eq!(w.wait("track-advanced")["trackId"], 8);
+    w.wait("track-finished");
+    assert_eq!(w.count("track-finished"), 1);
+    let all = [a.pcm.as_slice(), &b.pcm, &c.pcm].concat();
+    assert!(find(&written(&w.dac.log()), &all).is_some());
+}
+
+#[test]
+fn a_next_track_replaced_or_cleared_during_the_tail_is_not_played() {
+    let (w, fmt) = switching_writer(true);
+    let (a, c) = (clip(16, 48_000, 700, 137), clip(16, 48_000, 700, 138));
+    let fmt96 = pcm_format("S16LE", 96_000);
+    let b = clip(16, 96_000, 300, 139);
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &fmt96, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait_written(&[a.pcm.as_slice(), &[0; 9_600]].concat());
+    let (deck, _) = w.arm(8, 0, 1.0);
+    deck.send(data(&c.pcm, &fmt, 0)).unwrap();
+    assert_eq!(w.wait("track-advanced")["trackId"], 8);
+    w.wait_written(&c.pcm);
+    assert_eq!(opens(&w.dac.log()).len(), 1);
+
+    let (gone, _) = w.arm(9, 0, 1.0);
+    gone.send(data(&b.pcm, &fmt96, 0)).unwrap();
+    deck.send(end_of_track(0)).unwrap();
+    w.wait_written(&[c.pcm.as_slice(), &[0; 9_600]].concat());
+    w.shared.slot.lock().unwrap().armed = None;
+    w.wait("track-finished");
+    assert_eq!(w.count("track-advanced"), 1);
+    assert!(find(&written(&w.dac.log()), &b.pcm).is_none());
+}
+
+#[test]
+fn a_stop_is_not_held_up_by_a_next_track_or_by_a_busy_worker() {
+    // Waiting for a slow deck, then waiting for the slot.
+    for worker_busy in [false, true] {
+        let (w, fmt) = switching_writer(true);
+        let shared = Arc::clone(&w.shared);
+        let (_deck, _) = w.arm(7, 0, 1.0);
+        let held = worker_busy.then(|| shared.slot.lock().unwrap());
+        w.tx.send(data(&clip(16, 48_000, 300, 140).pcm, &fmt, 0))
+            .unwrap();
+        w.tx.send(end_of_track(0)).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        let start = Instant::now();
+        drop(w);
+        assert!(
+            start.elapsed() < Duration::from_millis(300),
+            "worker_busy={worker_busy}: took {:?}",
+            start.elapsed()
+        );
+        drop(held);
+    }
+}
+
+#[test]
+fn a_command_the_worker_is_handling_comes_before_the_switch() {
+    for seek in [false, true] {
+        let (w, fmt) = switching_writer(true);
+        let (deck, _) = w.arm(7, 0, 1.0);
+        deck.send(data(&clip(16, 48_000, 300, 142).pcm, &fmt, 0))
+            .unwrap();
+        w.tx.send(data(&clip(16, 48_000, 300, 141).pcm, &fmt, 0))
+            .unwrap();
+        // The worker has the slot when the track ends, and what it does under
+        // it takes effect while the writer waits.
+        let held = w.shared.slot.lock().unwrap();
+        w.tx.send(end_of_track(0)).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        if seek {
+            w.writer_gen.store(1, Ordering::Release);
+        } else {
+            w.paused.store(true, Ordering::Release);
+        }
+        drop(held);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(w.count("track-advanced"), 0, "seek={seek}");
+        assert_eq!(armed_id(&w), Some(7), "seek={seek}");
     }
 }
