@@ -99,6 +99,7 @@ import { menuLabel as label, useTvPlaylistAdd } from "./tvPlaylistAdd";
 import i18n from "../../i18n";
 import { playlistSettled } from "../../lib/playlistEdits";
 import { radioTitle } from "../../lib/radioLabel";
+import { sourceLabel } from "../../lib/sourceLabel";
 import {
   runAll,
   trackSource,
@@ -967,7 +968,7 @@ const TvMenuHost = forwardRef<
     ): TvMenuSpec => {
       const name =
         item.type === "artist"
-          ? item.name
+          ? sourceLabel(item)
           : item.type === "mix" && item.radioOf
             ? radioTitle(item.radioOf)
             : item.title;
