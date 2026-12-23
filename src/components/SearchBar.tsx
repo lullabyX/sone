@@ -1,5 +1,6 @@
 import { Search, X, Loader2, MoreHorizontal, Clock, Play } from "lucide-react";
 import { useState, useRef, useCallback, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useNavigation } from "../hooks/useNavigation";
 import { useAtomValue } from "jotai";
@@ -32,6 +33,7 @@ import {
 } from "../lib/searchHistory";
 
 export default function SearchBar() {
+  const { t } = useTranslation(["browse", "common"]);
   const { playSingle } = usePlaybackActions();
   const contentPrefs = useContentPrefs();
   const {
@@ -210,7 +212,7 @@ export default function SearchBar() {
           onChange={handleSearchChange}
           onKeyDown={handleSearchKeyDown}
           onFocus={() => setSearchOpen(true)}
-          placeholder="Search"
+          placeholder={t("common:search")}
           className="bg-transparent text-sm text-th-text-primary placeholder-th-text-faint outline-none flex-1 min-w-0"
         />
         {searchQuery && (
@@ -233,7 +235,7 @@ export default function SearchBar() {
           {showLocalHistory && (
             <div className="py-1">
               <div className="px-3 pt-2 pb-1 text-[11px] text-th-text-faint uppercase tracking-wider font-medium">
-                Recent searches
+                {t("common:recentSearches")}
               </div>
               {matchingHistory.slice(0, 5).map((item) => (
                 <div
@@ -258,7 +260,7 @@ export default function SearchBar() {
                       removeFromHistory(item);
                     }}
                     className="text-th-text-faint hover:text-th-text-primary shrink-0 p-0.5"
-                    title="Remove"
+                    title={t("common:remove")}
                   >
                     <X size={14} />
                   </button>
@@ -298,7 +300,7 @@ export default function SearchBar() {
                         removeFromHistory(s.query);
                       }}
                       className="ml-auto text-th-text-faint hover:text-th-text-primary shrink-0 p-0.5"
-                      title="Remove"
+                      title={t("common:remove")}
                     >
                       <X size={14} />
                     </button>
@@ -322,7 +324,7 @@ export default function SearchBar() {
 
               {!searching && !hasDirectHits && searchQuery.trim() && (
                 <div className="py-6 text-center text-[13px] text-th-text-faint">
-                  No results found
+                  {t("search.noResults")}
                 </div>
               )}
 
@@ -377,12 +379,12 @@ export default function SearchBar() {
                               {hit.name}
                             </p>
                             <p className="text-[11px] text-th-text-faint">
-                              Artist
+                              {t("common:media.artist")}
                             </p>
                           </div>
                           <button
                             className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                            title="More options"
+                            title={t("common:moreOptions")}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!hit.id) return;
@@ -447,12 +449,13 @@ export default function SearchBar() {
                               {hit.ai === true && <AiBadge />}
                             </div>
                             <p className="text-[11px] text-th-text-faint truncate">
-                              Album &middot; {hit.artistName || "Unknown"}
+                              {t("common:media.album")} &middot;{" "}
+                              {hit.artistName || t("common:unknown")}
                             </p>
                           </div>
                           <button
                             className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                            title="More options"
+                            title={t("common:moreOptions")}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!hit.id) return;
@@ -500,7 +503,7 @@ export default function SearchBar() {
                         >
                           <button
                             className="w-12 h-12 rounded bg-th-surface-hover overflow-hidden shrink-0 relative"
-                            title="Play"
+                            title={t("common:play")}
                             onClick={(e) => {
                               e.stopPropagation();
                               void playSingle(trackObj);
@@ -528,7 +531,8 @@ export default function SearchBar() {
                               {trackObj.ai && <AiBadge />}
                             </div>
                             <p className="text-[11px] text-th-text-faint truncate">
-                              Track &middot; {getTrackArtistDisplay(trackObj)}
+                              {t("common:media.track")} &middot;{" "}
+                              {getTrackArtistDisplay(trackObj)}
                             </p>
                           </div>
                           <button
@@ -537,7 +541,7 @@ export default function SearchBar() {
                               else dotsRefs.current.delete(hit.id || 0);
                             }}
                             className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/track:opacity-100 transition-opacity shrink-0"
-                            title="More options"
+                            title={t("common:moreOptions")}
                             onClick={(e) => {
                               e.stopPropagation();
                               setCtxPos(undefined);
@@ -604,15 +608,15 @@ export default function SearchBar() {
                               {hit.title}
                             </p>
                             <p className="text-[11px] text-th-text-faint truncate">
-                              Playlist
+                              {t("common:media.playlist")}
                               {hit.numberOfTracks
-                                ? ` · ${hit.numberOfTracks} tracks`
+                                ? ` · ${t("common:count.tracks", { count: hit.numberOfTracks })}`
                                 : ""}
                             </p>
                           </div>
                           <button
                             className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                            title="More options"
+                            title={t("common:moreOptions")}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!hit.uuid) return;
@@ -644,7 +648,7 @@ export default function SearchBar() {
                     }}
                     className="w-full py-2.5 text-center text-[12px] font-semibold text-th-accent hover:bg-th-hl-faint border-t border-th-border-subtle transition-colors"
                   >
-                    View all results
+                    {t("search.viewAllResults")}
                   </button>
                 </div>
               )}

@@ -1,3 +1,4 @@
+import i18n from "../i18n";
 import type { FeedItem } from "../types";
 
 /** Not exported: `knip` flags exports unused outside their own file, and this feature
@@ -7,9 +8,8 @@ interface FeedGroup {
   items: FeedItem[];
 }
 
-const THIS_MONTH = "This month";
-const LAST_MONTH = "Last month";
-const OLDER = "Older";
+const PERIODS = ["thisMonth", "lastMonth", "older"] as const;
+type Period = (typeof PERIODS)[number];
 
 /**
  * Bucket feed items by calendar month, not by rolling day counts. A December
@@ -28,10 +28,10 @@ const OLDER = "Older";
  * disagree — the reference client behaves the same way.
  */
 export function groupFeedByPeriod(items: FeedItem[], now: Date): FeedGroup[] {
-  const buckets: Record<string, FeedItem[]> = {
-    [THIS_MONTH]: [],
-    [LAST_MONTH]: [],
-    [OLDER]: [],
+  const buckets: Record<Period, FeedItem[]> = {
+    thisMonth: [],
+    lastMonth: [],
+    older: [],
   };
 
   const nowMonths = now.getUTCFullYear() * 12 + now.getUTCMonth();
@@ -43,12 +43,15 @@ export function groupFeedByPeriod(items: FeedItem[], now: Date): FeedGroup[] {
     const months = date.getUTCFullYear() * 12 + date.getUTCMonth();
     const delta = nowMonths - months;
 
-    if (delta <= 0) buckets[THIS_MONTH].push(entry);
-    else if (delta === 1) buckets[LAST_MONTH].push(entry);
-    else buckets[OLDER].push(entry);
+    if (delta <= 0) buckets.thisMonth.push(entry);
+    else if (delta === 1) buckets.lastMonth.push(entry);
+    else buckets.older.push(entry);
   }
 
-  return [THIS_MONTH, LAST_MONTH, OLDER]
-    .filter((label) => buckets[label].length > 0)
-    .map((label) => ({ label, items: buckets[label] }));
+  return PERIODS.filter((period) => buckets[period].length > 0).map(
+    (period) => ({
+      label: i18n.t(`browse:feed.${period}`),
+      items: buckets[period],
+    }),
+  );
 }

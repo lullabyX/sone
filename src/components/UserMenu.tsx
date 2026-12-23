@@ -10,6 +10,7 @@ import {
   Tv,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useAuth } from "../hooks/useAuth";
@@ -44,6 +45,7 @@ import Toggle from "./Toggle";
 import TidalImage from "./TidalImage";
 
 export default function UserMenu() {
+  const { t } = useTranslation(["browse", "common"]);
   const { userName, logout } = useAuth();
   const { navigateToProfile } = useNavigation();
   const avatarUrl = useAtomValue(currentUserAvatarAtom);
@@ -191,7 +193,7 @@ export default function UserMenu() {
       <button
         onClick={() => setOpen((prev) => !prev)}
         className="w-8 h-8 rounded-full bg-th-button hover:bg-th-button-hover flex items-center justify-center transition-colors overflow-hidden"
-        title="Account"
+        title={t("common:account")}
       >
         <TidalImage
           src={avatarUrl ?? undefined}
@@ -222,7 +224,7 @@ export default function UserMenu() {
               </div>
               <div className="min-w-0 flex-1 text-left">
                 <p className="text-[13px] font-medium text-th-text-primary truncate">
-                  {userName}
+                  {userName === "TIDAL User" ? t("common:tidalUser") : userName}
                 </p>
               </div>
             </div>
@@ -243,14 +245,16 @@ export default function UserMenu() {
               invoke("set_exclusive_mode", { enabled: next }).catch(() => {});
               showToast(
                 next
-                  ? "Exclusive output on — takes effect next track"
-                  : "Exclusive output off",
+                  ? t("common:output.exclusiveOn")
+                  : t("common:output.exclusiveOff"),
               );
             }}
             className={menuItemClass}
           >
             <Headphones size={16} />
-            <span className="flex-1 text-left">Exclusive output</span>
+            <span className="flex-1 text-left">
+              {t("common:output.exclusive")}
+            </span>
             <Toggle on={exclusiveMode} />
           </button>
 
@@ -264,7 +268,7 @@ export default function UserMenu() {
                 >
                   <span className="truncate">
                     {audioDevices.find((d) => d.id === exclusiveDevice)?.name ||
-                      "Select device"}
+                      t("userMenu.selectDevice")}
                   </span>
                   <ChevronDown
                     size={12}
@@ -306,14 +310,16 @@ export default function UserMenu() {
                 setBitPerfect(next);
                 showToast(
                   next
-                    ? "Bit-perfect on — takes effect next track"
-                    : "Bit-perfect off — takes effect next track",
+                    ? t("common:output.bitPerfectOn")
+                    : t("common:output.bitPerfectOff"),
                 );
               }}
               className={menuItemClass}
             >
               <Shield size={16} />
-              <span className="flex-1 text-left">Bit-perfect</span>
+              <span className="flex-1 text-left">
+                {t("common:output.bitPerfect")}
+              </span>
               <Toggle on={bitPerfect} />
             </button>
           )}
@@ -329,7 +335,7 @@ export default function UserMenu() {
             className={menuItemClass}
           >
             <Settings size={16} />
-            Settings
+            {t("common:settings")}
           </button>
 
           <button
@@ -340,7 +346,7 @@ export default function UserMenu() {
             className={menuItemClass}
           >
             <Tv size={16} />
-            TV mode
+            {t("common:tvMode")}
           </button>
 
           {/* ── Shortcuts ── */}
@@ -354,7 +360,7 @@ export default function UserMenu() {
             className={menuItemClass}
           >
             <Keyboard size={16} />
-            Shortcuts
+            {t("userMenu.shortcuts")}
           </button>
 
           {/* ── About ── */}
@@ -368,7 +374,7 @@ export default function UserMenu() {
             className={menuItemClass}
           >
             <Info size={16} />
-            About
+            {t("common:about")}
           </button>
 
           {/* ── Logout ── */}
@@ -381,7 +387,7 @@ export default function UserMenu() {
             className="w-full flex items-center gap-3 px-4 py-2.5 text-[13px] text-red-400 hover:bg-th-border-subtle transition-colors"
           >
             <LogOut size={16} />
-            Log out
+            {t("common:logOut")}
           </button>
         </div>
       )}
@@ -413,7 +419,7 @@ export default function UserMenu() {
           >
             <div className="flex items-center justify-between px-5 pt-5 pb-3">
               <h2 className="text-[16px] font-bold text-th-text-primary">
-                Keyboard Shortcuts
+                {t("shortcuts.title")}
               </h2>
               <button
                 onClick={() => {
@@ -435,7 +441,7 @@ export default function UserMenu() {
                 return (
                   <div
                     key={action.id}
-                    title={action.fixed ? "Not rebindable" : undefined}
+                    title={action.fixed ? t("shortcuts.fixed") : undefined}
                     onDoubleClick={
                       action.fixed
                         ? undefined
@@ -464,8 +470,8 @@ export default function UserMenu() {
                     >
                       {isEditing
                         ? reservedHint
-                          ? "Reserved — pick another"
-                          : "Press a key…"
+                          ? t("shortcuts.reserved")
+                          : t("shortcuts.pressKey")
                         : formatCombo(binding)}
                     </kbd>
                   </div>
@@ -474,7 +480,7 @@ export default function UserMenu() {
               {FIXED_KEY_DOCS.map((doc) => (
                 <div
                   key={doc.label}
-                  title="Not rebindable"
+                  title={t("shortcuts.fixed")}
                   className="flex items-center justify-between py-2 px-2 rounded select-none opacity-60"
                 >
                   <span className="text-[13px] text-th-text-secondary">
@@ -488,7 +494,7 @@ export default function UserMenu() {
             </div>
             <div className="border-t border-th-border-subtle px-5 py-3 flex justify-between items-center">
               <span className="text-[11px] text-th-text-muted">
-                Double-click to edit · Esc to cancel
+                {t("shortcuts.editHint")}
               </span>
               <button
                 onClick={() => {
@@ -498,7 +504,7 @@ export default function UserMenu() {
                 }}
                 className="text-[12px] px-3 py-1.5 rounded-md bg-th-surface hover:bg-th-border-subtle text-th-text-secondary transition-colors"
               >
-                Restore defaults
+                {t("shortcuts.restoreDefaults")}
               </button>
             </div>
           </div>

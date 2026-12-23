@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { useAtomValue } from "jotai";
+import { useTranslation } from "react-i18next";
 import { Play, Pause } from "lucide-react";
 import { isPlayingAtom, playbackSourceAtom } from "../atoms/playback";
 import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
@@ -16,6 +17,7 @@ const SourcePlayButton = memo(function SourcePlayButton({
   sourceId,
   onPlay,
 }: SourcePlayButtonProps) {
+  const { t } = useTranslation();
   const isPlaying = useAtomValue(isPlayingAtom);
   const currentVideo = useAtomValue(currentVideoAtom);
   const videoPlaying = useAtomValue(videoPlayingAtom);
@@ -53,11 +55,7 @@ const SourcePlayButton = memo(function SourcePlayButton({
       ) : (
         <Play size={18} fill="currentColor" className="text-th-on-accent" />
       )}
-      {buttonState === "pause"
-        ? "Pause"
-        : buttonState === "resume"
-          ? "Resume"
-          : "Play"}
+      {t(buttonState)}
     </button>
   );
 });

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { X, Heart, CircleDot } from "lucide-react";
@@ -34,6 +35,7 @@ const GithubMark = ({ size = 14 }: { size?: number }) => (
 );
 
 export default function AboutModal({ open, onClose }: AboutModalProps) {
+  const { t } = useTranslation("browse");
   const panelRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState("");
 
@@ -91,7 +93,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
             <button
               onClick={() => openExternal(RELEASES_URL)}
               className="hover:text-th-accent transition-colors"
-              title="View releases"
+              title={t("about.viewReleases")}
             >
               {version ? `v${version}` : "—"}
             </button>
@@ -99,16 +101,16 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
             <button
               onClick={() => openExternal(LICENSE_URL)}
               className="hover:text-th-accent transition-colors"
-              title="View license"
+              title={t("about.viewLicense")}
             >
               GPL-3.0
             </button>
           </div>
           <p className="mt-2 text-[12px] text-th-text-muted text-center">
-            Native Linux client for TIDAL
+            {t("about.tagline")}
           </p>
           <p className="mt-1 text-[11px] text-th-text-muted text-center">
-            by Hassan Rabbi ·{" "}
+            {t("about.author")} ·{" "}
             <button
               onClick={() => openExternal(AUTHOR_URL)}
               className="hover:text-th-accent transition-colors"
@@ -125,7 +127,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
             className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-th-accent/10 text-th-accent hover:bg-th-accent/20 transition-colors text-[13px] font-medium"
           >
             <Heart size={14} />
-            Support development on Patreon
+            {t("about.support")}
           </button>
           <div className="mt-2.5 flex items-center justify-center gap-4 text-[12px]">
             <button
@@ -141,7 +143,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
               className="flex items-center gap-1.5 text-th-text-secondary hover:text-th-text-primary transition-colors"
             >
               <CircleDot size={14} />
-              Issues
+              {t("about.issues")}
             </button>
           </div>
         </div>
@@ -149,10 +151,10 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
         {/* Disclaimer */}
         <div className="border-t border-th-border-subtle px-5 py-3 space-y-1">
           <p className="text-[10px] text-th-text-muted/70 text-center">
-            Unofficial streaming client. Requires a valid TIDAL subscription.
+            {t("about.disclaimer")}
           </p>
           <p className="text-[10px] text-th-text-muted/70 text-center">
-            All trademarks belong to their respective owners.
+            {t("about.trademarks")}
           </p>
         </div>
       </div>

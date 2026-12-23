@@ -20,6 +20,7 @@ import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
 import { recordUpdateCheck, showUpdateToast } from "../lib/appimageUpdate";
 import { isUserError, safeErrorMessage } from "../lib/errorUtils";
 import { refreshApp } from "../lib/refreshApp";
+import i18n from "../i18n";
 
 // Atoms — write-only setters (no re-render from reading)
 import {
@@ -331,11 +332,7 @@ export function AppInitializer() {
         invoke<boolean>("consume_legacy_auth_notice")
           .then((shouldShow) => {
             if (shouldShow) {
-              showToast(
-                "Old sign-in detection, logout and sign in again with PKCE for lossless quality",
-                "info",
-                10000,
-              );
+              showToast(i18n.t("browse:toast.oldSignIn"), "info", 10000);
             }
           })
           .catch(() => {});
@@ -444,8 +441,8 @@ export function AppInitializer() {
       const proxyEnabled = store.get(proxySettingsAtom).enabled;
       showToast(
         proxyEnabled
-          ? "Network error \u2014 check your proxy settings"
-          : "Network error \u2014 check your internet connection",
+          ? i18n.t("browse:toast.networkErrorProxy")
+          : i18n.t("browse:toast.networkError"),
         "error",
       );
     };
@@ -1099,57 +1096,48 @@ export function AppInitializer() {
       message?: unknown;
       cause?: "network" | "ended_early" | "other";
       position?: number;
-    }>(
-      "audio-error",
-      (event) => {
-        noteAudioError();
-        store.set(isPlayingAtom, false);
-        const { kind, cause, position } = event.payload;
-        const message = safeErrorMessage(event.payload.message, "");
-        if (kind === "device_disconnected" || kind === "playback_error") {
-          store.set(streamInfoAtom, null);
-        }
-        const track = store.get(currentTrackAtom);
-        if (typeof position === "number" && track) {
-          setResumePoint(track.id, position);
-          invoke("notify_track_paused").catch(() => {});
-        }
-        if (kind === "device_busy") {
-          showToast(
-            "Audio device is busy — close other apps using it",
-            "error",
-          );
-        } else if (
-          kind === "playback_error" &&
-          (cause === "network" || cause === "ended_early")
-        ) {
-          // The requests that fail alongside the stream would follow this
-          // with a generic network toast saying the same thing.
-          markNetworkErrorShown();
-          showToast(
-            store.get(proxySettingsAtom).enabled
-              ? "Playback stopped \u2014 check your proxy settings"
-              : "Playback stopped \u2014 the stream was interrupted",
-            "error",
-          );
-        } else if (
-          kind === "playback_error" &&
-          cause === "other" &&
-          (!message || message.startsWith("Internal data stream error"))
-        ) {
-          showToast(
-            "Playback stopped \u2014 this track couldn't be played",
-            "error",
-          );
-        } else {
-          const display =
-            message.length > 80 && !isUserError(event.payload.message)
-              ? message.slice(0, 80) + "…"
-              : message || "Playback error";
-          showToast(display, "error");
-        }
-      },
-    );
+    }>("audio-error", (event) => {
+      noteAudioError();
+      store.set(isPlayingAtom, false);
+      const { kind, cause, position } = event.payload;
+      const message = safeErrorMessage(event.payload.message, "");
+      if (kind === "device_disconnected" || kind === "playback_error") {
+        store.set(streamInfoAtom, null);
+      }
+      const track = store.get(currentTrackAtom);
+      if (typeof position === "number" && track) {
+        setResumePoint(track.id, position);
+        invoke("notify_track_paused").catch(() => {});
+      }
+      if (kind === "device_busy") {
+        showToast(i18n.t("browse:toast.deviceBusy"), "error");
+      } else if (
+        kind === "playback_error" &&
+        (cause === "network" || cause === "ended_early")
+      ) {
+        // The requests that fail alongside the stream would follow this
+        // with a generic network toast saying the same thing.
+        markNetworkErrorShown();
+        showToast(
+          store.get(proxySettingsAtom).enabled
+            ? i18n.t("browse:toast.stoppedProxy")
+            : i18n.t("browse:toast.stoppedStream"),
+          "error",
+        );
+      } else if (
+        kind === "playback_error" &&
+        cause === "other" &&
+        (!message || message.startsWith("Internal data stream error"))
+      ) {
+        showToast(i18n.t("browse:toast.stoppedTrack"), "error");
+      } else {
+        const display =
+          message.length > 80 && !isUserError(event.payload.message)
+            ? message.slice(0, 80) + "…"
+            : message || i18n.t("common:playbackError");
+        showToast(display, "error");
+      }
+    });
     return () => {
       unlisten.then((fn) => fn());
     };
@@ -1166,7 +1154,7 @@ export function AppInitializer() {
         const fromKhz = from >= 1000 ? `${from / 1000}kHz` : `${from}Hz`;
         const toKhz = to >= 1000 ? `${to / 1000}kHz` : `${to}Hz`;
         showToast(
-          `DAC doesn't support ${fromKhz} — resampling to ${toKhz}`,
+          i18n.t("browse:toast.resampling", { from: fromKhz, to: toKhz }),
           "info",
         );
       },
@@ -1184,10 +1172,7 @@ export function AppInitializer() {
       "audio-bit-depth-changed",
       (event) => {
         const { from, to } = event.payload;
-        showToast(
-          `DAC doesn't support ${from} — playing as ${to} (lossless)`,
-          "info",
-        );
+        showToast(i18n.t("browse:toast.formatChanged", { from, to }), "info");
       },
     );
     return () => {
@@ -1210,7 +1195,7 @@ export function AppInitializer() {
               ? "Libre.fm"
               : provider;
       showToast(
-        `${name} session expired — reconnect in Scrobbling settings`,
+        i18n.t("browse:toast.scrobbleExpired", { service: name }),
         "error",
       );
     });
@@ -1226,7 +1211,7 @@ export function AppInitializer() {
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
-      showToast(detail || "Playback failed", "error");
+      showToast(detail || i18n.t("common:playbackFailed"), "error");
     };
     window.addEventListener("playback-error", handler);
     return () => window.removeEventListener("playback-error", handler);
@@ -1486,7 +1471,7 @@ export function AppInitializer() {
           setBitPerfect(false);
         }
         invoke("set_exclusive_mode", { enabled: false }).catch(() => {});
-        showToast("Exclusive output off");
+        showToast(i18n.t("common:output.exclusiveOff"));
       } else {
         store.set(exclusiveModeAtom, true);
         invoke("set_exclusive_mode", { enabled: true }).catch(() => {});
@@ -1500,14 +1485,14 @@ export function AppInitializer() {
             }
           })
           .catch(() => {});
-        showToast("Exclusive output on — takes effect next track");
+        showToast(i18n.t("common:output.exclusiveOn"));
       }
     },
     toggleBitPerfect: () => {
       const isBP = store.get(bitPerfectAtom);
       if (isBP) {
         setBitPerfect(false);
-        showToast("Bit-perfect off — takes effect next track");
+        showToast(i18n.t("common:output.bitPerfectOff"));
       } else {
         const isExclusive = store.get(exclusiveModeAtom);
         if (!isExclusive) {
@@ -1525,7 +1510,7 @@ export function AppInitializer() {
             .catch(() => {});
         }
         setBitPerfect(true);
-        showToast("Bit-perfect on — takes effect next track");
+        showToast(i18n.t("common:output.bitPerfectOn"));
       }
     },
     toggleShortcuts: () => {

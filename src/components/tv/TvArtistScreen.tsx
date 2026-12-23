@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { BookOpen, Heart, Play, Radio, Shuffle } from "lucide-react";
 import { getArtistPage } from "../../api/tidal";
 import { useFavorites } from "../../hooks/useFavorites";
@@ -36,6 +37,7 @@ export default function TvArtistScreen({
 }: {
   view: Extract<TvView, { type: "artist" }>;
 }) {
+  const { t } = useTranslation();
   const nav = useTvNav();
   const { followedArtistIds, followArtist, unfollowArtist } = useFavorites();
   const load = useCallback(() => getArtistPage(view.id), [view.id]);
@@ -166,7 +168,7 @@ export default function TvArtistScreen({
           return (
             <section key={key} className="mb-[1.5rem]">
               <h2 className="text-[1.05rem] font-bold text-th-text-primary px-[3rem] mb-[0.4rem]">
-                {section.title}
+                {section.title || t("popularTracks")}
               </h2>
               <div className="px-[2rem]">
                 {tracks.slice(0, TRACK_ROWS_SHOWN).map((track, j) => (

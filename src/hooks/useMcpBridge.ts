@@ -26,7 +26,8 @@ import {
   optimisticFollowedArtistsAtom,
 } from "../atoms/favorites";
 import { authTokensAtom } from "../atoms/auth";
-import { getTrackArtistDisplay } from "../utils/itemHelpers";
+import i18n from "../i18n";
+import { getTrackArtistDisplay, UNKNOWN_ARTIST } from "../utils/itemHelpers";
 import { usePlaybackActions } from "./usePlaybackActions";
 import { usePlaySource } from "./usePlaySource";
 import {
@@ -74,7 +75,7 @@ async function playableForSource(
     } catch {
       // metadata fetch failed — fall back to tracks-only
       return {
-        meta: { type: "playlist", id, name: "Playlist" },
+        meta: { type: "playlist", id, name: i18n.t("common:media.playlist") },
         loaded: [],
         fetchPage,
       };
@@ -101,7 +102,7 @@ async function playableForSource(
           id: Number(id),
           name: detail.name,
           image: detail.picture ?? undefined,
-          subtitle: "Top tracks",
+          subtitle: i18n.t("browse:topTracks"),
         },
         loaded: [],
         fetchPage,
@@ -110,7 +111,11 @@ async function playableForSource(
     } catch {
       // metadata fetch failed — fall back to tracks-only
       return {
-        meta: { type: "artist", id: Number(id), name: "Artist" },
+        meta: {
+          type: "artist",
+          id: Number(id),
+          name: i18n.t("common:media.artist"),
+        },
         loaded: [],
         fetchPage,
         dedupe: true,
@@ -122,7 +127,7 @@ async function playableForSource(
       meta: {
         type: "mix",
         id,
-        name: result.title ?? "Mix",
+        name: result.title ?? i18n.t("common:media.mix"),
         image: result.image ?? undefined,
         mixType: result.mixType ?? undefined,
       },
@@ -193,7 +198,7 @@ export function useMcpBridge() {
       ? {
           trackId: currentTrack.id ?? null,
           title: currentTrack.title ?? "",
-          artist: getTrackArtistDisplay(currentTrack),
+          artist: getTrackArtistDisplay(currentTrack, UNKNOWN_ARTIST),
           album: currentTrack.album?.title ?? null,
           durationSeconds: currentTrack.duration ?? 0,
           positionSeconds: positionRef.current,
@@ -206,7 +211,7 @@ export function useMcpBridge() {
       .map((t) => ({
         id: t.id,
         title: t.title ?? "",
-        artist: getTrackArtistDisplay(t),
+        artist: getTrackArtistDisplay(t, UNKNOWN_ARTIST),
       }));
 
     invoke("mcp_publish_state", {

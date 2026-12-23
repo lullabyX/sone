@@ -1,15 +1,17 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { currentViewAtom } from "../atoms/navigation";
 import UserMenu from "./UserMenu";
 import SearchBar from "./SearchBar";
 
 export default function Header() {
+  const { t } = useTranslation(["browse", "common"]);
   const currentView = useAtomValue(currentViewAtom);
 
   const getHeaderTitle = () => {
     if (currentView.type === "search") {
-      return `Results for "${currentView.query}"`;
+      return t("search.resultsFor", { query: currentView.query });
     }
     return "";
   };
@@ -20,14 +22,14 @@ export default function Header() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => window.history.back()}
-            aria-label="Go back"
+            aria-label={t("common:goBack")}
             className="w-8 h-8 rounded-full bg-th-inset hover:bg-th-inset-hover flex items-center justify-center text-th-text-muted hover:text-th-text-primary transition-colors disabled:opacity-50"
           >
             <ChevronLeft size={20} />
           </button>
           <button
             onClick={() => window.history.forward()}
-            aria-label="Go forward"
+            aria-label={t("goForward")}
             className="w-8 h-8 rounded-full bg-th-inset hover:bg-th-inset-hover flex items-center justify-center text-th-text-muted hover:text-th-text-primary transition-colors disabled:opacity-50"
           >
             <ChevronRight size={20} />

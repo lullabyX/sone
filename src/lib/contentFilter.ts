@@ -1,5 +1,6 @@
 import type { createStore } from "jotai";
 import { allowAiAtom, allowExplicitAtom } from "../atoms/playback";
+import i18n from "../i18n";
 
 type Store = ReturnType<typeof createStore>;
 type BlockReason = "ai" | "explicit";
@@ -29,8 +30,8 @@ export function filterSnapshotTracks<
 
 export function blockedMessage(reason: BlockReason): string {
   return reason === "ai"
-    ? "AI content is turned off in Settings"
-    : "Explicit content is turned off in Settings";
+    ? i18n.t("browse:contentOff.ai")
+    : i18n.t("browse:contentOff.explicit");
 }
 
 export function readContentPrefs(store: Store): ContentPrefs {

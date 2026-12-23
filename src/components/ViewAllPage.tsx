@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { Heart } from "lucide-react";
+import i18n from "../i18n";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useNavigation } from "../hooks/useNavigation";
@@ -44,6 +46,7 @@ export default function ViewAllPage({
   apiPath,
   artistId,
 }: ViewAllPageProps) {
+  const { t } = useTranslation();
   const playSource = usePlaySource();
   const playMedia = useMediaPlay();
   const {
@@ -117,7 +120,7 @@ export default function ViewAllPage({
         }
       } catch (err: any) {
         console.error("Failed to load page section:", err);
-        setError(safeErrorMessage(err, "Failed to load page"));
+        setError(safeErrorMessage(err, i18n.t("browse:page.loadFailed")));
       }
       setLoading(false);
     };
@@ -343,8 +346,8 @@ export default function ViewAllPage({
                       : undefined
                   }
                   {...(myTracks && {
-                    titleOverride: "Loved Tracks",
-                    subtitleOverride: "Collection",
+                    titleOverride: t("lovedTracks"),
+                    subtitleOverride: t("collection"),
                     imageOverride: (
                       <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#450af5] via-[#8e2de2] to-[#00d2ff]">
                         <Heart size={40} className="text-white" fill="white" />
