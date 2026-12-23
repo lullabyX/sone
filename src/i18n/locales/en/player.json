@@ -12,6 +12,7 @@
     "nowPlaying": "Now playing",
     "nextInQueue": "Next in queue",
     "nextUp": "Next up",
+    "clear": "Clear",
     "empty": "Queue is empty"
   },
   "suggested": {

@@ -468,7 +468,7 @@ const QueueTab = memo(function QueueTab({
               onClick={() => clearQueue()}
               className="text-[11px] text-th-text-muted hover:text-th-text-primary transition-colors"
             >
-              {t("common:clearList")}
+              {t("queue.clear")}
             </button>
           </div>
           <div

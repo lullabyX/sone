@@ -198,7 +198,8 @@
     "noResults": "Nothing found for “{{query}}”.",
     "removeRecent": "Remove from recent searches",
     "clearRecent": "Clear recent searches",
-    "clearRecentTitle": "Clear recent searches?"
+    "clearRecentTitle": "Clear recent searches?",
+    "clearRecentConfirm": "Clear"
   },
   "login": {
     "onTv": "Sign in on this TV",
