@@ -1,0 +1,256 @@
+import { useMemo } from "react";
+import { useAtomValue, useStore, type createStore } from "jotai";
+import {
+  eqEditBands,
+  eqEndTrial,
+  eqErrorText,
+  eqGetState,
+  eqHold,
+  eqModel,
+  eqPaste,
+  eqPick,
+  eqRemove,
+  eqRename,
+  eqResetTaste,
+  eqSaveOwn,
+  eqSetOn,
+  eqSetTaste,
+  eqToggle,
+  eqUndo,
+  eqUndoEdits,
+  eqUpdateOwn,
+  eqUsePreset,
+  type Band,
+  type Taste,
+  type UndoToken,
+} from "../api/equalizer";
+import {
+  pendingTasteAtom,
+  receiveEqStateAtom,
+  shownEqStateAtom,
+} from "../atoms/equalizer";
+import { useToast } from "../contexts/ToastContext";
+
+type Store = ReturnType<typeof createStore>;
+
+interface Dots {
+  output: string;
+  taste: Taste;
+  onError: (err: unknown) => void;
+}
+type Change = { dots: Dots } | { run: () => Promise<void> };
+
+/** As long as an error toast stays. */
+const SAME_ERROR_MS = 3000;
+
+/**
+ * Sends the changes in the order they were made, each after the answer to the
+ * one before: the web view doesn't promise to deliver two calls in order.
+ * Waiting dots are replaced by newer ones and go at most once per frame,
+ * unless another change is waiting behind them.
+ */
+function createChanges(store: Store) {
+  const waiting: Change[] = [];
+  let busy = false;
+  let dotsDue = false;
+  let frame: number | null = null;
+  let complainedAt = -Infinity;
+
+  function pump() {
+    if (busy || waiting.length === 0) return;
+    const [next] = waiting;
+    if ("dots" in next) {
+      if (!dotsDue && waiting.every((c) => "dots" in c)) return awaitFrame();
+      dotsDue = false;
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+    }
+    waiting.shift();
+    busy = true;
+    void ("dots" in next ? sendDots(next.dots) : next.run()).finally(() => {
+      busy = false;
+      pump();
+    });
+  }
+
+  function awaitFrame() {
+    frame ??= requestAnimationFrame(() => {
+      frame = null;
+      dotsDue = true;
+      pump();
+    });
+  }
+
+  async function sendDots({ output, taste, onError }: Dots) {
+    try {
+      await eqSetTaste(output, taste);
+    } catch (err) {
+      // A drag can fail many times a second.
+      if (performance.now() - complainedAt >= SAME_ERROR_MS) {
+        complainedAt = performance.now();
+        onError(err);
+      }
+    }
+    void settle(output, taste);
+  }
+
+  /** Hands the dots back to the backend's state, unless they moved again. The
+   *  event can come after the answer, so the state is asked for. */
+  async function settle(output: string, taste: Taste) {
+    const isLast = () => store.get(pendingTasteAtom)[output] === taste;
+    if (!isLast()) return;
+    await eqGetState(false)
+      .then((state) => store.set(receiveEqStateAtom, state))
+      .catch(() => {});
+    if (!isLast()) return;
+    const { [output]: _, ...others } = store.get(pendingTasteAtom);
+    store.set(pendingTasteAtom, others);
+  }
+
+  return {
+    setTaste(output: string, taste: Taste, onError: (err: unknown) => void) {
+      // A copy, as `settle` tells by the object whether it is still the last.
+      const change = { dots: { output, taste: [...taste] as Taste, onError } };
+      store.set(pendingTasteAtom, (p) => ({
+        ...p,
+        [output]: change.dots.taste,
+      }));
+      // Dots don't overtake other changes, but those of two outputs are
+      // independent.
+      const lastOther = waiting.map((c) => "dots" in c).lastIndexOf(false);
+      const same = waiting.findIndex(
+        (c, i) => i > lastOther && "dots" in c && c.dots.output === output,
+      );
+      if (same >= 0) waiting[same] = change;
+      else waiting.push(change);
+      if (!dotsDue) awaitFrame();
+      pump();
+    },
+    flushTaste() {
+      if (!waiting.some((c) => "dots" in c)) return;
+      dotsDue = true;
+      pump();
+    },
+    add<T>(call: () => Promise<T>): Promise<T> {
+      return new Promise((resolve, reject) => {
+        waiting.push({ run: () => call().then(resolve, reject) });
+        pump();
+      });
+    },
+  };
+}
+
+/** One queue for everything that uses the store. */
+const queues = new WeakMap<Store, ReturnType<typeof createChanges>>();
+function changesOf(store: Store) {
+  const changes = queues.get(store) ?? createChanges(store);
+  queues.set(store, changes);
+  return changes;
+}
+
+function createActions(
+  changes: ReturnType<typeof createChanges>,
+  onError: (err: unknown) => void,
+) {
+  /** `failed` stands for an error, which was shown. */
+  const change = async <T, F>(call: () => Promise<T>, failed: F) => {
+    try {
+      return await changes.add(call);
+    } catch (err) {
+      onError(err);
+      return failed;
+    }
+  };
+  /** False if it failed. */
+  const succeeds = (call: () => Promise<void>) =>
+    change(() => call().then(() => true), false);
+  /** The token for `undo`, null if it failed. */
+  const undoable = (call: () => Promise<UndoToken>) => change(call, null);
+  /** While the output isn't known, the controls are disabled. */
+  const forOutput = async <T, F>(
+    output: string,
+    act: () => Promise<T>,
+    failed: F,
+  ) => (output === "" ? failed : act());
+
+  return {
+    /** Shows the dots at once and sends the last ones. */
+    setTaste(output: string, taste: Taste) {
+      if (output !== "") changes.setTaste(output, taste, onError);
+    },
+    /** Sends waiting dots now, for the end of a drag. */
+    flushTaste: () => changes.flushTaste(),
+    resetTaste: (output: string) =>
+      forOutput(output, () => undoable(() => eqResetTaste(output)), null),
+    setOn: (output: string, isOn: boolean) =>
+      forOutput(output, () => succeeds(() => eqSetOn(output, isOn)), false),
+    hold: (output: string, isHeld: boolean) =>
+      forOutput(output, () => succeeds(() => eqHold(output, isHeld)), false),
+    usePreset: (output: string, id: string | null) =>
+      forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
+    /** False if it failed, or if something newer was chosen meanwhile. Not in
+     *  the queue, as it can take a download. */
+    async pick(output: string, versionId: string, trial: boolean) {
+      if (output === "") return false;
+      try {
+        return await eqPick(output, versionId, trial);
+      } catch (err) {
+        onError(err);
+        return false;
+      }
+    },
+    endTrial: () => succeeds(eqEndTrial),
+    /** The error to show beside the text, or null. */
+    async paste(output: string, name: string, text: string) {
+      if (output === "") return eqErrorText({ kind: "noOutput" });
+      try {
+        await changes.add(() => eqPaste(output, name, text));
+        return null;
+      } catch (err) {
+        return eqErrorText(err);
+      }
+    },
+    saveOwn: (output: string, name: string) =>
+      forOutput(output, () => succeeds(() => eqSaveOwn(output, name)), false),
+    updateOwn: (output: string) =>
+      forOutput(output, () => succeeds(() => eqUpdateOwn(output)), false),
+    editBands: (output: string, bands: Band[]) =>
+      forOutput(
+        output,
+        () => succeeds(() => eqEditBands(output, bands)),
+        false,
+      ),
+    undoEdits: (id: string) => undoable(() => eqUndoEdits(id)),
+    rename: (id: string, name: string) => succeeds(() => eqRename(id, name)),
+    remove: (id: string) => undoable(() => eqRemove(id)),
+    /** False if it can't be undone any more. */
+    undo: (token: UndoToken) => change(() => eqUndo(token), false),
+    /** For the output playing now. Null if it failed. */
+    toggle: () => change(eqToggle, null),
+    /** Null if it failed. */
+    async findModel(modelId: string) {
+      try {
+        return await eqModel(modelId);
+      } catch (err) {
+        onError(err);
+        return null;
+      }
+    },
+  };
+}
+
+/** The equalizer's state and what can be done with it. The actions never
+ *  reject and stay the same; a failure is shown as a toast. */
+export function useEqualizer() {
+  const store = useStore();
+  const { showToast } = useToast();
+  const actions = useMemo(
+    () =>
+      createActions(changesOf(store), (err) =>
+        showToast(eqErrorText(err), "error"),
+      ),
+    [store, showToast],
+  );
+  const state = useAtomValue(shownEqStateAtom);
+  return useMemo(() => ({ state, ...actions }), [state, actions]);
+}

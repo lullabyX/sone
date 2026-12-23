@@ -2,6 +2,20 @@
   "unexpected": "Ein unerwarteter Fehler ist aufgetreten",
   "proxyRefused": "Der Proxy hat diese Anfrage abgelehnt",
   "rateLimited": "Zu viele Anfragen – neuer Versuch in {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE erkennt nicht, welches Ausgabegerät benutzt wird",
+    "unknownModel": "Dieser Kopfhörer steht nicht mehr in der Liste. Suche noch einmal.",
+    "unknownPreset": "Dieses Preset gibt es nicht mehr",
+    "notOwn": "So lassen sich nur deine eigenen Presets ändern",
+    "noOriginal": "Für dieses Preset gibt es keine frühere Version",
+    "tooManyBands": "Ein Preset kann höchstens {{max}} Anpassungen haben",
+    "bandOutOfRange": "Eine Anpassung liegt außerhalb des möglichen Bereichs",
+    "nothingToRead": "In diesem Text sind keine Anpassungen",
+    "textTooLong": "Dieser Text ist zu lang",
+    "unreadableLine": "Zeile {{line}} ist nicht lesbar: {{text}}",
+    "listsUnavailable": "Die Kopfhörerliste konnte nicht geladen werden",
+    "presetUnavailable": "Dieses Preset konnte nicht heruntergeladen werden. Der Klang bleibt, wie er ist."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Dieser Titel ist 32-bit, dein DAC unterstützt aber kein 32-bit – schalte den Bitperfekt-Modus aus, um ihn abzuspielen",

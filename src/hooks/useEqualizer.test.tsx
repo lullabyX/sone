@@ -1,0 +1,422 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, screen } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import type { PropsWithChildren } from "react";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+import type { EqState, Taste } from "../api/equalizer";
+import { eqStateAtom, receiveEqStateAtom } from "../atoms/equalizer";
+import { ToastProvider } from "../contexts/ToastContext";
+import { useEqualizer } from "./useEqualizer";
+
+const DAC = "usb:1234:0001:DAC/0";
+const SPEAKER = "pci:0000:00:1f.3/0";
+const dots = (bass: number): Taste => [0, bass, 0, 0, 0];
+
+function state(rev: number, taste: Taste, key = DAC): EqState {
+  const output = {
+    name: "",
+    on: true,
+    tasteMoved: false,
+    preset: null,
+    alsoUsedOn: [],
+  };
+  return {
+    rev,
+    status: "ready",
+    current: { ...output, key, taste },
+    next: null,
+    presets: [],
+    changing: true,
+    quieterDb: 1,
+    canHold: true,
+    delayMs: 200,
+    canTellOutputs: true,
+    sharedPorts: false,
+  };
+}
+
+interface Sent {
+  cmd: string;
+  args: Record<string, unknown>;
+  answer: (value?: unknown) => Promise<void>;
+  fail: (err: unknown) => Promise<void>;
+}
+
+/** Changes that reached the backend, each waiting for its answer. */
+let sent: Sent[];
+/** What `eq_get_state` says. */
+let truth: EqState;
+let frames: Map<number, FrameRequestCallback>;
+
+beforeEach(() => {
+  sent = [];
+  truth = state(1, dots(0));
+  frames = new Map();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+    frames.set(++id, cb);
+    return id;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (n: number) => frames.delete(n));
+  vi.mocked(invoke).mockImplementation((cmd, args) =>
+    cmd === "eq_get_state"
+      ? Promise.resolve(truth)
+      : new Promise((resolve, reject) => {
+          sent.push({
+            cmd,
+            args: args as Record<string, unknown>,
+            answer: (value = null) => act(async () => resolve(value)),
+            fail: (err) => act(async () => reject(err as Error)),
+          });
+        }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const nextFrame = () =>
+  act(async () => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((cb) => cb(0));
+  });
+
+function setup() {
+  const store = createStore();
+  store.set(eqStateAtom, truth);
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <Provider store={store}>
+      <ToastProvider>{children}</ToastProvider>
+    </Provider>
+  );
+  const { result, unmount } = renderHook(() => useEqualizer(), { wrapper });
+  return {
+    store,
+    unmount,
+    eq: () => result.current,
+    set: (output: string, taste: Taste) =>
+      act(() => result.current.setTaste(output, taste)),
+    flush: () => act(() => result.current.flushTaste()),
+    shown: () => result.current.state!.current.taste,
+    receives: (s: EqState) => act(() => store.set(receiveEqStateAtom, s)),
+  };
+}
+const commands = () => sent.map((s) => s.cmd);
+const tastes = () => sent.map((s) => s.args.taste);
+
+describe("dots", () => {
+  it("sends the last value once per frame", async () => {
+    const { set } = setup();
+    set(DAC, dots(1));
+    set(DAC, dots(2));
+    set(DAC, dots(3));
+    expect(sent).toEqual([]);
+    await nextFrame();
+    expect(tastes()).toEqual([dots(3)]);
+    expect(sent[0].args.output).toBe(DAC);
+    await sent[0].answer();
+    set(DAC, dots(4));
+    expect(sent).toHaveLength(1);
+    await nextFrame();
+    expect(tastes()).toEqual([dots(3), dots(4)]);
+  });
+
+  it("waits for the answer, then sends only the newest", async () => {
+    const { set } = setup();
+    set(DAC, dots(1));
+    await nextFrame();
+    for (const bass of [2, 3, 4]) {
+      set(DAC, dots(bass));
+      await nextFrame();
+    }
+    expect(tastes()).toEqual([dots(1)]);
+    await sent[0].answer();
+    expect(tastes()).toEqual([dots(1), dots(4)]);
+    await sent[1].answer();
+    await nextFrame();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("an answer within the same frame doesn't bring a second one", async () => {
+    const { set } = setup();
+    set(DAC, dots(1));
+    await nextFrame();
+    set(DAC, dots(2));
+    await sent[0].answer();
+    expect(sent).toHaveLength(1);
+    await nextFrame();
+    expect(tastes()).toEqual([dots(1), dots(2)]);
+  });
+
+  it("flush sends at once, and only once", async () => {
+    const { set, flush } = setup();
+    set(DAC, dots(1));
+    set(DAC, dots(2));
+    flush();
+    expect(tastes()).toEqual([dots(2)]);
+    flush();
+    await nextFrame();
+    await sent[0].answer();
+    await nextFrame();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("flush during a call sends right after its answer", async () => {
+    const { set, flush } = setup();
+    set(DAC, dots(1));
+    flush();
+    set(DAC, dots(2));
+    flush();
+    expect(sent).toHaveLength(1);
+    await sent[0].answer();
+    expect(tastes()).toEqual([dots(1), dots(2)]);
+  });
+
+  it("stay with the output they were made for", async () => {
+    const { set, receives } = setup();
+    set(DAC, dots(1));
+    receives(state(2, dots(0), SPEAKER));
+    set(SPEAKER, dots(5));
+    await nextFrame();
+    await sent[0].answer();
+    await nextFrame();
+    expect(sent.map((s) => [s.args.output, s.args.taste])).toEqual([
+      [DAC, dots(1)],
+      [SPEAKER, dots(5)],
+    ]);
+  });
+
+  it("are sent even if the panel closes meanwhile", async () => {
+    const { set, unmount } = setup();
+    set(DAC, dots(1));
+    unmount();
+    await nextFrame();
+    expect(tastes()).toEqual([dots(1)]);
+  });
+});
+
+describe("the shown dots", () => {
+  it("follow the pointer at once, whatever older states say", async () => {
+    const { set, shown, receives } = setup();
+    set(DAC, dots(1));
+    expect(shown()).toEqual(dots(1));
+    await nextFrame();
+    set(DAC, dots(2));
+    receives(state(2, dots(1)));
+    expect(shown()).toEqual(dots(2));
+    truth = state(2, dots(1));
+    await sent[0].answer();
+    expect(shown()).toEqual(dots(2));
+  });
+
+  it("are the backend's once the last change is answered", async () => {
+    const { set, flush, shown, store } = setup();
+    set(DAC, dots(12));
+    flush();
+    truth = state(2, dots(10));
+    await sent[0].answer();
+    expect(shown()).toEqual(dots(10));
+    expect(store.get(eqStateAtom)?.rev).toBe(2);
+  });
+
+  it("don't jump back when the answer comes before the event", async () => {
+    const { set, flush, eq } = setup();
+    const seen: Taste[] = [];
+    set(DAC, dots(3));
+    flush();
+    truth = state(2, dots(3));
+    seen.push(eq().state!.current.taste);
+    await sent[0].answer();
+    seen.push(eq().state!.current.taste);
+    expect(seen).toEqual([dots(3), dots(3)]);
+  });
+
+  it("go back when the change failed", async () => {
+    const { set, flush, shown } = setup();
+    set(DAC, dots(3));
+    flush();
+    await sent[0].fail({ kind: "noOutput" });
+    expect(shown()).toEqual(dots(0));
+  });
+
+  it("of another output are left alone", () => {
+    const { set, shown } = setup();
+    set(SPEAKER, dots(3));
+    expect(shown()).toEqual(dots(0));
+  });
+
+  it("of an output waiting for the next track are shown there", () => {
+    const { set, receives, eq } = setup();
+    const both = state(2, dots(0));
+    receives({ ...both, next: state(2, dots(0), SPEAKER).current });
+    set(SPEAKER, dots(3));
+    expect(eq().state!.next!.taste).toEqual(dots(3));
+    expect(eq().state!.current.taste).toEqual(dots(0));
+  });
+});
+
+describe("other changes", () => {
+  it("go one at a time, in order, none dropped", async () => {
+    const { eq, set } = setup();
+    set(DAC, dots(1));
+    act(() => {
+      void eq().setOn(DAC, false);
+      void eq().setOn(DAC, true);
+      void eq().usePreset(DAC, "own:1");
+      eq().setTaste(DAC, dots(2));
+      void eq().editBands(DAC, []);
+      void eq().editBands(DAC, []);
+      void eq().undo(7);
+    });
+    // The dots don't keep the switch waiting for a frame.
+    for (let i = 0; i < 8; i++) {
+      expect(sent).toHaveLength(i + 1);
+      await sent[i].answer(true);
+    }
+    expect(commands()).toEqual([
+      "eq_set_taste",
+      "eq_set_on",
+      "eq_set_on",
+      "eq_use_preset",
+      "eq_set_taste",
+      "eq_edit_bands",
+      "eq_edit_bands",
+      "eq_undo",
+    ]);
+    expect([sent[1].args.on, sent[2].args.on]).toEqual([false, true]);
+    expect([sent[0].args.taste, sent[4].args.taste]).toEqual([
+      dots(1),
+      dots(2),
+    ]);
+  });
+
+  it("go on after one that failed", async () => {
+    const { eq } = setup();
+    let first: unknown;
+    act(() => {
+      void eq()
+        .usePreset(DAC, "own:9")
+        .then((r) => (first = r));
+      void eq().setOn(DAC, false);
+    });
+    await sent[0].fail({ kind: "unknownPreset" });
+    expect(first).toBeNull();
+    expect(screen.getByText("This preset no longer exists")).toBeTruthy();
+    expect(commands()).toEqual(["eq_use_preset", "eq_set_on"]);
+  });
+
+  it("from two places share one queue", async () => {
+    const store = createStore();
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <Provider store={store}>
+        <ToastProvider>{children}</ToastProvider>
+      </Provider>
+    );
+    const a = renderHook(() => useEqualizer(), { wrapper }).result;
+    const b = renderHook(() => useEqualizer(), { wrapper }).result;
+    act(() => {
+      void a.current.setOn(DAC, false);
+      void b.current.setOn(DAC, true);
+    });
+    expect(sent).toHaveLength(1);
+    await sent[0].answer();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("answer with what the next step needs", async () => {
+    const { eq } = setup();
+    const results: unknown[] = [];
+    const run = async (change: () => Promise<unknown>, answer: unknown) => {
+      act(() => void change().then((r) => results.push(r)));
+      await sent[sent.length - 1].answer(answer);
+    };
+    await run(() => eq().setOn(DAC, true), null);
+    await run(() => eq().resetTaste(DAC), 0);
+    await run(() => eq().undo(0), false);
+    await run(() => eq().toggle(), "bitPerfect");
+    await run(() => eq().paste(DAC, "", "x"), null);
+    expect(results).toEqual([true, 0, false, "bitPerfect", null]);
+  });
+
+  it("paste gives its error to the view instead of a toast", async () => {
+    const { eq } = setup();
+    let error: string | null = null;
+    act(() => {
+      void eq()
+        .paste(DAC, "", "GraphicEQ: 20 0")
+        .then((e) => (error = e));
+    });
+    await sent[0].fail({ kind: "unreadableLine", line: 1, text: "GraphicEQ" });
+    expect(error).toBe("Line 1 can't be read: GraphicEQ");
+    expect(screen.queryByText(/can't be read/)).toBeNull();
+  });
+});
+
+describe("picking a version", () => {
+  it("neither waits for other changes nor holds them up", async () => {
+    const { eq } = setup();
+    act(() => {
+      void eq().setOn(DAC, false);
+      void eq().pick(DAC, "autoeq:x", false);
+    });
+    expect(commands()).toEqual(["eq_set_on", "eq_pick"]);
+    await sent[0].answer();
+    act(() => void eq().setOn(DAC, true));
+    expect(commands()).toEqual(["eq_set_on", "eq_pick", "eq_set_on"]);
+  });
+
+  it("says nothing when something newer was chosen", async () => {
+    const { eq } = setup();
+    let picked: boolean | undefined;
+    act(
+      () =>
+        void eq()
+          .pick(DAC, "a", true)
+          .then((r) => (picked = r)),
+    );
+    await sent[0].answer(false);
+    expect(picked).toBe(false);
+    expect(document.querySelector(".sone-toasts")).toBeNull();
+  });
+
+  it("says when the download failed", async () => {
+    const { eq } = setup();
+    act(() => void eq().pick(DAC, "a", false));
+    await sent[0].fail({ kind: "presetUnavailable" });
+    expect(screen.getByText(/Couldn't download this preset/)).toBeTruthy();
+  });
+});
+
+it("sends nothing while the output isn't known", async () => {
+  const { eq, set, flush, shown } = setup();
+  set("", dots(3));
+  flush();
+  await act(async () => {
+    expect(await eq().setOn("", true)).toBe(false);
+    expect(await eq().usePreset("", "own:1")).toBeNull();
+    expect(await eq().pick("", "a", false)).toBe(false);
+    expect(await eq().paste("", "", "x")).not.toBeNull();
+    await eq().hold("", true);
+  });
+  await nextFrame();
+  expect(sent).toEqual([]);
+  expect(shown()).toEqual(dots(0));
+  expect(document.querySelector(".sone-toasts")).toBeNull();
+});
+
+it("complains once about a drag that keeps failing", async () => {
+  const { set } = setup();
+  for (let i = 0; i < 5; i++) {
+    set(DAC, dots(i + 1));
+    await nextFrame();
+    await sent[i].fail("invalid args");
+  }
+  expect(sent).toHaveLength(5);
+  expect(screen.getAllByText("An unexpected error occurred")).toHaveLength(1);
+});

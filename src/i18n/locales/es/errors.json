@@ -2,6 +2,20 @@
   "unexpected": "Ocurrió un error inesperado",
   "proxyRefused": "El proxy rechazó esta solicitud",
   "rateLimited": "Demasiadas solicitudes: se reintenta en {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE no puede detectar qué salida se está usando",
+    "unknownModel": "Estos auriculares ya no están en la lista. Buscar de nuevo.",
+    "unknownPreset": "Este preajuste ya no existe",
+    "notOwn": "Solo los preajustes propios se pueden cambiar así",
+    "noOriginal": "Este preajuste no tiene una versión anterior",
+    "tooManyBands": "Un preajuste puede tener {{max}} ajustes como máximo",
+    "bandOutOfRange": "Un ajuste está fuera del rango permitido",
+    "nothingToRead": "No hay ajustes en este texto",
+    "textTooLong": "Este texto es demasiado largo",
+    "unreadableLine": "No se puede leer la línea {{line}}: {{text}}",
+    "listsUnavailable": "No se pudo cargar la lista de auriculares",
+    "presetUnavailable": "No se pudo descargar este preajuste. El sonido queda como está."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Esta canción es de 32 bits, pero el DAC no admite 32 bits: hay que desactivar el modo bit-perfect para reproducirla",

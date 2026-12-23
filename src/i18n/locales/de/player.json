@@ -47,6 +47,9 @@
     "unmute": "Ton einschalten",
     "disabledBitPerfect": "Lautstärke im Bitperfekt-Modus deaktiviert"
   },
+  "equalizer": {
+    "title": "Equalizer"
+  },
   "video": {
     "play": "Video abspielen",
     "expand": "Video vergrößern",
