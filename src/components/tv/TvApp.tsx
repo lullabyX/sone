@@ -26,6 +26,7 @@ import { tvModeAtom } from "../../atoms/tv";
 import { feedUnseenCountAtom } from "../../atoms/ui";
 import { currentVideoAtom, videoExpandedAtom } from "../../atoms/video";
 import { useMiniplayerEmitter } from "../../hooks/useMiniplayerEmitter";
+import i18n from "../../i18n";
 import { refreshApp } from "../../lib/refreshApp";
 import {
   dockFallback,
@@ -693,7 +694,7 @@ export default function TvApp() {
           void askText({
             title: fieldLabel(el),
             initial: el.value,
-            confirm: t("prompt.done"),
+            confirm: i18n.t("tv:prompt.done"),
             placeholder: el.placeholder,
             allowEmpty: true,
             trim: false,
