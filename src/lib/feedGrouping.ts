@@ -4,6 +4,7 @@ import type { FeedItem } from "../types";
 /** Not exported: `knip` flags exports unused outside their own file, and this feature
  *  must not add to the baseline count. Consumers infer the shape from the return type. */
 interface FeedGroup {
+  period: Period;
   label: string;
   items: FeedItem[];
 }
@@ -50,6 +51,7 @@ export function groupFeedByPeriod(items: FeedItem[], now: Date): FeedGroup[] {
 
   return PERIODS.filter((period) => buckets[period].length > 0).map(
     (period) => ({
+      period,
       label: i18n.t(`browse:feed.${period}`),
       items: buckets[period],
     }),
