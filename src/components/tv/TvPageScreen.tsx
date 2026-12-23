@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { getPageSection } from "../../api/tidal";
+import { usePageTitle } from "../../hooks/usePageTitle";
 import { useTvInitialFocus } from "./TvNavContext";
 import { TvError, TvGrid, TvRow, TvSpinner } from "./TvParts";
 import { sectionEntries } from "./tvItems";
@@ -16,12 +17,12 @@ import { useTvLoader } from "./useTvLoader";
  */
 export default function TvPageScreen({
   title,
-  queueName = title,
+  queueName,
   apiPath,
   all,
 }: {
   title: string;
-  /** Saved with the queue a card starts; defaults to the title. */
+  /** For a title of SONE's own: what a queue started here is saved as. */
   queueName?: string;
   apiPath: string;
   all?: boolean;
@@ -29,6 +30,8 @@ export default function TvPageScreen({
   const { t } = useTranslation("tv");
   const load = useCallback(() => getPageSection(apiPath), [apiPath]);
   const { data, error, retry } = useTvLoader(load, t("page.loadFailed"));
+  const pageTitle = usePageTitle(title, data?.title);
+  const heading = queueName === undefined ? pageTitle : title;
 
   useTvInitialFocus(data !== null || error !== null);
 
@@ -52,7 +55,7 @@ export default function TvPageScreen({
   return (
     <div className="pt-[2.5rem] pb-[3rem]">
       <h1 className="text-[2rem] font-extrabold text-th-text-primary px-[3rem] mb-[1rem]">
-        {title}
+        {heading}
       </h1>
       {sections.length === 0 ? (
         <p className="px-[3rem] text-[0.85rem] text-th-text-muted">
@@ -63,7 +66,7 @@ export default function TvPageScreen({
           entries={dedupe(sections.flatMap((s) => s.entries))}
           queueTracks={sections.flatMap((s) => s.tracks)}
           queueId={`page:${apiPath}`}
-          name={queueName}
+          name={queueName ?? heading}
         />
       ) : (
         sections.map(({ section, entries, tracks }, i) => (

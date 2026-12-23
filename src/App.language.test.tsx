@@ -55,6 +55,7 @@ import {
   playbackSourceAtom,
   queueAtom,
 } from "./atoms/playback";
+import { currentViewAtom } from "./atoms/navigation";
 import { tvModeAtom } from "./atoms/tv";
 import {
   mkTrack,
@@ -67,6 +68,7 @@ import { __resetHomeFeedForTests } from "./hooks/useHomeFeed";
 import i18n from "./i18n";
 import { applyLanguage } from "./i18n/applyLanguage";
 import { setTestLanguages } from "./i18n/testLanguages";
+import type { AppView } from "./types";
 
 setupTvTest();
 
@@ -93,7 +95,12 @@ const homePage = () => ({
   },
   isStale: false,
 });
+const PAGE_TITLES: Record<string, string> = {
+  en: "All new songs",
+  de: "Alle neuen Titel",
+};
 const explorePage = () => ({
+  title: PAGE_TITLES[backend],
   sections: [
     {
       title: EXPLORE_TITLES[backend],
@@ -121,6 +128,8 @@ beforeEach(async () => {
         return homePage();
       case "get_page_section":
         return explorePage();
+      case "get_artist_view_all":
+        return { title: PAGE_TITLES[backend], items: [mkTrack(9)] };
     }
   });
   setTestLanguages({
@@ -194,6 +203,39 @@ it("loads the open page again in the new language and leaves playback and settin
     "set_tray_labels",
   ]);
 });
+
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+
+it.each<[string, AppView]>([
+  [
+    "an Explore page",
+    { type: "explorePage", apiPath: "pages/x", title: "New" },
+  ],
+  ["View all", { type: "viewAll", apiPath: "home/x", title: "New" }],
+  [
+    "an artist's View all",
+    { type: "viewAll", apiPath: "artist/x", artistId: 5, title: "New" },
+  ],
+])(
+  "heads %s in the new language, also when going back to it",
+  async (_, view) => {
+    const store = start();
+    act(() => store.set(currentViewAtom, view));
+    await screen.findAllByText(
+      view.type === "explorePage" ? "New songs" : /^T\d/,
+    );
+    expect(heading()).toBe("New");
+
+    fireEvent.click(screen.getByRole("button", { name: "System default" }));
+    await act(async () => fireEvent.click(screen.getByText("Deutsch")));
+    await vi.waitFor(() => expect(heading()).toBe("Alle neuen Titel"));
+
+    act(() => store.set(currentViewAtom, { type: "home" }));
+    await screen.findByText("Songs für dich");
+    act(() => store.set(currentViewAtom, view));
+    await vi.waitFor(() => expect(heading()).toBe("Alle neuen Titel"));
+  },
+);
 
 it("labels the tray at startup and on every switch", async () => {
   start();
