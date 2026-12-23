@@ -859,7 +859,7 @@ mod tests {
     }
 
     fn direct() -> ProxiedHttp {
-        ProxiedHttp::from_plan(&ProxyPlan::Direct, &HostCaps::assume_all_present())
+        ProxiedHttp::unproxied()
     }
 
     fn cache() -> tempfile::TempDir {
@@ -1795,7 +1795,8 @@ mod tests {
     #[ignore = "uses the network"]
     async fn real_servers() {
         let dir = PathBuf::from(std::env::var("SONE_EQ_LISTS").expect("SONE_EQ_LISTS"));
-        let sources = Sources::new(direct(), dir.clone());
+        let http = ProxiedHttp::from_plan(&ProxyPlan::Direct, &HostCaps::assume_all_present());
+        let sources = Sources::new(http, dir.clone());
         let started = Instant::now();
         let lists = sources.lists().await.unwrap();
         settled(&sources).await;
