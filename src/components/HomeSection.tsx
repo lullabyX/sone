@@ -224,8 +224,10 @@ export default function HomeSection({ section }: HomeSectionProps) {
     }
   };
 
+  // The title check covers saved pages without a module id.
   const isCompactGrid =
     section.sectionType === "COMPACT_GRID_CARD" ||
+    section.moduleId === "CONTINUE_LISTEN_TO" ||
     section.title === "Recently played";
   // Rendering a mixed row as a track list hands albums and playlists to
   // playFromSource, which cannot play them.
@@ -361,7 +363,9 @@ export default function HomeSection({ section }: HomeSectionProps) {
                   subtitleOverride={promo.shortSubHeader ?? ""}
                   imageOverride={
                     <TidalImage
-                      src={getTidalPromoImageUrl(promo.imageURL || promo.imageId)}
+                      src={getTidalPromoImageUrl(
+                        promo.imageURL || promo.imageId,
+                      )}
                       alt={promoTitle}
                       className="w-full max-w-none h-full object-cover transition-[width,height,margin] duration-500 group-hover:w-[105%] group-hover:h-[105%] group-hover:-mx-[2.5%] group-hover:-my-[1.8182%]"
                     />
@@ -482,7 +486,9 @@ export default function HomeSection({ section }: HomeSectionProps) {
                 showExplicit
                 isFavorited={isFavorited}
                 onFavoriteToggle={onFavoriteToggle}
-                widthClass={isVideo ? "card-scroll-item-video" : "card-scroll-item"}
+                widthClass={
+                  isVideo ? "card-scroll-item-video" : "card-scroll-item"
+                }
                 {...(myTracks && {
                   titleOverride: "Loved Tracks",
                   imageOverride: (

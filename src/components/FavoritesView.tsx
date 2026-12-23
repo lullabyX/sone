@@ -502,17 +502,17 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
 
   const { navigateToExplore, navigateToExplorePage } = useNavigation();
 
-  // "Go to videos" CTA: reuse the Explore page's Videos link (its apiPath is
-  // runtime data), falling back to the Explore landing if not found.
+  // "Go to videos" CTA: reuse the Explore page's Videos link, falling back to
+  // the Explore landing if not found.
   const handleGoToVideos = useCallback(async () => {
     try {
       const { sections } = await getPageSection("pages/explore");
       for (const s of sections) {
         const item = (s.items as any[] | undefined)?.find(
-          (i) => i?.apiPath && getItemTitle(i) === "Videos",
+          (i) => i?.apiPath === "pages/videos",
         );
         if (item) {
-          navigateToExplorePage(item.apiPath, "Videos");
+          navigateToExplorePage(item.apiPath, getItemTitle(item));
           return;
         }
       }

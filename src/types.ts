@@ -562,6 +562,8 @@ export interface HomeTab {
 
 export interface HomeSection {
   title: string;
+  /** Same in every language; missing on v1 rows and older saved pages. */
+  moduleId?: string;
   sectionType: string;
   items: HomeItem[];
   hasMore: boolean;

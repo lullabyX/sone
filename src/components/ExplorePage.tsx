@@ -33,12 +33,16 @@ function hasItems(section: HomeSection): boolean {
   return Array.isArray(section.items) && section.items.length > 0;
 }
 
-const ICON_MAP: Record<string, any> = {
-  New: Calendar,
-  Top: Trophy,
-  Videos: PlaySquare,
-  HiRes: BarChart2,
-  "Clean Content": ShieldCheck,
+const ICONS_BY_NAME: Record<string, any> = {
+  new: Calendar,
+  top: Trophy,
+  videos: PlaySquare,
+  hires: BarChart2,
+  clean_content: ShieldCheck,
+};
+
+// Not returned today, so their icon names are unknown.
+const ICONS_BY_TITLE: Record<string, any> = {
   "Staff Picks": Star,
   "Creator Hub": Users,
 };
@@ -261,7 +265,10 @@ function IconGrid({
     <div className="grid grid-cols-2 md:grid-cols-3 gap-x-12 gap-y-6 pt-6">
       {items.map((item: any) => {
         const title = getItemTitle(item);
-        const Icon = ICON_MAP[title] || (item.icon ? null : Music);
+        const Icon =
+          ICONS_BY_NAME[item.icon] ||
+          ICONS_BY_TITLE[title] ||
+          (item.icon ? null : Music);
 
         return (
           <button

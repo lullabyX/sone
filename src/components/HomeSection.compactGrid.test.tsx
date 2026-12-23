@@ -150,7 +150,9 @@ function makeSection(sectionType: string, items: unknown[]) {
 }
 
 function renderSection(
-  section: ReturnType<typeof makeSection> = makeSection("ALBUM_LIST", [
+  section: ReturnType<typeof makeSection> & {
+    moduleId?: string;
+  } = makeSection("ALBUM_LIST", [
     albumItem,
     trackItem,
     playlistItem,
@@ -208,7 +210,25 @@ describe("Recently played — layout routing", () => {
     expect(navigateToFavorites).toHaveBeenCalled();
   });
 
-  // Neither the title match nor the mixed veto applies here, so this row must
+  it("recognizes the row by module id when its title is translated", () => {
+    renderSection({
+      ...makeSection("HORIZONTAL_LIST", [albumItem, playlistItem]),
+      title: "Ostatnio odtwarzane",
+      moduleId: "CONTINUE_LISTEN_TO",
+    });
+    expect(rowFor("Machine Head").closest("div.grid")).not.toBeNull();
+  });
+
+  it("keeps other translated rows out of the compact grid", () => {
+    renderSection({
+      ...makeSection("HORIZONTAL_LIST", [albumItem, playlistItem]),
+      title: "Nowe albumy",
+      moduleId: "NEW_ALBUMS",
+    });
+    expect(screen.getByText("Machine Head").closest("div.grid")).toBeNull();
+  });
+
+  // Neither the module id nor the mixed veto applies here, so this row must
   // keep the original TrackListSection behavior.
   const singleTypeTracks = {
     ...makeSection("TRACK_LIST", [trackItem, otherTrackItem]),
