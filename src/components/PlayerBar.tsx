@@ -665,7 +665,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider widthClass="w-[72px] shrink-0 grow max-w-[120px]" />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[120px]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -776,11 +776,10 @@ export default function PlayerBar() {
 
       {/* Right: Volume & Extras */}
       {/* 276px: the longest format ("16-BIT 44.1kHz MP4A.40.2"), five icons and
-          the smallest volume slider. 408px: the least the other groups need. */}
+          a 72px volume slider. 408px: the least the other groups need. With less
+          room than that, the format and the badge wrap and the slider shrinks. */}
       <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),320px)]">
-        <div className="contents whitespace-nowrap">
-          <QualityBadge onClick={() => setSignalPathOpen(true)} />
-        </div>
+        <QualityBadge onClick={() => setSignalPathOpen(true)} />
         <EqButton />
         <DrawerButtons />
         <MiniPlayerButton />

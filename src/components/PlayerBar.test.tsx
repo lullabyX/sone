@@ -106,7 +106,7 @@ describe("PlayingFromLabel", () => {
 describe("the right group", () => {
   afterEach(cleanup);
 
-  it("shows the format and the badge on one line each, at every width", () => {
+  it("never hides the format, and lets it wrap where the room runs out", () => {
     const store = createStore();
     store.set(currentTrackAtom, { id: 1, title: "Song", duration: 1 } as Track);
     store.set(streamInfoAtom, {
@@ -125,7 +125,7 @@ describe("the right group", () => {
     );
     for (const text of ["24-BIT 192kHz FLAC", "HI-RES LOSSLESS"]) {
       const shown = screen.getByText(text);
-      expect(shown.closest(".whitespace-nowrap")).toBeTruthy();
+      expect(shown.closest(".whitespace-nowrap")).toBeNull();
       expect(shown.closest('[class*="hidden"]')).toBeNull();
     }
   });
