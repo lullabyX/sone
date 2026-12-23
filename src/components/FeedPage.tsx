@@ -267,7 +267,7 @@ export default function FeedPage() {
         {!error && groups.length > 0 && (
           <div className="space-y-8">
             {groups.map((group) => (
-              <section key={group.label}>
+              <section key={group.period}>
                 <h2 className="text-sm font-semibold text-th-text-secondary mb-3">
                   {group.label}
                 </h2>
