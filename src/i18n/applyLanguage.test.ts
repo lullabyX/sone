@@ -83,6 +83,14 @@ describe("applyLanguage", () => {
     expect(formatNumber(1234567)).toBe("1,234,567");
   });
 
+  it("writes numbers inside sentences the way the user's region does", async () => {
+    systemLanguages = async () => ["en_IN"];
+    await applyLanguage("system");
+    expect(i18n.t("menus:selection.menuTitle", { count: 1234567 })).toBe(
+      "12,34,567 songs",
+    );
+  });
+
   it("loads the language before telling the backend", async () => {
     let atInvoke = "";
     setLanguage = async () => {

@@ -4,8 +4,9 @@ import {
   saveForLaterKeysAtom,
   saveForLaterLoadedAtom,
 } from "../../atoms/saveForLater";
+import i18n from "../../i18n";
 import {
-  KIND_LABEL,
+  KIND_LABEL_KEYS,
   parseSaveForLaterPage,
   saveForLaterKey,
   type SavedItem,
@@ -61,7 +62,7 @@ export function savedEntries(
     const entry = one.entries[0];
     if (!entry || seen.has(entry.key)) continue;
     seen.add(entry.key);
-    entries.push({ ...entry, eyebrow: KIND_LABEL[item.kind] });
+    entries.push({ ...entry, eyebrow: i18n.t(KIND_LABEL_KEYS[item.kind]) });
     tracks.push(...one.tracks);
   }
   return { entries, tracks };

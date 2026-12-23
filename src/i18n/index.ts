@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { formatNumber } from "../lib/localeFormat";
 import { LANGUAGES, type LanguageCode } from "./languages";
 import auth from "./locales/en/auth.json";
 import browse from "./locales/en/browse.json";
@@ -46,6 +47,8 @@ void i18n.use(initReactI18next).init({
   returnNull: false,
   interpolation: { escapeValue: false },
 });
+// "{{count, number}}" follows the user's region, like every other number.
+i18n.services.formatter?.add("number", formatNumber);
 
 let requested: LanguageCode = "en";
 
