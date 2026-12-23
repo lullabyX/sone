@@ -57,16 +57,90 @@ const HARMAN: &str = "harman target";
 const MAX_QUERY_CHARS: usize = 200;
 
 /// Another name for a model, and the one AutoEq uses. Checked by hand: both are the same product.
-const ALIASES: [(&str, &str); 6] = [
+#[rustfmt::skip]
+const ALIASES: [(&str, &str); 61] = [
     ("Bose QC45", "Bose QuietComfort 45"),
-    (
-        "Samsung SM-R510 Galaxy Buds 2 Pro",
-        "Samsung Galaxy Buds2 Pro",
-    ),
+    ("Samsung SM-R510 Galaxy Buds 2 Pro", "Samsung Galaxy Buds2 Pro"),
     ("B&O H95", "Bang & Olufsen Beoplay H95"),
     ("Bang & Olufsen H95", "Bang & Olufsen Beoplay H95"),
     ("TRUTHEAR Zero", "Truthear x Crinacle Zero"),
     ("TRUTHEAR Zero Red", "Truthear x Crinacle Zero RED"),
+    ("Bose 700 Headphone", "Bose Noise Cancelling Headphones 700"),
+    ("Bose Headphone 700", "Bose Noise Cancelling Headphones 700"),
+    ("Bose QC20", "Bose QuietComfort 20"),
+    ("Bose QC25", "Bose QuietComfort 25"),
+    ("Bose QuietComfort Ultra", "Bose QuietComfort Ultra Headphones"),
+    ("Samsung SM-R170 Galaxy Buds", "Samsung Galaxy Buds"),
+    ("Samsung SM-R175 Galaxy Buds+", "Samsung Galaxy Buds Plus"),
+    ("Samsung SM-R177 Galaxy Buds 2", "Samsung Galaxy Buds2"),
+    ("Samsung SM-R190 Galaxy Buds Pro", "Samsung Galaxy Buds Pro"),
+    ("Samsung SM-R630 Galaxy Buds3 Pro", "Samsung Galaxy Buds3 Pro"),
+    ("Samsung EO-IG955", "Samsung AKG EO-IG955"),
+    ("Samsung EO-IG955 (AKG)", "Samsung AKG EO-IG955"),
+    ("Apple AirPods Pro (1st gen)", "Apple AirPods Pro"),
+    ("HIFIMAN Arya Stealth", "HIFIMAN Arya Stealth Magnet Version"),
+    ("SteelSeries Nova Pro Wireless", "SteelSeries Arctis Nova Pro Wireless"),
+    ("Sennheiser Momentum 2 True Wireless", "Sennheiser Momentum True Wireless 2"),
+    ("Sennheiser Momentum 3 True Wireless", "Sennheiser Momentum True Wireless 3"),
+    ("Sennheiser CX 400BT True Wireless", "Sennheiser CX 400BT"),
+    ("Sennheiser PXC550-II", "Sennheiser PXC 550-II Wireless"),
+    ("Sennheiser G4ME ONE", "Sennheiser GAME ONE"),
+    ("Sennheiser HE90 \"Orpheus\"", "Sennheiser HE 90 Orpheus"),
+    ("Sennheiser HE1", "Sennheiser HE 1 Orpheus 2"),
+    ("Beyerdynamic T1 2nd", "Beyerdynamic T1 (2nd Gen)"),
+    ("Beyerdynamic T1 2nd Generation", "Beyerdynamic T1 (2nd Gen)"),
+    ("Beyerdynamic T1 3rd", "Beyerdynamic T1 (3rd Gen)"),
+    ("Beyerdynamic T1 3rd Generation", "Beyerdynamic T1 (3rd Gen)"),
+    ("Beyerdynamic T5 3rd", "Beyerdynamic T5 (3rd Gen)"),
+    ("Beyerdynamic T5 3rd Generation", "Beyerdynamic T5 (3rd Gen)"),
+    ("Beyerdynamic DT880 Edition 600 Ohm", "Beyerdynamic DT 880 Edition (600 Ohm)"),
+    ("B&O H9", "Bang & Olufsen Beoplay H9"),
+    ("Bang & Olufsen H9", "Bang & Olufsen Beoplay H9"),
+    ("B&O H9i", "Bang & Olufsen Beoplay H9i"),
+    ("Bang & Olufsen H9i", "Bang & Olufsen Beoplay H9i"),
+    ("Moondrop Blessing 2 Dusk", "Moondrop x Crinacle Blessing2 Dusk"),
+    ("TFZ Galaxy T2", "TFZ T2 Galaxy"),
+    ("Sivga Phoenix", "Sivga Audio Phoenix"),
+    ("Sivga SV021 Robin", "Sivga Audio Robin"),
+    ("Mark Levinson 5909", "Mark Levinson No 5909"),
+    ("HEDD Heddphone Two", "HEDD Heddphone 2"),
+    ("AKG N400NC", "AKG N400"),
+    ("STAX Lambda Pro", "Stax SR-Lambda Pro"),
+    ("Astro A40 TR", "ASTRO Gaming A40 TR"),
+    ("Drop + THX Panda", "Massdrop Panda"),
+    ("Final Audio D8000 Pro", "Final Audio D8000 Pro Edition"),
+    ("Beats EP", "Beats EP On-Ear"),
+    ("1MORE H1701 Triple Driver Over-Ear", "1MORE Triple Driver Over Ear"),
+    ("Massdrop Plus Universal IEMs", "Massdrop Plus Universal IEM"),
+    ("MrSpeakers Ether C Flow", "Dan Clark Audio Ether C Flow"),
+    ("MrSpeakers Ether Flow", "Dan Clark Audio Ether Flow"),
+    ("MrSpeakers Ether Flow 1.1", "Dan Clark Audio Ether Flow 1.1"),
+    ("MrSpeakers Ether CX", "Dan Clark Audio Ether CX"),
+    ("MrSpeakers Aeon Open", "Dan Clark Audio Aeon Open"),
+    ("MrSpeakers Aeon Closed", "Dan Clark Audio Aeon Flow Closed"),
+    ("MrSpeakers Aeon Flow Closed", "Dan Clark Audio Aeon Flow Closed"),
+    ("MrSpeakers Ether C Flow 1.1", "Dan Clark Audio Ether C Flow 1.1"),
+];
+
+/// How details name ear pads and tips by other makers. On headphones with one of the second names
+/// they are its own. Checked by hand.
+const OTHER_PADS: [(&str, &[&str]); 14] = [
+    ("3rd party", &[]),
+    ("Aliexpress", &[]),
+    ("Alpha Pads", &["MrSpeakers", "Dan Clark"]),
+    ("Alpha earpads", &["MrSpeakers", "Dan Clark"]),
+    ("Brainwavz", &["Brainwavz"]),
+    ("Dekoni", &["Dekoni"]),
+    ("Geekria", &["Geekria"]),
+    ("Grado", &["Grado"]),
+    ("Massdrop", &["Massdrop", "Drop"]),
+    // Headphones by Audio-Technica.
+    ("MSR7", &["Audio-Technica"]),
+    ("Vesper", &["Vesper"]),
+    // Wicked Cushions.
+    ("WC pads", &[]),
+    ("Yaxi", &["Yaxi"]),
+    ("ZMF", &["ZMF"]),
 ];
 
 /// Made from one download of the lists. Nothing in it depends on the order of their lines.
@@ -168,9 +242,23 @@ impl Catalog {
             let versions = ranked.iter().filter(move |c| c.rank == wanted);
             versions.map(|c| &c.version).filter(|v| !v.reduced)
         };
-        let options: Vec<_> = with_rank(Rank::Harman).cloned().collect();
-        let choice = if with_rank(Rank::ExactHarman).next().is_none() && options.len() > 1 {
-            let not_sure = with_rank(Rank::Recommended).next().unwrap_or(&options[0]);
+        let has = |rank| with_rank(rank).next().is_some();
+        let options: Vec<_> = with_rank(Rank::Harman)
+            .chain(with_rank(Rank::HarmanOtherPads))
+            .cloned()
+            .collect();
+        // Other makers' pads count only if there is nothing better.
+        let counted = match has(Rank::Harman) || has(Rank::Recommended) {
+            true => with_rank(Rank::Harman).count(),
+            false => options.len(),
+        };
+        let choice = if !has(Rank::ExactHarman) && counted > 1 {
+            let not_sure = with_rank(Rank::Recommended)
+                .chain(with_rank(Rank::Harman))
+                .chain(with_rank(Rank::OtherTarget))
+                .chain(with_rank(Rank::AutoEq))
+                .next()
+                .unwrap_or(&options[0]);
             Choice::Ask {
                 not_sure: not_sure.id.clone(),
                 options,
@@ -210,7 +298,8 @@ impl Catalog {
         self.presets.insert(preset.id.clone(), preset);
     }
 
-    /// The words can be parts of words and in any order.
+    /// The words can be parts of words and in any order. "qc" also finds "QuietComfort", after
+    /// everything with those letters.
     pub fn search(&self, q: &str, limit: usize) -> Vec<ModelHit> {
         let q: String = q.chars().take(MAX_QUERY_CHARS).collect();
         let whole = name_key(&q);
@@ -218,19 +307,27 @@ impl Catalog {
             return Vec::new();
         }
         let words: Vec<_> = q.split_whitespace().map(name_key).collect();
+        let long = |word: &String| match word.strip_prefix("qc") {
+            Some(rest) => format!("quietcomfort{rest}"),
+            None => word.clone(),
+        };
+        let long_words: Vec<_> = words.iter().map(long).collect();
+        let long_whole = long_words.concat();
         let mut found: Vec<_> = self
             .models
             .iter()
             .filter_map(|entry| {
-                let ranks = entry.names.iter().filter_map(|n| n.matches(&whole, &words));
+                let best = |whole: &str, words: &[String]| {
+                    let names = entry.names.iter();
+                    names.filter_map(|n| n.matches(whole, words)).min()
+                };
+                let rank = match best(&whole, &words) {
+                    Some(rank) => (false, rank),
+                    None => (true, best(&long_whole, &long_words)?),
+                };
                 // The more people measured it, the better known it is.
                 let measured = entry.model.versions.len();
-                Some((
-                    ranks.min()?,
-                    Reverse(measured),
-                    entry.model.name.len(),
-                    entry,
-                ))
+                Some((rank, Reverse(measured), entry.model.name.len(), entry))
             })
             .collect();
         // Keeps the order of the ids where all of that is equal.
@@ -269,6 +366,8 @@ enum Rank {
     /// "Harman Target • …"
     Harman,
     Recommended,
+    /// "Harman Target • …" with ear pads or tips by another maker.
+    HarmanOtherPads,
     OtherTarget,
     AutoEq,
 }
@@ -302,7 +401,10 @@ fn opra_rank(row: &OpraRow) -> Rank {
     let details = row.details.to_lowercase();
     match details.strip_prefix(HARMAN) {
         Some("") => Rank::ExactHarman,
-        Some(rest) if rest.trim_start().starts_with('•') => Rank::Harman,
+        Some(rest) if rest.trim_start().starts_with('•') => match has_other_pads(row) {
+            true => Rank::HarmanOtherPads,
+            false => Rank::Harman,
+        },
         _ => Rank::OtherTarget,
     }
 }
@@ -331,6 +433,19 @@ fn without_duplicates<'a>(rows: &[&'a OpraRow]) -> HashSet<&'a String> {
         }
     }
     kept.into_iter().map(|row| &row.id).collect()
+}
+
+/// Not by the maker of the headphones.
+fn has_other_pads(row: &OpraRow) -> bool {
+    const PARTS: [&str; 8] = [
+        "pad", "pads", "earpad", "earpads", "tip", "tips", "eartip", "eartips",
+    ];
+    let details = SearchName::new(&row.details);
+    let name = SearchName::new(&opra_name(row));
+    PARTS.iter().any(|part| details.has_words(part))
+        && OTHER_PADS.iter().any(|(maker, own)| {
+            details.has_words(maker) && !own.iter().any(|own| name.has_words(own))
+        })
 }
 
 fn opra_version(row: &OpraRow) -> Version {
@@ -381,7 +496,11 @@ fn is_reduced(details: &str) -> bool {
         let before = details[..at].strip_suffix([' ', '-']);
         before.is_some_and(|b| b.ends_with(|c: char| c.is_ascii_digit()))
     });
-    has_count || FOR.iter().any(|word| details.contains(word))
+    let words = SearchName::new(&details);
+    has_count
+        || FOR.iter().any(|word| details.contains(word))
+        || words.has_words("in-app")
+        || words.has_words("bad seal")
 }
 
 fn opra_name(row: &OpraRow) -> String {
@@ -440,6 +559,16 @@ impl SearchName {
             key.push(c);
         }
         Self { key, starts }
+    }
+
+    /// Only whole ones. Spaces and hyphens make no difference here either.
+    fn has_words(&self, words: &str) -> bool {
+        let words = name_key(words);
+        self.starts.iter().any(|start| {
+            let end = start + words.len();
+            self.key[*start..].starts_with(&words)
+                && (end == self.key.len() || self.starts.contains(&end))
+        })
     }
 
     /// How well, best first. `whole` is all of `words` together.
@@ -668,6 +797,36 @@ mod tests {
         assert_eq!(names(&all, "truthear zero")[0], "Truthear x Crinacle Zero");
         assert_eq!(names(&all, "zero").len(), 2);
 
+        let joined = |a: &str, b: &str| {
+            let rows = vec![autoeq(a, "x/y"), autoeq(b, "x/y")];
+            catalog(rows, &[], vec![]).models.len() == 1
+        };
+        for (a, b) in [
+            ("Bose 700 Headphone", "Bose Noise Cancelling Headphones 700"),
+            ("Samsung SM-R190 Galaxy Buds Pro", "Samsung Galaxy Buds Pro"),
+            ("Samsung SM-R175 Galaxy Buds+", "Samsung Galaxy Buds Plus"),
+            (
+                "HIFIMAN Arya Stealth",
+                "HIFIMAN Arya Stealth Magnet Version",
+            ),
+            ("Beyerdynamic T1 2nd", "Beyerdynamic T1 2nd Generation"),
+        ] {
+            assert!(joined(a, b), "{a} {b}");
+        }
+        for (a, b) in [
+            ("Beyerdynamic DT770", "Beyerdynamic DT 770 Pro"),
+            (
+                "Beyerdynamic DT770 (80 Ohm)",
+                "Beyerdynamic DT 770 Pro (80 Ohm)",
+            ),
+            ("Beyerdynamic DT990", "Beyerdynamic DT 990 Pro"),
+            ("Samsung Galaxy Buds Pro", "Samsung Galaxy Buds2 Pro"),
+            ("HIFIMAN Arya Stealth", "HIFIMAN Arya"),
+            ("Bose QuietComfort Ultra", "Bose QuietComfort Ultra Earbuds"),
+        ] {
+            assert!(!joined(a, b), "{a} {b}");
+        }
+
         // An id from before a pair was joined still leads to the model.
         let old = name_key("Bose QC45");
         assert_eq!(all.model(&old).unwrap().name, "Bose QuietComfort 45");
@@ -714,6 +873,48 @@ mod tests {
         assert_eq!(all.search("s", 0), []);
         assert_eq!(all.search(&"s ".repeat(1_000_000), 3).len(), 3);
         assert_eq!(all.search(&"s".repeat(1_000_000), 3), []);
+    }
+
+    #[test]
+    fn qc_also_means_quietcomfort() {
+        let index = [
+            "Bose QuietComfort 35",
+            "Bose QuietComfort 35 II",
+            "Bose QuietComfort Ultra Headphones",
+            "Bose QuietComfort 45",
+            "Bose QuietComfort 20 (passive)",
+            "Bose QuietComfort 20",
+            "Bose SoundTrue",
+            "QCY T13",
+            "Acme XQC35",
+        ];
+        let mut rows: Vec<_> = index.map(|n| autoeq(n, "x/y")).into();
+        rows.extend(["a/y", "b/y", "c/y"].map(|path| autoeq("Bose QuietComfort 45", path)));
+        let all = catalog(rows, &[], vec![]);
+        for query in ["bose qc 35", "Bose QC-35", "bose qc35", "35 qc bose"] {
+            assert_eq!(names(&all, query)[0], "Bose QuietComfort 35", "{query}");
+        }
+        assert_eq!(names(&all, "bose qc 35 ii"), ["Bose QuietComfort 35 II"]);
+        assert_eq!(
+            names(&all, "qc ultra"),
+            ["Bose QuietComfort Ultra Headphones"]
+        );
+        assert_eq!(names(&all, "bose qc45"), ["Bose QuietComfort 45"]);
+        // What has the letters themselves stays in front.
+        let found = [
+            "Acme XQC35",
+            "Bose QuietComfort 35",
+            "Bose QuietComfort 35 II",
+        ];
+        for query in ["qc35", "qc 35", "QC-35"] {
+            assert_eq!(names(&all, query), found, "{query}");
+        }
+        assert_eq!(names(&all, "qc")[..2], ["QCY T13", "Acme XQC35"]);
+        assert_eq!(names(&all, "qc").len(), 8);
+        assert_eq!(names(&all, "qcy"), ["QCY T13"]);
+        assert_eq!(names(&all, "xqc"), ["Acme XQC35"]);
+        // Only in the search.
+        assert_ne!(name_key("Bose QC35"), name_key("Bose QuietComfort 35"));
     }
 
     #[test]
@@ -782,8 +983,8 @@ mod tests {
             labels(&options),
             [
                 "Harman Target • 2020 revised earpads",
-                "Harman Target • Dekoni Sheepskin Earpads",
                 "Harman Target • pre 2020 earpad revision",
+                "Harman Target • Dekoni Sheepskin Earpads",
             ]
         );
         assert_eq!(
@@ -805,6 +1006,122 @@ mod tests {
             };
             assert_eq!(options[0].label, "Harman Target • new");
             assert_eq!(not_sure, options[0].id);
+        }
+    }
+
+    #[test]
+    fn pads_by_other_makers_do_not_count() {
+        let rows = |details: &[&str]| -> Vec<OpraRow> {
+            let row =
+                |(i, d): (usize, &&str)| opra("One", &format!("Harman Target • {d}"), i as f64);
+            details.iter().enumerate().map(row).collect()
+        };
+        let index = || vec![autoeq("Acme One", "a/y"), autoeq("Acme One", "b/y")];
+        let short = |all: &[Version]| -> Vec<String> {
+            let labels = labels(all).into_iter();
+            labels.map(|l| l.replace("Harman Target • ", "")).collect()
+        };
+        let asked = |catalog: &Catalog| match choice(catalog, "one") {
+            Choice::Ask { options, not_sure } => {
+                let all = versions(catalog, "one");
+                let not_sure = all.into_iter().filter(|v| v.id == not_sure);
+                (
+                    short(&options),
+                    short(&not_sure.collect::<Vec<_>>()).remove(0),
+                )
+            }
+            other => panic!("{other:?}"),
+        };
+
+        // Two with its own pads: all are offered.
+        let details = ["Dekoni pads", "velours earpads", "leather earpads"];
+        let options = ["leather earpads", "velours earpads", "Dekoni pads"];
+        let all = catalog(vec![], &[], rows(&details));
+        assert_eq!(
+            asked(&all),
+            (options.map(String::from).into(), options[0].into())
+        );
+        assert_eq!(short(&versions(&all, "one")), options);
+        let all = catalog(index(), &["b/y/Acme One"], rows(&details));
+        assert_eq!(asked(&all), (options.map(String::from).into(), "b".into()));
+
+        // One: it is used.
+        let all = catalog(
+            index(),
+            &["b/y/Acme One"],
+            rows(&["Brainwavz pads", "stock pads"]),
+        );
+        assert_eq!(used(&all, "one"), "Harman Target • stock pads");
+        assert_eq!(
+            short(&versions(&all, "one")),
+            ["stock pads", "b", "Brainwavz pads", "a"]
+        );
+
+        // None: AutoEq's recommended one, or else as if they were its own.
+        let details = ["Yaxi pads", "Dekoni pads"];
+        let all = catalog(index(), &["b/y/Acme One"], rows(&details));
+        assert_eq!(used(&all, "one"), "b");
+        let options = ["Dekoni pads", "Yaxi pads"].map(String::from);
+        let all = catalog(index(), &[], rows(&details));
+        assert_eq!(asked(&all), (options.clone().into(), "a".into()));
+        let mut with_target = rows(&details);
+        with_target.push(opra("One", "USound Target", 9.0));
+        assert_eq!(
+            asked(&catalog(vec![], &[], with_target)),
+            (options.clone().into(), "USound Target".into())
+        );
+        assert_eq!(
+            asked(&catalog(vec![], &[], rows(&details))),
+            (options.clone().into(), options[0].clone())
+        );
+        let all = catalog(index(), &[], rows(&details[..1]));
+        assert_eq!(used(&all, "one"), "Harman Target • Yaxi pads");
+    }
+
+    #[test]
+    fn pads_by_other_makers() {
+        for (vendor, model, details, expected) in [
+            ("HIFIMAN", "Sundara", "Dekoni Sheepskin Earpads", true),
+            ("Beyerdynamic", "DT770", "Alpha Pads", true),
+            ("Beyerdynamic", "DT770 (80 Ohm)", "Alpha earpads", true),
+            ("Koss", "KPH30i", "Grado GS1000 earpads", true),
+            ("Audeze", "SINE", "Msr7 Earpads", true),
+            ("Audeze", "SINE", "MSR-7 Earpads", true),
+            ("Apple", "AirPods Max", "3rd party pleather earpads", true),
+            ("SteelSeries", "Nova Pro Wireless", "Wc Pads, Anc On", true),
+            (
+                "Sennheiser",
+                "HD800",
+                "Sdr Mod, Dekoni Fenestrated Sheepskin Earpads",
+                true,
+            ),
+            ("Verum", "One", "ZMF Ori earpads", true),
+            // Their own.
+            ("ZMF", "Eikon", "ZMF Universe pads", false),
+            ("Modhouse x ZMF", "One", "ZMF pads", false),
+            ("MrSpeakers", "Alpha Dog", "Alpha Pads", false),
+            ("Dan Clark Audio", "Aeon", "Alpha Pads", false),
+            ("Grado", "SR80", "Grado G pads", false),
+            ("Massdrop", "Panda", "Massdrop pads", false),
+            ("Drop", "Panda", "Massdrop pads", false),
+            ("AKG", "K601", "K701 earpads", false),
+            ("STAX", "SR-L300", "L700 Earpads", false),
+            // Not about pads, or only a part of a word.
+            ("Samsung", "One", "Dekoni", false),
+            ("Acme", "One", "Alphabet pads", false),
+            ("Acme", "One", "upgradoed pads", false),
+            ("Acme", "One", "foam eartips", false),
+            ("Acme", "One", "pre 2020 earpad revision", false),
+        ] {
+            let row = OpraRow {
+                vendor: vendor.into(),
+                ..opra(model, &format!("Harman Target • {details}"), 1.0)
+            };
+            assert_eq!(
+                has_other_pads(&row),
+                expected,
+                "{vendor} {model}: {details}"
+            );
         }
     }
 
@@ -866,6 +1183,12 @@ mod tests {
             ("Harman Target • Wavelet", true),
             ("Harman Target • Poweramp", true),
             ("Harman Target • for moOde EQ", true),
+            ("Harman Target • ANC on; In-App EQ", true),
+            ("Harman Target • in app EQ", true),
+            ("Harman Target • when you get a bad seal", true),
+            ("Harman Target • Bad Seal", true),
+            ("Harman Target • when you get a good seal", false),
+            ("Harman Target • with perfect seal", false),
             ("Harman Target • blu-tac mod", false),
             ("Harman Target • wide headband", false),
             ("Harman Target • pre 2020 earpad revision", false),
