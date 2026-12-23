@@ -63,7 +63,6 @@ import { getTrackLyrics, getArtistBio } from "../api/tidal";
 import BioText from "./BioText";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import { COVER_TEXT_GAP, MAX_COVER_SIZE } from "../lib/coverFit";
-import { formatDate } from "../lib/localeFormat";
 import { useFittedCoverSize } from "../hooks/useFittedCoverSize";
 import { useSuggestedTracks } from "../hooks/useSuggestedTracks";
 import { useTrackCredits } from "../hooks/useTrackCredits";
@@ -80,7 +79,11 @@ import { TiltCover } from "./TiltCover";
 import TrackContextMenu from "./TrackContextMenu";
 import PlaySourceText from "./PlaySourceText";
 import { TrackArtists, type ArtistInfo } from "./TrackArtists";
-import { getTrackArtistDisplay, trackCoverId } from "../utils/itemHelpers";
+import {
+  getTrackArtistDisplay,
+  shortReleaseDate,
+  trackCoverId,
+} from "../utils/itemHelpers";
 
 type TabId = "queue" | "suggested" | "lyrics" | "credits";
 
@@ -1271,13 +1274,7 @@ const CreditsTab = memo(function CreditsTab() {
 
   const hasNoCredits =
     !creditsLoading && (creditsError || credits.length === 0);
-  const releaseDate = currentTrack?.album?.releaseDate
-    ? formatDate(new Date(currentTrack.album!.releaseDate!), {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-      })
-    : null;
+  const releaseDate = shortReleaseDate(currentTrack);
   if (hasNoCredits && !bioLoading && !bio) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-th-text-disabled">

@@ -1,5 +1,6 @@
 import type { ParseKeys } from "i18next";
 import i18n from "../i18n";
+import { formatDate } from "../lib/localeFormat";
 import {
   getTidalImageUrl,
   getTidalArtistImageUrl,
@@ -494,6 +495,17 @@ export function getTrackArtistDisplay(
     return track.artists.map((a) => a.name).join(", ");
   }
   return track.artist?.name || fallback;
+}
+
+/** The album's release date in numbers, for the credits. */
+export function shortReleaseDate(track: Track | null): string | null {
+  const date = track?.album?.releaseDate;
+  if (!date) return null;
+  return formatDate(new Date(date), {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  });
 }
 
 /** The single primary artist to scrobble to Audioscrobbler providers (Last.fm/Libre.fm).

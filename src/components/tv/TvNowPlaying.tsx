@@ -72,7 +72,7 @@ import { useTrackCredits } from "../../hooks/useTrackCredits";
 import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
-import { formatDate, formatKhz, formatPercent } from "../../lib/localeFormat";
+import { formatKhz, formatPercent } from "../../lib/localeFormat";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -83,6 +83,7 @@ import {
 import {
   formatStreamQuality,
   getTrackArtistDisplay,
+  shortReleaseDate,
   trackCoverId,
 } from "../../utils/itemHelpers";
 import { TvScreenContext, useTvInitialFocus, useTvNav } from "./TvNavContext";
@@ -596,19 +597,12 @@ function CreditsPanel() {
   if (!track || (!loaded.loading && loaded.error) || credits.length === 0)
     return <PanelEmpty text={t("credits.empty")} />;
 
-  const releaseDate = track.album?.releaseDate
-    ? formatDate(new Date(track.album.releaseDate), {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-      })
-    : null;
   const details = (
     [
       ["title", t("credits.title"), getTrackDisplayTitle(track)],
       ["artists", t("common:media.artists"), getTrackArtistDisplay(track)],
       ["album", t("common:media.album"), track.album?.title],
-      ["released", t("credits.released"), releaseDate],
+      ["released", t("credits.released"), shortReleaseDate(track)],
       ["label", t("credits.label"), track.copyright],
     ] as [string, string, string | null | undefined][]
   ).filter((d): d is [string, string, string] => !!d[2]);
