@@ -731,6 +731,18 @@ mod tests {
     }
 
     #[test]
+    fn asking_makes_the_next_wait_short_again() {
+        let rig = Rig::new(&[]);
+        rig.server().silent = true;
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        rig.settle();
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        eventually("subscribing", Duration::from_secs(3), || {
+            rig.server().subscriptions.len() == 3
+        });
+    }
+
+    #[test]
     fn watching_starts_once_and_later_calls_read_again() {
         let rig = Rig::new(&[]);
         let events = rig.feed();

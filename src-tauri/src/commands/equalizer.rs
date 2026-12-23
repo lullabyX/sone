@@ -497,10 +497,14 @@ mod tests {
     async fn a_slow_download_never_replaces_a_newer_pick() {
         type Newer = fn(&Equalizer) -> Option<String>;
         let own = |eq: &Equalizer| eq.edit(|s| s.profile(HERE).preset);
-        let newer: [(&str, Newer); 6] = [
+        let newer: [(&str, Newer); 7] = [
             ("use a preset", |eq| {
                 use_preset(eq, HERE, Some(OPRA)).unwrap();
                 Some(OPRA.into())
+            }),
+            ("use the current one again", |eq| {
+                use_preset(eq, HERE, Some(SUNDARA)).unwrap();
+                Some(SUNDARA.into())
             }),
             ("no preset", |eq| {
                 use_preset(eq, HERE, None).unwrap();
@@ -547,6 +551,24 @@ mod tests {
         assert!(rig.eq.edit(|s| s.undo(removed)));
         gate.add_permits(1);
         assert_eq!(first.await, Ok(false));
+        assert_eq!(rig.preset(HERE).as_deref(), Some(SUNDARA));
+
+        // The older of two downloads ends first.
+        let rig = Rig::ready().await;
+        let (first, first_gate) = rig.slow_pick(gzipped(PRESET), false).await;
+        let gate = Arc::new(Semaphore::new(0));
+        rig.site.set(SUNDARA_FILE, gzipped(PRESET).behind(&gate));
+        let release = async {
+            while rig.site.asked().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            first_gate.add_permits(1);
+            assert_eq!(first.await, Ok(false));
+            assert_eq!(rig.preset(HERE), None);
+            gate.add_permits(1);
+        };
+        let (second, ()) = tokio::join!(rig.pick(HERE, SUNDARA), release);
+        assert_eq!(second, Ok(true));
         assert_eq!(rig.preset(HERE).as_deref(), Some(SUNDARA));
 
         // Another pick, whether it is saved, has to be downloaded or fails.
