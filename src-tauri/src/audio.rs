@@ -1640,6 +1640,7 @@ fn spawn_alsa_writer(
     signal_path: Arc<SignalPathTracker>,
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
+    shared: Arc<handoff::DeckShared>,
 ) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>), String> {
     let device = device.to_string();
     let initial_format = initial_format.clone();
@@ -1721,6 +1722,9 @@ fn spawn_alsa_writer(
         );
     }
 
+    // A writer that was stopped mid-track leaves its format behind.
+    shared.set_open_fmt(None);
+
     let signal_path_thread = Arc::clone(&signal_path);
     // One capture, so a thread that never starts still closes the device
     // before handing the card back (tuple fields drop in order).
@@ -1734,6 +1738,8 @@ fn spawn_alsa_writer(
             let _reservation = reservation.map(crate::device_reserve::CardReservation::linger);
             let sp = signal_path_thread;
             let mut pcm = pcm; // rebind as mutable for format-change reopen
+            let mut writer_gen = writer_gen; // a switch brings the next track's
+            let mut inbox = handoff::Inbox::new(rx);
             let mut current_fmt = initial_format;
             let period_duration = std::time::Duration::from_millis(50);
 
@@ -1741,7 +1747,7 @@ fn spawn_alsa_writer(
             let mut silence_buf = vec![0u8; silence_frames * current_fmt.channels as usize * current_fmt.bytes_per_sample as usize];
 
             // Bit-perfect promotion announcement: pad_added sends only the source format,
-            // writer emits the toast once the actually-negotiated `current_fmt` is known.
+            // writer emits the toast with the first chunk played: a refused track never gets one.
             let mut pending_promotion_from: Option<String> = None;
             let resolve_pending = |pending: &mut Option<String>, current: &PcmFormat| {
                 if let Some(from) = pending.take() {
@@ -1988,7 +1994,7 @@ fn spawn_alsa_writer(
 
             'main: loop {
                 if stop.load(Ordering::Acquire) { break 'main; }
-                let received = rx.recv_timeout(period_duration);
+                let received = inbox.recv_timeout(period_duration);
                 // Before acting on it: a stopping writer must not reopen the
                 // device or touch state the next writer now owns.
                 if stop.load(Ordering::Acquire) { break 'main; }
@@ -2073,6 +2079,9 @@ fn spawn_alsa_writer(
                             }
                         }
                         resolve_pending(&mut pending_promotion_from, &current_fmt);
+                        if shared.set_open_fmt(Some(&current_fmt)) {
+                            current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
+                        }
                         let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                         apply_volume(&mut chunk.data, &current_fmt, vol);
                         match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
@@ -2135,7 +2144,7 @@ fn spawn_alsa_writer(
                         }
                         // Last-write-wins: overwrites any prior unresolved pending.
                         // resolve_pending will fire sp.record_bit_depth_promotion()
-                        // once the actually-negotiated format is known.
+                        // with the first chunk played.
                         pending_promotion_from = Some(from);
                     }
 
@@ -2143,22 +2152,111 @@ fn spawn_alsa_writer(
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
-                        // The interface answers `track-finished` by closing the
-                        // device, which drops what has not been played.
-                        match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut || true) {
-                            Tail::Played | Tail::Interrupted => {}
+                        // Carry on into the next track if one is armed, else
+                        // play this one out: the interface answers
+                        // `track-finished` by closing the device, which drops
+                        // what has not been played.
+                        let mut heard = false;
+                        // The deck whose format the device turned down.
+                        let mut refused = None;
+                        loop {
+                            if stop.load(Ordering::Acquire) { break 'main; }
                             // A seek meanwhile: what is queued now is the
                             // track playing on.
-                            Tail::Stale => continue,
-                            Tail::Stopped => break 'main,
-                            Tail::Fault => {
-                                *decoded_cell.lock().unwrap() = None;
-                                *output_cell.lock().unwrap() = None;
-                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
-                                break 'main;
+                            if generation < writer_gen.load(Ordering::Acquire) { continue 'main; }
+                            if paused.load(Ordering::Acquire) {
+                                std::thread::sleep(period_duration);
+                                continue;
+                            }
+                            let overtaken = || {
+                                stop.load(Ordering::Acquire)
+                                    || generation < writer_gen.load(Ordering::Acquire)
+                            };
+                            let Some(mut slot) = shared.lock_slot(overtaken) else { continue };
+                            // Again: the worker may have had the slot until now.
+                            if overtaken() || paused.load(Ordering::Acquire) { continue; }
+                            let step = slot.next_step(&current_fmt, heard, refused);
+                            match step {
+                                handoff::Step::End => break,
+                                handoff::Step::Switch(deck) => {
+                                    log::info!("[alsa-writer] carrying on into deck {}", deck.id);
+                                    writer_gen = Arc::clone(&deck.gen);
+                                    played_out_gen.store(u64::MAX, Ordering::Release);
+                                    frames_written.store(0, Ordering::Relaxed);
+                                    current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
+                                    pending_promotion_from = None;
+                                    shared.set_open_fmt(None);
+                                    if !bit_perfect {
+                                        let amp = f32::from_bits(shared.user_amp.load(Ordering::Relaxed));
+                                        combined_vol.store(((amp as f64 * deck.norm_gain) as f32).to_bits(), Ordering::Relaxed);
+                                    }
+                                    sp.reset_for_track();
+                                    if let Some(fmt) = deck.format() {
+                                        sp.set_decoded(&fmt.gst_format, fmt.sample_rate, fmt.channels);
+                                    }
+                                    sp.set_output(&current_fmt.gst_format, current_fmt.sample_rate, current_fmt.channels);
+                                    app_handle.emit("track-advanced", &deck.announce).ok();
+                                    inbox.follow(deck, generation);
+                                    drop(slot);
+                                    (shared.wake)();
+                                    continue 'main;
+                                }
+                                handoff::Step::PlayOutTail => {
+                                    drop(slot);
+                                    let mut keep_going = || !shared.joins_now(&current_fmt);
+                                    match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut keep_going) {
+                                        Tail::Played => heard = true,
+                                        Tail::Interrupted | Tail::Stale => {}
+                                        Tail::Stopped => break 'main,
+                                        Tail::Fault => {
+                                            *decoded_cell.lock().unwrap() = None;
+                                            *output_cell.lock().unwrap() = None;
+                                            report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                            break 'main;
+                                        }
+                                    }
+                                }
+                                handoff::Step::Reopen(id, next_fmt) => {
+                                    drop(slot);
+                                    log::info!("[alsa-writer] format change for the next track: {current_fmt:?} -> {next_fmt:?}");
+                                    // Not `current_sample_rate`: until the switch the
+                                    // worker counts this track's position with it.
+                                    let rate = AtomicU32::new(0);
+                                    drop(pcm);
+                                    let opened = reopen_alsa(&device, &next_fmt, &rate, &mut silence_buf, bit_perfect)
+                                        .and_then(|(new_pcm, got)| {
+                                            if got == next_fmt { Ok(new_pcm) } else { Err(format!("opened as {got:?}")) }
+                                        });
+                                    match opened {
+                                        Ok(new_pcm) => {
+                                            pcm = new_pcm;
+                                            current_fmt = next_fmt;
+                                            sp.set_output(&current_fmt.gst_format, current_fmt.sample_rate, current_fmt.channels);
+                                            sp.clear_format_fallback();
+                                        }
+                                        Err(e) => {
+                                            // Its own start will report it.
+                                            log::warn!("[alsa-writer] the next track's format was refused: {e}");
+                                            refused = Some(id);
+                                            match reopen_alsa(&device, &current_fmt, &rate, &mut silence_buf, bit_perfect) {
+                                                Ok((new_pcm, negotiated)) => {
+                                                    pcm = new_pcm;
+                                                    current_fmt = negotiated;
+                                                }
+                                                Err(e) => {
+                                                    let e = worker_error(e);
+                                                    log::error!("[alsa-writer] reopen after a refused format failed: {e}");
+                                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                                    return;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         played_out_gen.store(generation, Ordering::Release);
+                        shared.set_open_fmt(None);
 
                         if emit_finished && !tearing_down.load(Ordering::SeqCst) {
                             log::debug!("[alsa-writer] emitting track-finished");
@@ -2178,7 +2276,7 @@ fn spawn_alsa_writer(
                                     break 'main;
                                 }
                             }
-                            let received = rx.try_recv();
+                            let received = inbox.try_recv();
                             if stop.load(Ordering::Acquire) { break 'main; }
                             match received {
                                 Ok(WriterCommand::Data(mut chunk)) => {
@@ -2223,6 +2321,9 @@ fn spawn_alsa_writer(
                                         pcm.prepare().ok();
                                     }
                                     resolve_pending(&mut pending_promotion_from, &current_fmt);
+                                    if shared.set_open_fmt(Some(&current_fmt)) {
+                                        current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
+                                    }
                                     let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                                     apply_volume(&mut chunk.data, &current_fmt, vol);
                                     match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
@@ -2240,6 +2341,8 @@ fn spawn_alsa_writer(
                                     pcm.drop().ok();
                                     pcm.prepare().ok();
                                     pending_promotion_from = None;
+                                    inbox.forget_deck();
+                                    shared.set_open_fmt(None);
                                     break;
                                 }
                                 Ok(WriterCommand::SeekFlush) => {
@@ -2303,6 +2406,8 @@ fn spawn_alsa_writer(
                         pcm.drop().ok();
                         pcm.prepare().ok();
                         pending_promotion_from = None;
+                        inbox.forget_deck();
+                        shared.set_open_fmt(None);
                     }
 
                     Ok(WriterCommand::SeekFlush) => {
@@ -2524,6 +2629,8 @@ enum AudioCommand {
     /// (by pad identity) that concat switched to the prerolled next branch.
     /// Fieldless (C6) — the handler reads everything from the `next_bin` slot.
     HandleGaplessAdvance,
+    /// Posted by the exclusive writer once it has switched to the armed deck.
+    DeckSwitched,
     /// An ERROR posted on a pipeline's bus, with where it came from. The worker
     /// decides whether it ends playback, since only it knows which branch is
     /// playing, which is next, and whether that pipeline is still current.
@@ -2646,6 +2753,12 @@ impl AudioPlayer {
             let writer_gen = Arc::new(AtomicU64::new(0));
             let paused = Arc::new(AtomicBool::new(false));
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
+            let deck_shared = handoff::DeckShared::new({
+                let worker = cmd_tx_worker.clone();
+                Box::new(move || {
+                    let _ = worker.send(AudioCommand::DeckSwitched);
+                })
+            });
 
             let eos = Arc::new(AtomicBool::new(false));
             // DirectAlsa sets `eos` when the stream is decoded, seconds before
@@ -3172,6 +3285,7 @@ impl AudioPlayer {
                                             Arc::clone(&signal_path),
                                             Arc::clone(&decoded_cell_thread),
                                             Arc::clone(&output_cell_thread),
+                                            Arc::clone(&deck_shared),
                                         )?;
                                         writer_tx = Some(tx);
                                         writer_thread = Some(handle);
@@ -3925,6 +4039,7 @@ impl AudioPlayer {
                             ((amplitude * current_norm_gain) as f32).to_bits(),
                             Ordering::Relaxed,
                         );
+                        deck_shared.user_amp.store((amplitude as f32).to_bits(), Ordering::Relaxed);
                         signal_path.set_user_volume(amplitude as f32);
                         reply.send(Ok(())).ok();
                     }
@@ -4592,6 +4707,8 @@ impl AudioPlayer {
                         has_uri.store(true, Ordering::SeqCst);
                         next_active.store(false, Ordering::Release);
                     }
+
+                    AudioCommand::DeckSwitched => {}
 
                     // An ERROR from the bus. Only the playing path ends playback:
                     // the current branch (until concat leaves it), the next branch

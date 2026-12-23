@@ -1,6 +1,7 @@
 //! Runs the exclusive writer, or the whole player, on a simulated DAC with no
 //! app around it.
 
+use super::{Deck, DeckShared};
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::{
     shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand, AudioPlayer, EventSink,
@@ -263,6 +264,7 @@ pub struct WriterRig {
     pub paused: Arc<AtomicBool>,
     pub combined_vol: Arc<AtomicU32>,
     pub frames_written: Arc<AtomicU64>,
+    pub shared: Arc<DeckShared>,
     events: Arc<Events>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -284,6 +286,7 @@ impl WriterRig {
         let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
         let frames_written = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
+        let shared = DeckShared::new(Box::new(|| {}));
         let (tx, thread, ..) = spawn_alsa_writer(
             &device,
             open,
@@ -300,6 +303,7 @@ impl WriterRig {
             Arc::new(SignalPathTracker::detached()),
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(None)),
+            Arc::clone(&shared),
         )
         .expect("the simulated DAC opens");
         WriterRig {
@@ -309,11 +313,33 @@ impl WriterRig {
             paused,
             combined_vol,
             frames_written,
+            shared,
             events,
             stop,
             thread: Some(thread),
             _turn: turn,
         }
+    }
+
+    /// Arms a deck holding up to 256 commands; returns its sender and its
+    /// generation clock.
+    pub fn arm(
+        &self,
+        id: u64,
+        gen: u64,
+        norm_gain: f64,
+    ) -> (crossbeam_channel::Sender<WriterCommand>, Arc<AtomicU64>) {
+        let (tx, rx) = crossbeam_channel::bounded(256);
+        let gen = Arc::new(AtomicU64::new(gen));
+        let announce = serde_json::json!({
+            "trackId": id,
+            "qid": id.to_string(),
+            "replayGain": null,
+            "peakAmplitude": null,
+        });
+        let deck = Deck::new(id, rx, Arc::clone(&gen), norm_gain, announce);
+        self.shared.slot.lock().unwrap().armed = Some(deck);
+        (tx, gen)
     }
 
     /// As `Rig::wait`.
