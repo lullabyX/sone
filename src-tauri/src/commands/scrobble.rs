@@ -198,7 +198,7 @@ pub async fn disconnect_provider(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn connect_lastfm(state: State<'_, AppState>) -> Result<AuthStartResponse, SoneError> {
     if !crate::embedded_lastfm::has_stream_keys() {
-        return Err(SoneError::Scrobble("Last.fm not configured".into()));
+        return Err(SoneError::user_with("scrobble.notConfigured", "Last.fm"));
     }
     let http_client = state.proxied_http.clone();
     let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
@@ -218,7 +218,7 @@ pub async fn connect_lastfm(state: State<'_, AppState>) -> Result<AuthStartRespo
 #[tauri::command(rename_all = "camelCase")]
 pub async fn connect_librefm(state: State<'_, AppState>) -> Result<AuthStartResponse, SoneError> {
     if !crate::embedded_librefm::has_stream_keys() {
-        return Err(SoneError::Scrobble("Libre.fm not configured".into()));
+        return Err(SoneError::user_with("scrobble.notConfigured", "Libre.fm"));
     }
     let http_client = state.proxied_http.clone();
     let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
@@ -246,7 +246,7 @@ pub async fn complete_audioscrobbler_auth(
     let (api_key, api_secret, api_url, auth_base_url) = match provider_name.as_str() {
         "lastfm" => {
             if !crate::embedded_lastfm::has_stream_keys() {
-                return Err(SoneError::Scrobble("Last.fm not configured".into()));
+                return Err(SoneError::user_with("scrobble.notConfigured", "Last.fm"));
             }
             (
                 crate::embedded_lastfm::stream_key_a(),
@@ -257,7 +257,7 @@ pub async fn complete_audioscrobbler_auth(
         }
         "librefm" => {
             if !crate::embedded_librefm::has_stream_keys() {
-                return Err(SoneError::Scrobble("Libre.fm not configured".into()));
+                return Err(SoneError::user_with("scrobble.notConfigured", "Libre.fm"));
             }
             (
                 crate::embedded_librefm::stream_key_a(),

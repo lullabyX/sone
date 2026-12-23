@@ -14,6 +14,7 @@ import {
   getMixItems,
   getPageSection,
   invalidateCache,
+  startPkceLoginWindow,
 } from "./tidal";
 
 beforeEach(async () => {
@@ -87,4 +88,20 @@ describe("page cache and language", () => {
     await getMixItems("b");
     expect(invoke).toHaveBeenCalledTimes(5);
   });
+});
+
+it("titles the sign-in window in the app language", async () => {
+  await startPkceLoginWindow();
+  expect(invoke).toHaveBeenLastCalledWith("start_pkce_login_window", {
+    title: "Sign in to TIDAL",
+    zoom: null,
+  });
+  i18n.addResourceBundle("de", "auth", { loginWindowTitle: "Anmelden" });
+  await i18n.changeLanguage("de");
+  await startPkceLoginWindow(2);
+  expect(invoke).toHaveBeenLastCalledWith("start_pkce_login_window", {
+    title: "Anmelden",
+    zoom: 2,
+  });
+  i18n.removeResourceBundle("de", "auth");
 });

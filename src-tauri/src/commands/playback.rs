@@ -238,7 +238,7 @@ pub async fn play_tidal_track(
     })
         .await
         .map_err(|e| SoneError::Audio(e.to_string()))?
-        .map_err(SoneError::Audio)?;
+        .map_err(crate::audio::worker_error)?;
 
     // Save last played track
     if let Err(e) = state.update_settings(|s| s.last_track_id = Some(track_id)) {

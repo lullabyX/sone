@@ -100,6 +100,8 @@ pub enum UpdateError {
     Mismatch(&'static str),
     #[error("network error: {0}")]
     Network(String),
+    #[error("an update is already in progress")]
+    Busy,
     #[error("{0}")]
     Io(String),
 }
@@ -200,8 +202,6 @@ pub fn looks_like_appimage(head: &[u8]) -> bool {
     head.len() >= 11 && head[..4] == *b"\x7fELF" && head[8..11] == *b"AI\x02"
 }
 
-const BUSY: &str = "An update is already in progress";
-
 impl From<std::io::Error> for UpdateError {
     fn from(e: std::io::Error) -> Self {
         UpdateError::Io(e.to_string())
@@ -210,20 +210,12 @@ impl From<std::io::Error> for UpdateError {
 
 impl UpdateError {
     pub fn user_message(&self) -> String {
-        match self {
-            UpdateError::NotWritable(dir) => format!(
-                "Can't update here: {} isn't writable. Download the new version from the release page.",
-                dir.display()
-            ),
-            other => {
-                let msg = other.to_string();
-                let mut chars = msg.chars();
-                chars
-                    .next()
-                    .map(|c| c.to_uppercase().chain(chars).collect())
-                    .unwrap_or(msg)
-            }
-        }
+        let msg = self.to_string();
+        let mut chars = msg.chars();
+        chars
+            .next()
+            .map(|c| c.to_uppercase().chain(chars).collect())
+            .unwrap_or(msg)
     }
 }
 
@@ -478,7 +470,7 @@ fn lock_file(appimage: &Path) -> Result<std::fs::File, UpdateError> {
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         let err = std::io::Error::last_os_error();
         return Err(if err.kind() == std::io::ErrorKind::WouldBlock {
-            UpdateError::Io(BUSY.into())
+            UpdateError::Busy
         } else {
             err.into()
         });
@@ -489,7 +481,7 @@ fn lock_file(appimage: &Path) -> Result<std::fs::File, UpdateError> {
 impl InstallLock {
     pub fn acquire(appimage: &Path) -> Result<Self, UpdateError> {
         if INSTALLING.swap(true, Ordering::SeqCst) {
-            return Err(UpdateError::Io(BUSY.into()));
+            return Err(UpdateError::Busy);
         }
         match lock_file(appimage) {
             Ok(file) => Ok(Self { file: Some(file) }),
@@ -961,11 +953,7 @@ mod tests {
     }
 
     #[test]
-    fn not_writable_reads_as_the_user_message() {
-        assert_eq!(
-            UpdateError::NotWritable("/opt/sone".into()).user_message(),
-            "Can't update here: /opt/sone isn't writable. Download the new version from the release page."
-        );
+    fn user_message_starts_with_a_capital() {
         assert_eq!(
             UpdateError::BadSignature.user_message(),
             "The release signature did not verify"
@@ -1331,13 +1319,13 @@ mod tests {
         let lock = InstallLock::acquire(&img).unwrap();
         let second = InstallLock::acquire(&img);
         assert!(
-            matches!(&second, Err(UpdateError::Io(m)) if m == "An update is already in progress"),
+            matches!(&second, Err(UpdateError::Busy)),
             "{:?}",
             second.err()
         );
         let other_process = lock_file(&img);
         assert!(
-            matches!(&other_process, Err(UpdateError::Io(m)) if m == "An update is already in progress"),
+            matches!(&other_process, Err(UpdateError::Busy)),
             "{:?}",
             other_process.err()
         );

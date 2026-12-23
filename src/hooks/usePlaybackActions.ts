@@ -61,7 +61,12 @@ import {
   isUnplayableError,
   retryAfterSecs,
 } from "../lib/trackAvailability";
-import { getProxyBlockedReason, isNetworkError } from "../lib/errorUtils";
+import {
+  getProxyBlockedReason,
+  isNetworkError,
+  isUserError,
+  safeErrorMessage,
+} from "../lib/errorUtils";
 import {
   blockedMessage,
   contentBlockReason,
@@ -154,6 +159,7 @@ function extractPlaybackError(error: unknown): string {
   // reason worth showing verbatim, and it is the whole explanation.
   const blocked = getProxyBlockedReason(parsed);
   if (blocked) return blocked;
+  if (isUserError(parsed)) return safeErrorMessage(parsed, "Playback failed");
   const msg = parsed?.message;
   return typeof msg === "string" ? msg : "Playback failed";
 }

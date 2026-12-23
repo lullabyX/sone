@@ -289,6 +289,47 @@ describe("network error toast", () => {
   });
 });
 
+describe("an audio error's message", () => {
+  const LONG = "Technisch: " + "x".repeat(100);
+  const fail = async (message: unknown) => {
+    render(
+      <Provider store={createStore()}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    await act(async () =>
+      handlers["audio-error"]({
+        payload: { kind: "format_change_failed", message },
+      }),
+    );
+  };
+
+  it("is our own text in full when it is coded", async () => {
+    await fail({
+      kind: "User",
+      message: { code: "audio.rateUnsupported", detail: "96".repeat(10) },
+    });
+    expect(
+      screen.getByText(
+        `DAC doesn't support ${"96".repeat(10)}kHz — turn off bit-perfect mode for compatibility`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("is cut short when it is technical", async () => {
+    await fail({ kind: "Audio", message: LONG });
+    expect(screen.getByText(LONG.slice(0, 80) + "…")).toBeTruthy();
+  });
+
+  it("falls back when there is none", async () => {
+    await fail(undefined);
+    expect(screen.getByText("Playback error")).toBeTruthy();
+  });
+});
+
 describe("a stream that ended early", () => {
   const track = (id: number) =>
     ({ id, title: `t${id}`, duration: 660, artist: { id: 1, name: "a" } }) as never;

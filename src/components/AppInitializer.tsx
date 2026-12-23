@@ -18,6 +18,7 @@ import { parseTidalUrl } from "../lib/tidalUrl";
 import { updateToastSeenAtom } from "../atoms/updates";
 import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
 import { recordUpdateCheck, showUpdateToast } from "../lib/appimageUpdate";
+import { isUserError, safeErrorMessage } from "../lib/errorUtils";
 import { refreshApp } from "../lib/refreshApp";
 
 // Atoms — write-only setters (no re-render from reading)
@@ -1095,7 +1096,7 @@ export function AppInitializer() {
   useEffect(() => {
     const unlisten = listen<{
       kind: string;
-      message?: string;
+      message?: unknown;
       cause?: "network" | "ended_early" | "other";
       position?: number;
     }>(
@@ -1103,7 +1104,8 @@ export function AppInitializer() {
       (event) => {
         noteAudioError();
         store.set(isPlayingAtom, false);
-        const { kind, message, cause, position } = event.payload;
+        const { kind, cause, position } = event.payload;
+        const message = safeErrorMessage(event.payload.message, "");
         if (kind === "device_disconnected" || kind === "playback_error") {
           store.set(streamInfoAtom, null);
         }
@@ -1141,7 +1143,7 @@ export function AppInitializer() {
           );
         } else {
           const display =
-            message && message.length > 80
+            message.length > 80 && !isUserError(event.payload.message)
               ? message.slice(0, 80) + "…"
               : message || "Playback error";
           showToast(display, "error");

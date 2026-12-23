@@ -111,14 +111,11 @@ pub async fn self_update_now(app: AppHandle) {
 }
 
 async fn install(app: &AppHandle, state: &AppState) -> Result<String, SoneError> {
-    let appimage = updater::active_appimage()
-        .ok_or_else(|| SoneError::Update("SONE isn't running from an AppImage".into()))?;
+    let appimage =
+        updater::active_appimage().ok_or_else(|| SoneError::user("update.notAppImage"))?;
     log::info!("[updater] install requested for {}", appimage.display());
     if !updater::release_key_configured() {
-        return Err(SoneError::Update(
-            "This build can't verify updates. Download the new version from the release page."
-                .into(),
-        ));
+        return Err(SoneError::user("update.unverifiable"));
     }
     updater::ensure_writable(&appimage)?;
     let _lock = updater::InstallLock::acquire(&appimage)?;
@@ -141,8 +138,8 @@ async fn install(app: &AppHandle, state: &AppState) -> Result<String, SoneError>
     .json()
     .await
     .map_err(net)?;
-    let assets = updater::pick_assets(&release)
-        .ok_or_else(|| SoneError::Update("The latest release has no AppImage update".into()))?;
+    let assets =
+        updater::pick_assets(&release).ok_or_else(|| SoneError::user("update.noAppImage"))?;
 
     let sums = fetch_small(&client, &assets.sums_url).await?;
     let sig = fetch_small(&client, &assets.sig_url).await?;

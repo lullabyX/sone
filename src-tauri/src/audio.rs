@@ -1,3 +1,4 @@
+use crate::error::SoneError;
 use crate::signal_path::SignalPathTracker;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -1352,6 +1353,21 @@ fn probe_supported_rates(pcm: &alsa::PCM) -> Vec<u32> {
 
 // ── ALSA writer thread ─────────────────────────────────────────────────
 
+const FORMAT_UNSUPPORTED: &str = "format_unsupported";
+const RATE_UNSUPPORTED: &str = "rate_unsupported:";
+
+/// The worker reports plain strings. Those written for the user are markers,
+/// turned into codes here; the rest are technical and shown as they are.
+pub(crate) fn worker_error(e: String) -> SoneError {
+    if e == FORMAT_UNSUPPORTED {
+        SoneError::user("audio.formatUnsupported")
+    } else if let Some(khz) = e.strip_prefix(RATE_UNSUPPORTED) {
+        SoneError::user_with("audio.rateUnsupported", khz)
+    } else {
+        SoneError::Audio(e)
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn configure_alsa_hwparams(
     pcm: &alsa::PCM,
@@ -1411,9 +1427,7 @@ fn configure_alsa_hwparams(
                 break;
             }
         }
-        chosen.ok_or_else(|| {
-            "Audio device does not support any compatible sample format".to_string()
-        })?
+        chosen.ok_or_else(|| FORMAT_UNSUPPORTED.to_string())?
     };
 
     if bit_perfect {
@@ -1424,10 +1438,7 @@ fn configure_alsa_hwparams(
         .map_err(|e| {
             if bit_perfect {
                 log::warn!("[audio] bit-perfect set_rate({}) failed: {e}", fmt.sample_rate);
-                format!(
-                    "DAC doesn't support {}kHz — turn off bit-perfect mode for compatibility",
-                    fmt.sample_rate / 1000
-                )
+                format!("{RATE_UNSUPPORTED}{}", fmt.sample_rate / 1000)
             } else {
                 format!("set_rate({}): {e}", fmt.sample_rate)
             }
@@ -1439,10 +1450,7 @@ fn configure_alsa_hwparams(
                 "[audio] bit-perfect rate mismatch: DAC negotiated {}Hz, track requires {}Hz",
                 actual_rate, fmt.sample_rate
             );
-            return Err(format!(
-                "DAC doesn't support {}kHz — turn off bit-perfect mode for compatibility",
-                fmt.sample_rate / 1000
-            ));
+            return Err(format!("{RATE_UNSUPPORTED}{}", fmt.sample_rate / 1000));
         }
     }
     // Negotiate channel count. Some DACs (USB pro interfaces like Focusrite /
@@ -1964,7 +1972,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), true);
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
@@ -2011,7 +2019,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), true);
                                     return;
                                 }
                             }
@@ -2110,7 +2118,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), false);
                                                 return;
                                             }
                                         }
@@ -2174,7 +2182,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), false);
                                                 return;
                                             }
                                         }
@@ -2284,7 +2292,7 @@ fn requeue_track(
                     "audio-error",
                     serde_json::json!({
                         "kind": "playback_error",
-                        "message": e,
+                        "message": worker_error(e),
                         "position": position_secs,
                     }),
                 )
@@ -6325,6 +6333,33 @@ mod proxy_source_tests {
             send_chunk(&tx, test_chunk(1), &closing, WRITER_SEND_POLL),
             Err(gst::FlowError::Error)
         );
+    }
+
+    #[test]
+    fn worker_errors_meant_for_the_user_become_codes() {
+        let shown = |e: &str| {
+            let err = worker_error(e.to_string());
+            (matches!(err, SoneError::User { .. }), err.to_string())
+        };
+        assert_eq!(
+            shown("rate_unsupported:96"),
+            (
+                true,
+                "DAC doesn't support 96kHz — turn off bit-perfect mode for compatibility".into()
+            )
+        );
+        assert_eq!(
+            shown("format_unsupported"),
+            (
+                true,
+                "Audio device does not support any compatible sample format".into()
+            )
+        );
+        // The frontend retries on this exact message.
+        assert!(matches!(
+            worker_error("device_busy".into()),
+            SoneError::Audio(m) if m == "device_busy"
+        ));
     }
 
     mod stream_errors {
