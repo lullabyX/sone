@@ -1,6 +1,9 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
+use gst::prelude::*;
+use gstreamer as gst;
+
 use super::filter::{design, level, Band, Biquad};
 
 const FADE_SECONDS: f64 = 0.03;
@@ -387,11 +390,72 @@ impl EqProcessor {
     }
 }
 
+/// What a normal-mode pipeline built while the equalizer changes the sound is limited to.
+pub fn normal_eq_caps(active: bool) -> Option<gst::Caps> {
+    active.then(|| {
+        gst::Caps::builder("audio/x-raw")
+            .field("format", "F32LE")
+            .build()
+    })
+}
+
+/// Equalizes in place what leaves `pad`. Attach it before the first caps.
+pub fn attach_eq_probe(pad: &gst::Pad, slot: Arc<EqSlot>) {
+    use gst::{EventView, PadProbeData, PadProbeType};
+
+    // Never waited for: only this probe has it, and a pad sends caps, buffers and FLUSH_STOP one
+    // at a time.
+    let eq = Mutex::new(EqProcessor::new(slot, false));
+    let mask = PadProbeType::BUFFER | PadProbeType::EVENT_DOWNSTREAM | PadProbeType::EVENT_FLUSH;
+    pad.add_probe(mask, move |_, info| {
+        let eq = || eq.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut info.data {
+            Some(PadProbeData::Event(event)) => match event.view() {
+                EventView::Caps(c) => match interleaved(c.caps()) {
+                    Some((sample, rate, channels)) => {
+                        eq().set_format(Some(sample), rate, channels);
+                    }
+                    None => eq().set_format(None, 0, 0),
+                },
+                EventView::FlushStop(_) => eq().reset(),
+                _ => {}
+            },
+            Some(PadProbeData::Buffer(buffer)) => {
+                let mut eq = eq();
+                if !eq.is_idle() {
+                    let buffer = buffer.make_mut();
+                    let touched = buffer
+                        .map_writable()
+                        .is_ok_and(|mut data| eq.process(&mut data, 1.0));
+                    if touched {
+                        // The volume elements skip buffers marked as silence.
+                        buffer.unset_flags(gst::BufferFlags::GAP);
+                    }
+                }
+            }
+            _ => {}
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
+fn interleaved(caps: &gst::CapsRef) -> Option<(SampleFormat, u32, u32)> {
+    let s = caps.structure(0)?;
+    if s.get::<&str>("layout").ok()? != "interleaved" {
+        return None;
+    }
+    let number = |field| u32::try_from(s.get::<i32>(field).ok()?).ok();
+    let sample = SampleFormat::from_gst(s.get("format").ok()?)?;
+    Some((sample, number("rate")?, number("channels")?))
+}
+
 #[cfg(test)]
 mod tests {
     use std::f64::consts::TAU;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+
+    use gstreamer_app as gst_app;
 
     use super::SampleFormat::*;
     use super::*;
@@ -1215,5 +1279,240 @@ mod tests {
         }
         println!("10 s of audio in {} ms", used / 1_000_000);
         assert!(used < 1_000_000_000);
+    }
+
+    /// The end of a normal-mode pipeline.
+    struct Chain {
+        pipeline: gst::Pipeline,
+        src: gst_app::AppSrc,
+        sink: gst_app::AppSink,
+        caps_events: Arc<AtomicU64>,
+        pushed: Vec<(gst::Buffer, Vec<u8>)>,
+    }
+
+    impl Chain {
+        fn new(slot: Option<&Arc<EqSlot>>, format: &str, rate: i32) -> Self {
+            gst::init().unwrap();
+            let pipeline = gst::parse::launch(
+                "appsrc name=src format=time ! audioconvert ! audioresample name=resample \
+                 ! volume ! volume ! appsink name=sink sync=false",
+            )
+            .unwrap()
+            .downcast::<gst::Pipeline>()
+            .unwrap();
+            let get = |name: &str| pipeline.by_name(name).unwrap();
+            if let Some(slot) = slot {
+                let pad = get("resample").static_pad("src").unwrap();
+                attach_eq_probe(&pad, Arc::clone(slot));
+            }
+            let src = get("src").downcast::<gst_app::AppSrc>().unwrap();
+            let sink = get("sink").downcast::<gst_app::AppSink>().unwrap();
+            let caps_events = Arc::new(AtomicU64::new(0));
+            let count = Arc::clone(&caps_events);
+            sink.static_pad("sink").unwrap().add_probe(
+                gst::PadProbeType::EVENT_DOWNSTREAM,
+                move |_, info| {
+                    if info
+                        .event()
+                        .is_some_and(|e| e.type_() == gst::EventType::Caps)
+                    {
+                        count.fetch_add(1, Ordering::SeqCst);
+                    }
+                    gst::PadProbeReturn::Ok
+                },
+            );
+            let chain = Self {
+                pipeline,
+                src,
+                sink,
+                caps_events,
+                pushed: Vec::new(),
+            };
+            chain.set_caps(format, rate);
+            chain.pipeline.set_state(gst::State::Playing).unwrap();
+            chain
+        }
+
+        fn set_caps(&self, format: &str, rate: i32) {
+            self.src.set_caps(Some(
+                &gst::Caps::builder("audio/x-raw")
+                    .field("format", format)
+                    .field("rate", rate)
+                    .field("channels", 2)
+                    .field("layout", "interleaved")
+                    .build(),
+            ));
+        }
+
+        /// Sends one buffer of 10 ms through. Keeps a reference to it, so it isn't writable.
+        fn pass_buffer(&mut self, mut buffer: gst::Buffer) -> gst::Sample {
+            let time = gst::ClockTime::from_mseconds(10 * self.pushed.len() as u64);
+            let b = buffer.make_mut();
+            b.set_pts(time);
+            b.set_duration(gst::ClockTime::from_mseconds(10));
+            let bytes = buffer.map_readable().unwrap().to_vec();
+            self.pushed.push((buffer.clone(), bytes));
+            self.src.push_buffer(buffer).unwrap();
+            self.sink
+                .try_pull_sample(gst::ClockTime::from_seconds(10))
+                .expect("every buffer arrives")
+        }
+
+        fn pass(&mut self, data: &[u8]) -> Vec<u8> {
+            bytes_of(&self.pass_buffer(gst::Buffer::from_slice(data.to_vec())))
+        }
+    }
+
+    impl Drop for Chain {
+        fn drop(&mut self) {
+            self.pipeline.set_state(gst::State::Null).unwrap();
+            for (i, (buffer, bytes)) in self.pushed.iter().enumerate() {
+                let same = buffer.map_readable().unwrap().as_slice() == &bytes[..];
+                assert!(same || std::thread::panicking(), "buffer {i} is not ours");
+            }
+        }
+    }
+
+    fn bytes_of(sample: &gst::Sample) -> Vec<u8> {
+        sample.buffer().unwrap().map_readable().unwrap().to_vec()
+    }
+
+    /// 10 ms blocks of stereo noise at 48 kHz.
+    fn blocks(format: SampleFormat, count: usize) -> Vec<Vec<u8>> {
+        let data = encode(format, &noise(0.3, 960 * count));
+        data.chunks(data.len() / count)
+            .map(<[u8]>::to_vec)
+            .collect()
+    }
+
+    #[test]
+    fn idle_probe_is_transparent() {
+        let flat = on(&[peak(1000.0, 0.0, 1.0)]);
+        for (name, format) in [("S16LE", S16), ("S32LE", S32)] {
+            for target in [EqTarget::default(), flat.clone()] {
+                let slot = EqSlot::new();
+                slot.set(target);
+                let mut with = Chain::new(Some(&slot), name, 48_000);
+                let mut without = Chain::new(None, name, 48_000);
+                for (i, block) in blocks(format, 10).into_iter().enumerate() {
+                    let mut gap = gst::Buffer::from_slice(block.clone());
+                    gap.make_mut().set_flags(gst::BufferFlags::GAP);
+                    let a = with.pass_buffer(gap.copy());
+                    let b = without.pass_buffer(gap);
+                    assert!(bytes_of(&a) == block && bytes_of(&b) == block);
+                    assert_eq!(a.caps(), b.caps());
+                    let (a, b) = (a.buffer().unwrap(), b.buffer().unwrap());
+                    // Set when a copy gets new memory.
+                    let copied = gst::BufferFlags::TAG_MEMORY;
+                    assert_eq!(a.flags() - copied, b.flags() - copied);
+                    assert_eq!((a.pts(), a.duration()), (b.pts(), b.duration()));
+                    let sent = with.pushed[i].0.as_ptr();
+                    // appsrc marks the first buffer as discontinuous, which copies it.
+                    assert!(i == 0 || a.as_ptr() == sent, "buffer {i} was copied");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn probe_equalizes_and_keeps_caps() {
+        for (name, format) in [("S16LE", S16), ("S32LE", S32), ("F32LE", F32)] {
+            let slot = EqSlot::new();
+            let mut with = Chain::new(Some(&slot), name, 48_000);
+            let mut without = Chain::new(None, name, 48_000);
+            for (i, block) in blocks(format, 20).into_iter().enumerate() {
+                match i {
+                    5 => slot.set(taste([6.0; 5])),
+                    12 => slot.set(EqTarget::default()),
+                    _ => {}
+                }
+                // Three buffers for the fade to off.
+                let equalized = (5..15).contains(&i);
+                let mut gap = gst::Buffer::from_slice(block);
+                gap.make_mut().set_flags(gst::BufferFlags::GAP);
+                let a = with.pass_buffer(gap.copy());
+                let b = without.pass_buffer(gap);
+                let changed = bytes_of(&a) != bytes_of(&b);
+                assert_eq!(changed, equalized, "{name} buffer {i}");
+                assert_eq!(a.caps(), b.caps());
+                let (a, b) = (a.buffer().unwrap(), b.buffer().unwrap());
+                // Volume elements don't touch a buffer that says it is silent.
+                assert_eq!(a.flags().contains(gst::BufferFlags::GAP), !equalized);
+                assert_eq!(a.size(), b.size());
+                assert_eq!((a.pts(), a.duration()), (b.pts(), b.duration()));
+            }
+            assert_eq!(with.caps_events.load(Ordering::SeqCst), 1);
+            assert_eq!(without.caps_events.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[test]
+    fn probe_resets_on_flush_and_new_caps() {
+        let slot = EqSlot::new();
+        slot.set(taste([6.0; 5]));
+        let blocks = blocks(F32, 10);
+        let (before, after) = blocks.split_at(5);
+        let play = |c: &mut Chain, b: &[Vec<u8>]| b.iter().map(|b| c.pass(b)).collect::<Vec<_>>();
+        let fresh = |rate| play(&mut Chain::new(Some(&slot), "F32LE", rate), after);
+
+        let mut chain = Chain::new(Some(&slot), "F32LE", 48_000);
+        play(&mut chain, before);
+        assert!(play(&mut chain, after) != fresh(48_000));
+
+        assert!(chain.src.send_event(gst::event::FlushStart::new()));
+        assert!(chain.src.send_event(gst::event::FlushStop::new(true)));
+        assert!(play(&mut chain, after) == fresh(48_000));
+
+        chain.set_caps("F32LE", 44_100);
+        assert!(play(&mut chain, after) == fresh(44_100));
+    }
+
+    #[test]
+    fn probe_leaves_unknown_formats_alone() {
+        let slot = EqSlot::new();
+        slot.set(taste([6.0; 5]));
+        let mut chain = Chain::new(Some(&slot), "S8", 48_000);
+        for (i, block) in blocks(S16, 5).into_iter().enumerate() {
+            let sample = chain.pass_buffer(gst::Buffer::from_slice(block.clone()));
+            assert!(bytes_of(&sample) == block);
+            let sent = chain.pushed.last().unwrap().0.as_ptr();
+            assert!(i == 0 || sample.buffer().unwrap().as_ptr() == sent);
+        }
+    }
+
+    #[test]
+    fn probe_copes_with_odd_buffers() {
+        let slot = EqSlot::new();
+        slot.set(taste([6.0; 5]));
+        let mut whole = Chain::new(Some(&slot), "F32LE", 48_000);
+        let mut odd = Chain::new(Some(&slot), "F32LE", 48_000);
+        for block in blocks(F32, 5) {
+            let expected = whole.pass(&block);
+            assert!(expected != block);
+
+            // Two memories, split inside a sample.
+            let mut parts = gst::Buffer::new();
+            for part in [&block[..1001], &block[1001..]] {
+                let memory = gst::Memory::from_slice(part.to_vec());
+                parts.make_mut().append_memory(memory);
+            }
+            assert!(bytes_of(&odd.pass_buffer(parts)) == expected);
+
+            assert!(odd.pass(&[]).is_empty());
+            assert!(odd.pass(&[1, 2, 3]) == [1, 2, 3]);
+        }
+        let mut block = blocks(F32, 1).remove(0);
+        let expected = whole.pass(&block);
+        block.extend([1, 2, 3]);
+        let output = odd.pass(&block);
+        assert!(output[..expected.len()] == expected && output[expected.len()..] == [1, 2, 3]);
+    }
+
+    #[test]
+    fn float_only_when_active() {
+        gst::init().unwrap();
+        assert!(normal_eq_caps(false).is_none());
+        let caps = normal_eq_caps(true).unwrap();
+        assert_eq!(caps.to_string(), "audio/x-raw, format=(string)F32LE");
     }
 }

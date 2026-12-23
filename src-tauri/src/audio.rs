@@ -1,3 +1,5 @@
+use crate::eq::engine::{attach_eq_probe, normal_eq_caps};
+use crate::eq::hub::{Equalizer, Playing};
 use crate::error::SoneError;
 use crate::signal_path::SignalPathTracker;
 use gst::prelude::*;
@@ -2862,14 +2864,16 @@ impl AudioPlayer {
         app_handle: tauri::AppHandle,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: crate::ProxySettings,
+        equalizer: Arc<Equalizer>,
     ) -> Self {
-        Self::with_events(EventSink::app(app_handle), signal_path, proxy_settings)
+        Self::with_events(EventSink::app(app_handle), signal_path, proxy_settings, equalizer)
     }
 
     pub(crate) fn with_events(
         app_handle: EventSink,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: crate::ProxySettings,
+        equalizer: Arc<Equalizer>,
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel::<AudioCommand>();
         // Clone a self-sender into the worker so the Normal bus thread can send
@@ -3173,6 +3177,7 @@ impl AudioPlayer {
                     // Cleared with `has_uri` below: nothing is playing, so a
                     // later route change has nothing to resume.
                     current_uri = None;
+                    equalizer.set_playing(Playing::Nothing);
                     match backend.take() {
                         Some(PlaybackBackend::Normal { pipeline, .. }) => {
                             if let Some(bus) = pipeline.bus() {
@@ -3625,6 +3630,11 @@ impl AudioPlayer {
                                         norm_volume_el: n_vol,
                                         sink_closing,
                                     });
+                                    equalizer.set_playing(if bit_perfect {
+                                        Playing::BitPerfect
+                                    } else {
+                                        Playing::Exclusive
+                                    });
                                 }
                             } else {
                                 // ── Normal path (unchanged) ──
@@ -3699,6 +3709,17 @@ impl AudioPlayer {
                                     &sink,
                                 ])
                                 .map_err(|e| format!("Failed to link chain: {e}"))?;
+
+                                let eq_slot = equalizer.normal_slot();
+                                if let Some(caps) = normal_eq_caps(eq_slot.is_active()) {
+                                    audioresample.unlink(&norm_vol);
+                                    audioresample
+                                        .link_filtered(&norm_vol, &caps)
+                                        .map_err(|e| format!("Failed to link EQ format: {e}"))?;
+                                }
+                                if let Some(pad) = audioresample.static_pad("src") {
+                                    attach_eq_probe(&pad, eq_slot);
+                                }
 
                                 // N2: connect notify::active-pad BEFORE requesting sink_0.
                                 // gstconcat fires `notify` synchronously inside
@@ -3966,6 +3987,7 @@ impl AudioPlayer {
                                     user_volume_el: Some(user_vol),
                                     norm_volume_el: Some(norm_vol),
                                 });
+                                equalizer.set_playing(Playing::Normal);
 
                                 // 2b-A3: this is the sink_0 branch — the currently
                                 // playing track. On a gapless advance it gets detached
@@ -4147,6 +4169,7 @@ impl AudioPlayer {
                         // pipeline, and re-issuing a URI that never played would
                         // resume something that was never torn down.
                         if result.is_err() {
+                            equalizer.set_playing(Playing::Nothing);
                             *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
                         }
                         if result.is_ok() {
@@ -5106,6 +5129,7 @@ impl AudioPlayer {
                             && !eos.swap(true, Ordering::SeqCst)
                             && !tearing_down.load(Ordering::SeqCst)
                         {
+                            equalizer.set_playing(Playing::Nothing);
                             app_handle.emit("track-finished", ()).ok();
                         }
                     }

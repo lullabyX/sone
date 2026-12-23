@@ -511,6 +511,7 @@ impl AppState {
             app_handle.clone(),
             Arc::clone(&signal_path),
             proxy_settings.clone(),
+            Arc::clone(&equalizer),
         ));
         let pipeline_probe = Arc::new(crate::pipeline_probe::PipelineProbe::new(
             Arc::clone(&signal_path),
