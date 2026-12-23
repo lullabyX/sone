@@ -46,6 +46,7 @@ const REPORTED = {
   "an error fallback": 'safeErrorMessage(err, "failed");',
   "a default translation": 't("browse:x", "Hello there");',
   "a thrown message": 'throw new Error("Not signed in");',
+  "a name in English": 'const title = pick("Loved Tracks");',
   "a rejected message": 'Promise.reject(new Error("Couldn\'t load this"));',
   "a lookup by label": "dialog.querySelector(\"button[title='Quality']\");",
   "a lookup in a data attribute": jsx(
@@ -104,6 +105,8 @@ const PASSED = {
   logs: 'console.warn("Failed to load it", err);',
   "a developer error":
     'throw new Error("useToast must be used within ToastProvider");',
+  "a name saved in English":
+    'const storedName = pick(name ? `${name} Radio` : "Loved Tracks");',
   "theme names": 'const PRESET_THEMES = [{ name: "Violet Night" }];',
 };
 

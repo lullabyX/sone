@@ -44,7 +44,6 @@ const CODE = [
   "\\((?:prefers-|resolution:)",
   "\\[(?:role|data-[\\w-]+)[=\\]]",
   "(?<!\\S)\\d*ms (?:linear|ease)",
-  "^\\s*\\.[\\w-]+ \\{",
   "^#version ",
   "^mkdir -p ",
   '^\\{\\\\n *"mcpServers"',
@@ -99,14 +98,11 @@ const STORED_MIX_TEXT =
   "CallExpression[callee.name='navigateToMix'] Property[key.name=/^(title|subtitle)$/]";
 
 const NOT_SHOWN = [
-  `${TRANSLATE_CALL} > :first-child`,
   `${TRANSLATE_CALL} > :first-child *`,
   "CallExpression[callee.object.name='console'] *",
   `NewExpression[callee.name='Error'] > [value=/^(${DEVELOPER_ERRORS})$/]`,
   "BinaryExpression[operator=/^([!=]==?|in)$/] > *",
   "CallExpression[callee.property.name=/^(includes|indexOf|startsWith|endsWith|split)$/] > *",
-  "MemberExpression > *",
-  "SwitchCase > .test",
   "Property > .key",
   "Property[key.name='name'][value.value='Custom'] > *", // stored theme name
   "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
@@ -124,7 +120,6 @@ const NOT_SHOWN = [
   "Property[key.name=/^(code|direction|animation|transition)$/] *",
   "VariableDeclarator[id.name='PRESET_THEMES'] *",
   "TSLiteralType *",
-  "ImportDeclaration *",
   "JSXAttribute[name.name=/^(className|style|type|id|key|role|d|href|src|preserveAspectRatio)$|^data-/] *",
 ].join(", ");
 
