@@ -393,6 +393,15 @@ pub async fn play_tidal_track(
     // jam to the watchdog, so the backend waits for the first confirmed
     // play and hands the pause to the renderer (see the waiter below).
     start_paused: Option<bool>,
+    // camelCase: queueRepeat. Sone's repeat atom ("off"|"all"|"one"), applied
+    // to the cloud queue at create time (mapped to OFF/ALL/ONE; WiiM silently
+    // ignores "SINGLE", so ONE is the wire value). Local playback handles
+    // repeat itself; only the cast consumes this.
+    queue_repeat: Option<String>,
+    // camelCase: queueShuffled. Applied via the receiver's setShuffle command
+    // after the queue loads (queueInfo.shuffled stays false, matching the
+    // desktop client). Local playback shuffles its own queue order.
+    queue_shuffled: Option<bool>,
 ) -> Result<StreamInfo, SoneError> {
     let t0 = std::time::Instant::now();
     // Prefetch consumption (cast only): the gapless prefetch resolves the
@@ -463,7 +472,20 @@ pub async fn play_tidal_track(
                 .iter()
                 .find(|a| !a.contains(':'))
                 .unwrap_or(&dev.host);
-            state.tidal_connect.client.connect(&dev.id, target_host, dev.port, None).await.is_ok()
+            let session_credential = state
+                .tidal_client
+                .lock()
+                .await
+                .tokens
+                .as_ref()
+                .and_then(|t| t.user_id)
+                .map(|id| id.to_string());
+            state
+                .tidal_connect
+                .client
+                .connect(&dev.id, target_host, dev.port, None, session_credential)
+                .await
+                .is_ok()
         } else {
             true
         }
@@ -471,13 +493,6 @@ pub async fn play_tidal_track(
         false
     };
     if is_remote {
-        // LinkPlay push-URL cast. The receiver's loadLocalQueue route crashes
-        // its process on any payload (findings/tidal_connect_protocol_spec.md
-        // section 6), so never build that envelope again. Instead, resolve a
-        // concrete URL and hand it to the receiver's LinkPlay player:
-        // - DASH: the resolved manifest is XML with ABSOLUTE segment URLs on
-        //   the TIDAL CDN; serve it locally so the receiver can fetch it.
-        // - BTS: the resolved URL is a plain stream URL; push it directly.
         let dev = active_device_opt
             .as_ref()
             .expect("is_remote implies active device");
@@ -487,7 +502,116 @@ pub async fn play_tidal_track(
             .find(|a| !a.contains(':'))
             .unwrap_or(&dev.host)
             .clone();
+        // The push-URL fallback exists only for receivers whose LinkPlay
+        // httpapi answered the selection probe. Anything else (Samsung
+        // HW-Q990H: no httpapi on 443, HexPandaa report) never gets an
+        // httpapi attempt.
+        let is_linkplay_capable = state
+            .tidal_connect
+            .linkplay_capable
+            .read()
+            .await
+            .contains(&dev.id);
 
+        // Stop local GStreamer audio so user's headphones don't play
+        // simultaneously (needed for BOTH transports, before either starts).
+        {
+            let player = state.audio_player.clone();
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(11),
+                tokio::task::spawn_blocking(move || player.stop()),
+            )
+            .await
+            {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => log::warn!("[play_tidal_track] local audio stop failed: {}", e),
+                // stop() bounds itself at 10 s; 11 s here covers only its send
+                // overhead and means the worker never scheduled the reply.
+                Err(_) => log::error!(
+                    "[play_tidal_track] local audio worker never answered stop within 11s (wedged worker)"
+                ),
+            }
+        }
+
+        // === Primary transport: standard TIDAL Connect cloud queue ===
+        // (Tideway #443/#444 parity): create the queue on
+        // connectqueue.tidal.com and hand it to the receiver with
+        // loadCloudQueue. Works on ANY `_tidalconnect._tcp` receiver, resumes
+        // at the wall position via the native ms `position`, and lets the
+        // receiver advance its own queue gaplessly - no local manifest
+        // server, no httpapi, no LinkPlay settle window.
+        match load_cloud_cast(
+            state.inner(),
+            &app,
+            track_id,
+            queue_track_ids.as_ref(),
+            queue_repeat.as_deref(),
+            queue_shuffled.unwrap_or(false),
+            start_position_secs,
+        )
+        .await
+        {
+            Ok(()) => {
+                log::info!(
+                    "[play_tidal_track] Cast track {} to {} via loadCloudQueue (receiver pulls from TIDAL CDN; no local manifest server)",
+                    track_id,
+                    target_host
+                );
+                // Paused handoff: same handshake semantics as the push path,
+                // but confirmed from the receiver's WS player state instead of
+                // the LinkPlay poller. The renderer pauses through its normal
+                // path so reporters and MPRIS stay in sync.
+                if start_paused.unwrap_or(false) {
+                    let tc = state.tidal_connect.clone();
+                    let app_for_pause = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        use tauri::Emitter;
+                        for _ in 0..24 {
+                            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                            let confirmed = tc
+                                .client
+                                .receiver_state()
+                                .await
+                                .map(|rs| rs.player_state == "PLAYING")
+                                .unwrap_or(false);
+                            if confirmed {
+                                log::info!(
+                                    "[play_tidal_track] paused handoff: receiver playing; handing pause to the renderer"
+                                );
+                                let _ = app_for_pause.emit("tidal-connect:cast-play-confirmed", true);
+                                return;
+                            }
+                        }
+                        log::warn!(
+                            "[play_tidal_track] paused handoff: receiver never confirmed play within 6s; leaving it playing"
+                        );
+                        let _ = app_for_pause.emit("tidal-connect:cast-play-confirmed", false);
+                    });
+                }
+                return Ok(stream_info);
+            }
+            Err(e) if !is_linkplay_capable => {
+                return Err(SoneError::Audio(format!(
+                    "TIDAL Connect cloud queue failed on {}: {}. This receiver did not answer the LinkPlay httpapi probe, so no push-URL fallback is available.",
+                    target_host, e
+                )));
+            }
+            Err(e) => {
+                log::warn!(
+                    "[play_tidal_track] cloud-queue cast failed ({}); falling back to the LinkPlay push-URL transport",
+                    e
+                );
+            }
+        }
+
+        // === Fallback transport: LinkPlay push-URL ===
+        // The receiver's loadLocalQueue route crashes its process on any
+        // payload (findings/tidal_connect_protocol_spec.md section 6), so
+        // never build that envelope again. Instead, resolve a concrete URL
+        // and hand it to the receiver's LinkPlay player:
+        // - DASH: the resolved manifest is XML with ABSOLUTE segment URLs on
+        //   the TIDAL CDN; serve it locally so the receiver can fetch it.
+        // - BTS: the resolved URL is a plain stream URL; push it directly.
         let mut cast_manifest: Option<String> = None;
         // Mid-song handoff state, committed into `CastStatus` after the push
         // (0.0 when the cast starts at the top, i.e. every normal play).
@@ -616,25 +740,6 @@ pub async fn play_tidal_track(
             }
             stream_info.url.clone()
         };
-
-        // Stop local GStreamer audio so user's headphones don't play simultaneously
-        {
-            let player = state.audio_player.clone();
-            match tokio::time::timeout(
-                std::time::Duration::from_secs(11),
-                tokio::task::spawn_blocking(move || player.stop()),
-            )
-            .await
-            {
-                Ok(Ok(_)) => {}
-                Ok(Err(e)) => log::warn!("[play_tidal_track] local audio stop failed: {}", e),
-                // stop() bounds itself at 10 s; 11 s here covers only its send
-                // overhead and means the worker never scheduled the reply.
-                Err(_) => log::error!(
-                    "[play_tidal_track] local audio worker never answered stop within 11s (wedged worker)"
-                ),
-            }
-        }
 
         // A98 fresh-stop rule: a push into a PLAYING engine supersedes
         // cleanly, but a push into an engine that just left the play state
@@ -863,6 +968,150 @@ pub async fn play_tidal_track(
     Ok(stream_info)
 }
 
+/// Build and send the cloud-queue cast (Tideway #443/#444 parity).
+///
+/// Creates the queue on `connectqueue.tidal.com` (batched to 100-item calls
+/// by `cloud_queue.rs`), then hands it to the receiver with `loadCloudQueue`
+/// over the WSS session. The receiver fetches audio from TIDAL's CDN itself
+/// and advances its own queue. `position_ms` carries a mid-song handoff (the
+/// native ms resume the LinkPlay push-URL path could only approximate with a
+/// trimmed manifest). Tokens ride ONLY inside the encrypted WSS payload.
+async fn load_cloud_cast(
+    state: &AppState,
+    app: &tauri::AppHandle,
+    track_id: u64,
+    upcoming_track_ids: Option<&Vec<u64>>,
+    queue_repeat: Option<&str>,
+    queue_shuffled: bool,
+    start_position_secs: Option<f64>,
+) -> Result<(), String> {
+    // One lock pass for the HTTP cell + tokens; the queue HTTP calls run
+    // WITHOUT holding the TIDAL client lock so normal API traffic keeps
+    // flowing while the (potentially multi-batch) queue upload runs.
+    let (http, tokens, locale) = {
+        let client = state.tidal_client.lock().await;
+        let http = client
+            .raw_client()
+            .map_err(|e| format!("proxy blocked: {}", e.cause))?;
+        let locale = client.country_code.clone();
+        (http, client.tokens.clone(), locale)
+    };
+    let tokens = tokens.ok_or("not logged in to TIDAL (cloud queue needs an active session)")?;
+
+    let mut track_ids = Vec::with_capacity(1 + upcoming_track_ids.map(|v| v.len()).unwrap_or(0));
+    track_ids.push(track_id);
+    track_ids.extend(upcoming_track_ids.map(|v| v.as_slice()).unwrap_or(&[]).iter().copied());
+
+    // Metadata for the CURRENT item only (the receiver fetches the rest
+    // itself from the cloud queue).
+    let current_track = {
+        let mut client = state.tidal_client.lock().await;
+        match client.get_track(track_id).await {
+            Ok(v) => v,
+            Err(e) => return Err(format!("track metadata fetch failed: {}", e)),
+        }
+    };
+
+    let quality = state
+        .load_settings()
+        .map(|s| s.max_quality)
+        .unwrap_or_else(|| "HI_RES_LOSSLESS".to_string());
+    let spec = crate::tidal_connect::cloud_queue::QueueSpec {
+        track_ids,
+        start_index: 0,
+        position_ms: (start_position_secs.unwrap_or(0.0).max(0.0) * 1000.0) as u64,
+        repeat_mode: queue_repeat.unwrap_or("off").to_string(),
+        shuffled: queue_shuffled,
+        quality,
+    };
+
+    let load = {
+        let access = tokens.access_token.clone();
+        let refresh = tokens.refresh_token.clone();
+        match crate::tidal_connect::cloud_queue::create_playback_queue(
+            &http, &access, &refresh, &locale, &spec, &current_track,
+        )
+        .await
+        {
+            Ok(load) => load,
+            Err(crate::tidal_connect::cloud_queue::CloudQueueError::Unauthorized) => {
+                // Refresh once and retry: the auto-refresh-on-401 path may
+                // not have run for this token yet.
+                log::info!("[cloud-queue] 401 from connectqueue; refreshing tokens and retrying once");
+                let refreshed = {
+                    let mut client = state.tidal_client.lock().await;
+                    client.refresh_token().await.map_err(|e| format!("token refresh failed: {}", e))?;
+                    client.tokens.clone().ok_or("tokens vanished after refresh")?
+                };
+                crate::tidal_connect::cloud_queue::create_playback_queue(
+                    &http,
+                    &refreshed.access_token,
+                    &refreshed.refresh_token,
+                    &locale,
+                    &spec,
+                    &current_track,
+                )
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+
+    // Session may have idle-closed since the play path reconnected it.
+    if !state.tidal_connect.client.is_connected().await {
+        let dev = state
+            .tidal_connect
+            .active_device
+            .read()
+            .await
+            .clone()
+            .ok_or("no active device for cloud queue")?;
+        let target_host = dev
+            .addresses
+            .iter()
+            .find(|a| !a.contains(':'))
+            .unwrap_or(&dev.host)
+            .clone();
+        let session_credential = {
+            let client = state.tidal_client.lock().await;
+            client.tokens.as_ref().and_then(|t| t.user_id).map(|id| id.to_string())
+        };
+        state
+            .tidal_connect
+            .client
+            .connect(&dev.id, &target_host, dev.port, Some(app.clone()), session_credential)
+            .await?;
+    }
+
+    state
+        .tidal_connect
+        .client
+        .load_cloud_queue(load.payload().clone())
+        .await?;
+
+    // Apply shuffle via the receiver command (queueInfo.shuffled stays false,
+    // matching the desktop client's create; the receiver then shuffles its
+    // own walk order).
+    if queue_shuffled {
+        let _ = state.tidal_connect.client.set_shuffle(true).await;
+    }
+
+    *state.tidal_connect.cloud_queue.write().await = Some(crate::tidal_connect::CloudCastState {
+        queue_id: load.queue_id,
+        item_ids: load.item_ids,
+        track_ids: load.track_ids,
+        repeat_mode: spec.repeat_mode.clone(),
+        shuffled: queue_shuffled,
+    });
+    state.tidal_connect.client.set_cast_active(true);
+    // The push-URL poller keys on cast_host, which stays None for cloud
+    // casts - spawning it here is a no-op and keeps both transports on the
+    // same bookkeeping (and re-arms it for a later fallback cast).
+    crate::tidal_connect::ensure_cast_poller(app.clone(), &state.tidal_connect).await;
+    Ok(())
+}
+
 /// `Artist - Title` from a TIDAL track payload, used verbatim in the served
 /// manifest path. The receiver names the push after the URL it was handed,
 /// and this firmware ignores every metadata write channel
@@ -1018,13 +1267,18 @@ pub async fn resume_track(app: tauri::AppHandle, state: State<'_, AppState>) -> 
         let cast_host = state.tidal_connect.cast_host.read().await.clone();
         if let Some(host) = cast_host {
             let _ = state.tidal_connect.linkplay.resume(&host).await;
+        } else if state.tidal_connect.cloud_queue.read().await.is_some() {
+            // Cloud-queue cast: the receiver owns the queue; resume its own
+            // playback over the session. Replaying last_track_id here would
+            // create a NEW cloud queue starting at 0.
+            let _ = state.tidal_connect.client.play().await;
         } else if let Some(track_id) = state.load_settings().and_then(|s| s.last_track_id) {
             // Watchdog: a stalled push path (2026-10-22 wedges) must release
             // the command instead of hanging the transport gate; the camera
             // rolls back to a stopped UI and the retry is a fresh command.
             match tokio::time::timeout(
                 std::time::Duration::from_secs(25),
-                play_tidal_track(app, state.clone(), track_id, true, None, None, None, None, None),
+                play_tidal_track(app, state.clone(), track_id, true, None, None, None, None, None, None, None),
             )
             .await
             {
@@ -1084,6 +1338,15 @@ pub(crate) async fn stop_playback(state: &AppState) -> Result<(), SoneError> {
             }
             *state.tidal_connect.cast_host.write().await = None;
             *state.tidal_connect.cast_status.write().await = None;
+        } else if state.tidal_connect.cloud_queue.read().await.is_some() {
+            // Cloud-queue cast: the receiver owns playback. Flag the stop
+            // BEFORE dispatching so end-of-queue detection never mistakes it
+            // for a natural end, then tear the bookkeeping down.
+            state.tidal_connect.client.set_stop_requested().await;
+            let _ = state.tidal_connect.client.stop().await;
+            state.tidal_connect.client.clear_media().await;
+            *state.tidal_connect.cloud_queue.write().await = None;
+            state.tidal_connect.client.set_cast_active(false);
         } else {
             let _ = state.tidal_connect.client.stop().await;
         }
@@ -1115,80 +1378,132 @@ pub async fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), So
     let active_opt = state.tidal_connect.active_device.read().await.clone();
     if let Some(dev) = active_opt {
         crate::tidal_connect::touch_cast_activity(&state.tidal_connect).await;
-        // Preferred channel: LinkPlay httpapi (device DAC). The TIDAL
-        // Connect WS setVolume command acks with resultCode 0 but does not
-        // move the hardware volume on A98 firmware, so it is only a
-        // fallback for when httpapi is unreachable. While a push-URL cast
-        // is live, cast_host carries the confirmed host; otherwise fall
-        // back to the selected device's IPv4 address.
-        let host = state
-            .tidal_connect
-            .cast_host
-            .read()
-            .await
-            .clone()
-            .or_else(|| {
-                dev.addresses
-                    .iter()
-                    .find(|a| !a.contains(':'))
-                    .cloned()
-            });
-        if let Some(host) = host {
-            //
-            // Test-harness cap: SONE_MAX_VOLUME=<0-100> clamps pushes to the
-            // receiver so automated runs cannot blast the speakers. Normal
-            // installs never inherit the env var.
+        let cloud_cast = state.tidal_connect.cloud_queue.read().await.is_some();
+        // Test-harness cap: SONE_MAX_VOLUME=<0-100> clamps receiver volume on
+        // every transport so automated runs cannot blast the speakers.
+        // Normal installs never inherit the env var.
+        let clamped_level = {
             let mut target = level as f64;
             if let Some(cap) = std::env::var("SONE_MAX_VOLUME")
                 .ok()
                 .and_then(|v| v.parse::<f64>().ok())
                 .map(|c| c.clamp(0.0, 100.0))
             {
-                let clamped = target.min(cap / 100.0);
-                if clamped < target {
-                    log::debug!("[set_volume] capping receiver volume {:.2} -> {:.2} (SONE_MAX_VOLUME)", target, clamped);
-                    target = clamped;
+                let capped = target.min(cap / 100.0);
+                if capped < target {
+                    log::debug!("[set_volume] capping receiver volume {:.2} -> {:.2} (SONE_MAX_VOLUME)", target, capped);
+                    target = capped;
                 }
+            }
+            target
+        };
+        if cloud_cast {
+            // Cloud-queue cast: the receiver's tisoc app owns playback, so the
+            // session's setVolume is the control channel (the httpapi register
+            // is not consulted at all - and a non-LinkPlay receiver like the
+            // Samsung HW-Q990H has no httpapi to consult).
+            if !state.tidal_connect.client.is_connected().await {
+                let target_host = dev
+                    .addresses
+                    .iter()
+                    .find(|a| !a.contains(':'))
+                    .unwrap_or(&dev.host)
+                    .clone();
+                let session_credential = state
+                    .tidal_client
+                    .lock()
+                    .await
+                    .tokens
+                    .as_ref()
+                    .and_then(|t| t.user_id)
+                    .map(|id| id.to_string());
+                let _ = state
+                    .tidal_connect
+                    .client
+                    .connect(&dev.id, &target_host, dev.port, None, session_credential)
+                    .await;
             }
             match state
                 .tidal_connect
-                .linkplay
-                .set_volume(&host, target * 100.0)
+                .client
+                .set_volume(clamped_level)
                 .await
             {
                 Ok(()) => log::info!(
-                    "[set_volume] receiver push level={:.3} target={:.3} -> {} via {}",
+                    "[set_volume] cloud-cast WS level={:.3} (clamped {:.3})",
                     level,
-                    target,
-                    (target * 100.0).round() as i64,
-                    host
+                    clamped_level
                 ),
-                Err(e) => {
-                    // httpapi unreachable: fall back to the WS command for
-                    // non-LinkPlay receivers (A98 acks but applies nothing).
-                    log::warn!(
-                        "[set_volume] LinkPlay volume push to {} failed: {}; trying WS setVolume",
-                        host,
-                        e
-                    );
-                    if !state.tidal_connect.client.is_connected().await {
-                        let target_host = dev
-                            .addresses
-                            .iter()
-                            .find(|a| !a.contains(':'))
-                            .unwrap_or(&dev.host)
-                            .clone();
+                Err(e) => log::warn!("[set_volume] cloud-cast WS setVolume failed: {}", e),
+            }
+        } else {
+            // Preferred channel: LinkPlay httpapi (device DAC). The TIDAL
+            // Connect WS setVolume command acks with resultCode 0 but does not
+            // move the hardware volume on A98 firmware, so it is only a
+            // fallback for when httpapi is unreachable. While a push-URL cast
+            // is live, cast_host carries the confirmed host; otherwise fall
+            // back to the selected device's IPv4 address.
+            let host = state
+                .tidal_connect
+                .cast_host
+                .read()
+                .await
+                .clone()
+                .or_else(|| {
+                    dev.addresses
+                        .iter()
+                        .find(|a| !a.contains(':'))
+                        .cloned()
+                });
+            if let Some(host) = host {
+                match state
+                    .tidal_connect
+                    .linkplay
+                    .set_volume(&host, clamped_level * 100.0)
+                    .await
+                {
+                    Ok(()) => log::info!(
+                        "[set_volume] receiver push level={:.3} target={:.3} -> {} via {}",
+                        level,
+                        clamped_level,
+                        (clamped_level * 100.0).round() as i64,
+                        host
+                    ),
+                    Err(e) => {
+                        // httpapi unreachable: fall back to the WS command for
+                        // non-LinkPlay receivers (A98 acks but applies nothing).
+                        log::warn!(
+                            "[set_volume] LinkPlay volume push to {} failed: {}; trying WS setVolume",
+                            host,
+                            e
+                        );
+                        if !state.tidal_connect.client.is_connected().await {
+                            let target_host = dev
+                                .addresses
+                                .iter()
+                                .find(|a| !a.contains(':'))
+                                .unwrap_or(&dev.host)
+                                .clone();
+                            let session_credential = state
+                                .tidal_client
+                                .lock()
+                                .await
+                                .tokens
+                                .as_ref()
+                                .and_then(|t| t.user_id)
+                                .map(|id| id.to_string());
+                            let _ = state
+                                .tidal_connect
+                                .client
+                                .connect(&dev.id, &target_host, dev.port, None, session_credential)
+                                .await;
+                        }
                         let _ = state
                             .tidal_connect
                             .client
-                            .connect(&dev.id, &target_host, dev.port, None)
+                            .set_volume(clamped_level)
                             .await;
                     }
-                    let _ = state
-                        .tidal_connect
-                        .client
-                        .set_volume(level as f64)
-                        .await;
                 }
             }
         }
@@ -1477,7 +1792,14 @@ pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Resul
                 Err(e) => log::warn!("[seek_track] cast seek failed: {}", e),
             }
         } else {
-            let _ = state.tidal_connect.client.seek(position_secs as f64).await;
+            // Cloud-queue cast (or session-only device): native ms seek over
+            // the session - the receiver's decoder seeks itself, no manifest
+            // trim and no re-push needed.
+            let _ = state
+                .tidal_connect
+                .client
+                .seek((position_secs.max(0.0) * 1000.0) as u64)
+                .await;
         }
         #[cfg(target_os = "linux")]
         state.mpris.send(crate::mpris::MprisCommand::Seeked {

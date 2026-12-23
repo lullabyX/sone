@@ -51,46 +51,98 @@ pub async fn tidal_connect_select_device(
                 .find(|a| !a.contains(':')) // Prefer IPv4
                 .unwrap_or(&dev.host);
 
+            // Desktop-client session credential: the user's TIDAL user id as
+            // a decimal string (Tideway #443). Read before connect so the
+            // handshake carries it.
+            let session_credential = state
+                .tidal_client
+                .lock()
+                .await
+                .tokens
+                .as_ref()
+                .and_then(|t| t.user_id)
+                .map(|id| id.to_string());
+
             state
                 .tidal_connect
                 .client
-                .connect(&dev.id, target_host, dev.port, Some(app.clone()))
+                .connect(
+                    &dev.id,
+                    target_host,
+                    dev.port,
+                    Some(app.clone()),
+                    session_credential,
+                )
                 .await?;
 
             let _ = state.audio_player.stop();
 
-            // Receiver-state adoption probe (juanluisbaptiste report,
-            // 2026-11-25): selecting a receiver that is already playing its
-            // own content used to look idle to Sone. The LinkPlay path cannot
-            // adopt the receiver's own queue into a cast (its source may not
-            // even be TIDAL), but Sone must not pretend the receiver is
-            // idle: probe once and surface the now-playing state. Best
-            // effort: non-LinkPlay receivers (no httpapi on 443, e.g. the
-            // Samsung HW-Q990H report) fail the probe silently and selection
-            // proceeds unaffected.
-            if let Ok(body) = state
-                .tidal_connect
-                .linkplay
-                .raw(target_host, "getPlayerStatus")
-                .await
-            {
-                if let Ok(raw) = serde_json::from_str::<PlayerStatusRaw>(&body) {
-                    if raw.status == "play" || raw.status == "pause" {
+            // Receiver-state adoption (juanluisbaptiste report, 2026-11-25):
+            // selecting a receiver that is already playing its own content
+            // used to look idle to Sone. Preferred source is the WS session's
+            // receiver notifications (works on ANY TIDAL Connect receiver);
+            // if the session reports nothing within a short window, fall
+            // back to the LinkPlay getPlayerStatus probe (LinkPlay devices
+            // only) - a non-LinkPlay receiver that reports nothing simply
+            // proceeds as idle.
+            let mut adopted = false;
+            for _ in 0..8 {
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                if let Some(rs) = state.tidal_connect.client.receiver_state().await {
+                    let playing = matches!(rs.player_state.as_str(), "PLAYING" | "PAUSED");
+                    if playing && rs.media_id.is_some() {
                         let payload = ReceiverNowPlaying {
-                            status: raw.status,
-                            title: raw.title,
-                            artist: raw.artist,
-                            album: raw.album,
-                            // `curpos` may be microsecond-scaled and frozen
-                            // after a receiver seek (A98 firmware quirk);
-                            // clamp into the track so a bogus reading cannot
-                            // display as past-the-end.
-                            position_secs: (raw.curpos as f64 / 1000.0)
-                                .clamp(0.0, raw.totlen as f64 / 1000.0),
-                            duration_secs: raw.totlen as f64 / 1000.0,
+                            status: if rs.player_state == "PLAYING" { "play" } else { "pause" }.to_string(),
+                            title: rs.media_title.clone(),
+                            artist: rs.media_artists.join(", "),
+                            album: rs.media_album.clone(),
+                            position_secs: (rs.position_ms / 1000.0)
+                                .clamp(0.0, (rs.duration_ms / 1000.0).max(rs.position_ms / 1000.0)),
+                            duration_secs: rs.duration_ms / 1000.0,
                         };
                         use tauri::Emitter;
                         let _ = app.emit("tidal-connect:receiver-now-playing", &payload);
+                        adopted = true;
+                        break;
+                    }
+                }
+            }
+            if !adopted {
+                // LinkPlay fallback probe. Success also marks the device
+                // LinkPlay-capable: everything httpapi-shaped (push-URL
+                // fallback, volume pushes, status polls) is gated on this,
+                // so a Samsung-class receiver (no httpapi on 443) never gets
+                // an httpapi attempt (HexPandaa report, 2026-12-03).
+                if let Ok(body) = state
+                    .tidal_connect
+                    .linkplay
+                    .raw(target_host, "getPlayerStatus")
+                    .await
+                {
+                    state
+                        .tidal_connect
+                        .linkplay_capable
+                        .write()
+                        .await
+                        .insert(dev.id.clone());
+                    if let Ok(raw) = serde_json::from_str::<PlayerStatusRaw>(&body) {
+                        if raw.status == "play" || raw.status == "pause" {
+                            let payload = ReceiverNowPlaying {
+                                status: raw.status,
+                                title: raw.title,
+                                artist: raw.artist,
+                                album: raw.album,
+                                // `curpos` may be microsecond-scaled and frozen
+                                // after a receiver seek (A98 firmware quirk);
+                                // clamp into the track so a bogus reading cannot
+                                // display as past-the-end.
+                                position_secs: (raw.curpos as f64 / 1000.0)
+                                    .clamp(0.0, raw.totlen as f64 / 1000.0),
+                                duration_secs: raw.totlen as f64 / 1000.0,
+                            };
+                            use tauri::Emitter;
+                            let _ = app.emit("tidal-connect:receiver-now-playing", &payload);
+                        }
                     }
                 }
             }
@@ -160,15 +212,29 @@ pub async fn tidal_connect_send_command(
                     .iter()
                     .find(|a| !a.contains(':'))
                     .unwrap_or(&dev.host);
-                let _ = state.tidal_connect.client.connect(&dev.id, target_host, dev.port, None).await;
+                let session_credential = state
+                    .tidal_client
+                    .lock()
+                    .await
+                    .tokens
+                    .as_ref()
+                    .and_then(|t| t.user_id)
+                    .map(|id| id.to_string());
+                let _ = state
+                    .tidal_connect
+                    .client
+                    .connect(&dev.id, target_host, dev.port, None, session_credential)
+                    .await;
             }
             match command {
                 PlaybackCommand::Play => state.tidal_connect.client.play().await,
                 PlaybackCommand::Pause => state.tidal_connect.client.pause().await,
                 PlaybackCommand::Stop => state.tidal_connect.client.stop().await,
-                PlaybackCommand::Next | PlaybackCommand::Previous => Ok(()),
+                PlaybackCommand::Next => state.tidal_connect.client.next_track().await,
+                PlaybackCommand::Previous => state.tidal_connect.client.previous_track().await,
                 PlaybackCommand::Seek { position_ms } => {
-                    state.tidal_connect.client.seek(position_ms as f64 / 1000.0).await
+                    // Native ms seek over the session.
+                    state.tidal_connect.client.seek(position_ms).await
                 }
                 PlaybackCommand::SetVolume { volume } => {
                     state.tidal_connect.client.set_volume(volume).await
