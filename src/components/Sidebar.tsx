@@ -497,19 +497,19 @@ export default function Sidebar() {
         >
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className={`flex items-center gap-3 px-2.5 py-2 text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 group ${
+            className={`flex items-center gap-3 min-w-0 px-2.5 py-2 text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 group ${
               isCollapsed ? "justify-center w-full px-0" : ""
             }`}
           >
-            <Library size={20} />
+            <Library size={20} className="shrink-0" />
             {!isCollapsed && (
-              <span className="font-semibold text-sm">
+              <span className="font-semibold text-sm truncate">
                 {t("library.title")}
               </span>
             )}
           </button>
           {!isCollapsed && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <SortDropdown
                 libraryType={activeFilter}
                 currentSort={
@@ -534,7 +534,7 @@ export default function Sidebar() {
               />
               <button
                 onClick={() => navigateToLibraryViewAll(activeFilter)}
-                className="text-xs text-th-text-muted hover:text-th-text-primary transition-colors px-2.5"
+                className="text-xs text-th-text-muted hover:text-th-text-primary transition-colors px-2.5 whitespace-nowrap"
               >
                 {t("library.showAll")}
               </button>
@@ -550,7 +550,7 @@ export default function Sidebar() {
                 <button
                   key={tab}
                   onClick={() => setActiveFilter(tab)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                  className={`flex-auto px-1 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
                     activeFilter === tab
                       ? "bg-th-accent/15 text-th-accent"
                       : "bg-th-hl-med hover:bg-th-inset text-th-text-secondary"
