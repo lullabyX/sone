@@ -16,6 +16,7 @@ import {
   getTrackArtistDisplay,
   formatStreamQuality,
   trackCoverId,
+  UNKNOWN_ARTIST,
 } from "../utils/itemHelpers";
 import { getTidalImageUrl } from "../types";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
@@ -72,7 +73,7 @@ export function useOverlayBridge() {
     const trackState = track
       ? {
           title: track.title ?? "",
-          artist: getTrackArtistDisplay(track),
+          artist: getTrackArtistDisplay(track, UNKNOWN_ARTIST),
           album: track.album?.title ?? null,
           coverUrl: getTidalImageUrl(trackCoverId(track), 640),
           isPlaying: playing,

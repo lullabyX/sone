@@ -1,10 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
+import i18n from "../i18n";
 import type { DirectHitItem } from "../types";
 import {
   buildTrackFromHit,
   buildVideoTrackFromHit,
   getTrackArtistDisplay,
   getTrackPrimaryArtist,
+  getTrackArtistDiscordDisplay,
+  folderSubtitle,
+  playlistCountLabel,
   getAudioQualityBadge,
   getMediaQualityBadge,
   formatTotalDuration,
@@ -601,5 +605,35 @@ describe("getTaskUrl", () => {
         actions: [{ url: "tidal://pick-artists" }],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("count labels", () => {
+  it("counts tracks and videos", () => {
+    expect(playlistCountLabel(1)).toBe("1 Track");
+    expect(playlistCountLabel(1200, 1)).toBe("1 Video · 1200 Tracks");
+    expect(playlistCountLabel(0, 2)).toBe("2 Videos");
+    expect(playlistCountLabel()).toBe("0 Tracks");
+  });
+
+  it("counts the playlists in a folder", () => {
+    expect(folderSubtitle(null)).toBe("Folder");
+    expect(folderSubtitle(1)).toBe("1 playlist");
+    expect(folderSubtitle(-1)).toBe("0 playlists");
+  });
+});
+
+describe("a missing artist in another language", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+    i18n.removeResourceBundle("de", "common");
+  });
+
+  it("is translated on screen but not in scrobbles, Discord and MPRIS", async () => {
+    i18n.addResourceBundle("de", "common", { unknownArtist: "Unbekannt" });
+    await i18n.changeLanguage("de");
+    expect(getTrackArtistDisplay({})).toBe("Unbekannt");
+    expect(getTrackPrimaryArtist({})).toBe("Unknown Artist");
+    expect(getTrackArtistDiscordDisplay({})).toBe("Unknown Artist");
   });
 });

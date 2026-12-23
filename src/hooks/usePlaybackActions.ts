@@ -88,6 +88,7 @@ import { preloadImage } from "../components/TidalImage";
 import {
   getTrackArtistDisplay,
   getTrackPrimaryArtist,
+  UNKNOWN_ARTIST,
 } from "../utils/itemHelpers";
 
 type PlayResult =
@@ -128,7 +129,7 @@ function buildTrackStartedPayload(
   source: PlaybackSource | null,
 ) {
   return {
-    artist: getTrackArtistDisplay(track),
+    artist: getTrackArtistDisplay(track, UNKNOWN_ARTIST),
     artistPrimary: getTrackPrimaryArtist(track),
     title: track.title,
     album: track.album?.title || null,

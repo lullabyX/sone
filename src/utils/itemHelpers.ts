@@ -1,3 +1,5 @@
+import type { ParseKeys } from "i18next";
+import i18n from "../i18n";
 import {
   getTidalImageUrl,
   getTidalArtistImageUrl,
@@ -142,13 +144,18 @@ export function getItemTitle(item: any): string {
   return "";
 }
 
-export function playlistCountLabel(numberOfTracks?: number, numberOfVideos?: number): string {
+export function playlistCountLabel(
+  numberOfTracks?: number,
+  numberOfVideos?: number,
+): string {
   const t = numberOfTracks ?? 0;
   const v = numberOfVideos ?? 0;
   const parts: string[] = [];
-  if (v > 0) parts.push(`${v} Video${v === 1 ? "" : "s"}`);
-  if (t > 0) parts.push(`${t} Track${t === 1 ? "" : "s"}`);
-  if (parts.length === 0) parts.push("0 Tracks");
+  if (v > 0) parts.push(i18n.t("common:playlistCount.videos", { count: v }));
+  if (t > 0 || v <= 0)
+    parts.push(
+      i18n.t("common:playlistCount.tracks", { count: Math.max(0, t) }),
+    );
   return parts.join(" · ");
 }
 
@@ -167,11 +174,11 @@ export function getItemSubtitle(item: any, userId?: number): string {
   if (item.creator) {
     const creatorLabel =
       userId != null && item.creator.id === userId
-        ? "By You"
+        ? i18n.t("common:byYou")
         : item.creator.name
-          ? `By ${item.creator.name}`
+          ? i18n.t("common:byName", { name: item.creator.name })
           : item.creator.id === 0
-            ? "By TIDAL"
+            ? i18n.t("common:byName", { name: "TIDAL" })
             : undefined;
     const trackCount =
       item.numberOfTracks != null || item.numberOfVideos != null
@@ -184,10 +191,10 @@ export function getItemSubtitle(item: any, userId?: number): string {
   return "";
 }
 
-const RELEASE_TYPE_LABELS: Record<string, string> = {
-  ALBUM: "Album",
-  EP: "EP",
-  SINGLE: "Single",
+const RELEASE_TYPE_KEYS: Record<string, ParseKeys> = {
+  ALBUM: "media.album",
+  EP: "media.ep",
+  SINGLE: "media.single",
 };
 
 /** Album card subtitle on an artist's pages: "2026 · Album", or
@@ -202,8 +209,8 @@ export function getArtistAlbumSubtitle(
   if (artists.length > 0 && !artists.some((a) => a.id === artistId)) {
     return `${artists.map((a) => a.name).join(", ")} · ${year}`;
   }
-  const label = RELEASE_TYPE_LABELS[item.type];
-  return label ? `${year} · ${label}` : year;
+  const key = RELEASE_TYPE_KEYS[item.type];
+  return key ? `${year} · ${i18n.t(key)}` : year;
 }
 
 export function getItemId(item: any): string {
@@ -467,16 +474,20 @@ export function buildVideoTrackFromHit(hit: DirectHitItem): Track {
   };
 }
 
+/** What scrobbles, MPRIS, the OBS overlay and MCP get for a missing artist. */
+export const UNKNOWN_ARTIST = "Unknown Artist";
+
 /** Return comma-separated artist names for a track (plain text, no links).
  *  artists[] wins over the singular `artist`, which is often just a backfilled
  *  copy of artists[0] and would collapse a collaboration to one name.
- *  Pass `fallback: ""` where an absent artist should render nothing. */
+ *  Pass `fallback: ""` where an absent artist should render nothing, and
+ *  `UNKNOWN_ARTIST` where the name leaves the app. */
 export function getTrackArtistDisplay(
   track: {
     artist?: { name?: string };
     artists?: { name: string }[];
   },
-  fallback = "Unknown Artist",
+  fallback = i18n.t("common:unknownArtist"),
 ): string {
   if (track.artists && track.artists.length > 0) {
     return track.artists.map((a) => a.name).join(", ");
@@ -497,7 +508,7 @@ export function getTrackPrimaryArtist(track: {
     const main = track.artists.find((a) => typeOf(a) === "MAIN");
     return main?.name ?? track.artists[0].name;
   }
-  return track.artist?.name || "Unknown Artist";
+  return track.artist?.name || UNKNOWN_ARTIST;
 }
 
 /** Format artists with "ft." notation for Discord Rich Presence. */
@@ -506,7 +517,7 @@ export function getTrackArtistDiscordDisplay(track: {
   artists?: { name: string; artistType?: string }[];
 }): string {
   if (!track.artists || track.artists.length === 0) {
-    return track.artist?.name || "Unknown Artist";
+    return track.artist?.name || UNKNOWN_ARTIST;
   }
   if (track.artists.length === 1) {
     return track.artists[0].name;
@@ -564,9 +575,8 @@ export function getShareUrl(item: MediaItemType): string {
 }
 
 export function folderSubtitle(count: number | undefined | null): string {
-  if (count == null) return "Folder";
-  const n = Math.max(0, count);
-  return `${n} playlist${n !== 1 ? "s" : ""}`;
+  if (count == null) return i18n.t("common:media.folder");
+  return i18n.t("common:count.playlists", { count: Math.max(0, count) });
 }
 
 export type AudioQualityTier = "max" | "hifi" | "high";
