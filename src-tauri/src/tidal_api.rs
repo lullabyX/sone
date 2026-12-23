@@ -324,6 +324,30 @@ pub struct RestoreOutcome {
     pub error: Option<SoneError>,
 }
 
+/// Entries to move together, in order, before `position_before` (or to the end).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistMoveStep {
+    pub entries: Vec<PlaylistEntryRef>,
+    #[serde(default)]
+    pub position_before: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveOutcome {
+    pub moved: usize,
+    pub error: Option<SoneError>,
+}
+
+fn playlist_items_move_body(entries: &[PlaylistEntryRef], position_before: Option<&str>) -> Value {
+    let mut body = playlist_items_removal_body(entries);
+    if let Some(id) = position_before {
+        body["meta"] = serde_json::json!({ "positionBefore": id });
+    }
+    body
+}
+
 /// The v1 API dates entries as `...+0000`; v2 wants an RFC 3339 offset.
 fn rfc3339_added_at(raw: &str) -> Option<String> {
     let s = raw.trim();
@@ -433,6 +457,7 @@ fn plan_restore(
 }
 
 const PLAYLIST_WRITE_CHUNK: usize = 50;
+const PLAYLIST_MOVE_CHUNK: usize = 20;
 const PLAYLIST_SNAPSHOT_PAGE: u32 = 100;
 
 fn chunked<T>(items: &[T], n: usize) -> std::slice::Chunks<'_, T> {
@@ -512,6 +537,11 @@ trait PlaylistItemsApi {
     async fn insert(
         &self,
         items: &[RemovedEntry],
+        position_before: Option<&str>,
+    ) -> Result<(), SoneError>;
+    async fn move_items(
+        &self,
+        entries: &[PlaylistEntryRef],
         position_before: Option<&str>,
     ) -> Result<(), SoneError>;
 }
@@ -664,6 +694,43 @@ async fn restore_entries_via<A: PlaylistItemsApi>(
     }
 }
 
+async fn move_entries_via<A: PlaylistItemsApi>(api: &A, steps: &[PlaylistMoveStep]) -> MoveOutcome {
+    let target_is_moved = steps.iter().any(|step| {
+        step.position_before
+            .as_deref()
+            .is_some_and(|before| step.entries.iter().any(|e| e.item_id == before))
+    });
+    if target_is_moved {
+        return MoveOutcome {
+            moved: 0,
+            error: Some(SoneError::Parse(
+                "move target is one of the moved entries".into(),
+            )),
+        };
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut moved = 0;
+    for step in steps {
+        let entries: Vec<PlaylistEntryRef> = step
+            .entries
+            .iter()
+            .filter(|e| seen.insert(e.item_id.clone()))
+            .cloned()
+            .collect();
+        let before = step.position_before.as_deref();
+        let (landed, error) = run_chunks(chunked(&entries, PLAYLIST_MOVE_CHUNK), |chunk| {
+            api.move_items(chunk, before)
+        })
+        .await;
+        moved += landed;
+        if error.is_some() {
+            return MoveOutcome { moved, error };
+        }
+    }
+    MoveOutcome { moved, error: None }
+}
+
 /// Takes the client lock per request, so playback isn't held up for the
 /// length of a bulk edit.
 struct PlaylistItemsClient<'a> {
@@ -707,6 +774,22 @@ impl PlaylistItemsApi for PlaylistItemsClient<'_> {
             )
             .await
     }
+
+    async fn move_items(
+        &self,
+        entries: &[PlaylistEntryRef],
+        position_before: Option<&str>,
+    ) -> Result<(), SoneError> {
+        self.client
+            .lock()
+            .await
+            .playlist_items_request(
+                reqwest::Method::PATCH,
+                self.playlist_id,
+                &playlist_items_move_body(entries, position_before),
+            )
+            .await
+    }
 }
 
 /// Removes many entries, DELETE-ing 50 at a time and stopping at the first
@@ -734,6 +817,20 @@ pub async fn restore_playlist_entries(
         playlist_id,
     };
     restore_entries_via(&api, removed).await
+}
+
+/// Moves entries step by step, PATCH-ing 20 at a time and stopping at the
+/// first failed chunk; `moved` counts only what landed.
+pub async fn move_playlist_entries(
+    client: &tokio::sync::Mutex<TidalClient>,
+    playlist_id: &str,
+    steps: &[PlaylistMoveStep],
+) -> MoveOutcome {
+    let api = PlaylistItemsClient {
+        client,
+        playlist_id,
+    };
+    move_entries_via(&api, steps).await
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -7494,9 +7591,11 @@ mod home_tab_tests {
         entries: Vec<Value>,
         fail_delete_call: Option<usize>,
         fail_insert_call: Option<usize>,
+        fail_move_call: Option<usize>,
         log: std::sync::Mutex<Vec<String>>,
         deleted: std::sync::Mutex<Vec<Vec<String>>>,
         inserted: std::sync::Mutex<Vec<(Option<String>, Vec<u64>)>>,
+        moved: std::sync::Mutex<Vec<(Option<String>, Vec<String>)>>,
     }
 
     impl StubPlaylist {
@@ -7577,6 +7676,144 @@ mod home_tab_tests {
             ));
             Ok(())
         }
+
+        async fn move_items(
+            &self,
+            entries: &[super::PlaylistEntryRef],
+            position_before: Option<&str>,
+        ) -> Result<(), SoneError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("move {}", entries.len()));
+            if self.fail_move_call == Some(self.calls("move")) {
+                return Err(rate_limited());
+            }
+            self.moved.lock().unwrap().push((
+                position_before.map(str::to_string),
+                entries.iter().map(|e| e.item_id.clone()).collect(),
+            ));
+            Ok(())
+        }
+    }
+
+    fn move_step(item_ids: &[&str], before: Option<&str>) -> super::PlaylistMoveStep {
+        super::PlaylistMoveStep {
+            entries: item_ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| entry_ref(i as u64 + 1, id, None))
+                .collect(),
+            position_before: before.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn playlist_items_move_body_targets_entry() {
+        let mut video = entry_ref(2, "b", None);
+        video.item_type = Some("video".to_string());
+        let body = super::playlist_items_move_body(&[entry_ref(1, "a", None), video], Some("x"));
+        assert_eq!(
+            body,
+            json!({
+                "data": [
+                    { "id": "1", "type": "tracks", "meta": { "itemId": "a" } },
+                    { "id": "2", "type": "videos", "meta": { "itemId": "b" } }
+                ],
+                "meta": { "positionBefore": "x" }
+            })
+        );
+    }
+
+    #[test]
+    fn playlist_items_move_body_to_end_has_no_meta() {
+        let body = super::playlist_items_move_body(&[entry_ref(1, "a", None)], None);
+        assert!(body.get("meta").is_none());
+        assert_eq!(body["data"][0]["meta"]["itemId"], "a");
+    }
+
+    #[tokio::test]
+    async fn move_splits_into_chunks_of_20_before_the_same_target() {
+        let stub = StubPlaylist::default();
+        let names: Vec<String> = (0..45).map(|i| format!("m{}", i)).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let outcome = super::move_entries_via(&stub, &[move_step(&refs, Some("t"))]).await;
+        assert_eq!(outcome.moved, 45);
+        assert!(outcome.error.is_none());
+        let moved = stub.moved.lock().unwrap().clone();
+        let sizes: Vec<usize> = moved.iter().map(|(_, ids)| ids.len()).collect();
+        assert_eq!(sizes, [20, 20, 5]);
+        assert!(moved.iter().all(|(pos, _)| pos.as_deref() == Some("t")));
+        let order: Vec<String> = moved.into_iter().flat_map(|(_, ids)| ids).collect();
+        assert_eq!(order, names);
+    }
+
+    #[tokio::test]
+    async fn move_runs_steps_in_order() {
+        let stub = StubPlaylist::default();
+        let steps = [
+            move_step(&["a1", "a2"], Some("t1")),
+            move_step(&["b1"], None),
+        ];
+        let outcome = super::move_entries_via(&stub, &steps).await;
+        assert_eq!(outcome.moved, 3);
+        assert!(outcome.error.is_none());
+        assert_eq!(
+            *stub.moved.lock().unwrap(),
+            vec![
+                (Some("t1".to_string()), ids(&["a1", "a2"])),
+                (None, ids(&["b1"])),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn move_drops_repeated_entry_ids() {
+        let stub = StubPlaylist::default();
+        let steps = [
+            move_step(&["a", "b", "a"], Some("t1")),
+            move_step(&["b", "c"], None),
+        ];
+        let outcome = super::move_entries_via(&stub, &steps).await;
+        assert_eq!(outcome.moved, 3);
+        assert_eq!(
+            *stub.moved.lock().unwrap(),
+            vec![
+                (Some("t1".to_string()), ids(&["a", "b"])),
+                (None, ids(&["c"])),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn move_refuses_target_inside_moved_set() {
+        let stub = StubPlaylist::default();
+        let steps = [
+            move_step(&["a"], Some("t")),
+            move_step(&["b", "c"], Some("c")),
+        ];
+        let outcome = super::move_entries_via(&stub, &steps).await;
+        assert_eq!(outcome.moved, 0);
+        assert!(outcome.error.is_some());
+        assert!(stub.log.lock().unwrap().is_empty(), "nothing may be sent");
+    }
+
+    #[tokio::test]
+    async fn move_stops_at_first_failed_chunk() {
+        let stub = StubPlaylist {
+            fail_move_call: Some(2),
+            ..Default::default()
+        };
+        let names: Vec<String> = (0..45).map(|i| format!("m{}", i)).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let outcome = super::move_entries_via(&stub, &[move_step(&refs, Some("t"))]).await;
+        assert_eq!(outcome.moved, 20);
+        assert!(outcome.error.is_some());
+        assert_eq!(
+            *stub.log.lock().unwrap(),
+            ["move 20", "move 20"],
+            "chunk 3 must never be sent"
+        );
     }
 
     #[test]
