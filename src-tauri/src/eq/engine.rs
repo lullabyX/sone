@@ -390,6 +390,28 @@ impl EqProcessor {
     }
 }
 
+/// Puts the equalizer into a normal-mode pipeline that is linked but not started.
+pub fn add_normal_eq(
+    pipeline: &gst::Pipeline,
+    resample: &gst::Element,
+    [norm_vol, user_vol, sink]: [&gst::Element; 3],
+    slot: Arc<EqSlot>,
+) -> Result<(), gst::glib::BoolError> {
+    if let Some(caps) = normal_eq_caps(slot.is_active()) {
+        // Not every output takes float.
+        let convert = gst::ElementFactory::make("audioconvert").build()?;
+        pipeline.add(&convert)?;
+        user_vol.unlink(sink);
+        gst::Element::link_many([user_vol, &convert, sink])?;
+        resample.unlink(norm_vol);
+        resample.link_filtered(norm_vol, &caps)?;
+    }
+    if let Some(pad) = resample.static_pad("src") {
+        attach_eq_probe(&pad, slot);
+    }
+    Ok(())
+}
+
 /// What a normal-mode pipeline built while the equalizer changes the sound is limited to.
 pub fn normal_eq_caps(active: bool) -> Option<gst::Caps> {
     active.then(|| {
@@ -1291,20 +1313,41 @@ mod tests {
     }
 
     impl Chain {
+        /// With only the probe, if there is a slot.
         fn new(slot: Option<&Arc<EqSlot>>, format: &str, rate: i32) -> Self {
+            Self::wired(format, rate, |pipeline| {
+                if let Some(slot) = slot {
+                    let resample = pipeline.by_name("resample").unwrap();
+                    attach_eq_probe(&resample.static_pad("src").unwrap(), Arc::clone(slot));
+                }
+            })
+        }
+
+        /// As SONE builds it, for a sink that takes only these formats.
+        fn built(slot: &Arc<EqSlot>, format: &str, sink_formats: &[&str]) -> Self {
+            Self::wired(format, 48_000, |pipeline| {
+                let get = |name: &str| pipeline.by_name(name).unwrap();
+                let sink = get("sink");
+                let caps = gst::Caps::builder("audio/x-raw")
+                    .field("format", gst::List::new(sink_formats))
+                    .build();
+                sink.set_property("caps", caps);
+                let volumes_and_sink = [&get("norm"), &get("user"), &sink];
+                add_normal_eq(pipeline, &get("resample"), volumes_and_sink, slot.clone()).unwrap();
+            })
+        }
+
+        fn wired(format: &str, rate: i32, wire: impl FnOnce(&gst::Pipeline)) -> Self {
             gst::init().unwrap();
             let pipeline = gst::parse::launch(
                 "appsrc name=src format=time ! audioconvert ! audioresample name=resample \
-                 ! volume ! volume ! appsink name=sink sync=false",
+                 ! volume name=norm ! volume name=user ! appsink name=sink sync=false",
             )
             .unwrap()
             .downcast::<gst::Pipeline>()
             .unwrap();
             let get = |name: &str| pipeline.by_name(name).unwrap();
-            if let Some(slot) = slot {
-                let pad = get("resample").static_pad("src").unwrap();
-                attach_eq_probe(&pad, Arc::clone(slot));
-            }
+            wire(&pipeline);
             let src = get("src").downcast::<gst_app::AppSrc>().unwrap();
             let sink = get("sink").downcast::<gst_app::AppSink>().unwrap();
             let caps_events = Arc::new(AtomicU64::new(0));
@@ -1331,6 +1374,13 @@ mod tests {
             chain.set_caps(format, rate);
             chain.pipeline.set_state(gst::State::Playing).unwrap();
             chain
+        }
+
+        /// What goes into the element.
+        fn format_at(&self, element: &str) -> String {
+            let pad = self.pipeline.by_name(element).unwrap().static_pad("sink");
+            let caps = pad.unwrap().current_caps().unwrap();
+            caps.structure(0).unwrap().get("format").unwrap()
         }
 
         fn set_caps(&self, format: &str, rate: i32) {
@@ -1514,5 +1564,53 @@ mod tests {
         assert!(normal_eq_caps(false).is_none());
         let caps = normal_eq_caps(true).unwrap();
         assert_eq!(caps.to_string(), "audio/x-raw, format=(string)F32LE");
+    }
+
+    #[test]
+    fn plays_on_a_sink_without_float() {
+        for (name, format) in [("S16LE", S16), ("S32LE", S32)] {
+            let slot = EqSlot::new();
+            slot.set(taste([6.0; 5]));
+            let mut chain = Chain::built(&slot, name, &["S16LE"]);
+            for block in blocks(format, 5) {
+                let output = chain.pass(&block);
+                assert_eq!(output.len() / 2, block.len() / format.bytes());
+                assert!(output != block);
+            }
+            assert_eq!(chain.format_at("norm"), "F32LE");
+            assert_eq!(chain.format_at("user"), "F32LE");
+            assert_eq!(chain.format_at("sink"), "S16LE");
+            assert_eq!(chain.caps_events.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[test]
+    fn a_sink_with_float_gets_float() {
+        let slot = EqSlot::new();
+        slot.set(taste([6.0; 5]));
+        let mut chain = Chain::built(&slot, "S16LE", &["S16LE", "F32LE"]);
+        for (i, block) in blocks(S16, 10).into_iter().enumerate() {
+            if i == 5 {
+                slot.set(EqTarget::default());
+            }
+            assert_eq!(chain.pass(&block).len(), 2 * block.len());
+        }
+        for element in ["norm", "user", "sink"] {
+            assert_eq!(chain.format_at(element), "F32LE");
+        }
+        assert_eq!(chain.caps_events.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn built_while_off_adds_nothing() {
+        let slot = EqSlot::new();
+        let mut chain = Chain::built(&slot, "S16LE", &["S16LE", "F32LE"]);
+        assert_eq!(chain.pipeline.children().len(), 6);
+        for block in blocks(S16, 5) {
+            assert!(chain.pass(&block) == block);
+        }
+        for element in ["norm", "user", "sink"] {
+            assert_eq!(chain.format_at(element), "S16LE");
+        }
     }
 }

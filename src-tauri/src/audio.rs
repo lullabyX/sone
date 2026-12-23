@@ -1,4 +1,4 @@
-use crate::eq::engine::{attach_eq_probe, normal_eq_caps};
+use crate::eq::engine::add_normal_eq;
 use crate::eq::hub::{Equalizer, Playing};
 use crate::error::SoneError;
 use crate::signal_path::SignalPathTracker;
@@ -3710,16 +3710,13 @@ impl AudioPlayer {
                                 ])
                                 .map_err(|e| format!("Failed to link chain: {e}"))?;
 
-                                let eq_slot = equalizer.normal_slot();
-                                if let Some(caps) = normal_eq_caps(eq_slot.is_active()) {
-                                    audioresample.unlink(&norm_vol);
-                                    audioresample
-                                        .link_filtered(&norm_vol, &caps)
-                                        .map_err(|e| format!("Failed to link EQ format: {e}"))?;
-                                }
-                                if let Some(pad) = audioresample.static_pad("src") {
-                                    attach_eq_probe(&pad, eq_slot);
-                                }
+                                add_normal_eq(
+                                    &pipe,
+                                    &audioresample,
+                                    [&norm_vol, &user_vol, &sink],
+                                    equalizer.normal_slot(),
+                                )
+                                .map_err(|e| format!("Failed to add equalizer: {e}"))?;
 
                                 // N2: connect notify::active-pad BEFORE requesting sink_0.
                                 // gstconcat fires `notify` synchronously inside
