@@ -53,9 +53,13 @@ function design({ shape, freq, gain, q }: Band, rate: number): Filter {
   };
 }
 
+/** A field being edited can hold any number. */
+const isUsable = ({ freq, gain, q }: Band) =>
+  freq > 0 && q > 0 && [freq, gain, q].every(Number.isFinite);
+
 const designAll = (bands: Band[], rate: number) =>
   bands
-    .filter((b) => b.gain !== 0 && b.freq < rate / 2)
+    .filter((b) => isUsable(b) && b.gain !== 0 && b.freq < rate / 2)
     .map((b) => design(b, rate));
 
 function sumDb(filters: Filter[], freq: number, rate: number): number {
@@ -97,7 +101,7 @@ export function curvePath(
     (_, i) => LOWEST * (HIGHEST / LOWEST) ** (i / steps),
   );
   // A narrow peak would fall between two steps.
-  for (const { freq } of bands)
+  for (const { freq } of bands.filter(isUsable))
     if (freq > LOWEST && freq < HIGHEST) freqs.push(freq);
   return `M${freqs
     .sort((a, b) => a - b)

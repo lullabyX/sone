@@ -84,6 +84,28 @@ describe("curvePath", () => {
     expect([xs[0], xs[xs.length - 1]]).toEqual([0, 251]);
   });
 
+  it.each([
+    { freq: NaN },
+    { freq: Infinity },
+    { freq: 0 },
+    { freq: -100 },
+    { q: NaN },
+    { q: Infinity },
+    { q: 0 },
+    { q: -1 },
+    { gain: NaN },
+    { gain: Infinity },
+  ])("leaves out a band with %o", (bad) => {
+    const good = peak(900, 6);
+    for (const shape of ["peak", "lowShelf", "highShelf"] as const) {
+      const bands = [{ ...peak(300, 5), shape, ...bad }, good];
+      expect(curvePath(bands, 251, 180, 15)).toBe(
+        curvePath([good], 251, 180, 15),
+      );
+      expect(responseDb(bands, 900)).toBe(responseDb([good], 900));
+    }
+  });
+
   it("draws nothing before the size is known", () => {
     expect(curvePath([peak(1000, 6)], 0, 180, 15)).toBe("");
   });

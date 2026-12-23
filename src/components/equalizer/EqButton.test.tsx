@@ -15,11 +15,13 @@ import {
 } from "../../atoms/equalizer";
 import { isPlayingAtom } from "../../atoms/playback";
 import { loadLanguage } from "../../i18n";
+import { markPlaybackLoading } from "../../lib/playbackPosition";
 import EqButton from "./EqButton";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
   cleanup();
+  markPlaybackLoading(false);
   vi.useRealTimers();
   await loadLanguage("en");
 });
@@ -104,6 +106,54 @@ describe("accent", () => {
     expect(isLit()).toBe(true);
     becomes(ON);
     act(() => vi.advanceTimersByTime(5000));
+    expect(isLit()).toBe(true);
+  });
+
+  it("stays when a paused song is skipped to one that loads slowly", () => {
+    const { becomes, store } = setup(ON, false);
+    act(() => markPlaybackLoading(true));
+    becomes(SILENT);
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(isLit()).toBe(true);
+    act(() => {
+      store.set(isPlayingAtom, true);
+      markPlaybackLoading(false);
+    });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(isLit()).toBe(true);
+  });
+
+  it("stays while a busy device is tried again", () => {
+    const { becomes, store } = setup(ON, true);
+    act(() => markPlaybackLoading(true));
+    becomes(SILENT);
+    act(() => store.set(isPlayingAtom, false));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(isLit()).toBe(true);
+  });
+
+  it("goes soon after a song failed to load", () => {
+    const { becomes } = setup(ON, false);
+    act(() => markPlaybackLoading(true));
+    becomes(SILENT);
+    act(() => vi.advanceTimersByTime(5000));
+    act(() => markPlaybackLoading(false));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(isLit()).toBe(false);
+  });
+
+  it("goes at once when the equalizer is switched off while a song loads", () => {
+    const { becomes } = setup(ON, false);
+    act(() => markPlaybackLoading(true));
+    becomes(OFF);
+    expect(isLit()).toBe(false);
+  });
+
+  it("doesn't come on before the first song is heard", () => {
+    const { store } = setup(SILENT, false);
+    act(() => markPlaybackLoading(true));
+    expect(isLit()).toBe(false);
+    act(() => store.set(eqStateAtom, ON as EqState));
     expect(isLit()).toBe(true);
   });
 

@@ -394,16 +394,53 @@ describe("other changes", () => {
 });
 
 describe("picking a version", () => {
-  it("neither waits for other changes nor holds them up", async () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
+  const startsNext = () => act(() => vi.advanceTimersByTimeAsync(20));
+
+  it("comes after the choices made before it", async () => {
     const { eq } = setup();
     act(() => {
-      void eq().setOn(DAC, false);
-      void eq().pick(DAC, "autoeq:x", false);
+      void eq().setOn(DAC, true);
+      void eq().usePreset(DAC, "own:1");
+      void eq().paste(DAC, "", "Filter 1: …");
+      void eq().pick(DAC, "autoeq:x", true);
+      void eq().endTrial();
     });
-    expect(commands()).toEqual(["eq_set_on", "eq_pick"]);
-    await sent[0].answer();
-    act(() => void eq().setOn(DAC, true));
-    expect(commands()).toEqual(["eq_set_on", "eq_pick", "eq_set_on"]);
+    expect(commands()).toEqual(["eq_set_on"]);
+    for (let i = 0; i < 3; i++) await sent[i].answer(1);
+    await startsNext();
+    expect(commands()).toEqual([
+      "eq_set_on",
+      "eq_use_preset",
+      "eq_paste",
+      "eq_pick",
+      "eq_end_trial",
+    ]);
+  });
+
+  it("doesn't hold up later changes until it is answered", async () => {
+    const { eq } = setup();
+    act(() => {
+      void eq().pick(DAC, "autoeq:x", false);
+      void eq().setOn(DAC, true);
+      void eq().pick(DAC, "autoeq:y", false);
+    });
+    // The backend takes a pick on another thread, so it gets a head start.
+    expect(commands()).toEqual(["eq_pick"]);
+    await startsNext();
+    expect(commands()).toEqual(["eq_pick", "eq_set_on"]);
+    await sent[1].answer();
+    expect(commands()).toEqual(["eq_pick", "eq_set_on", "eq_pick"]);
+  });
+
+  it("lets later changes go on after it failed", async () => {
+    const { eq } = setup();
+    act(() => {
+      void eq().pick(DAC, "autoeq:x", false);
+      void eq().setOn(DAC, true);
+    });
+    await sent[0].fail({ kind: "presetUnavailable" });
+    expect(commands()).toEqual(["eq_pick", "eq_set_on"]);
   });
 
   it("says nothing when something newer was chosen", async () => {
