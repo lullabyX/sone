@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import i18n, { loadLanguage } from ".";
-import { compactCount, setFormatLocale } from "../lib/localeFormat";
+import {
+  compactCount,
+  formatPercent,
+  setFormatLocale,
+} from "../lib/localeFormat";
 import { LANGUAGES, type LanguageCode } from "./languages";
 import { SAME_AS_ENGLISH, SAME_EVERYWHERE } from "./sameAsEnglish";
 
@@ -186,6 +190,19 @@ describe.each(translated)("translation: %s", (code) => {
 
   it(`has no empty text or stray spaces (${code})`, () => {
     expect(spacingProblems(english, textsOf(code))).toEqual([]);
+  });
+
+  it(`spaces percent signs like formatPercent (${code})`, () => {
+    setFormatLocale(code, []);
+    const space = /\s/.test(formatPercent(7)) ? " " : "";
+    setFormatLocale("en", []);
+    const signs = Object.values(textsOf(code)).flatMap((text) =>
+      [...text.matchAll(/(?:\}\}|\d)(\s*)%/g)].map((m) => m[1]),
+    );
+    expect(signs.length).toBeGreaterThan(0);
+    expect(new Set(signs.map((s) => s.replace(/\s/, " ")))).toEqual(
+      new Set([space]),
+    );
   });
 
   it(`leaves no English text (${code})`, () => {

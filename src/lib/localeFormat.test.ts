@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   compactCount,
   formatDate,
+  formatExactKhz,
   formatFixed,
   formatKhz,
   formatNumber,
@@ -88,6 +89,15 @@ describe("formatKhz", () => {
   });
 });
 
+describe("formatExactKhz", () => {
+  it("keeps every decimal and doesn't group thousands", () => {
+    const rates = [48_000, 22_050, 2_822_400];
+    expect(rates.map(formatExactKhz)).toEqual(["48", "22.05", "2822.4"]);
+    setFormatLocale("de", []);
+    expect(rates.map(formatExactKhz)).toEqual(["48", "22,05", "2822,4"]);
+  });
+});
+
 describe("formatPercent", () => {
   it("spaces the sign the way the language does", () => {
     expect(formatPercent(7)).toBe("7%");
@@ -96,6 +106,14 @@ describe("formatPercent", () => {
     expect(formatPercent(7)).toBe("7\u00a0%");
     setFormatLocale("it", []);
     expect(formatPercent(7)).toBe("7%");
+  });
+
+  it("spaces it like the app's texts, also where the region doesn't", () => {
+    // Mexico writes "7%" and Switzerland "7%", but the texts say "7 %".
+    setFormatLocale("es", ["es_MX.UTF-8"]);
+    expect(formatPercent(7)).toBe("7\u00a0%");
+    setFormatLocale("de", ["de_CH.UTF-8"]);
+    expect(formatPercent(7)).toBe("7\u00a0%");
   });
 });
 
