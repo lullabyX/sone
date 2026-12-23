@@ -12,7 +12,7 @@ import i18n from ".";
 import { clearPageCache, getHomePage } from "../api/tidal";
 import { languagePrefAtom, pagesVersionAtom } from "../atoms/language";
 import { formatNumber } from "../lib/localeFormat";
-import { applyLanguage, switchLanguage } from "./applyLanguage";
+import { applyLanguage, startLanguage, switchLanguage } from "./applyLanguage";
 import { setTestLanguages } from "./testLanguages";
 
 function gate() {
@@ -220,6 +220,53 @@ describe("switchLanguage", () => {
     await switchLanguage(store, "de");
     expect(formatNumber(1234567)).toBe((1234567).toLocaleString("de-AT"));
     expect(formatNumber(1234567)).not.toBe((1234567).toLocaleString("de"));
+  });
+});
+
+describe("startLanguage", () => {
+  it("loads no page again when the app draws after the language is known", async () => {
+    await startLanguage(store, "de", () => false);
+    expect(backend).toBe("de");
+    expect(resetHomeFeed).not.toHaveBeenCalled();
+    expect(version()).toBe(0);
+  });
+
+  it("loads the pages again when the app was drawn before", async () => {
+    const telling = gate();
+    setLanguage = () => telling.passed;
+    let drawn = false;
+    const starting = startLanguage(store, "de", () => drawn);
+    await vi.waitFor(() => expect(told()).toEqual(["de"]));
+    drawn = true;
+    expect(await getHomePage()).toEqual({ language: "en" });
+    telling.open();
+    await starting;
+    expect(resetHomeFeed).toHaveBeenCalledOnce();
+    expect(version()).toBe(1);
+    expect(await getHomePage()).toEqual({ language: "de" });
+  });
+
+  it("shows only the area whose file is broken in English", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setTestLanguages({ de: { ...de, browse: es.common } });
+    await startLanguage(store, "de", () => false);
+    expect(i18n.language).toBe("de");
+    expect(i18n.t("common:home")).toBe("Start");
+    expect(i18n.t("browse:library.title")).toBe("Your Library");
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("leaves the pages to a choice made meanwhile", async () => {
+    const slow = slowGerman();
+    const starting = startLanguage(store, "de", () => true);
+    await settle();
+    await switchLanguage(store, "pl");
+    slow.open();
+    await starting;
+    expect(i18n.language).toBe("pl");
+    expect(told()).toEqual(["pl"]);
+    expect(version()).toBe(1);
   });
 });
 

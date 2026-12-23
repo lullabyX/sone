@@ -8,6 +8,8 @@ import { resetHomeFeed } from "../hooks/useHomeFeed";
 import type { LanguageCode, LanguagePref } from "./languages";
 import { LANGUAGE_CHANGED, showLanguage } from "./showLanguage";
 
+type Store = ReturnType<typeof createStore>;
+
 let latest = 0;
 /** The language pages are loaded in; null while that is changing. */
 let pagesLanguage: LanguageCode | null = null;
@@ -33,6 +35,12 @@ async function switchPages(request: number): Promise<boolean> {
   return true;
 }
 
+function reloadPages(store: Store): void {
+  clearPageCache();
+  resetHomeFeed();
+  store.set(pagesVersionAtom, (version) => version + 1);
+}
+
 /** Shows the app in the preferred language, before its first screen. Returns
  *  the language actually shown. */
 export async function applyLanguage(pref: LanguagePref): Promise<LanguageCode> {
@@ -42,10 +50,23 @@ export async function applyLanguage(pref: LanguagePref): Promise<LanguageCode> {
   return i18n.language as LanguageCode;
 }
 
+/** applyLanguage for an app that may draw before it is done: pages loaded until
+ *  then are in another language and load again. */
+export async function startLanguage(
+  store: Store,
+  pref: LanguagePref,
+  hasDrawn: () => boolean,
+): Promise<void> {
+  const applying = applyLanguage(pref);
+  const request = latest;
+  await applying;
+  if (request === latest && hasDrawn()) reloadPages(store);
+}
+
 /** Changes the language of the running app and saves the choice. False if the
  *  language couldn't be loaded, so nothing changed. */
 export async function switchLanguage(
-  store: ReturnType<typeof createStore>,
+  store: Store,
   pref: LanguagePref,
 ): Promise<boolean> {
   const request = ++latest;
@@ -59,9 +80,7 @@ export async function switchLanguage(
   }
   // Also when nothing loaded: the switch before this one may not have got here.
   if (pagesLanguage !== i18n.language && (await switchPages(request))) {
-    clearPageCache();
-    resetHomeFeed();
-    store.set(pagesVersionAtom, (version) => version + 1);
+    reloadPages(store);
   }
   return shown;
 }
