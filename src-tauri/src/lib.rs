@@ -733,6 +733,7 @@ pub fn run() {
                 log::warn!("Deep link registration failed: {e}");
             }
 
+            app.manage(tray::TrayLabelsState::default());
             app.manage(AppState::new(app.handle().clone()));
 
             if let Some(appimage) = updater::active_appimage() {
@@ -1250,6 +1251,7 @@ pub fn run() {
             commands::utility::get_volume_normalization,
             commands::utility::set_volume_normalization,
             commands::utility::update_tray_tooltip,
+            commands::utility::set_tray_labels,
             commands::utility::get_exclusive_mode,
             commands::utility::set_exclusive_mode,
             commands::utility::get_bit_perfect,

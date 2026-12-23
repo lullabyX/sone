@@ -49,6 +49,13 @@ pub async fn update_tray_tooltip(app: tauri::AppHandle, text: String) -> Result<
     Ok("tray not available".into())
 }
 
+/// Not async, so labels are stored in the order they were sent.
+#[tauri::command]
+pub fn set_tray_labels(app: tauri::AppHandle, labels: crate::tray::TrayLabels) {
+    app.state::<crate::tray::TrayLabelsState>().set(labels);
+    tauri::async_runtime::spawn(async move { crate::tray::refresh(&app).await });
+}
+
 #[tauri::command]
 pub async fn get_image_bytes(
     state: State<'_, AppState>,
