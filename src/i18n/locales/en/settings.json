@@ -2,5 +2,45 @@
   "proxy": {
     "connected": "Connection successful",
     "unexpectedStatus": "Tidal responded with status {{status}}"
+  },
+  "rendering": {
+    "title": "Rendering",
+    "modes": {
+      "auto": {
+        "label": "Auto",
+        "description": "Picks the fastest safe path for your system."
+      },
+      "gpu": {
+        "label": "GPU",
+        "description": "Hardware rendering. Usually the lightest; on NVIDIA it can use more CPU."
+      },
+      "cpu": {
+        "label": "CPU",
+        "description": "Software rendering. Always works, uses more CPU."
+      }
+    },
+    "status": {
+      "default": "Currently: {{path}}",
+      "defaultOnGpu": "Currently: {{path}} ({{vendor}} GPU)",
+      "settings": "Currently: {{path}} (chosen in Settings)",
+      "settingsOnGpu": "Currently: {{path}} (chosen in Settings, {{vendor}} GPU)",
+      "environment": "Currently: {{path}} (set by environment)",
+      "nvidia": "Currently: {{path}} (NVIDIA detected)"
+    },
+    "changeFailed": "Couldn't change the rendering mode.",
+    "restartPrompt": "Restart SONE to apply? You'll get 40 seconds to keep or revert.",
+    "restart": "Restart",
+    "trial": {
+      "title": "Keep the new rendering mode?",
+      "gpuTitle": "SONE is now rendering on the GPU. Keep it?",
+      "reverting": "Reverting to {{mode}} in {{seconds}} s.",
+      "revertingToAuto": "Reverting to Auto in {{seconds}} s.",
+      "revert": "Revert",
+      "keep": "Keep",
+      "revertFailed": "Couldn't revert the rendering mode.",
+      "keepFailed": "Couldn't keep the rendering mode.",
+      "reverted": "Rendering mode reverted to {{mode}}",
+      "revertedToAuto": "Rendering mode reverted to Auto"
+    }
   }
 }

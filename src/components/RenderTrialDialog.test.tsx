@@ -34,6 +34,16 @@ describe("RenderTrialDialog", () => {
     fireEvent.click(screen.getByText("Revert"));
     expect(invoke).toHaveBeenCalledWith("revert_render_mode");
   });
+  it("names another mode and says when keeping fails", async () => {
+    invoke.mockImplementation(async (cmd) => {
+      if (cmd === "confirm_render_mode") throw new Error("no");
+      return cmd === "get_render_trial" ? trial({ revertTo: "cpu" }) : null;
+    });
+    render(<RenderTrialDialog />);
+    await waitFor(() => screen.getByText("Reverting to CPU in 40 s."));
+    fireEvent.click(screen.getByText("Keep"));
+    await waitFor(() => screen.getByText("Couldn't keep the rendering mode."));
+  });
   it("toasts a revert from the previous launch", async () => {
     invoke.mockImplementation(async (cmd) => (cmd === "get_render_reverted" ? "auto" : null));
     render(<RenderTrialDialog />);

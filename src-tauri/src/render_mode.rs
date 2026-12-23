@@ -168,10 +168,10 @@ pub enum GpuVendor {
 }
 
 impl GpuVendor {
-    pub fn label(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Amd => "AMD GPU",
-            Self::Intel => "Intel GPU",
+            Self::Amd => "AMD",
+            Self::Intel => "Intel",
         }
     }
 }
