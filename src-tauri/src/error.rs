@@ -214,7 +214,7 @@ mod tests {
             let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             unused.local_addr().unwrap().port()
         };
-        let request = reqwest::Client::builder().no_proxy().build().unwrap();
+        let request = crate::proxy_http::ProxiedHttp::unproxied().client().unwrap();
         let failed = request
             .get(format!("http://127.0.0.1:{port}/search?token=secret"))
             .send()
