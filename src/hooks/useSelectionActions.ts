@@ -110,7 +110,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     return items.length > 0 && items.every(isLoved);
   }, [selection.selection, isLoved]);
 
-  const { playlistId, isUserPlaylist, onRemoved, onRestored } = ctx;
+  const { playlistId, isUserPlaylist, onRemoved, onRestored, reorder } = ctx;
   const canRemove = !!playlistId && !!isUserPlaylist;
   const playlistName =
     ctx.playlistName ?? userPlaylists.find((p) => p.uuid === playlistId)?.title;
@@ -184,6 +184,8 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
 
   const remove = useCallback(async () => {
     if (!canRemove || !playlistId) return;
+    // A pending move goes out before the removal, in the order made.
+    if (reorder) await reorder.flush();
     const tracks = selectedTracks().filter((t) => t.itemUuid);
     if (tracks.length === 0) return;
     const n = tracks.length;
@@ -250,6 +252,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     selectedTracks,
     onRemoved,
     onRestored,
+    reorder,
     clear,
     removePlaylistEntries,
     restorePlaylistEntries,

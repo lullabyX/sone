@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "jotai";
+import { invoke } from "@tauri-apps/api/core";
+import { ToastProvider } from "../contexts/ToastContext";
+import { PageScrollProvider } from "../contexts/PageScrollContext";
+import {
+  __resetPlaylistEditsForTests,
+  markPlaylistChanged,
+} from "../lib/playlistEdits";
+import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
+import type { Track } from "../types";
+import { mkTrack, signedIn } from "./tv/tvTestUtils";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve(undefined)),
+}));
+
+vi.mock("../hooks/useNavigation", () => ({
+  useNavigation: () => ({
+    navigateToAlbum: vi.fn(),
+    navigateToArtist: vi.fn(),
+  }),
+}));
+
+const api = vi.hoisted(() => ({
+  getPlaylistDetails: vi.fn(),
+  getPlaylistTracksPage: vi.fn(),
+  getPlaylistRecommendations: vi.fn(),
+  invalidateCache: vi.fn(),
+}));
+
+vi.mock("../api/tidal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/tidal")>()),
+  ...api,
+}));
+
+const list = vi.hoisted(() => ({
+  reorder: undefined as PlaylistReorder | undefined,
+}));
+vi.mock("./TrackList", () => ({
+  default: (p: { tracks: Track[]; reorder?: PlaylistReorder }) => {
+    list.reorder = p.reorder;
+    return (
+      <ol data-testid="rows">
+        {p.tracks.map((t) => (
+          <li key={t.itemUuid}>{t.title}</li>
+        ))}
+      </ol>
+    );
+  },
+}));
+
+import PlaylistView from "./PlaylistView";
+
+const entries = [
+  mkTrack(1, { title: "Alpha" }),
+  mkTrack(2, { title: "Beta" }),
+  mkTrack(3, { title: "Gamma" }),
+];
+
+const titles = () =>
+  Array.from(screen.getByTestId("rows").children).map((li) => li.textContent);
+
+const moves = () =>
+  vi.mocked(invoke).mock.calls.filter(([c]) => c === "move_playlist_entries");
+
+function renderPlaylist() {
+  const scroller = document.createElement("div");
+  document.body.appendChild(scroller);
+  return render(
+    <Provider store={signedIn(42)}>
+      <PageScrollProvider element={scroller}>
+        <ToastProvider>
+          <PlaylistView playlistId="p" onBack={vi.fn()} />
+        </ToastProvider>
+      </PageScrollProvider>
+    </Provider>,
+  );
+}
+
+describe("PlaylistView reorder", () => {
+  beforeEach(() => {
+    for (const m of Object.values(api)) m.mockReset();
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "move_playlist_entries" ? { moved: 1, error: null } : undefined,
+    );
+    __resetPlaylistEditsForTests();
+    list.reorder = undefined;
+    api.getPlaylistDetails.mockResolvedValue({
+      uuid: "p",
+      title: "P",
+      numberOfTracks: 3,
+      creator: { id: 42 },
+    });
+    api.getPlaylistRecommendations.mockResolvedValue({ items: [] });
+    api.getPlaylistTracksPage.mockImplementation(
+      (_id: string, offset: number, limit: number) =>
+        Promise.resolve({
+          items: entries.slice(offset, offset + limit),
+          totalNumberOfItems: entries.length,
+          offset,
+          limit,
+        }),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  it("its own move shows at once and doesn't reload the rows", async () => {
+    renderPlaylist();
+    await screen.findByText("Gamma");
+    await waitFor(() => expect(list.reorder?.enabled).toBe(true));
+    const loads = api.getPlaylistTracksPage.mock.calls.length;
+
+    await act(() => list.reorder!.moveToTop([entries[2]]));
+
+    expect(titles()).toEqual(["Gamma", "Alpha", "Beta"]);
+    await screen.findByText("Moved 1 song");
+    expect(moves()).toHaveLength(1);
+    expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(loads);
+  });
+
+  it("a write made elsewhere still reloads the rows", async () => {
+    renderPlaylist();
+    await screen.findByText("Gamma");
+    const loads = api.getPlaylistTracksPage.mock.calls.length;
+
+    act(() => markPlaylistChanged("p"));
+
+    await waitFor(() =>
+      expect(api.getPlaylistTracksPage.mock.calls.length).toBeGreaterThan(
+        loads,
+      ),
+    );
+  });
+});

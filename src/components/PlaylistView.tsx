@@ -26,6 +26,7 @@ import { updatedPlaylistsAtom } from "../atoms/playlists";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useFavorites } from "../hooks/useFavorites";
 import { usePlaylists } from "../hooks/usePlaylists";
+import { usePlaylistReorder } from "../hooks/usePlaylistReorder";
 import { usePlaylistRecommendations } from "../hooks/usePlaylistRecommendations";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
 import { useToast } from "../contexts/ToastContext";
@@ -656,6 +657,18 @@ export default function PlaylistView({
   };
 
   const isUserPlaylist = effectiveInfo?.isUserPlaylist;
+  const reorder = usePlaylistReorder({
+    playlistId,
+    isUserPlaylist,
+    sortColumn,
+    isFiltering,
+    hasMore,
+    rowsRef: rawTracksRef,
+    setRows: setAllTracks,
+    rowsRevisionRef,
+    loadAll,
+    reload,
+  });
   const selectionOptions = useMemo<SelectionScopeOptions>(
     () => ({
       playlistId,
@@ -663,8 +676,16 @@ export default function PlaylistView({
       isUserPlaylist,
       onRemoved: dropEntries,
       onRestored: reloadIfChanged,
+      reorder,
     }),
-    [playlistId, playlistTitle, isUserPlaylist, dropEntries, reloadIfChanged],
+    [
+      playlistId,
+      playlistTitle,
+      isUserPlaylist,
+      dropEntries,
+      reloadIfChanged,
+      reorder,
+    ],
   );
 
   // Once every row is loaded, a selected entry missing from them was
@@ -941,6 +962,7 @@ export default function PlaylistView({
               selectAllTotal={isFiltering ? undefined : selectAllTotal}
               filtered={isFiltering}
               inCollection={inPlaylist}
+              reorder={reorder}
             />
           </TrackSelectionProvider>
 

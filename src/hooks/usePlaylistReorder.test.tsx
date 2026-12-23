@@ -1,0 +1,336 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import type { ReactNode } from "react";
+import { queueAtom } from "../atoms/playback";
+import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
+import { deferred, mkTrack } from "../components/tv/tvTestUtils";
+import type { Track } from "../types";
+
+const move = vi.hoisted(() => vi.fn());
+const showToast = vi.hoisted(() => vi.fn());
+
+vi.mock("./usePlaylists", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./usePlaylists")>()),
+  usePlaylists: () => ({ movePlaylistEntries: move }),
+}));
+vi.mock("../contexts/ToastContext", () => ({
+  useToast: () => ({ showToast }),
+}));
+
+import {
+  usePlaylistReorder,
+  type UsePlaylistReorderArgs,
+} from "./usePlaylistReorder";
+
+const entry = (id: string, trackId = id.charCodeAt(0)): Track =>
+  mkTrack(trackId, { itemUuid: id, title: id });
+
+const ids = (rows: Track[]) => rows.map((t) => t.itemUuid);
+
+/** Steps as sent: entry ids per step. */
+const sent = () =>
+  move.mock.calls.map(([pid, steps]) => [
+    pid,
+    (steps as { tracks: Track[]; before: string | null }[]).map((s) => ({
+      ids: ids(s.tracks),
+      before: s.before,
+    })),
+  ]);
+
+function setup(
+  rows: Track[],
+  over: Partial<UsePlaylistReorderArgs> = {},
+  store = createStore(),
+) {
+  const rowsRef = { current: rows };
+  const rowsRevisionRef = { current: { id: "p", revision: 0 } };
+  const setRows = vi.fn();
+  const args: UsePlaylistReorderArgs = {
+    playlistId: "p",
+    isUserPlaylist: true,
+    sortColumn: null,
+    isFiltering: false,
+    hasMore: false,
+    rowsRef,
+    setRows,
+    rowsRevisionRef,
+    loadAll: vi.fn(async () => rowsRef.current),
+    reload: vi.fn(),
+    ...over,
+  };
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Provider store={store}>{children}</Provider>
+  );
+  const hook = renderHook(
+    (p: UsePlaylistReorderArgs) => usePlaylistReorder(p),
+    {
+      initialProps: args,
+      wrapper,
+    },
+  );
+  const reorder = () => hook.result.current!;
+  const order = () => ids(rowsRef.current);
+  return { ...hook, args, rowsRef, rowsRevisionRef, setRows, reorder, order };
+}
+
+const lastToast = () => showToast.mock.lastCall!;
+
+const five = () => ["a", "b", "c", "d", "e"].map((id) => entry(id));
+
+beforeEach(() => {
+  move.mockReset();
+  move.mockResolvedValue(undefined);
+  showToast.mockReset();
+  __resetPlaylistEditsForTests();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("usePlaylistReorder", () => {
+  it("moves to the top, toasts with Undo, and Undo puts the songs back", async () => {
+    const rows = five();
+    const { reorder, order } = setup(rows);
+
+    await act(() => reorder().moveToTop([rows[2], rows[4]]));
+
+    expect(order()).toEqual(["c", "e", "a", "b", "d"]);
+    expect(sent()).toEqual([["p", [{ ids: ["c", "e"], before: "a" }]]]);
+    const [message, type, , action] = lastToast();
+    expect(message).toBe("Moved 2 songs");
+    expect(type).not.toBe("error");
+    expect(action.label).toBe("Undo");
+
+    await act(async () => {
+      action.onClick();
+      action.onClick();
+    });
+
+    expect(order()).toEqual(["a", "b", "c", "d", "e"]);
+    expect(sent()).toHaveLength(2);
+    expect(sent()[1]).toEqual([
+      "p",
+      [
+        { ids: ["c"], before: "d" },
+        { ids: ["e"], before: null },
+      ],
+    ]);
+  });
+
+  it("moves only the chosen copy of a song that is in the playlist twice", async () => {
+    const rows = [entry("a"), entry("x1", 7), entry("b"), entry("x2", 7)];
+    const { reorder, order } = setup(rows);
+
+    await act(() => reorder().moveToTop([rows[3]]));
+
+    expect(order()).toEqual(["x2", "a", "x1", "b"]);
+    expect(sent()).toEqual([["p", [{ ids: ["x2"], before: "a" }]]]);
+  });
+
+  it("loads the rest of the playlist before moving to the bottom", async () => {
+    const rows = five().slice(0, 3);
+    const loaded = deferred<Track[]>();
+    const { reorder, order, rowsRef, setRows, args } = setup(rows, {
+      hasMore: true,
+    });
+    vi.mocked(args.loadAll).mockImplementation(async () => {
+      await loaded.promise;
+      rowsRef.current = [...rowsRef.current, entry("d"), entry("e")];
+      return rowsRef.current;
+    });
+
+    let done!: Promise<void>;
+    act(() => {
+      done = reorder().moveToBottom([rows[0]]);
+    });
+    await act(async () => {});
+    expect(args.loadAll).toHaveBeenCalledTimes(1);
+    expect(setRows).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+
+    await act(async () => {
+      loaded.resolve([]);
+      await done;
+    });
+    expect(order()).toEqual(["b", "c", "d", "e", "a"]);
+    expect(sent()).toEqual([["p", [{ ids: ["a"], before: null }]]]);
+  });
+
+  it("loads the rest before moving the last loaded row up, since its undo needs the end", async () => {
+    const rows = five().slice(0, 3);
+    const { reorder, order, rowsRef, args } = setup(rows, { hasMore: true });
+    vi.mocked(args.loadAll).mockImplementation(async () => {
+      rowsRef.current = [...rowsRef.current, entry("d"), entry("e")];
+      return rowsRef.current;
+    });
+
+    await act(() => reorder().moveBefore([rows[2]], rows[0]));
+
+    expect(args.loadAll).toHaveBeenCalledTimes(1);
+    expect(order()).toEqual(["c", "a", "b", "d", "e"]);
+    expect(sent()).toEqual([["p", [{ ids: ["c"], before: "a" }]]]);
+
+    await act(async () => lastToast()[3].onClick());
+    expect(order()).toEqual(["a", "b", "c", "d", "e"]);
+    expect(sent()[1]).toEqual(["p", [{ ids: ["c"], before: "d" }]]);
+  });
+
+  it("does not move when the rest of the playlist fails to load", async () => {
+    const rows = five().slice(0, 3);
+    const { reorder, order, setRows, args } = setup(rows, { hasMore: true });
+    vi.mocked(args.loadAll).mockRejectedValue(new Error("offline"));
+
+    await act(() => reorder().moveToBottom([rows[0], rows[1]]));
+
+    expect(order()).toEqual(["a", "b", "c"]);
+    expect(setRows).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+    expect(lastToast().slice(0, 2)).toEqual(["Couldn't move 2 songs", "error"]);
+  });
+
+  it("moving before a row that is itself moving lands before the next unmoved row", async () => {
+    const rows = five();
+    const { reorder, order } = setup(rows);
+
+    await act(() => reorder().moveBefore([rows[0], rows[3]], rows[3]));
+
+    expect(order()).toEqual(["b", "c", "a", "d", "e"]);
+    expect(sent()).toEqual([["p", [{ ids: ["a", "d"], before: "e" }]]]);
+  });
+
+  it("batches rapid nudges into one write after 600 ms", async () => {
+    vi.useFakeTimers();
+    const rows = five();
+    const { reorder, order, setRows } = setup(rows);
+
+    act(() => reorder().nudge([rows[4]], -1));
+    act(() => reorder().nudge([rows[4]], -1));
+    act(() => reorder().nudge([rows[4]], -1));
+
+    expect(setRows).toHaveBeenCalledTimes(3);
+    expect(order()).toEqual(["a", "e", "b", "c", "d"]);
+    await act(() => vi.advanceTimersByTimeAsync(599));
+    expect(move).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(sent()).toEqual([["p", [{ ids: ["e"], before: "b" }]]]);
+    expect(lastToast()[0]).toBe("Moved 1 song");
+  });
+
+  it("sends a pending nudge before a move made right after it", async () => {
+    vi.useFakeTimers();
+    const rows = five();
+    const { reorder, order } = setup(rows);
+
+    act(() => reorder().nudge([rows[2]], -1));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    await act(() => reorder().moveToTop([rows[4]]));
+
+    expect(order()).toEqual(["e", "a", "c", "b", "d"]);
+    expect(sent()).toEqual([
+      ["p", [{ ids: ["c"], before: "b" }]],
+      ["p", [{ ids: ["e"], before: "a" }]],
+    ]);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(move).toHaveBeenCalledTimes(2);
+  });
+
+  it("flush sends a pending nudge now", async () => {
+    vi.useFakeTimers();
+    const rows = five();
+    const { reorder } = setup(rows);
+
+    act(() => reorder().nudge([rows[1]], 1));
+    await act(() => reorder().flush());
+
+    expect(sent()).toEqual([["p", [{ ids: ["b"], before: "d" }]]]);
+  });
+
+  it("sends a pending nudge when the page goes away", async () => {
+    vi.useFakeTimers();
+    const rows = five();
+    const { reorder, unmount } = setup(rows);
+
+    act(() => reorder().nudge([rows[1]], 1));
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(sent()).toEqual([["p", [{ ids: ["b"], before: "d" }]]]);
+  });
+
+  it("a failed move shows an error and reloads", async () => {
+    const rows = five();
+    const { reorder, args } = setup(rows);
+    move.mockRejectedValue(new Error("nope"));
+
+    await act(() => reorder().moveToTop([rows[2], rows[3]]));
+
+    expect(lastToast().slice(0, 2)).toEqual(["Couldn't move 2 songs", "error"]);
+    expect(args.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed undo shows an error and reloads", async () => {
+    const rows = five();
+    const { reorder, args } = setup(rows);
+    await act(() => reorder().moveToTop([rows[2]]));
+    move.mockRejectedValue(new Error("nope"));
+
+    await act(async () => lastToast()[3].onClick());
+
+    expect(lastToast().slice(0, 2)).toEqual(["Couldn't move 1 song", "error"]);
+    expect(args.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks its own write so the page doesn't reload for it", async () => {
+    const rows = five();
+    const { reorder, rowsRevisionRef } = setup(rows);
+
+    await act(() => reorder().moveToTop([rows[1]]));
+
+    expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 1 });
+  });
+
+  it("is blocked outside the custom order, and absent on someone else's playlist", () => {
+    const sorted = setup(five(), { sortColumn: "ARTIST" });
+    expect(sorted.reorder().enabled).toBe(false);
+    expect(sorted.reorder().blockedReason).toBe("Only in custom order");
+    expect(sorted.reorder().sortLabel).toBe("Artist");
+
+    const filtering = setup(five(), { isFiltering: true });
+    expect(filtering.reorder().enabled).toBe(false);
+    expect(filtering.reorder().blockedReason).toBe("Only in custom order");
+    expect(filtering.reorder().sortLabel).toBeNull();
+
+    const custom = setup(five());
+    expect(custom.reorder().enabled).toBe(true);
+    expect(custom.reorder().blockedReason).toBeNull();
+
+    const theirs = setup(five(), { isUserPlaylist: false });
+    expect(theirs.result.current).toBeUndefined();
+  });
+
+  it("does nothing while blocked", async () => {
+    const rows = five();
+    const { reorder, order } = setup(rows, { sortColumn: "NAME" });
+
+    await act(() => reorder().moveToTop([rows[4]]));
+    act(() => reorder().nudge([rows[4]], -1));
+
+    expect(order()).toEqual(["a", "b", "c", "d", "e"]);
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it("leaves the play queue alone", async () => {
+    const store = createStore();
+    const queue = [mkTrack(1), mkTrack(2)];
+    store.set(queueAtom, queue);
+    const rows = five();
+    const { reorder } = setup(rows, {}, store);
+
+    await act(() => reorder().moveToBottom([rows[0]]));
+
+    expect(store.get(queueAtom)).toBe(queue);
+  });
+});
