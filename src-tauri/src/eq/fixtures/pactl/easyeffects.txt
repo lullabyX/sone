@@ -1,0 +1,207 @@
+Server Name: PulseAudio (on PipeWire 1.0.5)
+Default Sample Specification: float32le 2ch 48000Hz
+Default Sink: alsa_output.pci-0000_04_00.6.HiFi__hw_Generic_1__sink
+
+Sink #54
+	State: SUSPENDED
+	Name: alsa_output.pci-0000_04_00.6.HiFi__hw_Generic_1__sink
+	Description: Family 17h/19h HD Audio Controller Speaker + Headphones
+	Driver: PipeWire
+	Sample Specification: s32le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 4294967295
+	Mute: no
+	Volume: front-left: 41800 /  64% / -11.72 dB,   front-right: 41800 /  64% / -11.72 dB
+	        balance 0.00
+	Base Volume: 65536 / 100% / 0.00 dB
+	Monitor Source: alsa_output.pci-0000_04_00.6.HiFi__hw_Generic_1__sink.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: HARDWARE HW_MUTE_CTRL HW_VOLUME_CTRL DECIBEL_VOLUME LATENCY
+	Properties:
+		alsa.card = "0"
+		alsa.card_name = "HD-Audio Generic"
+		alsa.class = "generic"
+		alsa.components = "HDA:10ec0256,10251640,00100002"
+		alsa.device = "0"
+		alsa.driver_name = "snd_hda_intel"
+		alsa.id = "Generic_1"
+		alsa.long_card_name = "HD-Audio Generic at 0xc08c0000 irq 92"
+		alsa.mixer_device = "_ucm0003.hw:Generic_1"
+		alsa.mixer_name = "Realtek ALC256"
+		alsa.name = "ALC256 Analog"
+		alsa.resolution_bits = "16"
+		alsa.subclass = "generic-mix"
+		alsa.subdevice = "0"
+		alsa.subdevice_name = "subdevice #0"
+		api.alsa.card.longname = "HD-Audio Generic at 0xc08c0000 irq 92"
+		api.alsa.card.name = "HD-Audio Generic"
+		api.alsa.open.ucm = "true"
+		api.alsa.path = "hw:Generic_1"
+		api.alsa.pcm.card = "0"
+		api.alsa.pcm.stream = "playback"
+		audio.channels = "2"
+		audio.position = "FL,FR"
+		card.profile.device = "0"
+		device.api = "alsa"
+		device.class = "sound"
+		device.id = "45"
+		device.profile.description = "Speaker + Headphones"
+		device.profile.name = "HiFi: hw:Generic_1: sink"
+		device.routes = "2"
+		factory.name = "api.alsa.pcm.sink"
+		media.class = "Audio/Sink"
+		device.description = "Family 17h/19h HD Audio Controller"
+		node.name = "alsa_output.pci-0000_04_00.6.HiFi__hw_Generic_1__sink"
+		node.nick = "ALC256 Analog"
+		node.pause-on-idle = "false"
+		object.path = "alsa:pcm:0:hw:Generic_1:playback"
+		priority.driver = "1000"
+		priority.session = "1000"
+		factory.id = "18"
+		clock.quantum-limit = "8192"
+		client.id = "35"
+		node.driver = "true"
+		factory.mode = "merge"
+		audio.adapt.follower = ""
+		library.name = "audioconvert/libspa-audioconvert"
+		object.id = "33"
+		object.serial = "54"
+		api.acp.auto-port = "false"
+		api.acp.auto-profile = "false"
+		api.alsa.card = "0"
+		api.alsa.use-acp = "true"
+		api.dbus.ReserveDevice1 = "Audio0"
+		device.bus = "pci"
+		device.bus_path = "pci-0000:04:00.6"
+		device.enum.api = "udev"
+		device.icon_name = "audio-card-analog-pci"
+		device.name = "alsa_card.pci-0000_04_00.6"
+		device.nick = "HD-Audio Generic"
+		device.plugged.usec = "2484974"
+		device.product.id = "0x15e3"
+		device.product.name = "Family 17h/19h HD Audio Controller"
+		device.subsystem = "sound"
+		sysfs.path = "/devices/pci0000:00/0000:00:08.1/0000:04:00.6/sound/card0"
+		device.vendor.id = "0x1022"
+		device.vendor.name = "Advanced Micro Devices, Inc. [AMD]"
+		device.string = "0"
+	Ports:
+		[Out] Speaker: Speaker (type: Speaker, priority: 100, availability unknown)
+		[Out] Headphones: Headphones (type: Headphones, priority: 200, availability group: Front Headphone, not available)
+	Active Port: [Out] Speaker
+	Formats:
+		pcm
+
+Sink #78
+	State: SUSPENDED
+	Name: easyeffects_sink
+	Description: Easy Effects Sink
+	Driver: PipeWire
+	Sample Specification: float32le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 4294967295
+	Mute: no
+	Volume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+	        balance 0.00
+	Base Volume: 65536 / 100% / 0.00 dB
+	Monitor Source: easyeffects_sink.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: DECIBEL_VOLUME LATENCY
+	Properties:
+		application.id = "com.github.wwmm.easyeffects"
+		node.name = "easyeffects_sink"
+		device.description = "Easy Effects Sink"
+		node.virtual = "true"
+		node.passive = "out"
+		factory.name = "support.null-audio-sink"
+		media.class = "Audio/Sink"
+		audio.position = "FL,FR"
+		monitor.channel-volumes = "false"
+		monitor.passthrough = "true"
+		priority.session = "0"
+		factory.id = "18"
+		clock.quantum-limit = "8192"
+		client.id = "72"
+		node.driver = "true"
+		factory.mode = "merge"
+		audio.adapt.follower = ""
+		library.name = "audioconvert/libspa-audioconvert"
+		object.id = "73"
+		object.serial = "78"
+	Formats:
+		pcm
+
+Card #45
+	Name: alsa_card.pci-0000_04_00.6
+	Driver: alsa
+	Owner Module: n/a
+	Properties:
+		api.acp.auto-port = "false"
+		api.acp.auto-profile = "false"
+		api.alsa.card = "0"
+		api.alsa.card.longname = "HD-Audio Generic at 0xc08c0000 irq 92"
+		api.alsa.card.name = "HD-Audio Generic"
+		api.alsa.path = "hw:0"
+		api.alsa.use-acp = "true"
+		api.dbus.ReserveDevice1 = "Audio0"
+		device.api = "alsa"
+		device.bus = "pci"
+		device.bus_path = "pci-0000:04:00.6"
+		device.description = "Family 17h/19h HD Audio Controller"
+		device.enum.api = "udev"
+		device.icon_name = "audio-card-analog-pci"
+		device.name = "alsa_card.pci-0000_04_00.6"
+		device.nick = "HD-Audio Generic"
+		device.plugged.usec = "2484974"
+		device.product.id = "0x15e3"
+		device.product.name = "Family 17h/19h HD Audio Controller"
+		device.subsystem = "sound"
+		sysfs.path = "/devices/pci0000:00/0000:00:08.1/0000:04:00.6/sound/card0"
+		device.vendor.id = "0x1022"
+		device.vendor.name = "Advanced Micro Devices, Inc. [AMD]"
+		media.class = "Audio/Device"
+		factory.id = "14"
+		client.id = "35"
+		object.id = "45"
+		object.serial = "45"
+		object.path = "alsa:pcm:0"
+		alsa.card = "0"
+		alsa.card_name = "HD-Audio Generic"
+		alsa.long_card_name = "HD-Audio Generic at 0xc08c0000 irq 92"
+		alsa.driver_name = "snd_hda_intel"
+		alsa.mixer_name = "Realtek ALC256"
+		alsa.components = "HDA:10ec0256,10251640,00100002"
+		alsa.id = "Generic_1"
+		device.string = "0"
+	Profiles:
+		off: Éteint (sinks: 0, sources: 0, priority: 0, available: yes)
+		HiFi: Play HiFi quality Music (sinks: 1, sources: 2, priority: 8000, available: yes)
+		pro-audio: Pro Audio (sinks: 1, sources: 1, priority: 1, available: yes)
+	Active Profile: HiFi
+	Ports:
+		[Out] Speaker: Speaker (type: Speaker, priority: 100, latency offset: 0 usec, availability unknown)
+			Properties:
+				port.type = "speaker"
+				device.icon_name = "audio-speakers"
+				card.profile.port = "0"
+			Part of profile(s): HiFi
+		[Out] Headphones: Headphones (type: Headphones, priority: 200, latency offset: 0 usec, availability group: Front Headphone, not available)
+			Properties:
+				port.type = "headphones"
+				port.availability-group = "Front Headphone"
+				device.icon_name = "audio-headphones"
+				card.profile.port = "1"
+			Part of profile(s): HiFi
+		[In] Mic2: Headphones Stereo Microphone (type: Mic, priority: 200, latency offset: 0 usec, availability group: Mic, availability unknown)
+			Properties:
+				port.type = "mic"
+				port.availability-group = "Mic"
+				device.icon_name = "audio-input-microphone"
+				card.profile.port = "2"
+			Part of profile(s): HiFi
+		[In] Mic1: Digital Microphone (type: Mic, priority: 100, latency offset: 0 usec, availability unknown)
+			Properties:
+				port.type = "mic"
+				device.icon_name = "audio-input-microphone"
+				card.profile.port = "3"
+			Part of profile(s): HiFi

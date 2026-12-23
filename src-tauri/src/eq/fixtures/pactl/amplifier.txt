@@ -1,0 +1,127 @@
+Server Name: pulseaudio
+Default Sample Specification: s16le 2ch 44100Hz
+Default Sink: alsa_output.pci-0000_07_00.0.analog-stereo
+
+Sink #2
+	State: SUSPENDED
+	Name: alsa_output.pci-0000_07_00.0.analog-stereo
+	Description: [SB Live! Value] EMU10k1X Analog Stereo
+	Driver: module-alsa-card.c
+	Sample Specification: s16le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 8
+	Mute: no
+	Volume: front-left: 22932 /  35% / -27.36 dB,   front-right: 22932 /  35% / -27.36 dB
+	        balance 0.00
+	Base Volume: 41350 /  63% / -12.00 dB
+	Monitor Source: alsa_output.pci-0000_07_00.0.analog-stereo.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: HARDWARE HW_MUTE_CTRL HW_VOLUME_CTRL DECIBEL_VOLUME LATENCY
+	Properties:
+		alsa.resolution_bits = "16"
+		device.api = "alsa"
+		device.class = "sound"
+		alsa.class = "generic"
+		alsa.subclass = "generic-mix"
+		alsa.name = "EMU10K1X Front"
+		alsa.id = "emu10k1x"
+		alsa.subdevice = "0"
+		alsa.subdevice_name = "subdevice #0"
+		alsa.device = "0"
+		alsa.card = "0"
+		alsa.card_name = "Dell Sound Blaster Live!"
+		alsa.long_card_name = "Dell Sound Blaster Live! at 0x1000 irq 21"
+		alsa.driver_name = "snd_emu10k1x"
+		device.bus_path = "pci-0000:07:00.0"
+		sysfs.path = "/devices/pci0000:00/0000:00:1e.0/0000:07:00.0/sound/card0"
+		device.bus = "pci"
+		device.vendor.id = "1102"
+		device.vendor.name = "Creative Labs"
+		device.product.id = "0006"
+		device.product.name = "[SB Live! Value] EMU10k1X"
+		device.string = "front:0"
+		device.buffering.buffer_size = "32768"
+		device.buffering.fragment_size = "16384"
+		device.access_mode = "mmap+timer"
+		device.profile.name = "analog-stereo"
+		device.profile.description = "Analog Stereo"
+		device.description = "[SB Live! Value] EMU10k1X Analog Stereo"
+		alsa.mixer_name = "SigmaTel STAC9708,11"
+		alsa.components = "AC97a:83847608"
+		module-udev-detect.discovered = "1"
+		device.icon_name = "audio-card-pci"
+	Ports:
+		analog-output;output-amplifier-on: Analog Output / Amplifier (priority: 9910)
+		analog-output;output-amplifier-off: Analog Output / No Amplifier (priority: 9900)
+	Active Port: analog-output;output-amplifier-on
+	Formats:
+		pcm
+
+Card #2
+	Name: alsa_card.pci-0000_07_00.0
+	Driver: module-alsa-card.c
+	Owner Module: 8
+	Properties:
+		alsa.card = "0"
+		alsa.card_name = "Dell Sound Blaster Live!"
+		alsa.long_card_name = "Dell Sound Blaster Live! at 0x1000 irq 21"
+		alsa.driver_name = "snd_emu10k1x"
+		device.bus_path = "pci-0000:07:00.0"
+		sysfs.path = "/devices/pci0000:00/0000:00:1e.0/0000:07:00.0/sound/card0"
+		device.bus = "pci"
+		device.vendor.id = "1102"
+		device.vendor.name = "Creative Labs"
+		device.product.id = "0006"
+		device.product.name = "[SB Live! Value] EMU10k1X"
+		device.string = "0"
+		device.description = "[SB Live! Value] EMU10k1X"
+		module-udev-detect.discovered = "1"
+		device.icon_name = "audio-card-pci"
+	Profiles:
+		input:analog-stereo: Analog Stereo Input (sinks: 0, sources: 1, priority: 60, available: yes)
+		input:iec958-stereo: Digital Stereo (IEC958) Input (sinks: 0, sources: 1, priority: 55, available: yes)
+		output:analog-stereo: Analog Stereo Output (sinks: 1, sources: 0, priority: 6000, available: yes)
+		output:analog-stereo+input:analog-stereo: Analog Stereo Duplex (sinks: 1, sources: 1, priority: 6060, available: yes)
+		output:analog-stereo+input:iec958-stereo: Analog Stereo Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 6055, available: yes)
+		output:analog-surround-21: Analog Surround 2.1 Output (sinks: 1, sources: 0, priority: 800, available: yes)
+		output:analog-surround-21+input:analog-stereo: Analog Surround 2.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 860, available: yes)
+		output:analog-surround-21+input:iec958-stereo: Analog Surround 2.1 Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 855, available: yes)
+		output:analog-surround-40: Analog Surround 4.0 Output (sinks: 1, sources: 0, priority: 700, available: yes)
+		output:analog-surround-40+input:analog-stereo: Analog Surround 4.0 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 760, available: yes)
+		output:analog-surround-40+input:iec958-stereo: Analog Surround 4.0 Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 755, available: yes)
+		output:analog-surround-41: Analog Surround 4.1 Output (sinks: 1, sources: 0, priority: 800, available: yes)
+		output:analog-surround-41+input:analog-stereo: Analog Surround 4.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 860, available: yes)
+		output:analog-surround-41+input:iec958-stereo: Analog Surround 4.1 Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 855, available: yes)
+		output:analog-surround-50: Analog Surround 5.0 Output (sinks: 1, sources: 0, priority: 700, available: yes)
+		output:analog-surround-50+input:analog-stereo: Analog Surround 5.0 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 760, available: yes)
+		output:analog-surround-50+input:iec958-stereo: Analog Surround 5.0 Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 755, available: yes)
+		output:analog-surround-51: Analog Surround 5.1 Output (sinks: 1, sources: 0, priority: 800, available: yes)
+		output:analog-surround-51+input:analog-stereo: Analog Surround 5.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 860, available: yes)
+		output:analog-surround-51+input:iec958-stereo: Analog Surround 5.1 Output + Digital Stereo (IEC958) Input (sinks: 1, sources: 1, priority: 855, available: yes)
+		output:iec958-stereo: Digital Stereo (IEC958) Output (sinks: 1, sources: 0, priority: 5500, available: yes)
+		output:iec958-stereo+input:analog-stereo: Digital Stereo (IEC958) Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 5560, available: yes)
+		off: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+	Active Profile: output:analog-stereo+input:analog-stereo
+	Ports:
+		analog-input-mic;input-microphone-1: Microphone / Microphone 1 (priority: 8720, latency offset: 0 usec)
+			Properties:
+				device.icon_name = "audio-input-microphone"
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo
+		analog-input-mic;input-microphone-2: Microphone / Microphone 2 (priority: 8719, latency offset: 0 usec)
+			Properties:
+				device.icon_name = "audio-input-microphone"
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo
+		analog-input-linein: Line In (priority: 8100, latency offset: 0 usec)
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo
+		analog-input-aux: Analog Input (priority: 8000, latency offset: 0 usec)
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo
+		analog-input-video: Video (priority: 7000, latency offset: 0 usec)
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo
+		iec958-stereo-input: Digital Input (S/PDIF) (priority: 0, latency offset: 0 usec)
+			Part of profile(s): input:iec958-stereo, output:analog-stereo+input:iec958-stereo, output:analog-surround-21+input:iec958-stereo, output:analog-surround-40+input:iec958-stereo, output:analog-surround-41+input:iec958-stereo, output:analog-surround-50+input:iec958-stereo, output:analog-surround-51+input:iec958-stereo
+		analog-output;output-amplifier-on: Analog Output / Amplifier (priority: 9910, latency offset: 0 usec)
+			Part of profile(s): output:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-stereo+input:iec958-stereo, output:analog-surround-21, output:analog-surround-21+input:analog-stereo, output:analog-surround-21+input:iec958-stereo, output:analog-surround-40, output:analog-surround-40+input:analog-stereo, output:analog-surround-40+input:iec958-stereo, output:analog-surround-41, output:analog-surround-41+input:analog-stereo, output:analog-surround-41+input:iec958-stereo, output:analog-surround-50, output:analog-surround-50+input:analog-stereo, output:analog-surround-50+input:iec958-stereo, output:analog-surround-51, output:analog-surround-51+input:analog-stereo, output:analog-surround-51+input:iec958-stereo
+		analog-output;output-amplifier-off: Analog Output / No Amplifier (priority: 9900, latency offset: 0 usec)
+			Part of profile(s): output:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-stereo+input:iec958-stereo, output:analog-surround-21, output:analog-surround-21+input:analog-stereo, output:analog-surround-21+input:iec958-stereo, output:analog-surround-40, output:analog-surround-40+input:analog-stereo, output:analog-surround-40+input:iec958-stereo, output:analog-surround-41, output:analog-surround-41+input:analog-stereo, output:analog-surround-41+input:iec958-stereo, output:analog-surround-50, output:analog-surround-50+input:analog-stereo, output:analog-surround-50+input:iec958-stereo, output:analog-surround-51, output:analog-surround-51+input:analog-stereo, output:analog-surround-51+input:iec958-stereo
+		iec958-stereo-output: Digital Output (S/PDIF) (priority: 0, latency offset: 0 usec)
+			Part of profile(s): output:iec958-stereo, output:iec958-stereo+input:analog-stereo
