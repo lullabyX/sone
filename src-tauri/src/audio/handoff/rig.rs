@@ -387,6 +387,8 @@ impl WriterRig {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(None)),
             Arc::clone(&shared),
+            None,
+            mpsc::channel().0,
         )
         .expect("the simulated DAC opens");
         WriterRig {
@@ -519,6 +521,7 @@ impl NextPipeline<'_> {
             crate::proxy::Route::NoProxy,
             true,
             self.bit_perfect,
+            false,
             tx,
             Arc::new(AtomicU64::new(0)),
             closing,
