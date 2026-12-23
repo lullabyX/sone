@@ -134,7 +134,7 @@ pub fn exclusive_output(sys: &Path, proc: &Path, card: u32, pcm: u32) -> OutputI
         },
         None => OutputId {
             key: DEFAULT_OUTPUT.to_string(),
-            name: name.unwrap_or_else(|| "Default output".to_string()),
+            name: name.unwrap_or_default(),
         },
     }
 }

@@ -301,6 +301,7 @@ impl Catalog {
             id: version.id.clone(),
             kind: PresetKind::Headphones,
             name: name.to_owned(),
+            unnamed: None,
             version: Some(version.label.clone()),
             credit: Some(version.credit.clone()),
             based_on: None,
