@@ -67,6 +67,13 @@ import { currentViewAtom } from "../atoms/navigation";
 import AiBadge from "./AiBadge";
 import SaveForLaterNavButton from "./SaveForLaterNavButton";
 
+const FILTER_KEYS = {
+  playlists: "common:media.playlists",
+  albums: "common:media.albums",
+  artists: "common:media.artists",
+  mixes: "library.mixes",
+} as const;
+
 export default function Sidebar() {
   const { t } = useTranslation(["browse", "common"]);
   const {
@@ -549,7 +556,7 @@ export default function Sidebar() {
                       : "bg-th-hl-med hover:bg-th-inset text-th-text-secondary"
                   }`}
                 >
-                  {t(`common:media.${tab}`)}
+                  {t(FILTER_KEYS[tab])}
                 </button>
               ),
             )}

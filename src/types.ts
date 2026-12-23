@@ -622,6 +622,8 @@ export interface ArtistPageData {
 
 export interface ArtistPageSection {
   title: string;
+  /** Untitled list of the artist's popular tracks; named where it's shown. */
+  isPopularTracks?: boolean;
   type: string;
   items: (Track | AlbumDetail | ArtistDetail | Playlist | HomeFeedMix)[];
   apiPath?: string;

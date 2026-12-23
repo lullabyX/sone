@@ -105,3 +105,36 @@ it("titles the sign-in window in the app language", async () => {
   });
   i18n.removeResourceBundle("de", "auth");
 });
+
+describe("artist page track sections", () => {
+  const items = [{ id: 1 }];
+
+  it("marks an untitled v1 list as the popular tracks", async () => {
+    invoke.mockResolvedValue({
+      rows: [
+        { modules: [{ type: "TRACK_LIST", pagedList: { items } }] },
+        {
+          modules: [
+            { type: "TRACK_LIST", title: "Hits", pagedList: { items } },
+          ],
+        },
+      ],
+    });
+    const { sections } = await getArtistPage(2);
+    expect(sections.map((s) => [s.title, !!s.isPopularTracks])).toEqual([
+      ["", true],
+      ["Hits", false],
+    ]);
+  });
+
+  it("leaves an untitled v2 list untitled", async () => {
+    invoke.mockResolvedValue({
+      item: { data: { name: "X" } },
+      items: [{ items: [{ type: "TRACK", data: { id: 1 } }] }],
+    });
+    const { sections } = await getArtistPage(3);
+    expect(sections).toHaveLength(1);
+    expect(sections[0].title).toBe("");
+    expect(sections[0].isPopularTracks).toBeFalsy();
+  });
+});

@@ -3,12 +3,12 @@
   "playItem": "Play {{title}}",
   "moreOptionsFor": "More options for {{title}}",
   "showSignalPath": "Show signal path",
-  "topTracks": "Top tracks",
   "rewindCover": "Rewind {{year}}",
   "home": {
     "errorTitle": "Couldn't load Home",
     "loadFailed": "Failed to load home",
-    "empty": "Nothing to show here yet"
+    "empty": "Nothing to show here yet",
+    "retry": "Retry"
   },
   "explore": {
     "loadFailed": "Failed to load explore",
@@ -24,7 +24,7 @@
     "albumBy": "Album by {{artists}}",
     "singleBy": "Single by {{artists}}",
     "epBy": "EP by {{artists}}",
-    "otherBy": "{{type}} by {{artists}}",
+    "otherBy": "New release by {{artists}}",
     "thisMonth": "This month",
     "lastMonth": "Last month",
     "older": "Older"
@@ -42,6 +42,7 @@
   "library": {
     "title": "Your Library",
     "showAll": "Show all",
+    "mixes": "Mixes",
     "noPlaylists": "Create your first playlist",
     "noAlbums": "No favorite albums yet",
     "noArtists": "No followed artists yet",

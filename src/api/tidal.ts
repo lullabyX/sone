@@ -635,6 +635,7 @@ function parseArtistPageV1(json: any): ArtistPageData {
         }
         result.sections.push({
           title,
+          isPopularTracks: !title,
           type: "TRACK_LIST",
           items,
           apiPath: mod?.showMore?.apiPath,

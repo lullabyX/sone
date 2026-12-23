@@ -136,3 +136,18 @@ it("says when the artist has nothing", async () => {
   expect(screen.queryByRole("button", { name: "Shuffle" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Biography" })).toBeNull();
 });
+
+it("names only the popular tracks when a track section has no title", async () => {
+  const T = [mkTrack(1)];
+  api.getArtistPage.mockResolvedValue({
+    artistName: "X",
+    topTracks: T,
+    sections: [
+      { type: "TRACK_LIST", title: "", items: T, isPopularTracks: true },
+      { type: "TRACK_LIST", title: "", items: [mkTrack(9)] },
+    ],
+  } as ArtistPageData);
+  renderTv(<TvArtistScreen view={{ type: "artist", id: 9 }} />);
+  expect(await screen.findByText("T9")).toBeTruthy();
+  expect(screen.getAllByText("Popular tracks")).toHaveLength(1);
+});

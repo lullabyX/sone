@@ -741,6 +741,7 @@ function TrackSection({
   onViewAll: () => void;
 }) {
   const { t } = useTranslation();
+  const title = section.isPopularTracks ? t("popularTracks") : section.title;
   const items = section.items || [];
   const displayTracks = useMemo(
     () =>
@@ -759,9 +760,11 @@ function TrackSection({
   return (
     <div className="px-8 pb-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight">
-          {section.title || t("popularTracks")}
-        </h2>
+        {title && (
+          <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight">
+            {title}
+          </h2>
+        )}
         {section.apiPath && (
           <button
             onClick={onViewAll}

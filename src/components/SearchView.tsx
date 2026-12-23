@@ -914,7 +914,7 @@ function TopHitsList({
                 </div>
                 <p className="text-[12px] text-th-text-faint truncate">
                   {t("common:media.album")} &middot;{" "}
-                  {hit.artistName || t("common:unknown")}
+                  {hit.artistName || t("common:unknownArtistShort")}
                   {hit.numberOfTracks
                     ? ` · ${t("common:count.tracks", { count: hit.numberOfTracks })}`
                     : ""}

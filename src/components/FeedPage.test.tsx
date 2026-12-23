@@ -125,6 +125,19 @@ describe("FeedPage", () => {
     expect(screen.getByText("Some Single")).toBeTruthy();
   });
 
+  it("names the artists of a release type it doesn't know", async () => {
+    getFeed.mockResolvedValue({
+      ...RESPONSE,
+      items: RESPONSE.items.map((entry) =>
+        entry.kind === "album"
+          ? { ...entry, item: { ...entry.item, type: "COMPILATION" } }
+          : entry,
+      ),
+    });
+    renderFeed();
+    expect(await screen.findByText("New release by Some Artist")).toBeTruthy();
+  });
+
   it("never emits an empty image src", async () => {
     const { container } = renderFeed();
     await waitFor(() => expect(screen.getByText("July 2026")).toBeTruthy());
