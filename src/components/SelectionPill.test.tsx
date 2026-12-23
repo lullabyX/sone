@@ -277,6 +277,25 @@ describe("SelectionPill", () => {
     expect(undo()).toBeTruthy();
   });
 
+  it("remove speaks of the playlist when its name isn't known", async () => {
+    onInvoke({
+      remove_playlist_entries: () => ({
+        removed: [{ trackId: 1, itemType: "track", addedAt: null, index: 0 }],
+        skipped: 2,
+        error: null,
+      }),
+    });
+    const { pick } = setup([mkTrack(1), mkTrack(2), mkTrack(3)], {
+      playlistId: "p",
+      isUserPlaylist: true,
+    });
+    pick("entry-1", "entry-2", "entry-3");
+    fireEvent.click(button("Remove"));
+    await screen.findByText(
+      "Removed 1 song from the playlist; 2 were already gone",
+    );
+  });
+
   it("selecting in a second list on the page clears the first: one pill", () => {
     const store = signedIn(42);
     const first = [mkTrack(1), mkTrack(2)];

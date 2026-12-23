@@ -18,6 +18,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useStore } from "jotai";
 import { selectionPillsAtom } from "../atoms/ui";
 import { usePageOverlaySlot } from "../contexts/PageScrollContext";
@@ -56,6 +57,7 @@ const plain = "text-th-text-secondary hover:text-th-text-primary";
 const danger = "text-th-error";
 
 function Pill() {
+  const { t } = useTranslation(["menus", "common"]);
   const store = useStore();
   const selection = useTrackSelection();
   const options = useSelectionScopeOptions();
@@ -106,7 +108,7 @@ function Pill() {
   const divider = (
     <div aria-hidden className="w-px h-5 mx-1 bg-th-border-subtle shrink-0" />
   );
-  const loveLabel = unloveAll ? "Unlove" : "Love";
+  const loveLabel = unloveAll ? t("selection.unlove") : t("selection.love");
   const loveIcon = (
     <Heart
       size={16}
@@ -124,13 +126,13 @@ function Pill() {
       <div
         data-selection-pill
         role="toolbar"
-        aria-label="Selected songs"
+        aria-label={t("selection.label")}
         className="pointer-events-auto flex items-center gap-0.5 h-11 pl-4 pr-1.5 max-w-full rounded-full bg-th-elevated border border-th-border-popover"
       >
         {compact ? (
           <span
             className="flex items-center gap-1.5 mr-1 text-[13px] font-semibold text-th-text-primary tabular-nums shrink-0"
-            title={`${selection.count} selected`}
+            title={t("selection.selected", { count: selection.count })}
           >
             <span className="flex items-center justify-center w-4 h-4 rounded-[4px] bg-th-accent text-black">
               <Check size={11} strokeWidth={3} />
@@ -139,31 +141,34 @@ function Pill() {
           </span>
         ) : (
           <span className="mr-2 text-[13px] font-semibold text-th-text-primary whitespace-nowrap truncate min-w-0">
-            {selection.count} selected
+            {t("selection.selected", { count: selection.count })}
             {hidden > 0 && (
               <span className="font-normal text-th-text-muted">
-                {` · ${hidden} ${filtered ? "hidden by filter" : "not shown"}`}
+                {" · "}
+                {filtered
+                  ? t("selection.hiddenByFilter", { count: hidden })
+                  : t("selection.notShown", { count: hidden })}
               </span>
             )}
           </span>
         )}
 
         <PillButton
-          label="Play next"
+          label={t("common:playNext")}
           icon={<ListEnd size={16} />}
           labels={labels}
           onClick={playNext}
         />
         {!compact && (
           <PillButton
-            label="Add to queue"
+            label={t("common:addToQueue")}
             icon={<ListPlus size={16} />}
             labels={labels}
             onClick={addToQueue}
           />
         )}
         <PillButton
-          label="Add to playlist"
+          label={t("common:addToPlaylist")}
           icon={<ListMusic size={16} />}
           labels={labels}
           buttonRef={playlistBtnRef}
@@ -179,7 +184,7 @@ function Pill() {
           <>
             {divider}
             <PillButton
-              label="Remove"
+              label={t("common:remove")}
               icon={<Trash2 size={16} />}
               labels={labels}
               tone={danger}
@@ -189,7 +194,7 @@ function Pill() {
         )}
         {compact && (
           <PillButton
-            label="More actions"
+            label={t("selection.moreActions")}
             icon={<MoreHorizontal size={16} />}
             labels={false}
             buttonRef={moreBtnRef}
@@ -199,8 +204,8 @@ function Pill() {
         {divider}
         <button
           type="button"
-          aria-label="Clear selection"
-          title="Clear selection (Esc)"
+          aria-label={t("selection.clear")}
+          title={t("selection.clearHint")}
           className={`${btn} ${plain} w-8`}
           onClick={selection.clear}
         >
@@ -221,14 +226,14 @@ function Pill() {
           onClose={closeMore}
           items={[
             {
-              label: "Add to queue",
+              label: t("common:addToQueue"),
               icon: <ListPlus size={16} />,
               run: addToQueue,
             },
             ...(canRemove
               ? [
                   {
-                    label: "Remove",
+                    label: t("common:remove"),
                     icon: <Trash2 size={16} />,
                     run: () => void remove(),
                     tone: danger,

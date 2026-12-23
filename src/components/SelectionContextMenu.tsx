@@ -7,13 +7,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   useSelectionScopeOptions,
   useTrackSelection,
 } from "../contexts/TrackSelectionContext";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useSelectionActions } from "../hooks/useSelectionActions";
-import { formatNumber } from "../lib/localeFormat";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
 
@@ -32,6 +32,7 @@ export default function SelectionContextMenu({
   cursorPosition,
   onClose,
 }: SelectionContextMenuProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const { count } = useTrackSelection();
   const {
     playNext,
@@ -67,16 +68,16 @@ export default function SelectionContextMenu({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="text-[12px] font-bold uppercase tracking-wider text-th-accent px-4 pt-2 pb-1">
-          {`${formatNumber(count)} ${count === 1 ? "song" : "songs"}`}
+          {t("selection.menuTitle", { count })}
         </div>
 
         <button className={menuItemClass} onClick={run(playNext)}>
           <ListEnd size={18} className="shrink-0 text-th-text-muted" />
-          <span>Play next</span>
+          <span>{t("common:playNext")}</span>
         </button>
         <button className={menuItemClass} onClick={run(addToQueue)}>
           <ListPlus size={18} className="shrink-0 text-th-text-muted" />
-          <span>Add to play queue</span>
+          <span>{t("addToPlayQueue")}</span>
         </button>
 
         <div className="my-1 border-t border-th-inset" />
@@ -87,7 +88,7 @@ export default function SelectionContextMenu({
           onClick={() => setAddIds(playlistTrackIds())}
         >
           <ListMusic size={18} className="shrink-0 text-th-text-muted" />
-          <span>Add to playlist</span>
+          <span>{t("common:addToPlaylist")}</span>
           <ChevronRight
             size={16}
             className="ml-auto shrink-0 text-th-text-muted"
@@ -99,7 +100,9 @@ export default function SelectionContextMenu({
             className={`shrink-0 ${unloveAll ? "text-th-accent" : "text-th-text-muted"}`}
             fill={unloveAll ? "currentColor" : "none"}
           />
-          <span>{unloveAll ? "Unlove all" : "Love all"}</span>
+          <span>
+            {unloveAll ? t("selection.unloveAll") : t("selection.loveAll")}
+          </span>
         </button>
 
         {canRemove && (
@@ -110,7 +113,7 @@ export default function SelectionContextMenu({
               onClick={run(() => void remove())}
             >
               <Trash2 size={18} className="shrink-0" />
-              <span>Remove from playlist</span>
+              <span>{t("removeFromPlaylist")}</span>
             </button>
           </>
         )}

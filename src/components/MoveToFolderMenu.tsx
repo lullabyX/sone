@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useAtom, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
 import { useToast } from "../contexts/ToastContext";
 import { useFolders, getRecentFolderIds } from "../hooks/useFolders";
 import { useContextMenu } from "../hooks/useContextMenu";
@@ -51,6 +52,7 @@ function CreateFolderModal({
   onClose: () => void;
   onCreated: (folderName: string, folderId?: string) => void;
 }) {
+  const { t } = useTranslation(["menus", "common"]);
   const { createFolder } = useFolders();
   const { showToast } = useToast();
 
@@ -84,10 +86,15 @@ function CreateFolderModal({
         name.trim().length > 25
           ? name.trim().slice(0, 23) + "\u2026"
           : name.trim();
-      showToast(`Moved "${label}" to "${folderLabel}"`);
+      showToast(
+        t("folderPicker.movedToFolder", {
+          playlist: label,
+          folder: folderLabel,
+        }),
+      );
       onCreated(name.trim(), result?.id);
     } catch {
-      setError("Failed to create folder");
+      setError(t("folder.createFailed"));
       setSaving(false);
     }
   }, [
@@ -98,6 +105,7 @@ function CreateFolderModal({
     playlistTitle,
     showToast,
     onCreated,
+    t,
   ]);
 
   return (
@@ -120,7 +128,7 @@ function CreateFolderModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-4">
           <h2 className="text-[18px] font-semibold text-th-text-primary">
-            Create folder
+            {t("folder.createTitle")}
           </h2>
           <button
             className="p-1 text-th-text-muted hover:text-th-text-primary rounded-full transition-colors"
@@ -137,7 +145,7 @@ function CreateFolderModal({
             <input
               ref={nameRef}
               type="text"
-              placeholder="Folder name"
+              placeholder={t("folder.namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={saving}
@@ -157,7 +165,7 @@ function CreateFolderModal({
             className="px-6 py-2.5 bg-th-accent text-th-on-accent text-[14px] font-semibold rounded-full hover:bg-th-accent-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
             {saving && <Loader2 size={16} className="animate-spin" />}
-            Save
+            {t("common:save")}
           </button>
         </div>
       </div>
@@ -177,6 +185,7 @@ export default function MoveToFolderMenu({
   sourceFolderId,
   onClose,
 }: MoveToFolderMenuProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const { movePlaylistTo } = useFolders();
   const { showToast } = useToast();
   const setCountAdjustments = useSetAtom(folderCountAdjustmentsAtom);
@@ -294,10 +303,15 @@ export default function MoveToFolderMenu({
           folder.name.length > 25
             ? folder.name.slice(0, 23) + "\u2026"
             : folder.name;
-        showToast(`Moved "${playlistLabel}" to "${folderLabel}"`);
+        showToast(
+          t("folderPicker.movedToFolder", {
+            playlist: playlistLabel,
+            folder: folderLabel,
+          }),
+        );
         setTimeout(onClose, 500);
       } catch {
-        setError("Failed to move playlist");
+        setError(t("folderPicker.moveFailed"));
       } finally {
         setMovingTo(null);
       }
@@ -311,6 +325,7 @@ export default function MoveToFolderMenu({
       sourceFolderId,
       onClose,
       showToast,
+      t,
     ],
   );
 
@@ -333,10 +348,12 @@ export default function MoveToFolderMenu({
         playlistTitle.length > 25
           ? playlistTitle.slice(0, 23) + "\u2026"
           : playlistTitle;
-      showToast(`Moved "${playlistLabel}" to Playlists`);
+      showToast(
+        t("folderPicker.movedToPlaylists", { playlist: playlistLabel }),
+      );
       setTimeout(onClose, 500);
     } catch {
-      setError("Failed to move playlist");
+      setError(t("folderPicker.moveFailed"));
     } finally {
       setMovingTo(null);
     }
@@ -349,6 +366,7 @@ export default function MoveToFolderMenu({
     sourceFolderId,
     onClose,
     showToast,
+    t,
   ]);
 
   // ── Row components ──
@@ -378,7 +396,7 @@ export default function MoveToFolderMenu({
             <Loader2 size={16} className="text-th-text-muted animate-spin" />
           ) : isMoved ? (
             <span className="text-th-accent text-[11px] font-semibold">
-              Moved
+              {t("folderPicker.moved")}
             </span>
           ) : null}
         </div>
@@ -418,7 +436,7 @@ export default function MoveToFolderMenu({
             <Loader2 size={16} className="text-th-text-muted animate-spin" />
           ) : isMoved ? (
             <span className="text-th-accent text-[11px] font-semibold">
-              Moved
+              {t("folderPicker.moved")}
             </span>
           ) : null}
         </div>
@@ -450,7 +468,7 @@ export default function MoveToFolderMenu({
                 <input
                   ref={searchRef}
                   type="text"
-                  placeholder="Find a folder"
+                  placeholder={t("folderPicker.find")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full bg-th-inset text-th-text-primary text-[13px] pl-9 pr-8 py-2 rounded-md focus:outline-none placeholder-th-text-disabled"
@@ -474,7 +492,7 @@ export default function MoveToFolderMenu({
                 setSearchQuery("");
               }}
             >
-              &larr; Back
+              &larr; {t("common:back")}
             </button>
 
             {/* Filtered list */}
@@ -488,7 +506,9 @@ export default function MoveToFolderMenu({
                 </div>
               ) : filteredFolders.length === 0 ? (
                 <div className="px-5 py-8 text-center text-[13px] text-th-text-disabled">
-                  {searchQuery ? "No folders found" : "No folders yet"}
+                  {searchQuery
+                    ? t("folderPicker.noMatches")
+                    : t("folderPicker.empty")}
                 </div>
               ) : (
                 filteredFolders.map((f) => (
@@ -509,7 +529,7 @@ export default function MoveToFolderMenu({
                 <Plus size={18} className="text-th-text-primary" />
               </div>
               <span className="text-[15px] text-th-text-primary font-medium">
-                Create new folder
+                {t("folderPicker.createNew")}
               </span>
             </button>
 
@@ -519,7 +539,7 @@ export default function MoveToFolderMenu({
               onClick={() => setShowAll(true)}
             >
               <span className="text-[14px] text-th-text-muted hover:text-th-text-primary transition-colors">
-                Show all folders
+                {t("folderPicker.showAll")}
               </span>
             </button>
 
@@ -528,7 +548,7 @@ export default function MoveToFolderMenu({
               <div className="flex flex-col mt-1">
                 <div className="px-5 pt-2 pb-1">
                   <span className="text-[11px] font-bold text-th-text-muted uppercase tracking-[0.12em]">
-                    Recent
+                    {t("folderPicker.recent")}
                   </span>
                 </div>
                 <div className="overflow-y-auto custom-scrollbar max-h-[240px]">
@@ -554,7 +574,7 @@ export default function MoveToFolderMenu({
                   className="shrink-0 text-th-text-faint group-hover/row:text-th-text-primary transition-colors"
                 />
                 <span className="text-[14px] text-th-text-secondary group-hover/row:text-th-text-primary transition-colors">
-                  Playlists
+                  {t("common:media.playlists")}
                 </span>
               </div>
               <div className="shrink-0 ml-2 flex items-center justify-center">
@@ -565,7 +585,7 @@ export default function MoveToFolderMenu({
                   />
                 ) : movedTo.has("root") ? (
                   <span className="text-th-accent text-[11px] font-semibold">
-                    Moved
+                    {t("folderPicker.moved")}
                   </span>
                 ) : null}
               </div>
