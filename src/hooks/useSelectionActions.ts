@@ -18,10 +18,6 @@ import {
   type RemovedEntry,
 } from "./usePlaylists";
 
-export function songs(n: number): string {
-  return i18n.t("common:count.songs", { count: n });
-}
-
 const isVideo = (t: Track) => t.itemType === "video";
 
 export function trackSource(track: Track) {

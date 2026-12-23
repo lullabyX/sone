@@ -20,6 +20,7 @@ const FIXED_STRINGS = [
   "High Hopes|Pink Floyd|The Division Bell", // sample track in the Discord preview
   "ONE", // logo, after the S-shaped icon
   "Sone", // tray tooltip
+  "abc", // face of the TV keyboard's letters key
   "GitHub|GPL-3\\.0|@lullabyX",
   "SONE Miniplayer", // window title, matched by window managers
   "Listening to|Listen on TIDAL", // Discord preview
@@ -85,6 +86,7 @@ const DEVELOPER_ERRORS = [
   "use\\w+ (must be used|needs a) .*",
   "Not authenticated",
   "Playlist entry has no id",
+  "Couldn't load your playlists", // the menu says "Couldn't load"
   "The rest of (Loved Tracks|the playlist) didn't load",
   "image load failed|empty image|no 2d (canvas )?context",
   "failed to load image for cropping|canvas\\.toBlob failed|failed to read blob",
@@ -155,38 +157,23 @@ const UNCONVERTED = [
   "src/components/tv/TvArtistScreen.tsx",
   "src/components/tv/TvCollection.tsx",
   "src/components/tv/TvCrashScreen.tsx",
-  "src/components/tv/tvErrorText.ts",
   "src/components/tv/TvFeedScreen.tsx",
   "src/components/tv/tvFields.ts",
   "src/components/tv/TvHome.tsx",
-  "src/components/tv/tvItems.ts",
-  "src/components/tv/TvKeyboard.tsx",
-  "src/components/tv/TvListScreen.tsx",
   "src/components/tv/TvLogin.tsx",
   "src/components/tv/TvLyrics.tsx",
   "src/components/tv/TvMarginCalibration.tsx",
-  "src/components/tv/tvMenu.ts",
-  "src/components/tv/TvMenuHost.tsx",
   "src/components/tv/TvMiniBar.tsx",
   "src/components/tv/TvNowPlaying.tsx",
   "src/components/tv/TvPageScreen.tsx",
-  "src/components/tv/TvParts.tsx",
-  "src/components/tv/tvPlaylistAdd.ts",
   "src/components/tv/TvProfileScreen.tsx",
-  "src/components/tv/TvPrompt.tsx",
   "src/components/tv/TvProxyNotice.tsx",
-  "src/components/tv/tvSaveForLater.ts",
   "src/components/tv/TvSearch.tsx",
   "src/components/tv/TvSearchResultsScreen.tsx",
   "src/components/tv/TvSettings.tsx",
   "src/components/tv/tvSignalPath.ts",
-  "src/components/tv/tvSort.ts",
-  "src/components/tv/TvTrackListScreen.tsx",
   "src/components/tv/TvVolumeHud.tsx",
   "src/components/tv/useTvKeyRouter.ts",
-  "src/components/tv/useTvLike.ts",
-  "src/components/tv/useTvPaged.ts",
-  "src/components/tv/useTvPlayback.ts",
 ];
 
 export default [
