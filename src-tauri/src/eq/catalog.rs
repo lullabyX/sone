@@ -58,7 +58,7 @@ const MAX_QUERY_CHARS: usize = 200;
 
 /// Another name for a model, and the one AutoEq uses. Checked by hand: both are the same product.
 #[rustfmt::skip]
-const ALIASES: [(&str, &str); 61] = [
+const ALIASES: [(&str, &str); 60] = [
     ("Bose QC45", "Bose QuietComfort 45"),
     ("Samsung SM-R510 Galaxy Buds 2 Pro", "Samsung Galaxy Buds2 Pro"),
     ("B&O H95", "Bang & Olufsen Beoplay H95"),
@@ -69,7 +69,6 @@ const ALIASES: [(&str, &str); 61] = [
     ("Bose Headphone 700", "Bose Noise Cancelling Headphones 700"),
     ("Bose QC20", "Bose QuietComfort 20"),
     ("Bose QC25", "Bose QuietComfort 25"),
-    ("Bose QuietComfort Ultra", "Bose QuietComfort Ultra Headphones"),
     ("Samsung SM-R170 Galaxy Buds", "Samsung Galaxy Buds"),
     ("Samsung SM-R175 Galaxy Buds+", "Samsung Galaxy Buds Plus"),
     ("Samsung SM-R177 Galaxy Buds 2", "Samsung Galaxy Buds2"),
@@ -141,6 +140,30 @@ const OTHER_PADS: [(&str, &[&str]); 14] = [
     ("WC pads", &[]),
     ("Yaxi", &["Yaxi"]),
     ("ZMF", &["ZMF"]),
+];
+
+/// Keys of words that mean the same in a search. They never join models.
+const SAME_WORDS: [(&str, &str); 10] = [
+    ("+", "plus"),
+    ("&", "and"),
+    ("2", "ii"),
+    ("3", "iii"),
+    ("2", "2nd"),
+    ("3", "3rd"),
+    ("gen", "generation"),
+    ("shuoer", "letshuoer"),
+    ("bowers&wilkins", "b&w"),
+    ("noisecancellingheadphones700", "nc700"),
+];
+
+/// Words a search does without if nothing has them.
+const FILLERS: [&str; 6] = [
+    "headphones",
+    "earphones",
+    "earbuds",
+    "generation",
+    "drop",
+    "massdrop",
 ];
 
 /// Made from one download of the lists. Nothing in it depends on the order of their lines.
@@ -242,23 +265,13 @@ impl Catalog {
             let versions = ranked.iter().filter(move |c| c.rank == wanted);
             versions.map(|c| &c.version).filter(|v| !v.reduced)
         };
-        let has = |rank| with_rank(rank).next().is_some();
-        let options: Vec<_> = with_rank(Rank::Harman)
-            .chain(with_rank(Rank::HarmanOtherPads))
-            .cloned()
-            .collect();
-        // Other makers' pads count only if there is nothing better.
-        let counted = match has(Rank::Harman) || has(Rank::Recommended) {
-            true => with_rank(Rank::Harman).count(),
-            false => options.len(),
-        };
-        let choice = if !has(Rank::ExactHarman) && counted > 1 {
-            let not_sure = with_rank(Rank::Recommended)
-                .chain(with_rank(Rank::Harman))
-                .chain(with_rank(Rank::OtherTarget))
-                .chain(with_rank(Rank::AutoEq))
-                .next()
-                .unwrap_or(&options[0]);
+        let asks = with_rank(Rank::ExactHarman).count() == 0 && with_rank(Rank::Harman).count() > 1;
+        let choice = if asks {
+            let options: Vec<_> = with_rank(Rank::Harman)
+                .chain(with_rank(Rank::HarmanOtherPads))
+                .cloned()
+                .collect();
+            let not_sure = with_rank(Rank::Recommended).next().unwrap_or(&options[0]);
             Choice::Ask {
                 not_sure: not_sure.id.clone(),
                 options,
@@ -272,7 +285,8 @@ impl Catalog {
             self.add_preset(&name, &version, bands);
             versions.push(version);
         }
-        let names = autoeq.iter().chain(&opra).map(|n| SearchName::new(n));
+        let names = autoeq.iter().chain(&opra);
+        let names = names.map(|n| SearchName::new(&with_plain_letters(n)));
         let names = names.collect::<BTreeSet<_>>().into_iter().collect();
         self.places.insert(id.clone(), self.models.len());
         self.models.push(Entry {
@@ -302,42 +316,52 @@ impl Catalog {
     /// everything with those letters.
     pub fn search(&self, q: &str, limit: usize) -> Vec<ModelHit> {
         let q: String = q.chars().take(MAX_QUERY_CHARS).collect();
-        let whole = name_key(&q);
-        if whole.is_empty() {
-            return Vec::new();
+        let words = with_plain_letters(&q);
+        let words = words.split_whitespace().map(name_key);
+        let mut words: Vec<_> = words.filter(|w| !w.is_empty()).collect();
+        let mut found = self.find(&words);
+        if found.is_empty() {
+            // Also while such a word is being typed.
+            words.retain(|word| !FILLERS.iter().any(|f| f.starts_with(word.as_str())));
+            found = self.find(&words);
         }
-        let words: Vec<_> = q.split_whitespace().map(name_key).collect();
-        let long = |word: &String| match word.strip_prefix("qc") {
-            Some(rest) => format!("quietcomfort{rest}"),
-            None => word.clone(),
-        };
-        let long_words: Vec<_> = words.iter().map(long).collect();
-        let long_whole = long_words.concat();
-        let mut found: Vec<_> = self
-            .models
-            .iter()
-            .filter_map(|entry| {
-                let best = |whole: &str, words: &[String]| {
-                    let names = entry.names.iter();
-                    names.filter_map(|n| n.matches(whole, words)).min()
-                };
-                let rank = match best(&whole, &words) {
-                    Some(rank) => (false, rank),
-                    None => (true, best(&long_whole, &long_words)?),
-                };
-                // The more people measured it, the better known it is.
-                let measured = entry.model.versions.len();
-                Some((rank, Reverse(measured), entry.model.name.len(), entry))
-            })
-            .collect();
-        // Keeps the order of the ids where all of that is equal.
-        found.sort_by_key(|(rank, measured, length, _)| (*rank, *measured, *length));
         let hits = found.into_iter().take(limit);
-        hits.map(|(.., entry)| ModelHit {
+        hits.map(|entry| ModelHit {
             id: entry.model.id.clone(),
             name: entry.model.name.clone(),
         })
         .collect()
+    }
+
+    /// Best first. Nothing without words.
+    fn find(&self, words: &[String]) -> Vec<&Entry> {
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let long = |word: &String| match word.strip_prefix("qc") {
+            Some(rest) => format!("quietcomfort{rest}"),
+            None => word.clone(),
+        };
+        let long: Vec<_> = words.iter().map(long).collect();
+        let [typed, long] =
+            [words, &long].map(|words| words.iter().map(|w| spellings(w)).collect());
+        let mut found: Vec<_> = self
+            .models
+            .iter()
+            .filter_map(|entry| {
+                let best = |words: &Vec<_>| entry.names.iter().filter_map(|n| n.fit(words)).min();
+                let fit = match best(&typed) {
+                    Some(fit) => (false, fit),
+                    None => (true, best(&long)?),
+                };
+                // The more people measured it, the better known it is.
+                let measured = entry.model.versions.len();
+                Some((fit, Reverse(measured), entry.model.name.len(), entry))
+            })
+            .collect();
+        // Keeps the order of the ids where all of that is equal.
+        found.sort_by_key(|(fit, measured, length, _)| (*fit, *measured, *length));
+        found.into_iter().map(|(.., entry)| entry).collect()
     }
 
     fn entry(&self, id: &str) -> Option<&Entry> {
@@ -366,10 +390,10 @@ enum Rank {
     /// "Harman Target • …"
     Harman,
     Recommended,
-    /// "Harman Target • …" with ear pads or tips by another maker.
-    HarmanOtherPads,
     OtherTarget,
     AutoEq,
+    /// "Harman Target • …" with ear pads or tips by another maker.
+    HarmanOtherPads,
 }
 
 struct Candidate {
@@ -521,6 +545,21 @@ fn model_id(name: &str) -> Option<String> {
     name.contains(is_visible).then(|| name.to_owned())
 }
 
+/// For the search only. Taking accents off doesn't change these letters.
+fn with_plain_letters(name: &str) -> String {
+    name.replace(['ø', 'Ø'], "o").replace(['ł', 'Ł'], "l")
+}
+
+/// The word itself, then its other spellings.
+fn spellings(word: &str) -> Vec<&str> {
+    let others = SAME_WORDS.iter().filter_map(|(a, b)| match word {
+        _ if word == *a => Some(*b),
+        _ if word == *b => Some(*a),
+        _ => None,
+    });
+    std::iter::once(word).chain(others).collect()
+}
+
 /// Equal for names that differ only in case, accents, spaces, hyphens, underscores and invisible
 /// characters.
 pub fn name_key(s: &str) -> String {
@@ -561,40 +600,107 @@ impl SearchName {
         Self { key, starts }
     }
 
-    /// Only whole ones. Spaces and hyphens make no difference here either.
-    fn has_words(&self, words: &str) -> bool {
-        let words = name_key(words);
-        self.starts.iter().any(|start| {
-            let end = start + words.len();
-            self.key[*start..].starts_with(&words)
-                && (end == self.key.len() || self.starts.contains(&end))
-        })
+    fn is_boundary(&self, at: usize) -> bool {
+        at == self.key.len() || self.starts.binary_search(&at).is_ok()
     }
 
-    /// How well, best first. `whole` is all of `words` together.
-    fn matches(&self, whole: &str, words: &[String]) -> Option<u8> {
-        if !words.iter().all(|word| self.key.contains(word)) {
+    /// Only whole ones. Spaces and hyphens make no difference here either.
+    fn has_words(&self, words: &str) -> bool {
+        self.place(&name_key(words))
+            .is_some_and(|place| place.part == Part::Whole)
+    }
+
+    /// The best place of a word.
+    fn place(&self, word: &str) -> Option<Place> {
+        if !self.key.contains(word) {
             return None;
         }
-        let from_start = |part: &str| {
-            let rests = self.starts.iter().map(|start| &self.key[*start..]);
-            rests
-                .filter(|rest| rest.starts_with(part))
-                .map(str::len)
-                .min()
-        };
-        Some(if self.key == whole {
-            0
-        } else if from_start(whole) == Some(whole.len()) {
-            1
-        } else if from_start(whole).is_some() {
-            2
-        } else if words.iter().all(|word| from_start(word).is_some()) {
-            3
-        } else {
-            4
-        })
+        let starts = self.starts.iter();
+        let starts = starts.filter(|start| self.key[**start..].starts_with(word));
+        let places = starts.map(|start| self.place_of(start + word.len()));
+        places.min().or(Some(Place {
+            part: Part::Inside,
+            isnt_last: true,
+        }))
     }
+
+    /// For something that begins with a word and goes to `end`.
+    fn place_of(&self, end: usize) -> Place {
+        Place {
+            part: match self.is_boundary(end) {
+                true => Part::Whole,
+                false => Part::Beginning,
+            },
+            isnt_last: end != self.key.len(),
+        }
+    }
+
+    /// `None` if a word is missing. Each word comes with its spellings; those not typed count only
+    /// as whole words.
+    fn fit(&self, words: &[Vec<&str>]) -> Option<Fit> {
+        let mut fit = Fit {
+            part: Part::Whole,
+            isnt_last: true,
+            is_apart: true,
+            has_more: true,
+            is_other_spelling: false,
+        };
+        for spellings in words {
+            let typed = self.place(spellings[0]);
+            let others = spellings[1..].iter().filter_map(|other| self.place(other));
+            let others = others.filter(|place| place.part == Part::Whole);
+            let place = typed.into_iter().chain(others).min()?;
+            fit.part = fit.part.max(place.part);
+            fit.isnt_last &= place.isnt_last;
+            fit.is_other_spelling |= typed.is_none();
+        }
+
+        // All of them in a row, wherever the spaces are.
+        let mut rows: Vec<_> = self.starts.iter().map(|start| (*start, *start)).collect();
+        for spellings in words {
+            let next = |(start, at): (usize, usize)| {
+                let rest = &self.key[at..];
+                let found = spellings
+                    .iter()
+                    .filter(move |word| rest.starts_with(**word));
+                found.map(move |word| (start, at + word.len()))
+            };
+            rows = rows.into_iter().flat_map(next).collect();
+        }
+        let rows = rows.into_iter();
+        if let Some((row, start)) = rows.map(|(start, end)| (self.place_of(end), start)).min() {
+            fit.part = fit.part.min(row.part);
+            fit.isnt_last &= row.isnt_last;
+            fit.is_apart = false;
+            fit.has_more = row.isnt_last || start > 0;
+        }
+        Some(fit)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Whole,
+    Beginning,
+    Inside,
+}
+
+/// Where a word is in a name. The lower, the better, as in `Fit`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Place {
+    part: Part,
+    isnt_last: bool,
+}
+
+/// How a name fits the words of a search. What comes first here counts most.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Fit {
+    part: Part,
+    /// No word ends the name: "HD 800 S" for "800".
+    isnt_last: bool,
+    is_apart: bool,
+    has_more: bool,
+    is_other_spelling: bool,
 }
 
 fn is_invisible(c: char) -> bool {
@@ -822,7 +928,10 @@ mod tests {
             ("Beyerdynamic DT990", "Beyerdynamic DT 990 Pro"),
             ("Samsung Galaxy Buds Pro", "Samsung Galaxy Buds2 Pro"),
             ("HIFIMAN Arya Stealth", "HIFIMAN Arya"),
-            ("Bose QuietComfort Ultra", "Bose QuietComfort Ultra Earbuds"),
+            (
+                "Bose QuietComfort Ultra",
+                "Bose QuietComfort Ultra Headphones",
+            ),
         ] {
             assert!(!joined(a, b), "{a} {b}");
         }
@@ -943,6 +1052,126 @@ mod tests {
     }
 
     #[test]
+    fn whole_words_come_before_beginnings() {
+        // The longer names were measured by more people.
+        let first = |query: &str, short: &str, longer: &[&str]| {
+            let mut rows = vec![autoeq(short, "a/y")];
+            for name in longer {
+                rows.extend(["a/y", "b/y", "c/y"].map(|path| autoeq(name, path)));
+            }
+            assert_eq!(names(&catalog(rows, &[], vec![]), query)[0], short);
+        };
+        first(
+            "bang olufsen h9",
+            "Bang & Olufsen Beoplay H9",
+            &["Bang & Olufsen Beoplay H95", "Bang & Olufsen Beoplay H9i"],
+        );
+        first(
+            "sennheiser 800",
+            "Sennheiser HD 800",
+            &["Sennheiser HD 800 S", "Sennheiser HD 8000"],
+        );
+        first(
+            "bose 35",
+            "Bose QuietComfort 35",
+            &["Bose QuietComfort 35 II", "Bose 350"],
+        );
+        first(
+            "samsung buds",
+            "Samsung Galaxy Buds",
+            &["Samsung Galaxy Buds2", "Samsung Galaxy Buds Pro"],
+        );
+        first(
+            "sennheiser 25",
+            "Sennheiser HD 25",
+            &["Sennheiser HD 25-1 II", "Sennheiser HD 250"],
+        );
+        first("aria", "Aria", &["B Aria"]);
+        first("cloud 2", "HyperX Cloud 2", &["HyperX Cloud Stinger 2"]);
+        first("hd6 50", "Sennheiser HD 650", &["Sennheiser HD 6XX 50"]);
+        // Not at the end, but still whole.
+        first("bose 35", "Bose 35 Long Name II", &["Bose 350"]);
+        for query in ["hd650", "HD 650", "hd6 50", "sennheiserhd650"] {
+            let longer = ["Sennheiser HD 650 (2020)", "Sennheiser HD 6500"];
+            first(query, "Sennheiser HD 650", &longer);
+        }
+    }
+
+    #[test]
+    fn other_ways_to_write_a_word() {
+        let index = [
+            "RØDE NTH-100",
+            "Beats Studio Buds",
+            "Beats Studio Buds +",
+            "Samsung Galaxy Buds Plus",
+            "HyperX Cloud II",
+            "HyperX Cloud III",
+            "HyperX Cloud Stinger 2",
+            "Bowers & Wilkins Px7 S2",
+            "Shuoer S12",
+            "Bang & Olufsen H9",
+            "Beyerdynamic T1 (2nd Gen)",
+            "Apple AirPods (3rd generation)",
+            "Apple AirPods Pro",
+            "Apple AirPods Pro 2",
+            "Sennheiser HD 6XX",
+            "Massdrop Panda",
+            "Bose Noise Cancelling Headphones 700",
+            "Sennheiser HD 650",
+        ];
+        let all = catalog(index.map(|n| autoeq(n, "x/y")).into(), &[], vec![]);
+        for (query, name) in [
+            ("rode nth-100", "RØDE NTH-100"),
+            ("røde", "RØDE NTH-100"),
+            ("studio buds plus", "Beats Studio Buds +"),
+            ("galaxy buds +", "Samsung Galaxy Buds Plus"),
+            ("hyperx cloud 2", "HyperX Cloud II"),
+            ("hyperx cloud 3", "HyperX Cloud III"),
+            ("cloud stinger ii", "HyperX Cloud Stinger 2"),
+            ("b&w px7 s2", "Bowers & Wilkins Px7 S2"),
+            ("bowers and wilkins px7", "Bowers & Wilkins Px7 S2"),
+            ("letshuoer s12", "Shuoer S12"),
+            ("bang and olufsen h9", "Bang & Olufsen H9"),
+            ("t1 2nd generation", "Beyerdynamic T1 (2nd Gen)"),
+            ("airpods 3", "Apple AirPods (3rd generation)"),
+            ("airpods pro 2nd generation", "Apple AirPods Pro 2"),
+            ("drop hd 6xx", "Sennheiser HD 6XX"),
+            ("massdrop hd6xx", "Sennheiser HD 6XX"),
+            ("drop panda", "Massdrop Panda"),
+            ("nc700", "Bose Noise Cancelling Headphones 700"),
+            ("bose nc 700", "Bose Noise Cancelling Headphones 700"),
+            ("sennheiser hd650 headphones", "Sennheiser HD 650"),
+            ("hd650 headph", "Sennheiser HD 650"),
+        ] {
+            let found = names(&all, query);
+            assert_eq!(found.first().map(String::as_str), Some(name), "{query}");
+        }
+        // What has the typed words comes first, and other words must still be there.
+        assert_eq!(names(&all, "beats studio buds").len(), 2);
+        assert_eq!(names(&all, "bose headphones").len(), 1);
+        for nothing in ["headphones xyz", "drop", "earbuds", "cloud 4 headphones"] {
+            let expected = usize::from(nothing == "drop");
+            assert_eq!(names(&all, nothing).len(), expected, "{nothing}");
+        }
+        let rows = ["Acme A+", "Acme Surplus", "Acme Hawaii"].map(|n| autoeq(n, "x/y"));
+        let others = catalog(rows.into(), &[], vec![]);
+        assert_eq!(names(&others, "acme +"), ["Acme A+"]);
+        assert_eq!(names(&others, "acme 2"), [""; 0]);
+        // Only in the search.
+        for (a, b) in [
+            ("RODE NTH-100", "RØDE NTH-100"),
+            ("Studio Buds Plus", "Studio Buds +"),
+            ("Cloud 2", "Cloud II"),
+        ] {
+            assert_ne!(name_key(a), name_key(b));
+        }
+        let rows = ["Cloud 2", "Cloud II"].map(|n| autoeq(n, "x/y"));
+        let all = catalog(rows.into(), &[], vec![]);
+        assert_eq!(names(&all, "cloud 2"), ["Cloud 2", "Cloud II"]);
+        assert_eq!(names(&all, "cloud ii"), ["Cloud II", "Cloud 2"]);
+    }
+
+    #[test]
     fn exact_harman_wins() {
         let all = Catalog::build(&fixtures());
         let exact = "opra:sennheiser:hd650::oratory1990_harman_target";
@@ -1054,31 +1283,28 @@ mod tests {
         assert_eq!(used(&all, "one"), "Harman Target • stock pads");
         assert_eq!(
             short(&versions(&all, "one")),
-            ["stock pads", "b", "Brainwavz pads", "a"]
+            ["stock pads", "b", "a", "Brainwavz pads"]
         );
 
         let all = catalog(index(), &[], rows(&["Brainwavz pads", "stock pads"]));
         assert_eq!(used(&all, "one"), "Harman Target • stock pads");
 
-        // None: AutoEq's recommended one, or else as if they were its own.
+        // None: they are used only if there is nothing else, and never asked about.
         let details = ["Yaxi pads", "Dekoni pads"];
         let all = catalog(index(), &["b/y/Acme One"], rows(&details));
         assert_eq!(used(&all, "one"), "b");
-        let options = ["Dekoni pads", "Yaxi pads"].map(String::from);
         let all = catalog(index(), &[], rows(&details));
-        assert_eq!(asked(&all), (options.clone().into(), "a".into()));
+        assert_eq!(used(&all, "one"), "a");
+        assert_eq!(
+            short(&versions(&all, "one")),
+            ["a", "b", "Dekoni pads", "Yaxi pads"]
+        );
         let mut with_target = rows(&details);
         with_target.push(opra("One", "USound Target", 9.0));
-        assert_eq!(
-            asked(&catalog(vec![], &[], with_target)),
-            (options.clone().into(), "USound Target".into())
-        );
-        assert_eq!(
-            asked(&catalog(vec![], &[], rows(&details))),
-            (options.clone().into(), options[0].clone())
-        );
-        let all = catalog(index(), &[], rows(&details[..1]));
-        assert_eq!(used(&all, "one"), "Harman Target • Yaxi pads");
+        let all = catalog(index(), &[], with_target);
+        assert_eq!(used(&all, "one"), "USound Target");
+        let all = catalog(vec![], &[], rows(&details));
+        assert_eq!(used(&all, "one"), "Harman Target • Dekoni pads");
     }
 
     #[test]
@@ -1460,16 +1686,26 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs an optimized build"]
     fn search_is_fast() {
         let index = (0..6000).map(|i| autoeq(&format!("Sennheiser Model {i} (ANC on)"), "x/y"));
         let all = catalog(index.collect(), &[], vec![]);
-        for query in ["s", "model 12", "on 5999 senn", "nothing like it"] {
-            let started = std::time::Instant::now();
-            all.search(query, 30);
-            let took = started.elapsed();
+        for query in [
+            "s",
+            "model 12",
+            "on 5999 senn",
+            "nothing like it",
+            "qc 2 headphones",
+        ] {
+            // The fastest of a few, because the machine can be busy.
+            let took = (0..5).map(|_| {
+                let started = std::time::Instant::now();
+                all.search(query, 30);
+                started.elapsed()
+            });
+            let took = took.min().unwrap();
             println!("{query}: {took:?}");
-            assert!(took.as_millis() < 20);
+            let limit = if cfg!(debug_assertions) { 100 } else { 20 };
+            assert!(took.as_millis() < limit, "{query}: {took:?}");
         }
     }
 }
