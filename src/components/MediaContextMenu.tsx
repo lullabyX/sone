@@ -33,6 +33,7 @@ import { userPlaylistsAtom } from "../atoms/playlists";
 import { currentViewAtom } from "../atoms/navigation";
 import { getShareUrl } from "../utils/itemHelpers";
 import { replaceView } from "../lib/scrollMemory";
+import { radioTitle } from "../lib/radioLabel";
 import { refForMedia } from "../lib/saveForLater";
 import {
   blockedMessage,
@@ -135,7 +136,12 @@ export default function MediaContextMenu({
   });
 
   /** Short display label for the media item */
-  const rawLabel = item.type === "artist" ? item.name : item.title;
+  const rawLabel =
+    item.type === "artist"
+      ? item.name
+      : item.type === "mix" && item.radioOf
+        ? radioTitle(item.radioOf)
+        : item.title;
   const itemLabel =
     rawLabel.length > 30 ? rawLabel.slice(0, 28) + "…" : rawLabel;
 
@@ -162,6 +168,7 @@ export default function MediaContextMenu({
         name: item.title,
         image: item.image,
         subtitle: item.subtitle,
+        radioOf: item.radioOf,
       };
     return undefined;
   })();

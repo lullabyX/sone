@@ -661,6 +661,7 @@ export type MediaItemType =
       title: string;
       image?: string;
       subtitle?: string;
+      radioOf?: RadioOf;
     }
   | { type: "artist"; id: number; name: string; picture?: string }
   | {

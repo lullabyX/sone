@@ -18,14 +18,17 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useMiniplayerBridge } from "../hooks/useMiniplayerBridge";
 import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import { formatTime } from "../lib/format";
 import { isNavigableSource } from "../lib/playbackSource";
+import type { LabelledSource } from "../lib/sourceLabel";
 import TidalImage from "./TidalImage";
 import ResizeEdges from "./ResizeEdges";
 import AiBadge from "./AiBadge";
+import PlaySourceText from "./PlaySourceText";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -346,6 +349,7 @@ function ArtOverlayControls({
     accentColor: string;
   };
 }) {
+  const { t } = useTranslation("player");
   const [showVolume, setShowVolume] = useState(false);
 
   return (
@@ -402,9 +406,7 @@ function ArtOverlayControls({
               }}
               className={`w-9 h-9 flex items-center justify-center transition-colors ${full.bitPerfect ? "text-white/30 cursor-not-allowed" : "text-white/70 hover:text-white"}`}
               title={
-                full.bitPerfect
-                  ? "Volume disabled in bit-perfect mode"
-                  : undefined
+                full.bitPerfect ? t("volume.disabledBitPerfect") : undefined
               }
             >
               {full.bitPerfect ? (
@@ -744,8 +746,11 @@ function NarrowTier({
   accentColor: string;
   containerWidth: number;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const title = track ? getTrackDisplayTitle(track) : "";
-  const artistName = track?.artist?.name ?? "";
+  const artistName = track
+    ? (track.artist?.name ?? t("common:unknownArtistShort"))
+    : "";
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
 
   // Progressive controls based on width — hide order: share, shuffle, repeat, volume, prev, next
@@ -804,9 +809,7 @@ function NarrowTier({
               }}
               className={`w-6 h-8 flex items-center justify-center transition-colors ${bitPerfect ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
               style={{ color: colors.textSecondary }}
-              title={
-                bitPerfect ? "Volume disabled in bit-perfect mode" : undefined
-              }
+              title={bitPerfect ? t("volume.disabledBitPerfect") : undefined}
             >
               {bitPerfect ? (
                 <VolumeX size={18} />
@@ -913,7 +916,7 @@ function CompactTier({
   repeat: number;
   volume: number;
   bitPerfect: boolean;
-  playbackSourceLabel: { type: string; name: string } | null;
+  playbackSourceLabel: LabelledSource | null;
   sendCommand: (action: string, value?: number) => void;
   sendVolume: (vol: number) => void;
   colors: VibrantColors;
@@ -921,8 +924,11 @@ function CompactTier({
   containerHeight: number;
   containerWidth: number;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const title = track ? getTrackDisplayTitle(track) : "";
-  const artistName = track?.artist?.name ?? "";
+  const artistName = track
+    ? (track.artist?.name ?? t("common:unknownArtistShort"))
+    : "";
   const [showVolume, setShowVolume] = useState(false);
   const showPlayingFrom = containerHeight >= 130 && playbackSourceLabel;
   const showCompactVolume = containerWidth >= 300;
@@ -968,14 +974,20 @@ function CompactTier({
                 style={{ color: colors.textMuted }}
                 onClick={() => sendCommand("show-source")}
               >
-                Playing from {playbackSourceLabel.name}
+                <PlaySourceText
+                  sentence="playingFrom"
+                  source={playbackSourceLabel}
+                />
               </span>
             ) : (
               <span
                 className="text-[12px] truncate mt-0.5 w-fit max-w-full"
                 style={{ color: colors.textMuted }}
               >
-                Playing from {playbackSourceLabel.name}
+                <PlaySourceText
+                  sentence="playingFrom"
+                  source={playbackSourceLabel}
+                />
               </span>
             ))}
         </div>
@@ -998,9 +1010,7 @@ function CompactTier({
               }}
               className={`w-8 h-8 flex items-center justify-center transition-colors ${bitPerfect ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
               style={{ color: colors.textSecondary }}
-              title={
-                bitPerfect ? "Volume disabled in bit-perfect mode" : undefined
-              }
+              title={bitPerfect ? t("volume.disabledBitPerfect") : undefined}
             >
               {bitPerfect ? (
                 <VolumeX size={18} />
@@ -1109,14 +1119,17 @@ function FullTier({
   bitPerfect: boolean;
   displayPosition: number;
   duration: number;
-  playbackSourceLabel: { type: string; name: string } | null;
+  playbackSourceLabel: LabelledSource | null;
   sendCommand: (action: string, value?: number) => void;
   sendVolume: (vol: number) => void;
   colors: VibrantColors;
   accentColor: string;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const title = track ? getTrackDisplayTitle(track) : "";
-  const artistName = track?.artist?.name ?? "";
+  const artistName = track
+    ? (track.artist?.name ?? t("common:unknownArtistShort"))
+    : "";
 
   return (
     <div className="flex flex-col w-full h-full p-2 min-h-0">
@@ -1191,14 +1204,20 @@ function FullTier({
                 style={{ color: colors.textMuted }}
                 onClick={() => sendCommand("show-source")}
               >
-                Playing from {playbackSourceLabel.name}
+                <PlaySourceText
+                  sentence="playingFrom"
+                  source={playbackSourceLabel}
+                />
               </span>
             ) : (
               <span
                 className="text-[12px] truncate mt-0.5 w-fit max-w-full"
                 style={{ color: colors.textMuted }}
               >
-                Playing from {playbackSourceLabel.name}
+                <PlaySourceText
+                  sentence="playingFrom"
+                  source={playbackSourceLabel}
+                />
               </span>
             ))}
         </div>
