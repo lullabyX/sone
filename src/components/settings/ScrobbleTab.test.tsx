@@ -189,31 +189,53 @@ describe("ScrobbleTab connection failures", () => {
     expect(await screen.findByText("Last.fm not configured")).toBeTruthy();
   });
 
-  it("says why a sign-in was refused", async () => {
-    failures.complete_audioscrobbler_auth = {
-      kind: "Scrobble",
-      message: "This token has not been authorized",
-    };
+  it.each([
+    [
+      {
+        kind: "User",
+        message: { code: "scrobble.notAuthorized", detail: null },
+      },
+      "SONE isn't authorized yet. Approve it in your browser, then try again.",
+    ],
+    [
+      {
+        kind: "Scrobble",
+        message: "auth.getSession error 11: Service Offline",
+      },
+      "auth.getSession error 11: Service Offline",
+    ],
+  ])("says why a sign-in was refused (%#)", async (error, text) => {
+    failures.complete_audioscrobbler_auth = error;
     render(<ScrobbleTab />);
     await screen.findByText("Last.fm");
     fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[0]);
     fireEvent.click(await screen.findByText("I've authorized"));
-    expect(
-      await screen.findByText("This token has not been authorized"),
-    ).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 
-  it("says why a ListenBrainz token was refused", async () => {
-    failures.connect_listenbrainz = {
-      kind: "ProxyBlocked",
-      message: { reason: "proxy port must not be 0" },
-    };
+  it.each([
+    [
+      {
+        kind: "User",
+        message: { code: "scrobble.invalidToken", detail: null },
+      },
+      "Invalid token",
+    ],
+    [
+      {
+        kind: "ProxyBlocked",
+        message: { reason: "proxy port must not be 0" },
+      },
+      "proxy port must not be 0",
+    ],
+  ])("says why a ListenBrainz token was refused (%#)", async (error, text) => {
+    failures.connect_listenbrainz = error;
     render(<ScrobbleTab />);
     fireEvent.change(await screen.findByPlaceholderText("User token"), {
       target: { value: "abc" },
     });
     fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[2]);
-    expect(await screen.findByText("proxy port must not be 0")).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 

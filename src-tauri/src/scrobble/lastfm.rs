@@ -9,6 +9,9 @@ use crate::SoneError;
 
 use super::{request_error, ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
+/// The user hasn't approved the request token yet.
+const UNAUTHORIZED_TOKEN: u32 = 14;
+
 // ---------------------------------------------------------------------------
 // Session data
 // ---------------------------------------------------------------------------
@@ -142,6 +145,9 @@ impl AudioscrobblerProvider {
             .map_err(|e| request_error("auth.getSession parse", e))?;
 
         if let Some(err_code) = Self::parse_error_code(&body) {
+            if err_code == UNAUTHORIZED_TOKEN {
+                return Err(SoneError::user("scrobble.notAuthorized"));
+            }
             return Err(SoneError::Scrobble(format!(
                 "auth.getSession error {err_code}: {}",
                 body.get("message")
@@ -484,6 +490,18 @@ mod tests {
                 .unwrap_err(),
             "auth.getSession parse failed",
         );
+    }
+
+    #[tokio::test]
+    async fn an_unauthorized_token_has_its_own_message() {
+        let port = answer_once(r#"{"error":14,"message":"Unauthorized Token"}"#).await;
+        assert!(matches!(
+            provider(port).get_session("t").await.unwrap_err(),
+            SoneError::User {
+                code: "scrobble.notAuthorized",
+                ..
+            }
+        ));
     }
 
     #[tokio::test]

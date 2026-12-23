@@ -59,7 +59,15 @@ impl ListenBrainzProvider {
             .await
             .map_err(|e| request_error("validate-token parse", e))?;
 
-        if !status.is_success() || body.get("valid").and_then(|v| v.as_bool()) != Some(true) {
+        Self::validated_username(status, &body)
+    }
+
+    fn validated_username(status: reqwest::StatusCode, body: &Value) -> Result<String, SoneError> {
+        let valid = body.get("valid").and_then(|v| v.as_bool());
+        if valid == Some(false) {
+            return Err(SoneError::user("scrobble.invalidToken"));
+        }
+        if !status.is_success() || valid != Some(true) {
             let msg = body
                 .get("message")
                 .and_then(|m| m.as_str())
@@ -274,6 +282,39 @@ mod tests {
             artist_primary: "A".to_string(),
             artist_mbids: mbids,
         }
+    }
+
+    #[test]
+    fn a_rejected_token_has_its_own_message() {
+        let answer = json!({ "code": 200, "message": "Token invalid.", "valid": false });
+        assert!(matches!(
+            ListenBrainzProvider::validated_username(reqwest::StatusCode::OK, &answer),
+            Err(SoneError::User {
+                code: "scrobble.invalidToken",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn other_token_check_failures_keep_their_text() {
+        let answer = json!({ "code": 503, "message": "Service unavailable" });
+        assert!(matches!(
+            ListenBrainzProvider::validated_username(
+                reqwest::StatusCode::SERVICE_UNAVAILABLE,
+                &answer
+            ),
+            Err(SoneError::Scrobble(m)) if m == "validate-token failed: Service unavailable"
+        ));
+    }
+
+    #[test]
+    fn a_valid_token_gives_the_username() {
+        let answer = json!({ "code": 200, "valid": true, "user_name": "someone" });
+        assert_eq!(
+            ListenBrainzProvider::validated_username(reqwest::StatusCode::OK, &answer).unwrap(),
+            "someone"
+        );
     }
 
     #[test]
