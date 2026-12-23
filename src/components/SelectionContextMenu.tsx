@@ -13,6 +13,7 @@ import {
 } from "../contexts/TrackSelectionContext";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useSelectionActions } from "../hooks/useSelectionActions";
+import { formatNumber } from "../lib/localeFormat";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
 
@@ -66,7 +67,7 @@ export default function SelectionContextMenu({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="text-[12px] font-bold uppercase tracking-wider text-th-accent px-4 pt-2 pb-1">
-          {`${count.toLocaleString()} ${count === 1 ? "song" : "songs"}`}
+          {`${formatNumber(count)} ${count === 1 ? "song" : "songs"}`}
         </div>
 
         <button className={menuItemClass} onClick={run(playNext)}>

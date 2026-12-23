@@ -29,6 +29,7 @@ import { TrackSelectionProvider } from "../contexts/TrackSelectionContext";
 import AiBadge from "./AiBadge";
 import { TrackArtists } from "./TrackArtists";
 import MediaContextMenu from "./MediaContextMenu";
+import { formatDate, formatUpperCase } from "../lib/localeFormat";
 import { DetailPageSkeleton } from "./PageSkeleton";
 import CardScrollSection from "./CardScrollSection";
 import PageContainer from "./PageContainer";
@@ -50,14 +51,13 @@ interface AlbumViewProps {
 
 function formatReleaseDateLong(dateStr: string): string {
   try {
-    const d = new Date(dateStr);
-    return d
-      .toLocaleDateString("en-US", {
+    return formatUpperCase(
+      formatDate(new Date(dateStr), {
         month: "long",
         day: "numeric",
         year: "numeric",
-      })
-      .toUpperCase();
+      }),
+    );
   } catch {
     return dateStr.toUpperCase();
   }

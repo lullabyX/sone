@@ -16,6 +16,7 @@ vi.mock(".", async (importOriginal) => {
 });
 
 import i18n from ".";
+import { formatNumber } from "../lib/localeFormat";
 import { applyLanguage } from "./applyLanguage";
 
 let systemLanguages: () => Promise<string[]>;
@@ -44,11 +45,42 @@ describe("applyLanguage", () => {
     expect(told()).toEqual(["es"]);
   });
 
-  it("uses a chosen language without asking for the system's", async () => {
+  it("uses a chosen language whatever the system's is", async () => {
+    systemLanguages = async () => ["de_DE"];
     expect(await applyLanguage("pt-BR")).toBe("pt-BR");
-    expect(invoke.mock.calls).toEqual([
-      ["set_language", { language: "pt-BR" }],
-    ]);
+    expect(told()).toEqual(["pt-BR"]);
+  });
+
+  it("keeps a chosen language when the system's can't be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    systemLanguages = async () => {
+      throw new Error("no backend");
+    };
+    expect(await applyLanguage("de")).toBe("de");
+    expect(told()).toEqual(["de"]);
+    expect(formatNumber(1234567)).toBe("1.234.567");
+    warn.mockRestore();
+  });
+
+  it("formats a chosen language the way the system's region does", async () => {
+    systemLanguages = async () => ["es_AR", "es", "es_AR.UTF-8"];
+    await applyLanguage("es");
+    expect(formatNumber(1234)).toBe("1.234");
+  });
+
+  it("formats in the new language by the time the UI re-renders", async () => {
+    let atChange = "";
+    const onChange = () => (atChange = formatNumber(1234567));
+    i18n.on("languageChanged", onChange);
+    await applyLanguage("de");
+    i18n.off("languageChanged", onChange);
+    expect(atChange).toBe("1.234.567");
+  });
+
+  it("formats in the language actually shown", async () => {
+    systemLanguages = async () => ["sv_SE"];
+    await applyLanguage("sv");
+    expect(formatNumber(1234567)).toBe("1,234,567");
   });
 
   it("loads the language before telling the backend", async () => {
@@ -90,6 +122,7 @@ describe("applyLanguage", () => {
     let answer!: (languages: string[]) => void;
     systemLanguages = () => new Promise((resolve) => (answer = resolve));
     const slow = applyLanguage("system");
+    systemLanguages = async () => [];
     await applyLanguage("pl");
     answer(["de_DE"]);
     expect(await slow).toBe("pl");

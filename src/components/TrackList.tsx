@@ -39,6 +39,7 @@ import {
 } from "../contexts/PageScrollContext";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import { isContentBlocked } from "../lib/contentFilter";
+import { formatDate, formatNumber } from "../lib/localeFormat";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { TrackArtists } from "./TrackArtists";
 import {
@@ -122,7 +123,7 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-function formatDate(dateString?: string): string {
+function formatDateAdded(dateString?: string): string {
   if (!dateString) return "";
   const date = new Date(dateString);
   const now = new Date();
@@ -133,7 +134,7 @@ function formatDate(dateString?: string): string {
   if (diffDays <= 14) return "Last week";
   if (diffDays <= 30) return "Last month";
 
-  return date.toLocaleDateString(undefined, {
+  return formatDate(date, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -464,7 +465,7 @@ const TrackRow = memo(function TrackRow({
       {showDateAdded && (
         <div className="flex items-center min-w-0">
           <span className="text-[14px] text-th-text-muted truncate">
-            {formatDate(track.dateAdded)}
+            {formatDateAdded(track.dateAdded)}
           </span>
         </div>
       )}
@@ -850,8 +851,8 @@ function SelectAllBanner({
       const missing = offer.total - n;
       if (missing > 0) {
         showToast(
-          `Selected ${n.toLocaleString()} of ${offer.total.toLocaleString()} songs; ` +
-            `${missing.toLocaleString()} ${missing === 1 ? "isn't" : "aren't"} available`,
+          `Selected ${formatNumber(n)} of ${formatNumber(offer.total)} songs; ` +
+            `${formatNumber(missing)} ${missing === 1 ? "isn't" : "aren't"} available`,
         );
       }
     } catch {
@@ -863,7 +864,7 @@ function SelectAllBanner({
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 mb-2 rounded-md bg-th-hl-faint text-[13px] text-th-text-secondary">
-      <span>All {selected.toLocaleString()} loaded songs are selected.</span>
+      <span>All {formatNumber(selected)} loaded songs are selected.</span>
       <button
         type="button"
         disabled={loading}
@@ -871,7 +872,7 @@ function SelectAllBanner({
         className="inline-flex items-center gap-1.5 font-semibold text-th-accent hover:underline disabled:opacity-60"
       >
         {loading && <Loader2 size={13} className="animate-spin" />}
-        Select all {offer.total.toLocaleString()} songs in {offer.label}
+        Select all {formatNumber(offer.total)} songs in {offer.label}
       </button>
     </div>
   );

@@ -69,6 +69,7 @@ import { useTrackCredits } from "../../hooks/useTrackCredits";
 import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
+import { formatDate } from "../../lib/localeFormat";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -572,10 +573,11 @@ function CreditsPanel() {
     return <PanelEmpty text="No credits available for this track" />;
 
   const releaseDate = track.album?.releaseDate
-    ? (() => {
-        const d = new Date(track.album.releaseDate);
-        return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
-      })()
+    ? formatDate(new Date(track.album.releaseDate), {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+      })
     : null;
   const details = (
     [

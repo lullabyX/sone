@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n, { AVAILABLE_LANGUAGES, loadLanguage } from ".";
+import { setFormatLocale } from "../lib/localeFormat";
 import {
   matchLanguage,
   type LanguageCode,
@@ -7,14 +8,19 @@ import {
 } from "./languages";
 
 let latest = 0;
+let systemLanguages: string[] = [];
 
-async function systemLanguage(): Promise<LanguageCode> {
+// Registered before any component mounts, so it runs before they re-render.
+i18n.on("languageChanged", (language) =>
+  setFormatLocale(language as LanguageCode, systemLanguages),
+);
+
+async function readSystemLanguages(): Promise<string[]> {
   try {
-    const languages = await invoke<string[]>("get_system_languages");
-    return matchLanguage(languages, AVAILABLE_LANGUAGES);
+    return await invoke<string[]>("get_system_languages");
   } catch (err) {
     console.warn("Failed to read the system language:", err);
-    return "en";
+    return [];
   }
 }
 
@@ -22,8 +28,13 @@ async function systemLanguage(): Promise<LanguageCode> {
  *  it. Returns the language actually shown. */
 export async function applyLanguage(pref: LanguagePref): Promise<LanguageCode> {
   const request = ++latest;
-  const code = pref === "system" ? await systemLanguage() : pref;
-  if (request === latest) await loadLanguage(code);
+  const system = await readSystemLanguages();
+  if (request === latest) {
+    systemLanguages = system;
+    await loadLanguage(
+      pref === "system" ? matchLanguage(system, AVAILABLE_LANGUAGES) : pref,
+    );
+  }
 
   const language = i18n.language as LanguageCode;
   if (request !== latest) return language;

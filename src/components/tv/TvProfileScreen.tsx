@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useAtomValue } from "jotai";
 import { getProfile } from "../../api/tidal";
 import { authTokensAtom } from "../../atoms/auth";
+import { formatCompact } from "../../lib/localeFormat";
 import { pickProfileAvatarHref } from "../ProfilePage";
 import { useTvInitialFocus } from "./TvNavContext";
 import { TvError, TvHeader, TvRow, TvSpinner } from "./TvParts";
@@ -35,10 +36,7 @@ function ProfileBody({ userId }: { userId: number }) {
   const { name, handle, bio, fanCount, pictureFiles, publicPlaylists } = data;
   const fans =
     typeof fanCount === "number"
-      ? `${new Intl.NumberFormat("en", {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(fanCount)} fan${fanCount === 1 ? "" : "s"}`
+      ? `${formatCompact(fanCount)} fan${fanCount === 1 ? "" : "s"}`
       : null;
 
   return (

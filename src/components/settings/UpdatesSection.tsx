@@ -14,6 +14,7 @@ import {
   showUpdateToast,
 } from "../../lib/appimageUpdate";
 import { safeErrorMessage } from "../../lib/errorUtils";
+import { formatDate } from "../../lib/localeFormat";
 import type { UpdateInfo } from "../../lib/updateToast";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
@@ -75,7 +76,7 @@ export default function UpdatesSection() {
       {status && <span className="block">{status}</span>}
       {lastChecked !== null && (
         <span className="block">
-          Last checked: {new Date(lastChecked).toLocaleString()}
+          Last checked: {formatDate(new Date(lastChecked), {})}
         </span>
       )}
     </>

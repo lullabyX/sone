@@ -12,6 +12,7 @@ import { useNavigation } from "../hooks/useNavigation";
 import { useToast } from "../contexts/ToastContext";
 import { getProfile, deleteProfilePicture } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
+import { formatCompact } from "../lib/localeFormat";
 import type { Profile, ProfileArtFile, ProfilePlaylist } from "../types";
 import NotFoundPage from "./NotFoundPage";
 import { fetchCachedImageUrl } from "./TidalImage";
@@ -328,10 +329,7 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
   const { name, handle, bio, fanCount, publicPlaylists, artistId } = profile;
   const fansLabel =
     typeof fanCount === "number"
-      ? `${new Intl.NumberFormat("en", {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(fanCount)} fan${fanCount === 1 ? "" : "s"}`
+      ? `${formatCompact(fanCount)} fan${fanCount === 1 ? "" : "s"}`
       : null;
   const metaParts = [handle ? `@${handle}` : null, fansLabel].filter(Boolean);
 
