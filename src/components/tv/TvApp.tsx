@@ -22,6 +22,7 @@ import {
   Settings,
 } from "lucide-react";
 import SettingsSheet from "../settings/SettingsSheet";
+import { pagesVersionAtom } from "../../atoms/language";
 import { tvModeAtom } from "../../atoms/tv";
 import { feedUnseenCountAtom } from "../../atoms/ui";
 import { currentVideoAtom, videoExpandedAtom } from "../../atoms/video";
@@ -198,6 +199,7 @@ export default function TvApp() {
   const videoExpanded = useAtomValue(videoExpandedAtom);
   const overlayShowing = !!currentVideo && videoExpanded;
   const feedUnseen = useAtomValue(feedUnseenCountAtom);
+  const pagesVersion = useAtomValue(pagesVersionAtom);
   const runMedia = useTvMediaCommands();
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -905,7 +907,11 @@ export default function TvApp() {
           <main data-tv-remember className="absolute inset-0 bg-th-base">
             {stack.map((e) => (
               <Screen
-                key={e.id}
+                // A new language loads pages again; Settings, where it is
+                // chosen, stays as it is.
+                key={
+                  e.view.type === "settings" ? e.id : `${e.id}:${pagesVersion}`
+                }
                 view={e.view}
                 active={e.id === top.id && !nowPlayingOpen}
               />

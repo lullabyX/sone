@@ -24,7 +24,7 @@ export const english = {
   errors,
 };
 
-const localeFiles = import.meta.glob<Record<string, unknown>>(
+export const localeFiles = import.meta.glob<Record<string, unknown>>(
   ["./locales/*/*.json", "!./locales/en/*.json"],
   { import: "default" },
 );
@@ -52,9 +52,8 @@ i18n.services.formatter?.add("number", formatNumber);
 
 let requested: LanguageCode = "en";
 
-/** Switches the app's language. Anything that can't be loaded shows in English. */
-export async function loadLanguage(code: LanguageCode): Promise<void> {
-  requested = code;
+/** False if there is nothing to show in that language. */
+async function loadFiles(code: LanguageCode): Promise<boolean> {
   const loaded = await Promise.all(
     filesFor(code).map(async ([path, load]) => {
       try {
@@ -70,11 +69,21 @@ export async function loadLanguage(code: LanguageCode): Promise<void> {
       }
     }),
   );
-  if (requested !== code) return;
+  return loaded.includes(true);
+}
 
-  const language = loaded.includes(true) ? code : "en";
-  await i18n.changeLanguage(language);
-  document.documentElement.lang = language;
+/** Switches this window's language, unless a later call asked for another one
+ *  meanwhile. A text that can't be loaded shows in English; if none can, the
+ *  language stays and the result is false. */
+export async function loadLanguage(code: LanguageCode): Promise<boolean> {
+  requested = code;
+  if (code !== i18n.language) {
+    if (code !== "en" && !(await loadFiles(code))) return false;
+    if (requested !== code) return true;
+    await i18n.changeLanguage(code);
+  }
+  document.documentElement.lang = i18n.language;
+  return true;
 }
 
 export default i18n;

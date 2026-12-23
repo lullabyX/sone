@@ -10,7 +10,8 @@ vi.mock(".", async (importOriginal) => {
     ...actual,
     AVAILABLE_LANGUAGES: LANGUAGES.map((l) => l.code).filter((c) => c !== "sv"),
     loadLanguage: async (code: LanguageCode) => {
-      await actual.default.changeLanguage(code === "sv" ? "en" : code);
+      if (code !== "sv") await actual.default.changeLanguage(code);
+      return code !== "sv";
     },
   };
 });

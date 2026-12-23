@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { Provider } from "jotai";
 import { ToastProvider } from "../contexts/ToastContext";
+import { pagesVersionAtom } from "../atoms/language";
 import { optimisticFavoriteMixesAtom } from "../atoms/favorites";
 import { manualQueueAtom, playbackSourceAtom } from "../atoms/playback";
 import i18n from "../i18n";
@@ -36,8 +37,9 @@ import MixPage from "./MixPage";
 
 const trackRadio: RadioOf = { kind: "track", name: "Song", artistName: "Band" };
 
-async function open(radioOf?: RadioOf) {
+async function open(radioOf?: RadioOf, languageSwitched = false) {
   const store = signedIn(42);
+  if (languageSwitched) store.set(pagesVersionAtom, 1);
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -161,4 +163,29 @@ it("shows the saved title when it isn't known what the radio is based on", async
   await open();
   expect(heading()).toBe("Song Radio");
   expect(screen.getByText("Based on Band")).toBeTruthy();
+});
+
+it("prefers the loaded title and subtitle after a language switch", async () => {
+  api.getMixItems.mockResolvedValue({
+    tracks: [mkTrack(1, { artist: undefined, artists: undefined })],
+    title: "Mein Mix",
+    subtitle: "Band und mehr",
+  });
+  await open();
+  expect(heading()).toBe("Song Radio");
+  expect(screen.getByText("Based on Band")).toBeTruthy();
+  cleanup();
+
+  await open(undefined, true);
+  expect(heading()).toBe("Mein Mix");
+  expect(screen.getByText("Band und mehr")).toBeTruthy();
+  cleanup();
+
+  await open(trackRadio, true);
+  expect(heading()).toBe("Song Radio");
+});
+
+it("keeps the card's title when none came after a language switch", async () => {
+  await open(undefined, true);
+  expect(heading()).toBe("Song Radio");
 });

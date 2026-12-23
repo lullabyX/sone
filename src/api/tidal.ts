@@ -177,6 +177,9 @@ function cached<T>(
     });
 }
 
+const PAGE_TAG = "localized-page";
+let pageGeneration = 0;
+
 /** `cached` for pages the backend returns in the app's language. A page that
  *  arrives after a language switch could be in either one, so it isn't kept. */
 function cachedPage<T>(
@@ -185,14 +188,20 @@ function cachedPage<T>(
   fetcher: () => Promise<T>,
   ttl: number,
 ): Promise<T> {
-  const language = i18n.language;
+  const generation = pageGeneration;
   return cached(
-    `${key}:${language}`,
-    tags,
+    `${key}:${i18n.language}`,
+    [...tags, PAGE_TAG],
     fetcher,
     ttl,
-    () => i18n.language === language,
+    () => pageGeneration === generation,
   );
+}
+
+/** Drop every page kept in the app's language, and those still loading. */
+export function clearPageCache(): void {
+  pageGeneration++;
+  invalidateCache(PAGE_TAG);
 }
 
 /** Remove all cache entries matching a tag (fast path) or key prefix (fallback). */

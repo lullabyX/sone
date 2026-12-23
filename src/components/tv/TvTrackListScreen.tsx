@@ -38,6 +38,7 @@ import {
   getPlaylistTracksPage,
 } from "../../api/tidal";
 import { authTokensAtom } from "../../atoms/auth";
+import { pagesVersionAtom } from "../../atoms/language";
 import { allPlaylistsAtom } from "../../atoms/playlists";
 import {
   favoriteTrackIdsAtom,
@@ -243,6 +244,7 @@ async function loadList(
   view: ListView,
   userId: number | undefined,
   sort: SortOrder | null,
+  languageSwitched: boolean,
   rows = 0,
 ): Promise<TrackListSpec> {
   switch (view.type) {
@@ -333,8 +335,12 @@ async function loadList(
       // a track radio plays as "radio".
       const mixType = view.mixType ?? mix.mixType ?? undefined;
       const isTrackRadio = mixType === "TRACK_MIX";
+      // The card's title may be from before a language switch.
       const storedName =
-        view.title || mix.title || (isTrackRadio ? "Track Radio" : "Mix");
+        (languageSwitched && !view.radioOf && mix.title) ||
+        view.title ||
+        mix.title ||
+        (isTrackRadio ? "Track Radio" : "Mix");
       // The mix's own LARGE picture; the card's is a smaller size.
       const image = mix.image || view.image || undefined;
       const subtitle = mix.subtitle || undefined;
@@ -449,9 +455,10 @@ export default function TvTrackListScreen({ view }: { view: ListView }) {
     [sortOrder, sortDir],
   );
   const setAllPlaylists = useSetAtom(allPlaylistsAtom);
+  const languageSwitched = useAtomValue(pagesVersionAtom) > 0;
   const load = useCallback(
     async (rows?: number) => {
-      const list = await loadList(view, userId, sort, rows);
+      const list = await loadList(view, userId, sort, languageSwitched, rows);
       // The stored playlists were loaded once; these details are newer (an
       // edit made on another device), so their name and description replace
       // the stored ones before the page shows.
@@ -461,7 +468,7 @@ export default function TvTrackListScreen({ view }: { view: ListView }) {
       }
       return list;
     },
-    [view, userId, sort, setAllPlaylists],
+    [view, userId, sort, languageSwitched, setAllPlaylists],
   );
   const { data, error, retry, update } = useTvLoader(
     load,
