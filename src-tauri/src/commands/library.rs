@@ -5,8 +5,9 @@ use crate::cache::{CacheResult, CacheTier, DiskCache};
 use crate::commands::profile::decode_image;
 use crate::save_for_later::{SaveForLaterPage, SaveForLaterRef};
 use crate::tidal_api::{
-    AllFavoriteIds, PaginatedTracks, PlaylistEntryRef, RemoveOutcome, RemovedEntry, RestoreOutcome,
-    TidalAlbumDetail, TidalArtistDetail, TidalPlaylist, TidalTrack, TidalVideo,
+    AllFavoriteIds, MoveOutcome, PaginatedTracks, PlaylistEntryRef, PlaylistMoveStep,
+    RemoveOutcome, RemovedEntry, RestoreOutcome, TidalAlbumDetail, TidalArtistDetail,
+    TidalPlaylist, TidalTrack, TidalVideo,
 };
 use crate::AppState;
 use crate::SoneError;
@@ -810,6 +811,23 @@ pub async fn restore_playlist_entries(
     let outcome =
         crate::tidal_api::restore_playlist_entries(&state.tidal_client, &playlist_id, &removed)
             .await;
+    after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn move_playlist_entries(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    steps: Vec<PlaylistMoveStep>,
+) -> Result<MoveOutcome, SoneError> {
+    let _edit = state.browse.begin_edit();
+    log::debug!(
+        "[move_playlist_entries]: playlist_id={}, entries={}",
+        playlist_id,
+        steps.iter().map(|s| s.entries.len()).sum::<usize>()
+    );
+    let outcome =
+        crate::tidal_api::move_playlist_entries(&state.tidal_client, &playlist_id, &steps).await;
     after_playlist_write(&state.disk_cache, &playlist_id, Ok(outcome)).await
 }
 

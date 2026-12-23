@@ -1131,6 +1131,7 @@ pub fn run() {
             commands::library::remove_track_from_playlist,
             commands::library::remove_playlist_entries,
             commands::library::restore_playlist_entries,
+            commands::library::move_playlist_entries,
             commands::library::delete_playlist,
             commands::library::get_favorite_tracks,
             commands::library::get_favorite_track_ids,
