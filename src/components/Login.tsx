@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useAtom, useSetAtom } from "jotai";
+import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/useAuth";
 import { isAuthenticatedAtom, authTokensAtom } from "../atoms/auth";
 import { tvModeAtom, tvSignInReturnAtom } from "../atoms/tv";
@@ -12,6 +13,7 @@ import {
   startPkceBrowserLogin,
   completePkceBrowserLogin,
 } from "../api/tidal";
+import i18n from "../i18n";
 import { formatSoneError, safeErrorMessage } from "../lib/errorUtils";
 import {
   Loader2,
@@ -73,6 +75,7 @@ function isCredentialRelatedError(err: unknown): boolean {
 }
 
 export default function Login() {
+  const { t } = useTranslation(["auth", "common"]);
   const {
     startPkceAuth,
     completePkceAuth,
@@ -199,7 +202,7 @@ export default function Login() {
       setAuthTokens(tokens);
       setIsAuthenticated(true);
       setStep("exchanging");
-      setStatus("Loading your library...");
+      setStatus(i18n.t("auth:status.loadingLibrary"));
       try {
         if (tokens.user_id) await getUserPlaylists(tokens.user_id);
       } catch (err) {
@@ -209,7 +212,9 @@ export default function Login() {
       setStatus("");
     }).then((u) => unsubs.push(u));
     listen<unknown>("pkce-login-error", (event) => {
-      setError(safeErrorMessage(event.payload, "PKCE login failed."));
+      setError(
+        safeErrorMessage(event.payload, i18n.t("auth:error.pkceFailed")),
+      );
       setStep("idle");
       setStatus("");
     }).then((u) => unsubs.push(u));
@@ -237,7 +242,7 @@ export default function Login() {
     try {
       setError(null);
       setCredentialError(false);
-      setStatus("Starting device authorization...");
+      setStatus(t("status.startingDevice"));
 
       const resp = await startDeviceAuth(id, secret);
 
@@ -273,7 +278,7 @@ export default function Login() {
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
             setStep("exchanging");
-            setStatus("Loading your library...");
+            setStatus(t("status.loadingLibrary"));
             if (tokens.user_id) await getUserPlaylists(tokens.user_id);
             setStep("idle");
             setStatus("");
@@ -297,7 +302,7 @@ export default function Login() {
   const handleSimpleLoginCode = async () => {
     const creds = await getDefaultCredentials();
     if (!creds.clientId) {
-      setError("No embedded credentials available.");
+      setError(t("error.noEmbeddedCredentials"));
       return;
     }
     simpleCredsRef.current = creds;
@@ -314,7 +319,7 @@ export default function Login() {
   const handleSimplePkceWindow = async () => {
     setError(null);
     setStep("pkce_window_open");
-    setStatus("Waiting for browser...");
+    setStatus(t("status.waitingForBrowser"));
     try {
       await startPkceLoginWindow();
     } catch (err: any) {
@@ -360,11 +365,11 @@ export default function Login() {
           code = pasteUrl.trim();
       }
       if (!code) {
-        setError("Could not find authorization code in the URL.");
+        setError(t("error.codeNotFound"));
         return;
       }
       setStep("exchanging");
-      setStatus("Completing login...");
+      setStatus(t("status.completing"));
       const tokens = await completePkceBrowserLogin(
         code,
         embeddedPkceRef.current.codeVerifier,
@@ -372,7 +377,7 @@ export default function Login() {
       );
       setAuthTokens(tokens);
       setIsAuthenticated(true);
-      setStatus("Loading your library...");
+      setStatus(t("status.loadingLibrary"));
       if (tokens.user_id) await getUserPlaylists(tokens.user_id);
       setStep("idle");
       setStatus("");
@@ -387,7 +392,7 @@ export default function Login() {
 
   const handleDeviceLogin = async () => {
     if (!clientId.trim()) {
-      setError("Client ID is required.");
+      setError(t("error.clientIdRequired"));
       return;
     }
     await startDeviceFlow(clientId.trim(), clientSecret.trim(), (err) => {
@@ -399,18 +404,18 @@ export default function Login() {
 
   const handlePkceLogin = async () => {
     if (!clientId.trim()) {
-      setError("Client ID is required.");
+      setError(t("error.clientIdRequired"));
       return;
     }
     if (!clientSecret.trim()) {
-      setError("Client Secret is required for PKCE.");
+      setError(t("error.clientSecretRequired"));
       return;
     }
 
     try {
       setError(null);
       setStep("exchanging");
-      setStatus("Preparing login...");
+      setStatus(t("status.preparing"));
       const params = await startPkceAuth(clientId.trim());
       pkceRef.current = {
         codeVerifier: params.codeVerifier,
@@ -447,11 +452,11 @@ export default function Login() {
           code = pasteUrl.trim();
       }
       if (!code) {
-        setError("Could not find authorization code in the URL.");
+        setError(t("error.codeNotFound"));
         return;
       }
       setStep("exchanging");
-      setStatus("Completing login...");
+      setStatus(t("status.completing"));
       const tokens = await completePkceAuth(
         code,
         pkceRef.current.codeVerifier,
@@ -459,7 +464,7 @@ export default function Login() {
         clientId.trim(),
         clientSecret.trim(),
       );
-      setStatus("Loading your library...");
+      setStatus(t("status.loadingLibrary"));
       if (tokens.user_id) await getUserPlaylists(tokens.user_id);
       setStep("idle");
       setStatus("");
@@ -499,20 +504,16 @@ export default function Login() {
       }
 
       if (!parsedClientId) {
-        setImportError(
-          "Could not find a Client ID. Make sure you pasted the cURL command.",
-        );
+        setImportError(t("error.clientIdNotFound"));
         return;
       }
       if (!parsedRefreshToken && !parsedAccessToken) {
-        setImportError(
-          "No session tokens found. Make sure you pasted the Response body (JSON) from the token request.",
-        );
+        setImportError(t("error.tokensNotFound"));
         return;
       }
 
       setStep("exchanging");
-      setStatus("Importing session...");
+      setStatus(t("status.importing"));
       setError(null);
 
       const tokens = await importSession(
@@ -522,7 +523,7 @@ export default function Login() {
         parsedAccessToken,
       );
 
-      setStatus("Loading your library...");
+      setStatus(t("status.loadingLibrary"));
       if (tokens.user_id) await getUserPlaylists(tokens.user_id);
       setStep("idle");
       setStatus("");
@@ -591,7 +592,7 @@ export default function Login() {
           className="absolute top-4 left-4 inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[13px] font-medium text-th-text-muted bg-th-surface/60 border border-th-border-subtle hover:text-th-text-primary hover:bg-th-surface-hover transition-colors focus-visible:outline-2 focus-visible:outline-th-accent"
         >
           <ArrowLeft size={14} />
-          Back to TV sign-in
+          {t("backToTv")}
         </button>
       )}
       <div className="text-center p-10 bg-th-surface/60 backdrop-blur-sm rounded-2xl shadow-2xl border border-th-border-subtle max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
@@ -608,9 +609,7 @@ export default function Login() {
         {/* ==================== Simple View — Idle ==================== */}
         {view === "simple" && step === "idle" && (
           <>
-            <p className="text-th-text-muted mb-6 text-lg">
-              Connect your TIDAL account
-            </p>
+            <p className="text-th-text-muted mb-6 text-lg">{t("connect")}</p>
 
             {/* Top-level method tabs */}
             {hasPkceEmbedded && (
@@ -653,7 +652,7 @@ export default function Login() {
                         : "text-th-text-muted hover:text-th-text-primary"
                     }`}
                   >
-                    Login Code
+                    {t("loginCode")}
                   </button>
                 </div>
               </div>
@@ -678,7 +677,7 @@ export default function Login() {
                     className="mt-3 flex items-center gap-2 text-[13px] text-amber-400 hover:text-amber-300 transition-colors"
                   >
                     <AlertTriangle size={14} />
-                    Credentials may need updating — use custom credentials
+                    {t("credentialsOutdated")}
                   </button>
                 )}
                 {!credentialError && (
@@ -686,7 +685,7 @@ export default function Login() {
                     onClick={() => setError(null)}
                     className="mt-2 block w-full text-center underline text-red-300 hover:text-red-200"
                   >
-                    Dismiss
+                    {t("common:dismiss")}
                   </button>
                 )}
               </div>
@@ -702,35 +701,38 @@ export default function Login() {
                 {simpleTab === "pkce" && hasPkceEmbedded ? (
                   <>
                     <p className="text-[12px] text-th-text-faint mb-5">
-                      Recommended. Unlocks Hi-Res / MAX quality up to
-                      24-bit/192&nbsp;kHz.
+                      {t("simple.pkceNote")}
                     </p>
                     <button
                       onClick={handleSimplePkceWindow}
                       className="w-full px-6 py-3.5 bg-th-accent text-th-on-accent font-bold rounded-full hover:scale-[1.02] hover:brightness-110 transition-all text-[16px] shadow-xl"
                     >
-                      Sign in with TIDAL
+                      {t("simple.signIn")}
                     </button>
                     <button
                       onClick={handleSimplePkceBrowser}
                       className="mt-3 inline-flex items-center gap-1.5 text-[12px] text-th-text-faint hover:text-th-text-muted transition-colors"
                     >
                       <ExternalLink size={11} />
-                      Open in browser instead
+                      {t("simple.openInBrowser")}
                     </button>
                   </>
                 ) : (
                   <>
                     <p className="text-[12px] text-th-text-faint mb-5">
-                      Get a 6-character code and enter it on{" "}
-                      <span className="text-th-text-faint">link.tidal.com</span>
-                      .
+                      <Trans
+                        t={t}
+                        i18nKey="simple.codeNote"
+                        components={{
+                          site: <span className="text-th-text-faint" />,
+                        }}
+                      />
                     </p>
                     <button
                       onClick={handleSimpleLoginCode}
                       className="w-full px-6 py-3.5 bg-th-accent text-th-on-accent font-bold rounded-full hover:scale-[1.02] hover:brightness-110 transition-all text-[16px] shadow-xl"
                     >
-                      Get Login Code
+                      {t("getLoginCode")}
                     </button>
                     {/* Spacer to match the PKCE tab's "Open in browser" link height */}
                     <div className="mt-3 h-[18px]" aria-hidden />
@@ -748,7 +750,7 @@ export default function Login() {
                 }}
                 className="inline-flex items-center gap-1 text-[12px] text-th-text-faint hover:text-th-text-muted transition-colors"
               >
-                Use custom credentials
+                {t("useCustomCredentials")}
                 <ChevronRight size={13} />
               </button>
             </div>
@@ -760,13 +762,13 @@ export default function Login() {
           <div className="flex flex-col items-center gap-5 py-4">
             <Loader2 className="animate-spin text-th-accent" size={32} />
             <p className="text-th-text-muted text-[14px]">
-              Complete sign-in in the TIDAL window.
+              {t("waiting.window")}
             </p>
             <button
               onClick={reset}
               className="text-[12px] text-th-text-faint hover:text-th-text-muted transition-colors"
             >
-              Cancel
+              {t("common:cancel")}
             </button>
           </div>
         )}
@@ -776,7 +778,7 @@ export default function Login() {
           <div className="flex flex-col gap-5">
             <div className="text-left bg-th-overlay rounded-xl p-6 border border-th-border-subtle">
               <p className="text-[14px] text-th-text-muted mb-4">
-                Scan the QR code or enter this code:
+                {t("waiting.scan")}
               </p>
               <div className="flex items-center justify-center py-3">
                 <span className="text-4xl font-mono font-bold tracking-[0.3em] text-th-text-primary">
@@ -809,18 +811,18 @@ export default function Login() {
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-th-hl-med hover:bg-th-inset rounded-full text-[13px] text-th-text-primary font-medium transition-colors"
               >
                 <ExternalLink size={14} />
-                Open {verificationUri}
+                {t("waiting.openAddress", { address: verificationUri })}
               </button>
             </div>
             <div className="flex items-center justify-center gap-3 text-th-text-faint">
               <Loader2 className="animate-spin" size={16} />
-              <span className="text-[13px]">Waiting for authorization...</span>
+              <span className="text-[13px]">{t("waiting.authorization")}</span>
             </div>
             <button
               onClick={reset}
               className="text-[12px] text-th-text-faint hover:text-th-text-muted transition-colors"
             >
-              Cancel
+              {t("common:cancel")}
             </button>
           </div>
         )}
@@ -838,19 +840,19 @@ export default function Login() {
                 className="flex items-center gap-1.5 text-[13px] text-th-text-faint hover:text-th-text-muted transition-colors mb-4"
               >
                 <ArrowLeft size={14} />
-                Back
+                {t("common:back")}
               </button>
             )}
 
             <p className="text-th-text-muted mb-2 text-lg">
-              Connect your TIDAL account to start streaming
+              {t("connectToStream")}
             </p>
             <button
               onClick={() => setShowHelp(true)}
               className="flex items-center gap-1.5 text-[13px] text-th-accent/70 hover:text-th-accent mx-auto mb-6 transition-colors"
             >
               <HelpCircle size={14} />
-              What are Client ID and Client Secret?
+              {t("help.title")}
             </button>
 
             {/* Credentials */}
@@ -862,11 +864,11 @@ export default function Login() {
               <div className="flex items-center gap-2 mb-4">
                 <KeyRound size={16} className="text-th-accent" />
                 <span className="text-[14px] text-th-text-primary font-medium">
-                  API Credentials
+                  {t("credentials.title")}
                 </span>
                 {authMethod === "import" && (
                   <span className="text-[10px] text-th-text-faint ml-auto">
-                    Extracted from pasted data
+                    {t("credentials.extracted")}
                   </span>
                 )}
               </div>
@@ -875,10 +877,11 @@ export default function Login() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[12px] text-th-text-faint">
-                      Client ID <span className="text-red-400/70">*</span>
+                      {t("credentials.clientId")}{" "}
+                      <span className="text-red-400/70">*</span>
                     </label>
                     <span className="text-[10px] text-th-text-disabled">
-                      Required
+                      {t("credentials.required")}
                     </span>
                   </div>
                   <input
@@ -888,8 +891,8 @@ export default function Login() {
                     disabled={authMethod === "import"}
                     placeholder={
                       authMethod === "import"
-                        ? "Auto-extracted from cURL"
-                        : "Your TIDAL app Client ID"
+                        ? t("credentials.autoExtracted")
+                        : t("credentials.clientIdPlaceholder")
                     }
                     className="w-full bg-th-surface border border-th-border-subtle rounded-lg px-3 py-2.5 text-[13px] text-th-text-primary placeholder-th-text-disabled outline-none focus:border-th-accent/50 font-mono disabled:cursor-not-allowed disabled:placeholder-th-text-faint"
                   />
@@ -898,10 +901,10 @@ export default function Login() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[12px] text-th-text-faint">
-                      Client Secret
+                      {t("credentials.clientSecret")}
                     </label>
                     <span className="text-[10px] text-th-text-disabled">
-                      Optional -- enables Hi-Res
+                      {t("credentials.optional")}
                     </span>
                   </div>
                   <div className="relative">
@@ -912,8 +915,8 @@ export default function Login() {
                       disabled={authMethod === "import"}
                       placeholder={
                         authMethod === "import"
-                          ? "Auto-extracted from cURL"
-                          : "Leave blank for Lossless (CD quality)"
+                          ? t("credentials.autoExtracted")
+                          : t("credentials.clientSecretPlaceholder")
                       }
                       className="w-full bg-th-surface border border-th-border-subtle rounded-lg px-3 py-2.5 pr-10 text-[13px] text-th-text-primary placeholder-th-text-disabled outline-none focus:border-th-accent/50 font-mono disabled:cursor-not-allowed disabled:placeholder-th-text-faint"
                     />
@@ -940,21 +943,26 @@ export default function Login() {
                   <Info size={14} className="shrink-0 mt-0.5" />
                   {hasSecret ? (
                     <span>
-                      <span className="font-medium">Hi-Res mode:</span> Up to
-                      24-bit/192kHz with automatic token refresh.
+                      <Trans
+                        t={t}
+                        i18nKey="credentials.hiResMode"
+                        components={{ b: <span className="font-medium" /> }}
+                      />
                     </span>
                   ) : (
                     <span>
-                      <span className="font-medium">Lossless mode:</span> CD
-                      quality (16-bit/44.1kHz). Add a Client Secret for Hi-Res.
+                      <Trans
+                        t={t}
+                        i18nKey="credentials.losslessMode"
+                        components={{ b: <span className="font-medium" /> }}
+                      />
                     </span>
                   )}
                 </div>
               )}
 
               <p className="text-[11px] text-th-text-disabled mt-3">
-                Credentials are stored locally and only sent to TIDAL's auth
-                servers.
+                {t("credentials.storage")}
               </p>
             </div>
 
@@ -963,9 +971,9 @@ export default function Login() {
               <div className="flex border-b border-th-border-subtle">
                 {(
                   [
-                    ["device", Smartphone, "Device Code"],
+                    ["device", Smartphone, t("device.tab")],
                     ["pkce", Globe, "PKCE"],
-                    ["import", Import, "Token Import"],
+                    ["import", Import, t("import.tab")],
                   ] as const
                 ).map(([id, TabIcon, label]) => (
                   <button
@@ -992,21 +1000,23 @@ export default function Login() {
                 {authMethod === "device" && (
                   <>
                     <p className="text-[12px] text-th-text-faint mb-2">
-                      Get a code, visit{" "}
-                      <span className="text-th-text-faint">link.tidal.com</span>
-                      , and enter it to log in. No redirect URLs needed.
+                      <Trans
+                        t={t}
+                        i18nKey="device.note"
+                        components={{
+                          site: <span className="text-th-text-faint" />,
+                        }}
+                      />
                     </p>
                     <p className="text-[11px] text-amber-400/70 mb-4">
-                      Requires a native app Client ID (Android/desktop). Web
-                      player client IDs do not support this flow -- use Token
-                      Import instead.
+                      {t("device.requirement")}
                     </p>
                     <button
                       onClick={handleDeviceLogin}
                       disabled={!clientId.trim()}
                       className="w-full px-6 py-3 bg-th-accent text-th-on-accent font-bold rounded-full hover:scale-[1.02] hover:brightness-110 transition-all text-[15px] shadow-xl disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100"
                     >
-                      Get Login Code
+                      {t("getLoginCode")}
                     </button>
                   </>
                 )}
@@ -1015,20 +1025,17 @@ export default function Login() {
                 {authMethod === "pkce" && (
                   <>
                     <p className="text-[12px] text-th-text-faint mb-2">
-                      Opens TIDAL's login in your browser. After login, copy the
-                      redirect URL back here.
+                      {t("pkce.note")}
                     </p>
                     <p className="text-[11px] text-amber-400/70 mb-4">
-                      Requires both Client ID and Client Secret from a native
-                      app (Android redirect URI). Web player credentials will
-                      not work.
+                      {t("pkce.requirement")}
                     </p>
                     <button
                       onClick={handlePkceLogin}
                       disabled={!clientId.trim() || !hasSecret}
                       className="w-full px-6 py-3 bg-th-accent text-th-on-accent font-bold rounded-full hover:scale-[1.02] hover:brightness-110 transition-all text-[15px] shadow-xl disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100"
                     >
-                      Login with TIDAL
+                      {t("pkce.login")}
                     </button>
                   </>
                 )}
@@ -1037,26 +1044,27 @@ export default function Login() {
                 {authMethod === "import" && (
                   <>
                     <p className="text-[12px] text-th-text-faint mb-4">
-                      For{" "}
-                      <span className="text-th-text-faint">
-                        web player client IDs
-                      </span>{" "}
-                      or any client that doesn't support Device Code. Paste the
-                      cURL and response from your browser's Network tab.
+                      <Trans
+                        t={t}
+                        i18nKey="import.note"
+                        components={{
+                          em: <span className="text-th-text-faint" />,
+                        }}
+                      />
                     </p>
 
                     {/* cURL field */}
                     <div className="mb-3">
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] text-th-text-faint font-medium">
-                          cURL Command
+                          {t("import.curl")}
                         </label>
                         <button
                           onClick={() => pasteTo(setCurlText)}
                           className="flex items-center gap-1 text-[10px] text-th-text-faint hover:text-th-text-primary transition-colors"
                         >
                           <ClipboardPaste size={10} />
-                          Paste
+                          {t("import.paste")}
                         </button>
                       </div>
                       <div className="relative">
@@ -1066,7 +1074,7 @@ export default function Login() {
                             setCurlText(e.target.value);
                             setImportError(null);
                           }}
-                          placeholder="Right-click token request → Copy as cURL"
+                          placeholder={t("import.curlPlaceholder")}
                           rows={2}
                           className={`w-full bg-th-surface border border-th-border-subtle rounded-lg px-3 py-2 text-[11px] text-th-text-primary placeholder-th-text-disabled outline-none focus:border-th-accent/50 font-mono resize-none ${
                             curlMasked && curlText.length > 0
@@ -1089,7 +1097,7 @@ export default function Login() {
                         )}
                       </div>
                       <p className="text-[10px] text-th-text-disabled mt-0.5">
-                        Provides Client ID.
+                        {t("import.curlNote")}
                       </p>
                     </div>
 
@@ -1097,14 +1105,14 @@ export default function Login() {
                     <div className="mb-3">
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[11px] text-th-text-faint font-medium">
-                          Response Body
+                          {t("import.response")}
                         </label>
                         <button
                           onClick={() => pasteTo(setResponseText)}
                           className="flex items-center gap-1 text-[10px] text-th-text-faint hover:text-th-text-primary transition-colors"
                         >
                           <ClipboardPaste size={10} />
-                          Paste
+                          {t("import.paste")}
                         </button>
                       </div>
                       <div className="relative">
@@ -1114,7 +1122,7 @@ export default function Login() {
                             setResponseText(e.target.value);
                             setImportError(null);
                           }}
-                          placeholder='Same request → Response tab → copy JSON&#10;{"access_token":"...","refresh_token":"..."}'
+                          placeholder={t("import.responsePlaceholder")}
                           rows={2}
                           className={`w-full bg-th-surface border border-th-border-subtle rounded-lg px-3 py-2 text-[11px] text-th-text-primary placeholder-th-text-disabled outline-none focus:border-th-accent/50 font-mono resize-none ${
                             responseMasked && responseText.length > 0
@@ -1137,7 +1145,7 @@ export default function Login() {
                         )}
                       </div>
                       <p className="text-[10px] text-th-text-disabled mt-0.5">
-                        Provides session tokens (access_token, refresh_token).
+                        {t("import.responseNote")}
                       </p>
                     </div>
 
@@ -1157,10 +1165,10 @@ export default function Login() {
                       {importing ? (
                         <span className="flex items-center justify-center gap-2">
                           <Loader2 size={16} className="animate-spin" />
-                          Importing...
+                          {t("import.importing")}
                         </span>
                       ) : (
-                        "Import Session"
+                        t("import.submit")
                       )}
                     </button>
                   </>
@@ -1182,10 +1190,10 @@ export default function Login() {
                 </div>
                 <div>
                   <p className="text-[14px] text-th-text-primary font-medium">
-                    Log in to TIDAL in your browser
+                    {t("pkce.step1")}
                   </p>
                   <p className="text-[12px] text-th-text-faint mt-1">
-                    A browser window should have opened.
+                    {t("pkce.step1Note")}
                   </p>
                 </div>
               </div>
@@ -1197,10 +1205,10 @@ export default function Login() {
                 </div>
                 <div>
                   <p className="text-[14px] text-th-text-primary font-medium">
-                    Copy the redirect URL
+                    {t("pkce.step2")}
                   </p>
                   <p className="text-[12px] text-th-text-faint mt-1">
-                    After login you'll see an "Oops" page. Copy the full URL.
+                    {t("pkce.step2Note")}
                   </p>
                 </div>
               </div>
@@ -1212,7 +1220,7 @@ export default function Login() {
                 </div>
                 <div className="flex-1">
                   <p className="text-[14px] text-th-text-primary font-medium mb-2">
-                    Paste the URL here
+                    {t("pkce.step3")}
                   </p>
                   <div className="flex gap-2">
                     <input
@@ -1247,21 +1255,21 @@ export default function Login() {
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-th-hl-med hover:bg-th-inset rounded-full text-[13px] text-th-text-primary font-medium transition-colors"
               >
                 <ExternalLink size={14} />
-                Open TIDAL Login
+                {t("pkce.openLogin")}
               </button>
               <button
                 onClick={handleSubmitUrl}
                 disabled={!pasteUrl.trim()}
                 className="flex-1 px-4 py-2.5 bg-th-accent text-th-on-accent rounded-full text-[13px] font-bold hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                Complete Login
+                {t("completeLogin")}
               </button>
             </div>
             <button
               onClick={reset}
               className="text-[12px] text-th-text-faint hover:text-th-text-muted transition-colors"
             >
-              Cancel
+              {t("common:cancel")}
             </button>
           </div>
         )}
@@ -1271,7 +1279,7 @@ export default function Login() {
           <div className="flex flex-col items-center gap-4 py-8">
             <Loader2 className="animate-spin text-th-accent" size={32} />
             <p className="text-th-text-muted">
-              {status || "Completing login..."}
+              {status || t("status.completing")}
             </p>
           </div>
         )}
@@ -1289,7 +1297,7 @@ export default function Login() {
               onClick={() => setError(null)}
               className="mt-2 block w-full text-center underline text-red-300 hover:text-red-200"
             >
-              Dismiss
+              {t("common:dismiss")}
             </button>
           </div>
         )}
@@ -1313,86 +1321,70 @@ export default function Login() {
             </button>
 
             <h2 className="text-[16px] font-bold text-th-text-primary mb-4">
-              What are Client ID and Client Secret?
+              {t("help.title")}
             </h2>
 
             <div className="space-y-4 text-[13px] text-th-text-muted leading-relaxed">
-              <p>
-                They are OAuth application credentials used to connect to
-                TIDAL's API. Official TIDAL apps (Android, iOS, desktop) have
-                these built in.
-              </p>
+              <p>{t("help.intro")}</p>
 
               <p>
-                SONE requires credentials from a{" "}
-                <span className="text-th-text-primary font-medium">
-                  native TIDAL application
-                </span>{" "}
-                (such as the Android or desktop client). Credentials from the
-                TIDAL Developer Portal (
-                <span className="text-th-text-faint font-mono text-[12px]">
-                  developer.tidal.com
-                </span>
-                ){" "}
-                <span className="text-red-400 font-medium">will not work</span>{" "}
-                — those are for TIDAL's public catalog API, which is a different
-                system that does not support authentication or streaming.
+                <Trans
+                  t={t}
+                  i18nKey="help.source"
+                  components={{
+                    b: <span className="text-th-text-primary font-medium" />,
+                    site: (
+                      <span className="text-th-text-faint font-mono text-[12px]" />
+                    ),
+                    warning: <span className="text-red-400 font-medium" />,
+                  }}
+                />
               </p>
 
-              <p>
-                SONE does not provide or endorse any specific method for
-                obtaining credentials. You may find guidance by searching
-                online.
-              </p>
+              <p>{t("help.obtaining")}</p>
 
               <div>
                 <p className="text-th-text-primary font-medium mb-2">
-                  Do I need both?
+                  {t("help.bothTitle")}
                 </p>
-                <p className="mb-2">No. There are two login methods:</p>
+                <p className="mb-2">{t("help.both")}</p>
                 <ul className="list-disc list-inside space-y-1.5 ml-1">
                   <li>
-                    <span className="text-th-text-primary font-medium">
-                      Device Code
-                    </span>{" "}
-                    — works with Client ID alone (CD-quality lossless,
-                    16-bit/44.1kHz). Adding Client Secret unlocks Hi-Res up to
-                    24-bit/192kHz.
+                    <Trans
+                      t={t}
+                      i18nKey="help.deviceCode"
+                      components={{
+                        b: (
+                          <span className="text-th-text-primary font-medium" />
+                        ),
+                      }}
+                    />
                   </li>
                   <li>
-                    <span className="text-th-text-primary font-medium">
-                      PKCE
-                    </span>{" "}
-                    — requires both Client ID and Client Secret. Supports Hi-Res
-                    up to 24-bit/192kHz.
+                    <Trans
+                      t={t}
+                      i18nKey="help.pkce"
+                      components={{
+                        b: (
+                          <span className="text-th-text-primary font-medium" />
+                        ),
+                      }}
+                    />
                   </li>
                 </ul>
               </div>
 
               <div>
                 <p className="text-th-text-primary font-medium mb-2">
-                  Are my credentials safe?
+                  {t("help.safeTitle")}
                 </p>
-                <p>
-                  Client ID and Client Secret identify an application, not your
-                  personal account. Your TIDAL login is handled separately
-                  through TIDAL's standard OAuth 2.0 flow — the same mechanism
-                  used by all official TIDAL applications. Credentials are
-                  stored locally (encrypted at rest with AES-256-GCM) and only
-                  sent to TIDAL's authentication servers.
-                </p>
+                <p>{t("help.safe")}</p>
               </div>
 
               <hr className="border-th-border-subtle" />
 
               <p className="text-[11px] text-th-text-disabled leading-relaxed">
-                SONE is an independent, community-driven project. It is not
-                affiliated with, endorsed by, or connected to TIDAL in any way.
-                All content is streamed directly from TIDAL's service and
-                requires a valid paid subscription. SONE is a streaming client
-                only — it does not support offline downloads, and does not
-                redistribute or circumvent protection of any content. All
-                trademarks belong to their respective owners.
+                {t("help.disclaimer")}
               </p>
             </div>
           </div>
