@@ -59,6 +59,7 @@
     "noMixMatches": "Ningún mix coincide con la búsqueda"
   },
   "favorites": {
+    "heading": "Cancio\u00adnes favoritas",
     "notSignedIn": "Sesión no iniciada",
     "loadFailed": "No se pudieron cargar los favoritos",
     "loadFailedDetail": "Hubo un error al cargar los favoritos",

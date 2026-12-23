@@ -597,7 +597,7 @@ export default function LibraryViewAll({
         {/* Header */}
         <div className="px-8 pt-10 pb-6">
           <div className="flex items-center gap-3">
-            <h1 className="text-[32px] font-extrabold text-th-text-primary leading-tight tracking-tight">
+            <h1 className="min-w-0 text-[32px] font-extrabold text-th-text-primary leading-tight tracking-tight wrap-break-word">
               {(folderId ? renamedFolders.get(folderId) : undefined) ??
                 folderName ??
                 t(config.title)}

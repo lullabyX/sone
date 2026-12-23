@@ -59,6 +59,7 @@
     "noMixMatches": "Nessun mix corrisponde alla ricerca"
   },
   "favorites": {
+    "heading": "Brani preferiti",
     "notSignedIn": "Accesso non effettuato",
     "loadFailed": "Impossibile caricare i preferiti",
     "loadFailedDetail": "Caricamento dei preferiti non riuscito",

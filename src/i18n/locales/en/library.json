@@ -57,6 +57,7 @@
     "noMixMatches": "No mixes match your search"
   },
   "favorites": {
+    "heading": "Loved Tracks",
     "notSignedIn": "Not authenticated",
     "loadFailed": "Couldn't load favorites",
     "loadFailedDetail": "Failed to load favorites",

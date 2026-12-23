@@ -744,7 +744,7 @@ export default function PlaylistView({
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
                 {t("common:media.playlist")}
               </span>
-              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
+              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2 wrap-break-word">
                 {displayTitle}
               </h1>
               {displayCreator && (

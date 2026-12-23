@@ -57,6 +57,7 @@
     "noMixMatches": "Keine passenden Mixe gefunden"
   },
   "favorites": {
+    "heading": "Lieblings\u00adtitel",
     "notSignedIn": "Nicht angemeldet",
     "loadFailed": "Favoriten konnten nicht geladen werden",
     "loadFailedDetail": "Fehler beim Laden der Favoriten",

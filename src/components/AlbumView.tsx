@@ -383,7 +383,7 @@ export default function AlbumView({
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
                 {t("common:media.album")}
               </span>
-              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
+              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2 wrap-break-word">
                 {displayTitle}
               </h1>
               <div className="flex items-center gap-2 mt-2 min-w-0 text-[14px]">
