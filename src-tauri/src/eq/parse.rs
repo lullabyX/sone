@@ -282,6 +282,10 @@ mod tests {
                 band(Shape::HighShelf, 10_000.0, 2.0, 0.7),
             ),
             (
+                "Filter  4: ON  PK       Fc   48.05 Hz  Gain  -0.70 dB  Q 23.967",
+                band(Shape::Peak, 48.05, -0.7, 23.967),
+            ),
+            (
                 "Filter 1: ON PK Fc 62,5Hz Gain 3dB Q 1",
                 band(Shape::Peak, 62.5, 3.0, 1.0),
             ),
@@ -455,6 +459,7 @@ Filter 5: ON PK Fc 1000 Hz Gain 3 dB Q 1
             "Filter 1: ON PK Fc 100 Hz Gain 30.1 dB Q 1",
             "Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 0",
             "Filter 1: ON PK Fc 100 Hz Gain 3 dB Q -1",
+            "Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 50.1",
             "Filter 1: ON PK Fc 1e999 Hz Gain 3 dB Q 1",
             "Filter 1: ON PK Fc 4 Hz Gain 3 dB Q 1",
             "Filter 1: ON PK Fc 1,234.5 Hz Gain 3 dB Q 1",
