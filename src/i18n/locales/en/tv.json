@@ -10,7 +10,8 @@
   "collection": {
     "add": "Add to collection",
     "remove": "Remove from collection",
-    "updateFailed": "Couldn't update your collection"
+    "updateFailed": "Couldn't update your collection",
+    "loadFailed": "Couldn't load your collection"
   },
   "playback": {
     "explicitOff": "Explicit content is off — turn it on in Settings › Content",
@@ -18,7 +19,9 @@
     "unavailable": "This track isn't available"
   },
   "prompt": {
-    "name": "Name"
+    "name": "Name",
+    "done": "Done",
+    "edit": "Edit"
   },
   "keyboard": {
     "shift": "Shift",
@@ -157,5 +160,159 @@
     "deleteTitle": "Delete \"{{name}}\"?",
     "deleteMessage": "This can't be undone.",
     "deleteFailed": "Couldn't delete the playlist"
+  },
+  "exitTvMode": "Exit TV mode",
+  "nothingPlaying": "Nothing is playing",
+  "rail": {
+    "label": "Main",
+    "search": "Search",
+    "collection": "My Collection",
+    "nowPlaying": "Now Playing",
+    "refreshApp": "Refresh app"
+  },
+  "artist": {
+    "followers_one": "{{count, number}} follower",
+    "followers_other": "{{count, number}} followers"
+  },
+  "crash": {
+    "reload": "Reload"
+  },
+  "feed": {
+    "loadFailed": "Couldn't load the feed",
+    "empty": "New releases from artists you follow show up here."
+  },
+  "page": {
+    "loadFailed": "Couldn't load this page"
+  },
+  "profile": {
+    "label": "Profile",
+    "loadFailed": "Couldn't load your profile"
+  },
+  "proxy": {
+    "openSettings": "Network settings"
+  },
+  "search": {
+    "placeholder": "Search TIDAL",
+    "hint": "Find artists, albums, tracks and playlists.",
+    "topHits": "Top hits",
+    "noResults": "Nothing found for “{{query}}”.",
+    "removeRecent": "Remove from recent searches",
+    "clearRecent": "Clear recent searches",
+    "clearRecentTitle": "Clear recent searches?"
+  },
+  "login": {
+    "onTv": "Sign in on this TV",
+    "onTvHint": "Full quality, up to Hi-Res. Opens TIDAL's sign-in page; e-mail and password need a keyboard.",
+    "withPhone": "Sign in with your phone",
+    "withPhoneHint": "Scan a QR code, nothing to type. TIDAL limits this kind of sign-in to High quality (AAC, 320 kbps).",
+    "otherOptions": "Other sign-in options",
+    "otherOptionsHint": "Leave TV mode for the desktop sign-in",
+    "gettingCode": "Getting a sign-in code…",
+    "enterCode": "Scan the code with your phone and sign in there. Or open <address/> and enter this code:",
+    "qualityLimit": "TIDAL limits this kind of sign-in to High quality (AAC, 320 kbps).",
+    "qrCode": "Phone sign-in code",
+    "newCode": "New code",
+    "tryingAgain": "Trying again…",
+    "codeExpired": "The code expired. Get a new one to try again.",
+    "signedIn": "Signed in — loading your library…",
+    "noCredentials": "This build has no built-in sign-in code. Sign in once in the desktop layout; TV mode picks up from there.",
+    "failed": "Signing in failed."
+  },
+  "nowPlaying": {
+    "open": "Open Now Playing",
+    "pickSomething": "Pick something from Home, Search or your Collection.",
+    "goHome": "Go to Home",
+    "upNextTitle": "Up next: {{title}}",
+    "seek": "Seek",
+    "repeatOff": "Repeat off",
+    "repeatAll": "Repeat all",
+    "repeatOne": "Repeat one",
+    "showLyrics": "Show lyrics",
+    "showCover": "Show cover",
+    "fullScreen": "Full screen",
+    "closeVideo": "Close video",
+    "tabs": {
+      "label": "Now playing lists",
+      "upNext": "Up next",
+      "upNextQueued": "Up next · {{total}}",
+      "suggested": "Suggested",
+      "history": "History"
+    },
+    "queueEmpty": "Nothing queued",
+    "historyEmpty": "Nothing played yet"
+  },
+  "queue": {
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveToTop": "Move to top",
+    "remove": "Remove from queue",
+    "clear": "Clear queue",
+    "cleared": "Queue cleared"
+  },
+  "signalPath": {
+    "title": "Signal path",
+    "withQuality": "Signal path: {{quality}}",
+    "idle": "Idle",
+    "starting": "Starting",
+    "startingHint": "Starting the audio output",
+    "dacInactive": "DAC inactive",
+    "dacInactiveHint": "Output may be routed elsewhere",
+    "shared": "Shared",
+    "lossyCount_one": "{{count}} lossy",
+    "lossyCount_other": "{{count}} lossy",
+    "modifiedCount_one": "{{count}} modified",
+    "modifiedCount_other": "{{count}} modified"
+  },
+  "volumeFixed": "Volume fixed · bit-perfect output",
+  "screenMargin": {
+    "title": "Screen margin",
+    "hint": "Shrink the picture if your TV cuts off its edges",
+    "off": "Off",
+    "current": "Screen margin: {{margin}}",
+    "currentOff": "Screen margin: Off",
+    "instructions": "Move the arrows until their tips touch the edges of your screen.",
+    "sides": "Sides {{x}} % · Top and bottom {{y}} %",
+    "arrowKeys": "← → narrower / wider · ↑ ↓ taller / shorter",
+    "saveOrCancel": "<key>OK</key> to save · <key>Back</key> to cancel"
+  },
+  "settings": {
+    "output": "Output",
+    "exclusiveHint": "Send audio straight to the device, bypassing the system mixer",
+    "bitPerfectHint": "The DAC gets the source unaltered. Volume and normalization switch at once; the output path changes with the next track",
+    "noDevices": "No output devices found",
+    "noDevicesHint": "Connect the device, then select to look again",
+    "outputDevice": "Output device",
+    "gaplessNormalOnly": "Available in normal output mode only",
+    "content": "Content",
+    "theme": "Theme",
+    "showLyrics": "Show lyrics in Now Playing",
+    "showLyricsHint": "When a track has lyrics, show them instead of the cover",
+    "textSize": "Text size",
+    "textSizeHint": "Larger text and controls for a small screen or a far couch",
+    "textNormal": "Normal",
+    "textLarge": "Large",
+    "volumeHint": "Choose TV when the TV's remote sets the volume (HDMI-CEC)",
+    "volumeOnTv": "TV",
+    "volumeSetToTv": "Volume is now set on your TV; SONE plays at 100 %",
+    "more": "More settings",
+    "moreHint": "Scrobbling, Discord, network, custom colors and everything else",
+    "exitHint": "Back to the desktop layout",
+    "profile": "Your profile",
+    "profileHint": "Your name, bio and public playlists",
+    "signedIn": "Signed in",
+    "signedInAs": "Signed in as {{name}}",
+    "logOutHint": "Log out of TIDAL on this device",
+    "logOutTitle": "Log out?",
+    "logOutMessage": "You can sign in again right here."
+  },
+  "about": {
+    "title": "About SONE",
+    "version": "Version {{version}}",
+    "projectPage": "Project page",
+    "reportProblem": "Report a problem",
+    "hint": "Project page and reporting a problem",
+    "updateHint": "Update through your package manager, or scan the code for the release page",
+    "releasePage": "Release page",
+    "releasePageCode": "Release page QR code"
   }
 }

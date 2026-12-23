@@ -306,7 +306,6 @@ it("searches 50 per kind and caps rows with View all", async () => {
       type: "searchResults",
       query: "x",
       what: "tracks",
-      title: "Tracks",
     },
   });
   expect(stored()).toEqual(["x"]);

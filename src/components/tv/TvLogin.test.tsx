@@ -67,6 +67,9 @@ it("shows a new code, not the old one, after Back and phone again", async () => 
   renderTv(<TvLogin />);
   await phone();
   expect(await screen.findByText("AAAA")).toBeTruthy();
+  expect(screen.getByText("link.tidal.com").parentElement!.textContent).toBe(
+    "Scan the code with your phone and sign in there. Or open link.tidal.com and enter this code:",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   await phone();
   expect(screen.queryByText("AAAA")).toBeNull();

@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { getPageSection } from "../../api/tidal";
 import { useTvInitialFocus } from "./TvNavContext";
 import { TvError, TvGrid, TvRow, TvSpinner } from "./TvParts";
@@ -15,15 +16,19 @@ import { useTvLoader } from "./useTvLoader";
  */
 export default function TvPageScreen({
   title,
+  queueName = title,
   apiPath,
   all,
 }: {
   title: string;
+  /** Saved with the queue a card starts; defaults to the title. */
+  queueName?: string;
   apiPath: string;
   all?: boolean;
 }) {
+  const { t } = useTranslation("tv");
   const load = useCallback(() => getPageSection(apiPath), [apiPath]);
-  const { data, error, retry } = useTvLoader(load, "Couldn't load this page");
+  const { data, error, retry } = useTvLoader(load, t("page.loadFailed"));
 
   useTvInitialFocus(data !== null || error !== null);
 
@@ -51,14 +56,14 @@ export default function TvPageScreen({
       </h1>
       {sections.length === 0 ? (
         <p className="px-[3rem] text-[0.85rem] text-th-text-muted">
-          Nothing here yet.
+          {t("list.empty")}
         </p>
       ) : flat ? (
         <TvGrid
           entries={dedupe(sections.flatMap((s) => s.entries))}
           queueTracks={sections.flatMap((s) => s.tracks)}
           queueId={`page:${apiPath}`}
-          name={title}
+          name={queueName}
         />
       ) : (
         sections.map(({ section, entries, tracks }, i) => (

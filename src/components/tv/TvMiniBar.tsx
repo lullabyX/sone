@@ -1,4 +1,5 @@
 import { useAtomValue } from "jotai";
+import { useTranslation } from "react-i18next";
 import { Heart, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import TidalImage from "../TidalImage";
 import { currentTrackAtom, isPlayingAtom } from "../../atoms/playback";
@@ -34,6 +35,7 @@ function MiniLike({ track }: { track: Track }) {
 /** Slim now-playing strip along the bottom: the track opens Now Playing,
  *  the buttons control playback without leaving the screen. */
 export default function TvMiniBar() {
+  const { t } = useTranslation(["tv", "common", "player"]);
   const nav = useTvNav();
   const media = useTvMediaCommands();
   const track = useAtomValue(currentTrackAtom);
@@ -47,12 +49,12 @@ export default function TvMiniBar() {
       data-tv-dock
       data-tv-remember
       role="region"
-      aria-label="Now playing"
+      aria-label={t("player:queue.nowPlaying")}
       className="shrink-0 flex items-center gap-[1rem] h-[3.6rem] pl-[1.5rem] pr-[3rem] bg-th-surface border-t border-th-border-subtle"
     >
       <button
         data-tv-focusable
-        aria-label="Open Now Playing"
+        aria-label={t("nowPlaying.open")}
         onClick={() => nav.openNowPlaying()}
         className="tv-track min-w-0 flex-1 flex items-center gap-[1rem] h-[3rem] px-[0.5rem] rounded-[0.5rem] text-left"
       >
@@ -73,8 +75,8 @@ export default function TvMiniBar() {
       <MiniLike track={track} />
       <button
         data-tv-focusable
-        aria-label="Previous"
-        title="Previous"
+        aria-label={t("common:previousTrack")}
+        title={t("common:previousTrack")}
         onClick={() => media({ kind: "previous" })}
         className={`${buttonClass} bg-th-button text-th-text-primary`}
       >
@@ -83,8 +85,8 @@ export default function TvMiniBar() {
       <button
         data-tv-focusable
         data-tv-default
-        aria-label={playing ? "Pause" : "Play"}
-        title={playing ? "Pause" : "Play"}
+        aria-label={playing ? t("common:pause") : t("common:play")}
+        title={playing ? t("common:pause") : t("common:play")}
         onClick={() => media({ kind: "toggle" })}
         className={`${buttonClass} bg-th-accent text-th-on-accent`}
       >
@@ -96,8 +98,8 @@ export default function TvMiniBar() {
       </button>
       <button
         data-tv-focusable
-        aria-label="Next"
-        title="Next"
+        aria-label={t("common:nextTrack")}
+        title={t("common:nextTrack")}
         onClick={() => media({ kind: "next" })}
         className={`${buttonClass} bg-th-button text-th-text-primary`}
       >

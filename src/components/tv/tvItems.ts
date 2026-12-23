@@ -1,3 +1,4 @@
+import type { ParseKeys } from "i18next";
 import type {
   DirectHitItem,
   FeedItem,
@@ -72,7 +73,7 @@ export type TvView =
   /** Every top track of an artist, behind its page's "View all". */
   | { type: "artistTracks"; artistId: number; name: string; image?: string }
   /** Every search result of one kind, behind its row's "View all". */
-  | { type: "searchResults"; query: string; what: SearchKind; title: string };
+  | { type: "searchResults"; query: string; what: SearchKind };
 
 export type SearchKind =
   | "tracks"
@@ -80,6 +81,14 @@ export type SearchKind =
   | "albums"
   | "playlists"
   | "videos";
+
+export const SEARCH_KIND_KEYS = {
+  tracks: "common:media.tracks",
+  artists: "common:media.artists",
+  albums: "common:media.albums",
+  playlists: "common:media.playlists",
+  videos: "common:media.videos",
+} satisfies Record<SearchKind, ParseKeys<["tv", "common"]>>;
 
 /** Search results per kind, SearchView's limit. Search and its "View all"
  *  screens make the same (cached) request. */

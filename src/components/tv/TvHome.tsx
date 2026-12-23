@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { useHomeFeed } from "../../hooks/useHomeFeed";
 import { focusElement, focusFirstIn } from "../../lib/spatialNav";
 import { isMyTracksItem } from "../../utils/itemHelpers";
@@ -14,20 +15,20 @@ import { TvButton, TvError, TvRow, TvSpinner, TvTile } from "./TvParts";
 import { useTvGrowOnFocus } from "./useTvGrowOnFocus";
 import { sectionEntries, type TvEntry } from "./tvItems";
 
-const MY_TRACKS: TvEntry = {
-  key: "my-tracks",
-  title: "Loved Tracks",
-  subtitle: "",
-  image: "",
-  icon: "heart",
-  action: { kind: "open", view: { type: "favorites" } },
-};
-
 /** The feed's shortcuts as a grid led by Loved Tracks (desktop Home's quick
  *  access: the first shortcut section, up to 7 of its items, with the
  *  desktop's small artwork). A track plays with the shown ones queued. */
 function QuickAccess({ section }: { section: HomeSection }) {
+  const { t } = useTranslation();
   const nav = useTvNav();
+  const lovedTracks: TvEntry = {
+    key: "my-tracks",
+    title: t("lovedTracks"),
+    subtitle: "",
+    image: "",
+    icon: "heart",
+    action: { kind: "open", view: { type: "favorites" } },
+  };
   const shown = sectionEntries(
     (Array.isArray(section.items) ? section.items : []).filter(
       (i) => !isMyTracksItem(i),
@@ -44,7 +45,7 @@ function QuickAccess({ section }: { section: HomeSection }) {
       data-testid="tv-quick-access"
       className="grid grid-cols-3 gap-x-[1.1rem] gap-y-[0.9rem] px-[3rem] pb-[0.8rem] mb-[1.2rem]"
     >
-      {[MY_TRACKS, ...shown].map((entry, i) => (
+      {[lovedTracks, ...shown].map((entry, i) => (
         <TvTile
           key={entry.key}
           entry={entry}
@@ -63,6 +64,7 @@ function QuickAccess({ section }: { section: HomeSection }) {
 }
 
 export default function TvHome() {
+  const { t } = useTranslation("tv");
   const rootRef = useRef<HTMLDivElement>(null);
   const { active, element } = useContext(TvScreenContext);
   const activeRef = useRef(active);
@@ -209,7 +211,7 @@ export default function TvHome() {
         </>
       )}
       {feed.loadingMore && (
-        <div role="status" aria-label="Loading more">
+        <div role="status" aria-label={t("loadingMore")}>
           <TvSpinner />
         </div>
       )}
@@ -219,10 +221,10 @@ export default function TvHome() {
           className="flex items-center gap-[1rem] px-[3rem] py-[1rem]"
         >
           <p className="text-[0.85rem] text-th-text-secondary">
-            Couldn't load more
+            {t("loadMoreFailed")}
           </p>
           <TvButton
-            label="Try again"
+            label={t("tryAgain")}
             onClick={() => loadMoreFromButton(true)}
           />
         </div>
@@ -232,7 +234,7 @@ export default function TvHome() {
       {!feed.loading && feed.cursor && !feed.loadingMore && !feed.moreError && (
         <div data-tv-more className="px-[3rem] py-[1rem]">
           <TvButton
-            label="Load more"
+            label={t("loadMore")}
             onClick={() => loadMoreFromButton(false)}
           />
         </div>
