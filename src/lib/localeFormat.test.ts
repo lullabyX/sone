@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  formatCompact,
+  formatDate,
+  formatNumber,
+  formatUpperCase,
+  setFormatLocale,
+} from "./localeFormat";
+
+const date = new Date(2020, 5, 25, 15, 4, 5);
+const long = { year: "numeric", month: "long", day: "numeric" } as const;
+const short = { year: "numeric", month: "numeric", day: "numeric" } as const;
+
+afterEach(() => setFormatLocale("en", ["en_US.UTF-8"]));
+
+describe("before a language is set", () => {
+  it("formats as US English", () => {
+    expect(formatNumber(1234567)).toBe("1,234,567");
+    expect(formatCompact(1234567)).toBe("1.2M");
+    expect(formatDate(date, long)).toBe("June 25, 2020");
+    expect(formatDate(date, short)).toBe("6/25/2020");
+    expect(formatUpperCase("June")).toBe("JUNE");
+  });
+});
+
+describe("setFormatLocale", () => {
+  it("formats in the app language", () => {
+    setFormatLocale("de", []);
+    expect(formatNumber(1234567)).toBe("1.234.567");
+    expect(formatCompact(1234567)).toBe("1,2\u00a0Mio.");
+    expect(formatDate(date, long)).toBe("25. Juni 2020");
+    expect(formatUpperCase("März")).toBe("MÄRZ");
+  });
+
+  it("uses the system's region when it speaks the app language", () => {
+    // Spain leaves four digits ungrouped, Argentina doesn't.
+    setFormatLocale("es", []);
+    expect(formatNumber(1234)).toBe("1234");
+    setFormatLocale("es", ["es_AR.UTF-8"]);
+    expect(formatNumber(1234)).toBe("1.234");
+    setFormatLocale("en", ["en_GB.UTF-8"]);
+    expect(formatDate(date, short)).toBe("25/06/2020");
+    setFormatLocale("de", ["de_CH@euro"]);
+    expect(formatNumber(1234567)).toBe("1’234’567");
+  });
+
+  it("skips system locales without a region or in another language", () => {
+    setFormatLocale("es", ["en_US", "es", "es_AR"]);
+    expect(formatNumber(1234)).toBe("1.234");
+  });
+
+  it("ignores the system's region when its language differs", () => {
+    setFormatLocale("de", ["en_US"]);
+    expect(formatNumber(1234567)).toBe("1.234.567");
+    expect(formatDate(date, short)).toBe("25.6.2020");
+  });
+
+  it("falls back to the language code when a system tag is invalid", () => {
+    setFormatLocale("de", ["de_!!", "de_", "C.UTF-8", ""]);
+    expect(formatNumber(1234567)).toBe("1.234.567");
+  });
+});
+
+describe("formatDate", () => {
+  it("shows the date and time when no fields are given", () => {
+    expect(formatDate(date, {})).toBe(date.toLocaleString("en-US"));
+  });
+
+  it("doesn't throw on an unreadable date", () => {
+    expect(formatDate(new Date("nope"), long)).toBe("Invalid Date");
+  });
+});

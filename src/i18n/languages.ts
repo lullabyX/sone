@@ -25,16 +25,17 @@ const LANGUAGE_KEY = "sone.language.v1";
 
 const baseOf = (tag: string) => tag.split("-")[0];
 
+/** "es_AR.UTF-8" → "es-AR" */
+export const toLanguageTag = (systemLocale: string) =>
+  systemLocale.replace(/[.@].*$/, "").replace(/_/g, "-");
+
 /** Picks the first system locale (e.g. "es_AR.UTF-8") we have a language for. */
 export function matchLanguage(
   candidates: string[],
   available: readonly LanguageCode[],
 ): LanguageCode {
   for (const candidate of candidates) {
-    const tag = candidate
-      .replace(/[.@].*$/, "")
-      .replace(/_/g, "-")
-      .toLowerCase();
+    const tag = toLanguageTag(candidate).toLowerCase();
     const match =
       available.find((code) => code.toLowerCase() === tag) ??
       available.find((code) => baseOf(code) === baseOf(tag));

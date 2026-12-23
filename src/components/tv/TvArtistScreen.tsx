@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { BookOpen, Heart, Play, Radio, Shuffle } from "lucide-react";
 import { getArtistPage } from "../../api/tidal";
 import { useFavorites } from "../../hooks/useFavorites";
+import { formatNumber } from "../../lib/localeFormat";
 import {
   artistTopTracksPager,
   type PlayableSource,
@@ -76,7 +77,7 @@ export default function TvArtistScreen({
         }
         subtitle={
           data.followers
-            ? `${data.followers.toLocaleString()} followers`
+            ? `${formatNumber(data.followers)} followers`
             : undefined
         }
       >

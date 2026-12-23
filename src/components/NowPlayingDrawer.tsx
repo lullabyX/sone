@@ -59,6 +59,7 @@ import { getTrackLyrics, getArtistBio } from "../api/tidal";
 import BioText from "./BioText";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import { COVER_TEXT_GAP, MAX_COVER_SIZE } from "../lib/coverFit";
+import { formatDate } from "../lib/localeFormat";
 import { useFittedCoverSize } from "../hooks/useFittedCoverSize";
 import { useSuggestedTracks } from "../hooks/useSuggestedTracks";
 import { useTrackCredits } from "../hooks/useTrackCredits";
@@ -1256,10 +1257,11 @@ const CreditsTab = memo(function CreditsTab() {
   const hasNoCredits =
     !creditsLoading && (creditsError || credits.length === 0);
   const releaseDate = currentTrack?.album?.releaseDate
-    ? (() => {
-        const d = new Date(currentTrack.album!.releaseDate!);
-        return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
-      })()
+    ? formatDate(new Date(currentTrack.album!.releaseDate!), {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+      })
     : null;
   if (hasNoCredits && !bioLoading && !bio) {
     return (
