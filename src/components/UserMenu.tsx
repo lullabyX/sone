@@ -457,7 +457,7 @@ export default function UserMenu() {
                     }`}
                   >
                     <span className="text-[13px] text-th-text-secondary">
-                      {action.label}
+                      {t(`shortcuts.actions.${action.id}`)}
                     </span>
                     <kbd
                       className={`text-[12px] font-mono px-2.5 py-1 rounded-md border transition-colors ${
@@ -479,12 +479,12 @@ export default function UserMenu() {
               })}
               {FIXED_KEY_DOCS.map((doc) => (
                 <div
-                  key={doc.label}
+                  key={doc.labelKey}
                   title={t("shortcuts.fixed")}
                   className="flex items-center justify-between py-2 px-2 rounded select-none opacity-60"
                 >
                   <span className="text-[13px] text-th-text-secondary">
-                    {doc.label}
+                    {t(doc.labelKey)}
                   </span>
                   <kbd className="text-[12px] font-mono px-2.5 py-1 rounded-md border bg-th-surface text-th-text-muted border-th-border-subtle">
                     {formatCombo(doc.combo)}
