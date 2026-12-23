@@ -201,21 +201,26 @@ fn split_port(key: &str) -> (&str, Option<&str>) {
     (key, None)
 }
 
-/// Same type of port, and not two that exist side by side: `analog-output-headphones` and
-/// `analog-output-headphones-2`, or `[Out] Line1` and `[Out] Line2`.
+/// Same type of port and same jack. Newer ALSA drops the number of a first jack without a second:
+/// `[Out] Headphones` is `[Out] Headphones1`. Two `analog-output…` names are always two ports.
 fn is_renamed(a: &str, b: &str) -> bool {
-    let kind = |port: &str| {
-        let port = port.to_lowercase();
-        ["headphone", "headset", "speaker", "line"]
-            .into_iter()
-            .find(|kind| port.contains(kind))
-    };
     let mixer_path = |port: &str| port.starts_with("analog-output");
-    let numbered = |port: &str| port.ends_with(|c: char| c.is_ascii_digit());
-    kind(a).is_some()
-        && kind(a) == kind(b)
-        && !(mixer_path(a) && mixer_path(b))
-        && (mixer_path(a) || mixer_path(b) || !(numbered(a) && numbered(b)))
+    let jack = port_jack(a);
+    jack.is_some() && jack == port_jack(b) && !(mixer_path(a) && mixer_path(b))
+}
+
+/// Type and number of a port, from its name.
+fn port_jack(port: &str) -> Option<(&'static str, u32)> {
+    let port = port.to_lowercase();
+    let kind = ["headphone", "headset", "speaker", "line"]
+        .into_iter()
+        .find(|kind| port.contains(kind))?;
+    let number = port
+        .rsplit(|c: char| !c.is_ascii_digit())
+        .find_map(|digits| digits.parse().ok());
+    // The ASUS Xonar U7 has both `Speaker` and `Speaker1`.
+    let unnumbered = if kind == "speaker" { 0 } else { 1 };
+    Some((kind, number.unwrap_or(unnumbered)))
 }
 
 fn read_line(path: &Path) -> Option<String> {
@@ -956,22 +961,50 @@ mod tests {
         );
     }
 
+    /// Is a device saved as `old` found when its port is called `now`?
+    fn finds(now: &str, old: &str) -> bool {
+        let old = format!("pci:0000:00:1b.0/0/{old}");
+        saved_key(&format!("pci:0000:00:1b.0/0/{now}"), [old.as_str()]).is_some()
+    }
+
     #[test]
-    fn a_second_headphone_jack_is_not_a_renamed_one() {
-        let first = "pci:0000:00:1b.0/0/analog-output-headphones";
-        assert_eq!(
-            saved_key("pci:0000:00:1b.0/0/analog-output-headphones-2", [first]),
-            None
-        );
-        let first = "pci:0000:00:1b.0/0/[Out] Headphones1";
-        assert_eq!(
-            saved_key("pci:0000:00:1b.0/0/[Out] Headphones2", [first]),
-            None
-        );
-        let both = [first, "pci:0000:00:1b.0/0/[Out] Headphones2"];
+    fn a_second_jack_is_not_a_renamed_one() {
+        let wrong: Vec<_> = [
+            ("[Out] Headphones2", "[Out] Headphones"),
+            ("[Out] Speaker2", "[Out] Speaker"),
+            ("[Out] Headphones2", "analog-output-headphones"),
+            ("[Out] Headphones1", "analog-output-headphones-2"),
+            ("[Out] Line2", "analog-output-lineout"),
+            ("[Out] Headphones2", "[Out] Headphones1"),
+            ("analog-output-headphones-2", "analog-output-headphones"),
+            // Side by side in ALSA's profiles for the ASUS Xonar U7 and the Digidesign Mbox 3.
+            ("[Out] Speaker1", "[Out] Speaker"),
+            ("[Out] line2SPDIF", "[Out] Line1"),
+        ]
+        .into_iter()
+        .filter(|(a, b)| finds(a, b) || finds(b, a))
+        .collect();
+        assert!(wrong.is_empty(), "matched: {wrong:#?}");
+    }
+
+    #[test]
+    fn the_first_jack_may_have_a_number_or_not() {
+        for (a, b) in [
+            ("[Out] Headphones", "[Out] Headphones1"),
+            ("[Out] Headphones1", "analog-output-headphones"),
+            ("[Out] Headphones2", "analog-output-headphones-2"),
+            ("[Out] Line1", "analog-output-lineout"),
+            ("[Out] Speaker", "analog-output-speaker"),
+        ] {
+            assert!(finds(a, b) && finds(b, a), "{a} and {b}");
+        }
+        let both = [
+            "pci:0000:00:1b.0/0/[Out] Headphones1",
+            "pci:0000:00:1b.0/0/[Out] Headphones2",
+        ];
         assert_eq!(
             saved_key("pci:0000:00:1b.0/0/analog-output-headphones", both),
-            None
+            Some(both[0])
         );
     }
 
