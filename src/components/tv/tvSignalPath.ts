@@ -2,7 +2,7 @@ import type { SignalPath } from "../../atoms/playback";
 import type { StreamInfo, Track } from "../../types";
 import { signalSummary } from "../signal-path/flow";
 import { dacDisplayName } from "../signal-path/types";
-import { isSubscriptionPreview, PREVIEW_NOTE } from "../../lib/previewNotice";
+import { isSubscriptionPreview, previewNote } from "../../lib/previewNotice";
 import type {
   TvMenuItem,
   TvMenuSpec,
@@ -81,7 +81,7 @@ function withPreviewNote(
   streamInfo: StreamInfo | null,
 ): TvMenuVerdict {
   return isSubscriptionPreview(streamInfo)
-    ? { ...verdict, note: PREVIEW_NOTE }
+    ? { ...verdict, note: previewNote() }
     : verdict;
 }
 

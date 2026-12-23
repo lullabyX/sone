@@ -11,6 +11,7 @@ import {
   Mic2,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, memo } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useSetAtom, useAtom, useStore } from "jotai";
 import {
   currentTrackAtom,
@@ -221,6 +222,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
   isDark: boolean;
   bgBaseRgb: string;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const isPlaying = useAtomValue(isPlayingAtom);
   const [repeatMode, setRepeatMode] = useAtom(repeatAtom);
 
@@ -343,7 +345,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
                 ? "text-th-accent"
                 : "text-th-text-faint hover:text-th-text-primary"
             }`}
-            title="Lyrics"
+            title={t("common:lyrics")}
           >
             <Mic2 size={18} strokeWidth={2} />
             {showLyrics && (
@@ -358,7 +360,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
           <button
             onClick={() => setMaximized(false)}
             className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
-            title="Exit fullscreen"
+            title={t("fullscreen.exit")}
           >
             <Minimize2 size={18} strokeWidth={2} />
           </button>
@@ -468,6 +470,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
 
+  const { t } = useTranslation("player");
   const [lrcLines, setLrcLines] = useState<LrcLine[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLyrics, setHasLyrics] = useState(false);
@@ -621,7 +624,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
     return (
       <div className="flex flex-col items-center justify-center h-full text-th-text-disabled">
         <Mic2 size={40} className="mb-3" />
-        <p className="text-sm">No synced lyrics available</p>
+        <p className="text-sm">{t("lyrics.notSynced")}</p>
       </div>
     );
   }
@@ -655,7 +658,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
             className="text-[11px] text-th-text-primary opacity-20 mt-4"
             style={{ lineHeight: `${lh}px` }}
           >
-            Lyrics provided by {provider}
+            {t("lyrics.providedBy", { provider })}
           </p>
         )}
       </div>

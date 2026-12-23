@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useStore } from "jotai";
 import { Volume2, VolumeX, Volume1 } from "lucide-react";
 import { toggleMute, volumeAtom } from "../atoms/playback";
@@ -19,6 +20,7 @@ const VolumeSlider = memo(function VolumeSlider({
   isDraggingRef,
   onDragEnd,
 }: VolumeSliderProps) {
+  const { t } = useTranslation(["player", "common"]);
   const volume = useAtomValue(volumeAtom);
   const store = useStore();
   const { setVolume } = usePlaybackActions();
@@ -73,7 +75,7 @@ const VolumeSlider = memo(function VolumeSlider({
             : "text-th-text-secondary hover:text-th-text-primary"
         }`}
         disabled={locked}
-        aria-label={volume > 0 ? "Mute" : "Unmute"}
+        aria-label={volume > 0 ? t("volume.mute") : t("volume.unmute")}
       >
         <VolumeIcon size={16} strokeWidth={2} />
       </button>
@@ -102,7 +104,7 @@ const VolumeSlider = memo(function VolumeSlider({
           }
           disabled={locked}
           data-control="volume"
-          aria-label="Volume"
+          aria-label={t("common:volume")}
           className={`absolute inset-0 w-full h-full opacity-0 z-10 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}
         />
         <div className="relative h-[3px] group-hover/vol:h-[4px] transition-[height] duration-100 rounded-full">

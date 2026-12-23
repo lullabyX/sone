@@ -25,6 +25,8 @@ import {
   memo,
   useMemo,
 } from "react";
+import type { ParseKeys } from "i18next";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -53,6 +55,8 @@ import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { isContentBlocked } from "../lib/contentFilter";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
+import { safeErrorMessage } from "../lib/errorUtils";
+import i18n from "../i18n";
 import { useToast } from "../contexts/ToastContext";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
 import { getTrackLyrics, getArtistBio } from "../api/tidal";
@@ -74,16 +78,21 @@ import { TITLEBAR_HEIGHT } from "./TitleBar";
 import TidalVideoCover from "./TidalVideoCover";
 import { TiltCover } from "./TiltCover";
 import TrackContextMenu from "./TrackContextMenu";
+import PlaySourceText from "./PlaySourceText";
 import { TrackArtists, type ArtistInfo } from "./TrackArtists";
 import { getTrackArtistDisplay, trackCoverId } from "../utils/itemHelpers";
 
 type TabId = "queue" | "suggested" | "lyrics" | "credits";
 
-const TABS: { id: TabId; label: string; icon: typeof ListMusic }[] = [
-  { id: "queue", label: "Play queue", icon: ListMusic },
-  { id: "suggested", label: "Suggested tracks", icon: Sparkles },
-  { id: "lyrics", label: "Lyrics", icon: Mic2 },
-  { id: "credits", label: "Credits", icon: Users },
+const TABS: {
+  id: TabId;
+  labelKey: ParseKeys<["player", "common"]>;
+  icon: typeof ListMusic;
+}[] = [
+  { id: "queue", labelKey: "queue.title", icon: ListMusic },
+  { id: "suggested", labelKey: "suggested.title", icon: Sparkles },
+  { id: "lyrics", labelKey: "common:lyrics", icon: Mic2 },
+  { id: "credits", labelKey: "common:credits", icon: Users },
 ];
 
 // ─── Queue Tab ───────────────────────────────────────────────────────────────
@@ -96,6 +105,7 @@ const QueueTab = memo(function QueueTab({
 }: {
   scrollEl: HTMLDivElement;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const currentTrack = useAtomValue(currentTrackAtom);
   const contextQueue = useAtomValue(queueAtom);
   const history = useAtomValue(historyAtom);
@@ -151,6 +161,7 @@ const QueueTab = memo(function QueueTab({
           image: source.image,
           subtitle: source.subtitle,
           mixType: source.mixType,
+          radioOf: source.radioOf,
         });
         break;
       case "artist":
@@ -167,6 +178,7 @@ const QueueTab = memo(function QueueTab({
           title: source.name,
           image: source.image,
           mixType: "TRACK_MIX",
+          radioOf: source.radioOf,
         });
         break;
       case "save-for-later":
@@ -203,6 +215,7 @@ const QueueTab = memo(function QueueTab({
           image: s.image,
           subtitle: s.subtitle,
           mixType: s.mixType,
+          radioOf: s.radioOf,
         });
         break;
       case "artist":
@@ -219,6 +232,7 @@ const QueueTab = memo(function QueueTab({
           title: s.name,
           image: s.image,
           mixType: "TRACK_MIX",
+          radioOf: s.radioOf,
         });
         break;
       case "save-for-later":
@@ -307,16 +321,16 @@ const QueueTab = memo(function QueueTab({
       try {
         if (isFav) {
           await removeFavoriteTrack(trackId);
-          showToast("Removed from Loved tracks");
+          showToast(t("common:removedFromLovedTracks"));
         } else {
           await addFavoriteTrack(trackId, track);
-          showToast("Added to Loved tracks");
+          showToast(t("common:addedToLovedTracks"));
         }
       } catch {
-        showToast("Failed to update Loved tracks", "error");
+        showToast(t("common:lovedTracksFailed"), "error");
       }
     },
-    [favoriteTrackIds, addFavoriteTrack, removeFavoriteTrack, showToast],
+    [favoriteTrackIds, addFavoriteTrack, removeFavoriteTrack, showToast, t],
   );
 
   const handleArtistClick = useCallback(
@@ -394,7 +408,7 @@ const QueueTab = memo(function QueueTab({
       {history.length > 0 && (
         <section>
           <h3 className="text-[13px] font-bold text-th-text-muted uppercase tracking-wider mb-3">
-            History
+            {t("queue.history")}
           </h3>
           <div className="flex flex-col gap-0.5">
             {history.slice(-10).map((track, i) => (
@@ -416,7 +430,7 @@ const QueueTab = memo(function QueueTab({
       {currentTrack && (
         <section>
           <h3 className="text-[13px] font-bold text-th-text-muted uppercase tracking-wider mb-3">
-            Now playing
+            {t("queue.nowPlaying")}
           </h3>
           <TrackRow
             track={currentTrack}
@@ -434,30 +448,27 @@ const QueueTab = memo(function QueueTab({
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-[13px] font-bold text-th-text-muted uppercase tracking-wider">
               {manualQueue.length > 0 ? (
-                "Next in queue"
+                t("queue.nextInQueue")
               ) : source ? (
-                <>
-                  Next up from{" "}
-                  {sourceIsNavigable ? (
-                    <button
-                      onClick={navigateToSource}
-                      className="uppercase underline hover:text-th-text-primary transition-colors"
-                    >
-                      {source.name}
-                    </button>
-                  ) : (
-                    <span className="uppercase">{source.name}</span>
-                  )}
-                </>
+                <PlaySourceText
+                  sentence="nextUpFrom"
+                  source={source}
+                  onOpen={sourceIsNavigable ? navigateToSource : undefined}
+                  nameClass={
+                    sourceIsNavigable
+                      ? "uppercase underline hover:text-th-text-primary transition-colors"
+                      : "uppercase"
+                  }
+                />
               ) : (
-                "Next up"
+                t("queue.nextUp")
               )}
             </h3>
             <button
               onClick={() => clearQueue()}
               className="text-[11px] text-th-text-muted hover:text-th-text-primary transition-colors"
             >
-              Clear
+              {t("common:clearList")}
             </button>
           </div>
           <div
@@ -483,23 +494,22 @@ const QueueTab = memo(function QueueTab({
                   >
                     <span className="text-[13px] font-bold text-th-text-muted uppercase tracking-wider pb-3">
                       {contextQueueSource ? (
-                        <>
-                          Next up from{" "}
-                          {isNavigableSource(contextQueueSource.type) ? (
-                            <button
-                              onClick={navigateToContextQueueSource}
-                              className="uppercase underline hover:text-th-text-primary transition-colors"
-                            >
-                              {contextQueueSource.name}
-                            </button>
-                          ) : (
-                            <span className="uppercase">
-                              {contextQueueSource.name}
-                            </span>
-                          )}
-                        </>
+                        <PlaySourceText
+                          sentence="nextUpFrom"
+                          source={contextQueueSource}
+                          onOpen={
+                            isNavigableSource(contextQueueSource.type)
+                              ? navigateToContextQueueSource
+                              : undefined
+                          }
+                          nameClass={
+                            isNavigableSource(contextQueueSource.type)
+                              ? "uppercase underline hover:text-th-text-primary transition-colors"
+                              : "uppercase"
+                          }
+                        />
                       ) : (
-                        "Next up"
+                        t("queue.nextUp")
                       )}
                     </span>
                   </div>
@@ -570,7 +580,7 @@ const QueueTab = memo(function QueueTab({
       {combinedQueue.length === 0 && !currentTrack && (
         <div className="flex flex-col items-center justify-center py-16 text-th-text-disabled">
           <Music size={40} className="mb-3" />
-          <p className="text-sm">Queue is empty</p>
+          <p className="text-sm">{t("queue.empty")}</p>
         </div>
       )}
     </div>
@@ -600,6 +610,7 @@ function SuggestedTrackRow({
   onArtistClick?: (artist: ArtistInfo) => void;
   onAlbumClick?: (track: Track) => void;
 }) {
+  const { t } = useTranslation();
   // Context menu state — lightweight, no heavy hooks
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -730,7 +741,7 @@ function SuggestedTrackRow({
             ref={dotsBtnRef}
             onClick={handleDotsClick}
             className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-disabled hover:text-th-text-primary hover:bg-th-border-subtle transition-colors duration-150"
-            title="More options"
+            title={t("moreOptions")}
           >
             <MoreHorizontal size={15} />
           </button>
@@ -739,7 +750,7 @@ function SuggestedTrackRow({
           <button
             onClick={handleToggleFavorite}
             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-th-border-subtle transition-colors duration-150"
-            title={isFav ? "Remove from Loved tracks" : "Add to Loved tracks"}
+            title={isFav ? t("removeFromLovedTracks") : t("addToLovedTracks")}
           >
             <Heart
               size={15}
@@ -756,7 +767,7 @@ function SuggestedTrackRow({
           <button
             onClick={handleAddToQueue}
             className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-disabled hover:text-th-text-primary hover:bg-th-border-subtle transition-colors duration-150"
-            title="Add to queue"
+            title={t("addToQueue")}
           >
             <ListPlus size={15} />
           </button>
@@ -790,6 +801,7 @@ function SuggestedTrackRow({
 }
 
 const SuggestedTab = memo(function SuggestedTab() {
+  const { t } = useTranslation(["player", "common"]);
   const currentTrack = useAtomValue(currentTrackAtom);
   const { playTrack, addToQueue } = usePlaybackActions();
   const { favoriteTrackIds, addFavoriteTrack, removeFavoriteTrack } =
@@ -821,9 +833,9 @@ const SuggestedTab = memo(function SuggestedTab() {
         displayTitle.length > 30
           ? displayTitle.slice(0, 28) + "…"
           : displayTitle;
-      showToast(`Added "${label}" to queue`, "success");
+      showToast(t("common:addedToQueue", { title: label }), "success");
     },
-    [addToQueue, showToast],
+    [addToQueue, showToast, t],
   );
 
   const handleToggleFavorite = useCallback(
@@ -831,16 +843,16 @@ const SuggestedTab = memo(function SuggestedTab() {
       try {
         if (currentlyFav) {
           await removeFavoriteTrack(trackId);
-          showToast("Removed from Loved tracks");
+          showToast(t("common:removedFromLovedTracks"));
         } else {
           await addFavoriteTrack(trackId, track);
-          showToast("Added to Loved tracks");
+          showToast(t("common:addedToLovedTracks"));
         }
       } catch {
-        showToast("Failed to update Loved tracks", "error");
+        showToast(t("common:lovedTracksFailed"), "error");
       }
     },
-    [addFavoriteTrack, removeFavoriteTrack, showToast],
+    [addFavoriteTrack, removeFavoriteTrack, showToast, t],
   );
 
   const handleArtistClick = useCallback(
@@ -898,7 +910,7 @@ const SuggestedTab = memo(function SuggestedTab() {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-th-text-disabled">
         <Sparkles size={40} className="mb-3" />
-        <p className="text-sm">No suggested tracks available for this track</p>
+        <p className="text-sm">{t("suggested.empty")}</p>
       </div>
     );
   }
@@ -962,6 +974,7 @@ const LyricsLine = memo(function LyricsLine({
 const RESHOW_JUMP_MS = 500;
 
 const LyricsTab = memo(function LyricsTab() {
+  const { t } = useTranslation("player");
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
   const showing = useAtomValue(drawerShowingAtom);
@@ -1007,7 +1020,8 @@ const LyricsTab = memo(function LyricsTab() {
         }
       })
       .catch((err) => {
-        if (active) setError(String(err));
+        if (active)
+          setError(safeErrorMessage(err, i18n.t("player:lyrics.empty")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -1130,7 +1144,7 @@ const LyricsTab = memo(function LyricsTab() {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-th-text-disabled">
         <Mic2 size={40} className="mb-3" />
-        <p className="text-sm">No lyrics available for this track</p>
+        <p className="text-sm">{t("lyrics.empty")}</p>
       </div>
     );
   }
@@ -1158,7 +1172,7 @@ const LyricsTab = memo(function LyricsTab() {
           <div className="h-40" /> {/* bottom spacer */}
           {lyrics?.lyricsProvider && (
             <p className="text-[11px] text-th-text-disabled pb-4">
-              Lyrics provided by {lyrics.lyricsProvider}
+              {t("lyrics.providedBy", { provider: lyrics.lyricsProvider })}
             </p>
           )}
         </div>
@@ -1170,7 +1184,7 @@ const LyricsTab = memo(function LyricsTab() {
             className="absolute bottom-4 right-8 flex items-center gap-2 px-4 py-2.5 bg-th-accent text-th-on-accent text-[12px] font-bold rounded-full shadow-lg shadow-black/40 hover:brightness-110 active:scale-95 transition-[filter,transform] duration-150 animate-fadeIn"
           >
             <Mic2 size={14} />
-            Sync lyrics
+            {t("lyrics.sync")}
           </button>
         )}
       </div>
@@ -1185,7 +1199,7 @@ const LyricsTab = memo(function LyricsTab() {
       </div>
       {lyrics?.lyricsProvider && (
         <p className="mt-8 text-[11px] text-th-text-disabled">
-          Lyrics provided by {lyrics.lyricsProvider}
+          {t("lyrics.providedBy", { provider: lyrics.lyricsProvider })}
         </p>
       )}
     </div>
@@ -1210,6 +1224,7 @@ function SkeletonRow({ first = false }: { first?: boolean }) {
 }
 
 const CreditsTab = memo(function CreditsTab() {
+  const { t } = useTranslation(["player", "common"]);
   const currentTrack = useAtomValue(currentTrackAtom);
   const { navigateToArtist } = useNavigation();
   const {
@@ -1267,7 +1282,7 @@ const CreditsTab = memo(function CreditsTab() {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-th-text-disabled">
         <Users size={40} className="mb-3" />
-        <p className="text-sm">No credits available for this track</p>
+        <p className="text-sm">{t("credits.empty")}</p>
       </div>
     );
   }
@@ -1278,20 +1293,28 @@ const CreditsTab = memo(function CreditsTab() {
       {currentTrack && (
         <>
           <CreditRow
-            label="Title"
+            label={t("credits.title")}
             value={getTrackDisplayTitle(currentTrack)}
             first
           />
           <CreditRow
-            label="Artists"
+            label={t("common:media.artists")}
             value={getTrackArtistDisplay(currentTrack)}
           />
           {currentTrack.album?.title && (
-            <CreditRow label="Album" value={currentTrack.album.title} />
+            <CreditRow
+              label={t("common:media.album")}
+              value={currentTrack.album.title}
+            />
           )}
-          {releaseDate && <CreditRow label="Released" value={releaseDate} />}
+          {releaseDate && (
+            <CreditRow label={t("credits.released")} value={releaseDate} />
+          )}
           {currentTrack.copyright && (
-            <CreditRow label="Label" value={currentTrack.copyright} />
+            <CreditRow
+              label={t("credits.label")}
+              value={currentTrack.copyright}
+            />
           )}
         </>
       )}
@@ -1326,7 +1349,7 @@ const CreditsTab = memo(function CreditsTab() {
       {!bioLoading && bio && (
         <div className="flex flex-col pt-6 mt-2">
           <h3 className="text-[16px] font-bold text-th-text-primary mb-3">
-            Bio
+            {t("credits.bio")}
           </h3>
           <BioText
             bio={bio}
@@ -1387,6 +1410,7 @@ function TrackRow({
   onArtistClick?: (artist: ArtistInfo) => void;
   onAlbumClick?: () => void;
 }) {
+  const { t } = useTranslation();
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -1402,7 +1426,7 @@ function TrackRow({
       <div
         onClick={() => {
           if (unavailable) {
-            showToast("Track unavailable", "info");
+            showToast(t("trackUnavailable"), "info");
             return;
           }
           onClick();
@@ -1500,7 +1524,7 @@ function TrackRow({
               setDotsMenuOpen(true);
             }}
             className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-disabled hover:text-th-text-primary hover:bg-th-border-subtle transition-colors duration-150"
-            title="More options"
+            title={t("moreOptions")}
           >
             <MoreHorizontal size={15} />
           </button>
@@ -1513,7 +1537,7 @@ function TrackRow({
                 onToggleFavorite();
               }}
               className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-th-border-subtle transition-colors duration-150"
-              title={isFav ? "Remove from Loved tracks" : "Add to Loved tracks"}
+              title={isFav ? t("removeFromLovedTracks") : t("addToLovedTracks")}
             >
               <Heart
                 size={15}
@@ -1534,7 +1558,7 @@ function TrackRow({
                 onRemove();
               }}
               className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-disabled hover:text-th-text-primary hover:bg-th-border-subtle transition-colors duration-150"
-              title="Remove"
+              title={t("remove")}
             >
               <X size={14} />
             </button>
@@ -1587,6 +1611,7 @@ function QueueTabWrapper() {
 const SLIDE_MS = 250;
 
 export default function NowPlayingDrawer() {
+  const { t } = useTranslation(["player", "common"]);
   const currentTrack = useAtomValue(currentTrackAtom);
   const videoCovers = useAtomValue(videoCoversAtom);
   const animatedCover = videoCovers && Boolean(currentTrack?.album?.videoCover);
@@ -1745,7 +1770,7 @@ export default function NowPlayingDrawer() {
                   }`}
                 >
                   <tab.icon size={14} />
-                  {tab.label}
+                  {t(tab.labelKey)}
                 </button>
               ))}
             </div>
@@ -1755,7 +1780,11 @@ export default function NowPlayingDrawer() {
                   currentVideo ? fullscreenVideo() : setMaximized(true)
                 }
                 className="w-8 h-8 rounded-full flex items-center justify-center text-th-text-muted hover:text-th-text-primary hover:bg-th-hl-med transition-colors duration-150"
-                title={currentVideo ? "Fullscreen video" : "Fullscreen player"}
+                title={
+                  currentVideo
+                    ? t("fullscreen.openVideo")
+                    : t("fullscreen.openPlayer")
+                }
               >
                 <Maximize2 size={18} />
               </button>
