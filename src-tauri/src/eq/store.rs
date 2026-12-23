@@ -468,8 +468,9 @@ impl EqStore {
             return Err(EqError::UnknownPreset);
         }
         let before = self.profile(output);
-        if id.is_some() {
+        if let Some(id) = id {
             self.set_on(output, true);
+            self.choose_tried(id);
         }
         self.switch(output, id);
         Ok(self.undoable(None, vec![(output.into(), before)]))
@@ -485,11 +486,8 @@ impl EqStore {
             p.id = self.data.new_own_id();
         }
         let id = p.id.clone();
-        match self.data.presets.iter_mut().find(|saved| saved.id == id) {
-            Some(saved) if saved.trial && !p.trial => {
-                saved.trial = false;
-                self.preset_changed(&id);
-            }
+        match self.data.preset(&id) {
+            Some(_) if !p.trial => self.choose_tried(&id),
             Some(_) => {}
             None => {
                 p.taste = own.then(|| p.taste.map_or_else(|| self.effective_taste(output), snap));
@@ -503,6 +501,13 @@ impl EqStore {
         }
         self.switch(output, Some(&id));
         Ok(())
+    }
+
+    /// Makes it an ordinary one if it was only being tried.
+    fn choose_tried(&mut self, id: &str) {
+        if self.data.preset(id).is_some_and(|p| p.trial) {
+            self.change_preset(id, |p| p.trial = false);
+        }
     }
 
     /// From now on only the newest choice for the output counts, which is this one.
