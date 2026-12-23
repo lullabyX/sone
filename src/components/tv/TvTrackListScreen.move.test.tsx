@@ -343,6 +343,58 @@ it("dropped after the last loaded row, the rest loads before the write", async (
   expect(order()).toEqual(["T1", "T3", "T2", "T4"]);
 });
 
+it("another move made while a drop waits for the rest reloads instead of writing", async () => {
+  const next = deferred<{ items: Track[]; totalNumberOfItems: number }>();
+  api.getPlaylistTracksPage
+    .mockResolvedValueOnce({ items: [a, b, c], totalNumberOfItems: 101 })
+    .mockReturnValueOnce(next.promise);
+  const { nav } = renderTv(playlist(), { store: signedIn(42) });
+  await screen.findByText("T3");
+  await choose(songMenu(nav, "T2"), "Move to a spot…");
+  press("ArrowDown");
+  press("Enter");
+  await choose(songMenu(nav, "T2"), "Move to top");
+  expect(order()).toEqual(["T2", "T1", "T3"]);
+  expect(moves()).toHaveLength(1);
+
+  await act(async () => next.resolve({ items: [d], totalNumberOfItems: 101 }));
+  expect(await screen.findByText("Couldn't move 1 song")).toBeTruthy();
+  expect(moves()).toEqual([
+    {
+      playlistId: "p",
+      steps: [{ entries: [entry(b)], positionBefore: "entry-1" }],
+    },
+  ]);
+  await vi.waitFor(() =>
+    expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(3),
+  );
+});
+
+it("another move made while Move to bottom waits for the rest reloads instead of writing", async () => {
+  const next = deferred<{ items: Track[]; totalNumberOfItems: number }>();
+  api.getPlaylistTracksPage
+    .mockResolvedValueOnce({ items: [a, b, c], totalNumberOfItems: 101 })
+    .mockReturnValueOnce(next.promise);
+  const { nav } = renderTv(playlist(), { store: signedIn(42) });
+  await screen.findByText("T3");
+  const bottom = choose(songMenu(nav, "T1"), "Move to bottom");
+  await choose(songMenu(nav, "T3"), "Move to top");
+  expect(moves()).toHaveLength(1);
+
+  await act(async () => next.resolve({ items: [d], totalNumberOfItems: 101 }));
+  await bottom;
+  expect(await screen.findByText("Couldn't move 1 song")).toBeTruthy();
+  expect(moves()).toEqual([
+    {
+      playlistId: "p",
+      steps: [{ entries: [entry(c)], positionBefore: "entry-1" }],
+    },
+  ]);
+  await vi.waitFor(() =>
+    expect(api.getPlaylistTracksPage).toHaveBeenCalledTimes(3),
+  );
+});
+
 it("a failed move says so and reloads the rows", async () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
