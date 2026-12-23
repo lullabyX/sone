@@ -179,6 +179,7 @@ impl SoneMcpServer {
         }
         let description = args.description.unwrap_or_default();
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let playlist = client
@@ -229,6 +230,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<UpdatePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;
         // Fetch current playlist details to use as fallback for unchanged fields.
         let current = client
@@ -291,6 +293,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<DeletePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         client
@@ -332,6 +335,7 @@ impl SoneMcpServer {
             return Err(ErrorData::invalid_params("track_ids must not be empty", None));
         }
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let uuid = resolve_playlist_uuid(
@@ -377,6 +381,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<RemoveTrackFromPlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let result = client
             .remove_track_from_playlist(&args.playlist_uuid, args.index)

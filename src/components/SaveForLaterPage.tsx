@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useStore } from "jotai";
 import { getSaveForLaterIds, getSaveForLaterPage } from "../api/tidal";
-import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import {
+  saveForLaterKeysAtom,
+  saveForLaterLoadedAtom,
+} from "../atoms/saveForLater";
 import { useNavigation } from "../hooks/useNavigation";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
@@ -137,12 +140,15 @@ export default function SaveForLaterPage() {
       .then((refs) => {
         if (!mountedRef.current) return;
         const ids = refs.map(saveForLaterKey);
-        setKeys(
-          (prev) => new Set([...(prev ?? []), ...pageKeysRef.current, ...ids]),
-        );
+        const known = store.get(saveForLaterKeysAtom) ?? [];
+        store.set(saveForLaterLoadedAtom, [
+          ...known,
+          ...pageKeysRef.current,
+          ...ids,
+        ]);
       })
       .catch((err) => console.error("Failed to load Save for Later IDs:", err));
-  }, [store, setKeys]);
+  }, [store]);
 
   const loadMore = useCallback(() => {
     if (cursorRef.current) fetchPage(cursorRef.current);

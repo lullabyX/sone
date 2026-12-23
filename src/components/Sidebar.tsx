@@ -38,7 +38,7 @@ import {
   playlistCountLabel,
   getArtistImage,
 } from "../utils/itemHelpers";
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useAtomValue, useAtom, useSetAtom } from "jotai";
 import {
   favoriteAlbumIdsAtom,
@@ -91,13 +91,8 @@ export default function Sidebar() {
   const [playlistSort, setPlaylistSort] = useAtom(playlistSortAtom);
 
   // Playlists + folders: cursor-based pagination from folders endpoint
-  const playlistCursorRef = useRef<string | null>(null);
-
   const playlistFetch = useCallback(
-    async (offset: number, limit: number) => {
-      const cursor =
-        offset === 0 ? undefined : (playlistCursorRef.current ?? undefined);
-      if (offset === 0) playlistCursorRef.current = null;
+    async (offset: number, limit: number, cursor: string | null) => {
       const response = await getPlaylistFolders(
         "root",
         offset,
@@ -105,16 +100,19 @@ export default function Sidebar() {
         playlistSort.order,
         playlistSort.direction,
         undefined,
-        cursor,
+        cursor ?? undefined,
       );
       const normalized = normalizePlaylistFolders(response);
-      playlistCursorRef.current = normalized.cursor;
       // Derive hasMore from cursor presence — API's totalNumberOfItems is unreliable
       const total =
         normalized.cursor && normalized.items.length > 0
           ? offset + normalized.items.length + 1
           : offset + normalized.items.length;
-      return { items: normalized.items, totalNumberOfItems: total };
+      return {
+        items: normalized.items,
+        totalNumberOfItems: total,
+        cursor: normalized.cursor,
+      };
     },
     [playlistSort.order, playlistSort.direction],
   );

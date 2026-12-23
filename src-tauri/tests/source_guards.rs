@@ -866,3 +866,128 @@ fn the_unproxied_http_source_selection_still_prefers_soup_over_curl() {
          work promised to leave untouched"
     );
 }
+
+/// `(name, is_pub, body)` of every `fn`, each cut at the next one.
+fn functions(src: &str) -> Vec<(String, bool, String)> {
+    let starts: Vec<usize> = src
+        .match_indices("fn ")
+        .map(|(at, _)| at)
+        .filter(|&at| !src[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        .collect();
+    let ends = starts.iter().skip(1).copied().chain([src.len()]);
+    starts
+        .iter()
+        .zip(ends)
+        .map(|(&at, end)| {
+            let name = src[at + 3..end]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+            (
+                name,
+                src[line..at].contains("pub "),
+                src[at..end].to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Library lists load beside the queue and are only right if every edit is
+/// marked first (`BrowseLane::begin_edit`). An unmarked one brings back lists
+/// without the user's change.
+#[test]
+fn every_edit_is_marked_before_it_joins_the_queue() {
+    const LOGIN: [&str; 4] = [
+        "refresh_token",
+        "start_device_auth",
+        "poll_device_token",
+        "exchange_pkce_code",
+    ];
+    const SENDS_EDIT: [&str; 6] = [
+        ".post(",
+        ".put(",
+        ".patch(",
+        ".delete(",
+        ".request(",
+        "PlaylistItemsClient",
+    ];
+    // Not `without_comments`: a `home/*` in a line comment would open a block.
+    let source = |p: &Path| {
+        fs::read_to_string(p)
+            .unwrap()
+            .lines()
+            .map(|l| l.split("//").next().unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    let api = source(Path::new("src/tidal_api.rs"));
+    let api = functions(&api[..api.find("\n#[cfg(test)]\nmod ").expect("tests at the end")]);
+    // What comes before each call of `name`, however the call is wrapped.
+    let calls = |body: &str, name: &str| -> Vec<String> {
+        body.match_indices(&format!("{name}("))
+            .map(|(at, _)| body[..at].to_string())
+            .filter(|before| {
+                !before.ends_with("fn ")
+                    && !before.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            })
+            .collect()
+    };
+    // Not `map.insert(`, which shares its name with a helper.
+    let calls_helper = |body: &str, name: &str| {
+        calls(body, name)
+            .iter()
+            .any(|before| match before.strip_suffix('.') {
+                Some(receiver) => receiver.trim_end().ends_with("self"),
+                None => true,
+            })
+    };
+    let mut edits: Vec<&str> = api
+        .iter()
+        .filter(|(name, _, body)| {
+            !LOGIN.contains(&name.as_str()) && SENDS_EDIT.iter().any(|s| body.contains(s))
+        })
+        .map(|(name, ..)| name.as_str())
+        .collect();
+    // Follow helpers up to the functions commands call.
+    loop {
+        let found = edits.len();
+        for (name, _, body) in &api {
+            if !edits.contains(&name.as_str()) && edits.iter().any(|e| calls_helper(body, e)) {
+                edits.push(name);
+            }
+        }
+        if edits.len() == found {
+            break;
+        }
+    }
+    edits.retain(|e| api.iter().any(|(name, public, _)| name == e && *public));
+
+    let (mut found, mut unmarked) = (0, Vec::new());
+    for path in rust_sources() {
+        if file_name(&path) == "tidal_api.rs" {
+            continue;
+        }
+        for (name, _, body) in functions(&source(&path)) {
+            if edits.iter().all(|e| calls(&body, e).is_empty()) {
+                continue;
+            }
+            found += 1;
+            let mark = body.find("let _edit = state.browse.begin_edit();");
+            if !matches!((mark, body.find("tidal_client")), (Some(m), Some(lock)) if m < lock) {
+                unmarked.push(format!("{}: {name}", path.display()));
+            }
+        }
+    }
+    assert!(
+        found >= 40,
+        "only {found} edits found: the search is broken"
+    );
+    assert!(
+        unmarked.is_empty(),
+        "{} edits without `begin_edit`:\n{}",
+        unmarked.len(),
+        unmarked.join("\n")
+    );
+}

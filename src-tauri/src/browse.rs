@@ -1,7 +1,7 @@
 //! Lets browsing pages load without waiting for the client mutex, on a
 //! read-only copy of the login.
 
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
@@ -12,7 +12,8 @@ use crate::rate_gate::RateGate;
 use crate::tidal_api::TidalClient;
 use crate::SoneError;
 
-const MAX_PARALLEL: usize = 3;
+const MAX_PARALLEL_PAGES: usize = 3;
+const MAX_PARALLEL_LISTS: usize = 2;
 
 /// No `Debug`: it holds a token.
 #[derive(Clone)]
@@ -83,9 +84,9 @@ impl BrowseSlot {
     }
 }
 
-fn log_read(started: Instant, path: &str) {
+fn log_read(started: Instant, what: &str, path: &str) {
     log::debug!(
-        "[browse] page read took {} ms ({path})",
+        "[browse] {what} read took {} ms ({path})",
         started.elapsed().as_millis()
     );
 }
@@ -99,8 +100,25 @@ pub struct BrowseLane {
     slot: Arc<BrowseSlot>,
     http: ProxiedHttp,
     gate: Arc<RateGate>,
-    permits: Semaphore,
+    pages: Semaphore,
+    lists: Semaphore,
+    edits: StdMutex<Edits>,
     enabled: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Edits {
+    pending: usize,
+    started: u64,
+}
+
+/// Held for the whole of an edit command. A marker, not a lock.
+pub struct EditMark<'a>(&'a BrowseLane);
+
+impl Drop for EditMark<'_> {
+    fn drop(&mut self) {
+        self.0.edits().pending -= 1;
+    }
 }
 
 impl BrowseLane {
@@ -109,9 +127,24 @@ impl BrowseLane {
             slot: client.browse_slot(),
             http,
             gate: client.gate(),
-            permits: Semaphore::new(MAX_PARALLEL),
+            pages: Semaphore::new(MAX_PARALLEL_PAGES),
+            lists: Semaphore::new(MAX_PARALLEL_LISTS),
+            edits: StdMutex::default(),
             enabled,
         }
+    }
+
+    fn edits(&self) -> MutexGuard<'_, Edits> {
+        self.edits.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Mark an edit before it joins the queue, so no list can overtake it.
+    pub fn begin_edit(&self) -> EditMark<'_> {
+        let mut edits = self.edits();
+        edits.pending += 1;
+        edits.started += 1;
+        drop(edits);
+        EditMark(self)
     }
 
     /// Run a page read on the copy of the login. Any doubt about that login
@@ -121,23 +154,60 @@ impl BrowseLane {
         T: Send,
         F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
     {
+        self.run_in(&self.pages, false, "page", queue, f).await
+    }
+
+    /// Like `run`, for a list the user can edit: a result that overlapped an
+    /// edit is read again behind it.
+    pub async fn run_list<T, F>(&self, queue: &Mutex<TidalClient>, f: F) -> Result<T, SoneError>
+    where
+        T: Send,
+        F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
+    {
+        self.run_in(&self.lists, true, "list", queue, f).await
+    }
+
+    /// Like `run_list`, but edits don't matter: the UI re-applies its own.
+    pub async fn run_lookup<T, F>(&self, queue: &Mutex<TidalClient>, f: F) -> Result<T, SoneError>
+    where
+        T: Send,
+        F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
+    {
+        self.run_in(&self.lists, false, "lookup", queue, f).await
+    }
+
+    async fn run_in<T, F>(
+        &self,
+        slots: &Semaphore,
+        check_edits: bool,
+        what: &str,
+        queue: &Mutex<TidalClient>,
+        f: F,
+    ) -> Result<T, SoneError>
+    where
+        T: Send,
+        F: for<'a> Fn(&'a mut TidalClient) -> BoxFuture<'a, Result<T, SoneError>> + Send + Sync,
+    {
         let started = Instant::now();
         if self.enabled && self.slot.get().is_some() {
-            let _permit = self.permits.acquire().await;
+            let _permit = slots.acquire().await;
+            let before = *self.edits();
+            let edit_pending = check_edits && before.pending > 0;
             // Read again: the login may have changed while waiting.
-            if let Some(session) = self.slot.get() {
+            if let Some(session) = self.slot.get().filter(|_| !edit_pending) {
                 let mut client =
                     TidalClient::read_only(self.http.clone(), self.gate.clone(), &session);
                 let result = f(&mut client).await;
-                if !client.was_rejected() && self.slot.is_current(&session) {
-                    log_read(started, "parallel");
+                let edited = check_edits && self.edits().started != before.started;
+                if !edited && !client.was_rejected() && self.slot.is_current(&session) {
+                    log_read(started, what, "parallel");
                     return result;
                 }
             }
         }
         let mut client = queue.lock().await;
         let result = f(&mut client).await;
-        log_read(started, "queue");
+        log_read(started, what, "queue");
         result
     }
 }
@@ -500,5 +570,112 @@ mod lane_tests {
         assert!(e.is_rate_limited());
         assert_eq!(api.seen(), ["copy"]);
         assert!(queue.lock().await.gate().cooling_down().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_list_loads_while_the_queue_is_busy() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let _busy = queue.lock().await;
+        assert_eq!(soon(lane.run_list(&queue, page)).await.unwrap(), "for copy");
+    }
+
+    #[tokio::test]
+    async fn lists_leave_page_slots_free() {
+        let api = Api::start(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let lists = join_all((0..3).map(|_| lane.run_list(&queue, page)));
+        let pages = async {
+            api.wait_for_requests(2).await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            assert_eq!(api.seen().len(), 2);
+            join_all((0..3).map(|_| lane.run(&queue, page))).await
+        };
+        let watch = async {
+            api.wait_for_requests(5).await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            assert_eq!(api.seen().len(), 5);
+            api.answers.add_permits(10);
+        };
+        soon(async { tokio::join!(lists, pages, watch) }).await;
+    }
+
+    #[tokio::test]
+    async fn a_list_waits_for_an_edit_already_pending() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let edit = lane.begin_edit();
+        let busy = queue.lock().await;
+        let finish_edit = async {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            assert!(api.seen().is_empty());
+            drop(busy);
+            drop(edit);
+        };
+        let (list, ()) =
+            soon(async { tokio::join!(lane.run_list(&queue, page), finish_edit) }).await;
+        assert_eq!(list.unwrap(), "for queue");
+        assert_eq!(api.seen(), ["queue"]);
+    }
+
+    /// Starts `read`, makes an edit before its answer, and returns the tokens
+    /// that were used.
+    async fn edit_during<F>(
+        read: impl FnOnce(Arc<BrowseLane>, Arc<Mutex<TidalClient>>) -> F,
+    ) -> Vec<String>
+    where
+        F: Future<Output = Result<String, SoneError>>,
+    {
+        let api = Api::start(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let (lane, queue) = (Arc::new(lane), Arc::new(queue));
+        let edit = async {
+            api.wait_for_requests(1).await;
+            drop(lane.begin_edit());
+            api.answers.add_permits(5);
+        };
+        let (result, ()) =
+            soon(async { tokio::join!(read(lane.clone(), queue.clone()), edit) }).await;
+        result.unwrap();
+        api.seen()
+    }
+
+    #[tokio::test]
+    async fn an_edit_during_a_list_discards_it() {
+        let used = edit_during(|l, q| async move { l.run_list(&q, page).await }).await;
+        assert_eq!(used, ["copy", "queue"]);
+    }
+
+    #[tokio::test]
+    async fn an_edit_does_not_disturb_a_page() {
+        let used = edit_during(|l, q| async move { l.run(&q, page).await }).await;
+        assert_eq!(used, ["copy"]);
+    }
+
+    #[tokio::test]
+    async fn an_edit_does_not_discard_a_lookup() {
+        let used = edit_during(|l, q| async move { l.run_lookup(&q, page).await }).await;
+        assert_eq!(used, ["copy"]);
+    }
+
+    #[tokio::test]
+    async fn a_finished_edit_lets_lists_run_in_parallel_again() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        drop(lane.begin_edit());
+        let _busy = queue.lock().await;
+        assert_eq!(soon(lane.run_list(&queue, page)).await.unwrap(), "for copy");
+    }
+
+    #[tokio::test]
+    async fn overlapping_edits_count_separately() {
+        let api = Api::answering(ok).await;
+        let (lane, queue) = api.lane("queue", Some("copy"));
+        let _first = lane.begin_edit();
+        drop(lane.begin_edit());
+        assert_eq!(
+            soon(lane.run_list(&queue, page)).await.unwrap(),
+            "for queue"
+        );
     }
 }

@@ -3349,8 +3349,9 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn get_favorite_video_ids(&self, user_id: u64) -> Result<Vec<u64>, SoneError> {
-        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
+    pub async fn get_favorite_video_ids(&mut self, user_id: u64) -> Result<Vec<u64>, SoneError> {
+        let cc = self.country_code.clone();
+        let path = format!("/users/{}/favorites/videos", user_id);
 
         // The favorites/videos content endpoint caps page size (a single
         // limit=10000 request is rejected — which left every video heart empty on
@@ -3361,30 +3362,18 @@ impl TidalClient {
         loop {
             let limit_str = PAGE.to_string();
             let offset_str = offset.to_string();
-            let (generation, client) = self.client_at()?;
-            let req = client
-                .get(format!(
-                    "{}/users/{}/favorites/videos",
-                    TIDAL_API_URL, user_id
-                ))
-                .header("Authorization", format!("Bearer {}", tokens.access_token))
-                .query(&[
-                    ("countryCode", self.country_code.as_str()),
-                    ("limit", limit_str.as_str()),
-                    ("offset", offset_str.as_str()),
-                    ("order", "DATE"),
-                    ("orderDirection", "DESC"),
-                ]);
-            let response = self.send(generation, req).await?;
-
-            let status = response.status();
-            let body = response.text().await.unwrap_or_default();
-            if !status.is_success() {
-                return Err(SoneError::Api {
-                    status: status.as_u16(),
-                    body,
-                });
-            }
+            let body = self
+                .api_get_body(
+                    &path,
+                    &[
+                        ("countryCode", &cc),
+                        ("limit", &limit_str),
+                        ("offset", &offset_str),
+                        ("order", "DATE"),
+                        ("orderDirection", "DESC"),
+                    ],
+                )
+                .await?;
 
             // Parse leniently: pull each item's id directly. Deserializing the full
             // TidalVideo would fail the whole page if any one favorite is missing a
@@ -3740,28 +3729,21 @@ impl TidalClient {
         Ok(data.items.into_iter().map(|f| f.item.id).collect())
     }
 
-    pub async fn get_all_favorite_ids(&self, user_id: u64) -> Result<AllFavoriteIds, SoneError> {
-        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-        let (generation, client) = self.client_at()?;
-        let req = client
-            .get(format!("{}/users/{}/favorites/ids", TIDAL_API_URL, user_id))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .query(&[
-                ("countryCode", self.country_code.as_str()),
-                ("locale", "en_US"),
-                ("deviceType", "BROWSER"),
-            ]);
-        let response = self.send(generation, req).await?;
-
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-
-        if !status.is_success() {
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body,
-            });
-        }
+    pub async fn get_all_favorite_ids(
+        &mut self,
+        user_id: u64,
+    ) -> Result<AllFavoriteIds, SoneError> {
+        let cc = self.country_code.clone();
+        let body = self
+            .api_get_body(
+                &format!("/users/{}/favorites/ids", user_id),
+                &[
+                    ("countryCode", &cc),
+                    ("locale", "en_US"),
+                    ("deviceType", "BROWSER"),
+                ],
+            )
+            .await?;
 
         let raw: std::collections::HashMap<String, Vec<String>> =
             serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;

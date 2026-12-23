@@ -44,6 +44,7 @@ import {
 import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { useFavorites } from "../hooks/useFavorites";
 import { useSaveForLater } from "../hooks/useSaveForLater";
+import type { SaveForLaterRef } from "../lib/saveForLater";
 
 afterEach(() => {
   cleanup();
@@ -58,16 +59,25 @@ const LOOKUPS = [
 ];
 
 /** Signs in against a server that already likes track 1 and answers one
- *  request at a time, in order, each when `answer` says so. */
-async function launch() {
+ *  request at a time, in order, each when `answer` says so. With `besideQueue`
+ *  the lookups don't wait for each other or for edits. */
+async function launch({
+  besideQueue = false,
+  savedItems = [] as SaveForLaterRef[],
+  failing = "",
+} = {}) {
   const saved = new Set([1]);
   const release: Record<string, (() => void)[]> = {};
   let tail: Promise<unknown> = Promise.resolve();
+  const send = async (cmd: string, run: () => unknown) => {
+    await new Promise<void>((r) => (release[cmd] ??= []).push(r));
+    if (cmd === failing) throw new Error("offline");
+    return run();
+  };
   const queued = (cmd: string, run: () => unknown) =>
-    (tail = tail.then(async () => {
-      await new Promise<void>((r) => (release[cmd] ??= []).push(r));
-      return run();
-    }));
+    besideQueue && LOOKUPS.includes(cmd)
+      ? send(cmd, run)
+      : (tail = tail.catch(() => {}).then(() => send(cmd, run)));
   vi.mocked(invoke).mockImplementation(((
     cmd: string,
     args: { trackId: number },
@@ -79,6 +89,7 @@ async function launch() {
         artists: [],
         playlists: [],
       }));
+    if (cmd === "get_save_for_later_ids") return queued(cmd, () => savedItems);
     if (LOOKUPS.includes(cmd)) return queued(cmd, () => []);
     if (cmd === "add_favorite_track")
       return queued(cmd, () => void saved.add(args.trackId));
@@ -171,6 +182,62 @@ it("an item saved for later while the saved items load stays saved", async () =>
   const { store, answer, later } = await launch();
   act(() => void later().save({ type: "albums", id: "5" }));
   await answer(...LOOKUPS, "add_to_save_for_later");
+  expect(store.get(saveForLaterKeysAtom)).toEqual(new Set(["albums:5"]));
+});
+
+const album5 = { type: "albums" as const, id: "5" };
+
+it("an item saved before the saved items arrive stays saved", async () => {
+  const { store, answer, later } = await launch({ besideQueue: true });
+  act(() => void later().save(album5));
+  await answer("add_to_save_for_later", "get_save_for_later_ids");
+  expect(store.get(saveForLaterKeysAtom)).toEqual(new Set(["albums:5"]));
+});
+
+it("an item removed before the saved items arrive stays removed", async () => {
+  const { store, answer, later } = await launch({
+    besideQueue: true,
+    savedItems: [album5],
+  });
+  act(() => void later().unsave(album5));
+  await answer("remove_from_save_for_later", "get_save_for_later_ids");
+  expect(store.get(saveForLaterKeysAtom)).toEqual(new Set());
+});
+
+it.each([
+  ["before", ["add_to_save_for_later", "get_save_for_later_ids"]],
+  ["after", ["get_save_for_later_ids", "add_to_save_for_later"]],
+])(
+  "a save that fails %s the saved items arrive isn't kept",
+  async (_when, order) => {
+    const { store, answer, later } = await launch({
+      besideQueue: true,
+      failing: "add_to_save_for_later",
+    });
+    act(
+      () =>
+        void later()
+          .save(album5)
+          .catch(() => {}),
+    );
+    await answer(...order);
+    expect(store.get(saveForLaterKeysAtom)).toEqual(new Set());
+  },
+);
+
+it("a failed save of an item that was already saved leaves it saved", async () => {
+  const { store, answer, later } = await launch({
+    besideQueue: true,
+    savedItems: [album5],
+    failing: "add_to_save_for_later",
+  });
+  act(
+    () =>
+      void later()
+        .save(album5)
+        .catch(() => {}),
+  );
+  await answer("get_save_for_later_ids", "add_to_save_for_later");
   expect(store.get(saveForLaterKeysAtom)).toEqual(new Set(["albums:5"]));
 });
 
