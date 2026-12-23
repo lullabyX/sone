@@ -43,6 +43,12 @@ impl EqSlot {
     pub fn is_active(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
+
+    #[cfg(test)]
+    pub fn newest(&self) -> (u64, EqTarget) {
+        let target = self.target.lock().unwrap().clone();
+        (self.rev.load(Ordering::Acquire), target)
+    }
 }
 
 /// Interleaved little-endian samples.

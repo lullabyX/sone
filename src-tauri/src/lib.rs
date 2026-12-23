@@ -46,6 +46,7 @@ pub use signal_path::{SignalPath, SignalPathTracker};
 use audio::{AudioDevice, AudioPlayer};
 use cache::DiskCache;
 use crypto::Crypto;
+use eq::hub::{Equalizer, Modes};
 use settings_store::SettingsStore;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -246,6 +247,7 @@ impl Default for Settings {
 
 pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
+    pub equalizer: Arc<Equalizer>,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
     pub tidal_client: Mutex<TidalClient>,
     /// A copy of the client's locale for cache lookups and `browse`, which must
@@ -493,6 +495,18 @@ impl AppState {
         signal_path.set_audio_modes(exclusive_mode, bit_perfect);
         signal_path.set_normalization_enabled(volume_normalization);
 
+        let equalizer = Equalizer::new(
+            eq::store::EqStore::open(config_dir.join("equalizer.json")),
+            PathBuf::from("/sys"),
+            PathBuf::from("/proc"),
+            Box::new({
+                let app_handle = app_handle.clone();
+                move |state| {
+                    app_handle.emit("eq-changed", state).ok();
+                }
+            }),
+        );
+
         let audio_player = Arc::new(AudioPlayer::new(
             app_handle.clone(),
             Arc::clone(&signal_path),
@@ -527,6 +541,7 @@ impl AppState {
 
         Self {
             audio_player,
+            equalizer,
             pipeline_probe,
             tidal_client: Mutex::new(tidal_client),
             locale,
@@ -566,6 +581,15 @@ impl AppState {
             render_trial: std::sync::Mutex::new(None),
             private_session: AtomicBool::new(false),
         }
+    }
+
+    /// Tell the equalizer about a change of the audio settings.
+    pub fn sync_equalizer_modes(&self) {
+        self.equalizer.set_modes(Modes {
+            exclusive: self.exclusive_mode.load(Ordering::Relaxed),
+            bit_perfect: self.bit_perfect.load(Ordering::Relaxed),
+            device: self.exclusive_device.lock().unwrap().clone(),
+        });
     }
 
     /// The capabilities as last probed. `HostCaps` is `Copy`, so nothing holds
@@ -817,6 +841,7 @@ pub fn run() {
                 let _ = state
                     .audio_player
                     .set_gapless(state.gapless.load(std::sync::atomic::Ordering::Relaxed));
+                state.sync_equalizer_modes();
             }
 
             // Pre-warm audio device cache in background (GStreamer probe is slow)
@@ -1331,6 +1356,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
+                state.equalizer.flush();
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;
