@@ -61,6 +61,7 @@
     "noMixMatches": "Brak pasujących miksów"
   },
   "favorites": {
+    "heading": "Ulubione utwory",
     "notSignedIn": "Nie zalogowano",
     "loadFailed": "Nie udało się wczytać ulubionych",
     "loadFailedDetail": "Wczytywanie ulubionych nie powiodło się",

@@ -57,6 +57,7 @@
     "noMixMatches": "Inga mixes matchar sökningen"
   },
   "favorites": {
+    "heading": "Favorit\u00adlåtar",
     "notSignedIn": "Inte inloggad",
     "loadFailed": "Kunde inte läsa in favoriterna",
     "loadFailedDetail": "Det gick inte att läsa in favoriterna",

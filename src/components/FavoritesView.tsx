@@ -641,8 +641,8 @@ export default function FavoritesView({ onBack }: FavoritesViewProps) {
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
                 {t("common:collection")}
               </span>
-              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-none tracking-tight">
-                {t("common:lovedTracks")}
+              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-none tracking-tight wrap-break-word">
+                {t("favorites.heading")}
               </h1>
               <div className="text-[12px] text-th-text-muted uppercase tracking-wide mt-2">
                 <span>{t("common:count.tracks", { count: totalTracks })}</span>

@@ -403,7 +403,7 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
         <PageContainer className="relative z-10 w-full">
           <div className="px-8 pb-6">
             <div className="max-w-[820px] min-w-0">
-              <h1 className="text-[56px] font-extrabold text-th-text-primary leading-[1.1] tracking-tight line-clamp-2 pb-1">
+              <h1 className="text-[56px] font-extrabold text-th-text-primary leading-[1.1] tracking-tight line-clamp-2 wrap-break-word pb-1">
                 {name}
               </h1>
               {metaParts.length > 0 && (

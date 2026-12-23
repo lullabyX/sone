@@ -194,6 +194,15 @@ describe.each(translated)("translation: %s", (code) => {
   });
 });
 
+describe.each(LANGUAGES.map((l) => l.code))("page names: %s", (code) => {
+  it(`heads the Loved Tracks page with its name (${code})`, () => {
+    const texts = textsOf(code);
+    expect(texts["library:favorites.heading"].replace(/\u00ad/g, "")).toBe(
+      texts["common:lovedTracks"],
+    );
+  });
+});
+
 describe.runIf(translated.includes("es"))("Spanish", () => {
   it("addresses nobody as tú or vos (es)", () => {
     expect(spanishYouProblems(textsOf("es"))).toEqual([]);

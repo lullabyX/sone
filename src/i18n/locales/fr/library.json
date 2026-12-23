@@ -59,6 +59,7 @@
     "noMixMatches": "Aucun mix ne correspond à votre recherche"
   },
   "favorites": {
+    "heading": "Titres favoris",
     "notSignedIn": "Aucun compte connecté",
     "loadFailed": "Impossible de charger les favoris",
     "loadFailedDetail": "Les favoris n’ont pas pu être chargés",

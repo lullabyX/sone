@@ -12,6 +12,7 @@ One word per term in each language, so the app reads as one piece. Checked by `l
 - Use "…", never "...", and the curly apostrophe (l’album). Decimal comma in fixed numbers (44,1 kHz).
 - Every plural form keeps `{{count}}`. Only the `_one` form may drop it, only where it means exactly 1 (German, Spanish, Polish, Italian, Swedish), and only if a number reads badly ("Remove this song?"). Spanish, French, Italian and Portuguese have a `_many` form for exact millions ("1 000 000 de titres").
 - "Loved Tracks" and "Save for Later" (page) are names: as a page title, tab or source, write them exactly as in the table, without quotes. Inside a sentence they are ordinary words with the right case and article ("zu deinen Lieblingstiteln hinzugefügt").
+- The Loved Tracks page heading (`library:favorites.heading`) is that name again, with a soft hyphen (`\u00ad`) where a long word may break in a narrow window.
 
 ## Per language
 

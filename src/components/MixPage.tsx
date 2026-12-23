@@ -274,7 +274,7 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
                   ? t("common:radio.trackRadio")
                   : t("common:media.mix")}
               </span>
-              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
+              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2 wrap-break-word">
                 {displayTitle}
               </h1>
               {isTrackRadio && seedArtist?.id ? (
