@@ -217,6 +217,16 @@ impl ProxiedHttp {
         Self::wrap(build_client(p, env))
     }
 
+    /// Direct, whatever proxy the developer's shell exports.
+    #[cfg(test)]
+    pub(crate) fn unproxied() -> Self {
+        Self::wrap(build_client_with(
+            &ProxyPlan::Direct,
+            &HostCaps::assume_all_present(),
+            CapturedProxies::default,
+        ))
+    }
+
     /// A cell that can never hand out a client. Used where the settings do not
     /// even form a plan: the alternative — treating an unplannable proxy as
     /// `Direct` — is the silent downgrade this module exists to prevent.
