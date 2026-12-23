@@ -10,6 +10,7 @@ mod discord_ipc;
 mod embedded_config;
 mod embedded_lastfm;
 mod embedded_librefm;
+mod eq;
 mod error;
 mod idle_inhibit;
 mod language;
