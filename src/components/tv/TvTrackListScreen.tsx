@@ -8,7 +8,9 @@ import {
   useState,
 } from "react";
 import { focusElement } from "../../lib/spatialNav";
+import type { ParseKeys } from "i18next";
 import { useAtomValue, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
   ArrowUp,
@@ -45,8 +47,10 @@ import {
 import { useFavorites } from "../../hooks/useFavorites";
 import { usePlaylistRecommendations } from "../../hooks/usePlaylistRecommendations";
 import { PlaylistEditError, usePlaylists } from "../../hooks/usePlaylists";
-import { songs } from "../../hooks/useSelectionActions";
 import { useContentPrefs } from "../../hooks/useContentPrefs";
+import i18n from "../../i18n";
+import { radioSubtitle } from "../../lib/radioLabel";
+import { sourceLabel } from "../../lib/sourceLabel";
 import {
   clear as clearSelection,
   isSelectable,
@@ -109,8 +113,6 @@ const COVER_SIZE_DESCRIBED = "min(100cqw, 100cqh - 19rem)";
 /** Longer descriptions get "About", as the desktop's "Read more". */
 const LONG_DESCRIPTION = 120;
 
-const PLAYLIST_CHANGED = "This playlist changed — reloading";
-
 const BACK_KEYS = new Set(["Escape", "BrowserBack", "GoBack", "Backspace"]);
 
 function isTextField(el: EventTarget): boolean {
@@ -147,9 +149,10 @@ type ListView = Extract<
 >;
 
 interface TrackListSpec {
-  kicker: string;
-  title: string;
+  kickerKey: ParseKeys;
   subtitle?: string;
+  /** Who made the playlist. */
+  creator?: string;
   description?: string;
   image?: string;
   /** The image is an artist's picture: a round avatar. */
@@ -256,13 +259,12 @@ async function loadList(
       ];
       const image = getTidalImageUrl(a.cover, 1280);
       return {
-        kicker:
+        kickerKey:
           a.albumType === "SINGLE"
-            ? "Single"
+            ? "media.single"
             : a.albumType === "EP"
-              ? "EP"
-              : "Album",
-        title: a.title,
+              ? "media.ep"
+              : "media.album",
         subtitle: [getTrackArtistDisplay(a, ""), year]
           .filter(Boolean)
           .join(" · "),
@@ -301,21 +303,18 @@ async function loadList(
       const first = page.items.concat(
         ...(await Promise.all(more)).map((p) => p.items),
       );
-      const title = details?.title ?? view.title ?? "Playlist";
+      const storedName = details?.title ?? view.title ?? "Playlist";
       const image =
         (details?.squareImage
           ? await sharpestSquare(details.squareImage)
           : getTidalImageUrl(details?.image, 640)) || view.image;
-      const creator = details?.creator?.name
-        ? `By ${details.creator.name}`
-        : details?.creator?.id === 0
-          ? "By TIDAL"
-          : undefined;
+      const creator =
+        details?.creator?.name ||
+        (details?.creator?.id === 0 ? "TIDAL" : undefined);
       return {
-        kicker: "Playlist",
-        title,
+        kickerKey: "media.playlist",
         // The track count follows removals, so the page adds it.
-        subtitle: creator,
+        creator,
         description: details?.description?.trim() || undefined,
         image,
         first,
@@ -325,7 +324,7 @@ async function loadList(
         playlist: details ?? undefined,
         sort,
         revision,
-        meta: { type: "playlist", id: view.uuid, name: title, image },
+        meta: { type: "playlist", id: view.uuid, name: storedName, image },
       };
     }
     case "mix": {
@@ -334,7 +333,7 @@ async function loadList(
       // a track radio plays as "radio".
       const mixType = view.mixType ?? mix.mixType ?? undefined;
       const isTrackRadio = mixType === "TRACK_MIX";
-      const title =
+      const storedName =
         view.title || mix.title || (isTrackRadio ? "Track Radio" : "Mix");
       // The mix's own LARGE picture; the card's is a smaller size.
       const image = mix.image || view.image || undefined;
@@ -343,8 +342,7 @@ async function loadList(
         ? (view.artist ?? mix.tracks[0]?.artists?.[0] ?? mix.tracks[0]?.artist)
         : undefined;
       return {
-        kicker: isTrackRadio ? "Track Radio" : "Mix",
-        title,
+        kickerKey: isTrackRadio ? "radio.trackRadio" : "media.mix",
         subtitle,
         image,
         first: mix.tracks,
@@ -353,15 +351,16 @@ async function loadList(
         meta: {
           type: isTrackRadio ? "radio" : "mix",
           id: view.mixId,
-          name: title,
+          name: storedName,
           image,
           subtitle,
           mixType,
+          radioOf: view.radioOf,
         },
       };
     }
     case "favorites": {
-      if (!userId) throw new Error("Not signed in");
+      if (!userId) throw new Error(i18n.t("common:notSignedIn"));
       // Only the first page here; the rest load as focus nears the end.
       const { order, direction } = sort ?? FAVORITES_TRACK_SORT;
       const page = await getFavoriteTracks(
@@ -372,8 +371,7 @@ async function loadList(
         direction,
       );
       return {
-        kicker: "Collection",
-        title: "Loved Tracks",
+        kickerKey: "collection",
         // Shown as the heart tile, as in the collection and on the desktop.
         heart: true,
         first: page.items,
@@ -396,8 +394,7 @@ async function loadList(
               undefined)().catch(() => undefined),
       ]);
       return {
-        kicker: "Artist",
-        title: `${view.name}: Top tracks`,
+        kickerKey: "media.artist",
         image,
         round: true,
         first: page.items,
@@ -437,6 +434,7 @@ function refreshListed(
 }
 
 export default function TvTrackListScreen({ view }: { view: ListView }) {
+  const { t } = useTranslation();
   const userId = useAtomValue(authTokensAtom)?.user_id;
   const favoriteTrackIds = useAtomValue(favoriteTrackIdsAtom);
   const sortKey = sortKeyOf(view);
@@ -467,7 +465,7 @@ export default function TvTrackListScreen({ view }: { view: ListView }) {
   );
   const { data, error, retry, update } = useTvLoader(
     load,
-    "Couldn't load tracks",
+    t("tracksLoadFailed"),
   );
   // Attached here rather than in the loader, so a like change re-filters
   // the rows without loading again.
@@ -533,6 +531,7 @@ function TrackListPage({
   sort: SortOrder | null;
   reload: (rows: number, quiet?: boolean) => void;
 }) {
+  const { t } = useTranslation(["tv", "common", "menus", "library"]);
   const nav = useTvNav();
   const fav = useFavorites();
   const { removeTrackFromPlaylist, removePlaylistEntries } = usePlaylists();
@@ -559,7 +558,7 @@ function TrackListPage({
   // list is in, with the recommendations under it).
   const keepRows = useRef(0);
   const reloadChanged = () => {
-    showToast(PLAYLIST_CHANGED);
+    showToast(t("trackList.changed"));
     reload(keepRows.current);
   };
   useEffect(() => {
@@ -720,23 +719,29 @@ function TrackListPage({
   const listedPlaylist = useAtomValue(allPlaylistsAtom).find(
     (p) => view.type === "playlist" && p.uuid === view.uuid,
   );
-  const title = listedPlaylist?.title || spec.title;
+  // `storedName` goes into the queue and the collection, `title` is shown.
+  const storedName = listedPlaylist?.title || spec.meta.name;
+  const title =
+    view.type === "artistTracks"
+      ? t("trackList.topTracksOf", { artist: view.name })
+      : listedPlaylist?.title || sourceLabel(spec.meta);
   const media: MediaItemType | null =
     view.type === "album"
-      ? { type: "album", id: view.id, title, cover: spec.image }
+      ? { type: "album", id: view.id, title: storedName, cover: spec.image }
       : view.type === "playlist"
         ? {
             type: "playlist",
             uuid: view.uuid,
-            title,
+            title: storedName,
             image: spec.image,
           }
         : view.type === "mix"
           ? {
               type: "mix",
               mixId: view.mixId,
-              title,
+              title: storedName,
               image: spec.image,
+              radioOf: spec.meta.radioOf,
             }
           : null;
   // The More button's menu; the Menu key opens it from the page's buttons.
@@ -767,7 +772,7 @@ function TrackListPage({
               ? fav.removeFavoriteMix(view.mixId)
               : fav.addFavoriteMix(view.mixId, {
                   id: view.mixId,
-                  title,
+                  title: storedName,
                   subTitle: spec.subtitle ?? "",
                   mixType: spec.meta?.mixType,
                   images: spec.image
@@ -789,9 +794,9 @@ function TrackListPage({
   const sortKey = sortKeyOf(view);
   const shownSort =
     view.type === "favorites" ? (sort ?? FAVORITES_TRACK_SORT) : sort;
-  const sortLabel = TRACK_SORT_OPTIONS.find(
+  const sortedByKey = TRACK_SORT_OPTIONS.find(
     (o) => o.value === (shownSort?.order ?? null),
-  )?.label;
+  )?.sortedByKey;
   const SortIcon = !shownSort
     ? ArrowUpDown
     : shownSort.direction === "ASC"
@@ -801,7 +806,7 @@ function TrackListPage({
   // have not landed yet; it would show those rows again.
   const removalsPending = () => {
     if (!uuid || !playlistBusy(uuid)) return false;
-    showToast("Wait for removals to finish");
+    showToast(t("trackList.removalsPending"));
     return true;
   };
   const artists = spec.artists ?? [];
@@ -828,11 +833,11 @@ function TrackListPage({
   };
   const openFilter = async () => {
     const q = await nav.prompt({
-      title: "Filter Loved Tracks",
+      title: t("filter.titleLovedTracks"),
       initial: query,
-      confirm: "Filter",
+      confirm: t("filter.apply"),
       allowEmpty: true,
-      placeholder: "Title, artist or album",
+      placeholder: t("filter.hint.tracks"),
     });
     if (q !== null) setQuery(q);
   };
@@ -932,10 +937,13 @@ function TrackListPage({
     setCountDelta((d) => d - 1);
     removeTrackFromPlaylist(uuid, track, { positional: true }).then(
       (sent) => {
-        if (sent) showToast(`Removed "${track.title}" from playlist`);
+        if (sent)
+          showToast(
+            t("menus:track.removedFromPlaylist", { title: track.title }),
+          );
       },
       () => {
-        showToast("Failed to remove track", "error");
+        showToast(t("menus:track.removeFailed"), "error");
         reload(keepRows.current);
       },
     );
@@ -967,15 +975,21 @@ function TrackListPage({
       (removed) =>
         showToast(
           removed.length === n
-            ? `Removed ${songs(n)}`
-            : `Removed ${removed.length} of ${songs(n)}`,
+            ? t("trackList.removedSongs", { count: n })
+            : t("trackList.removedSomeSongs", {
+                done: removed.length,
+                count: n,
+              }),
         ),
       (err) => {
         const landed = err instanceof PlaylistEditError ? err.removed : [];
         showToast(
           landed.length > 0
-            ? `Removed ${landed.length} of ${songs(n)}`
-            : `Couldn't remove ${songs(n)}`,
+            ? t("trackList.removedSomeSongs", {
+                done: landed.length,
+                count: n,
+              })
+            : t("trackList.removeSongsFailed", { count: n }),
           "error",
         );
         reload(keepRows.current);
@@ -995,19 +1009,19 @@ function TrackListPage({
         picked.flatMap((t) => (t.itemUuid ? [t.itemUuid] : [])),
       );
       extra.push({
-        label: "Remove from this playlist",
+        label: t("trackList.removeFromThis"),
         icon: ListX,
         submenu: () =>
           confirmMenu({
-            title: `Remove ${songs(n)}?`,
-            confirmLabel: "Remove",
+            title: t("trackList.removeSongsTitle", { count: n }),
+            confirmLabel: t("common:remove"),
             icon: ListX,
             onConfirm: () => removeSelected(entryIds),
           }),
       });
     }
     extra.push({
-      label: "Stop selecting",
+      label: t("selection.stop"),
       icon: X,
       onSelect: () => setSelection(clearSelection()),
     });
@@ -1035,11 +1049,11 @@ function TrackListPage({
       if (await addOrOffer({ uuid, title }, track)) {
         // A reload that already landed counts it.
         if (shownSpec.current === before) setCountDelta((d) => d + 1);
-        showToast(`Added "${track.title}" to playlist`);
+        showToast(t("library:playlist.trackAdded", { title: track.title }));
       }
     } catch {
       recs.restore(track);
-      showToast("Failed to add track", "error");
+      showToast(t("common:addTracksFailed", { count: 1 }), "error");
     }
   };
   // As the desktop: once every row has loaded, and only under some rows.
@@ -1080,14 +1094,14 @@ function TrackListPage({
     const extra: TvMenuItem[] = [];
     if (canSelect(track)) {
       extra.push({
-        label: "Select",
+        label: t("common:select"),
         icon: ListChecks,
         onSelect: () => tick(selKey, track),
       });
     }
     if (ownPlaylist) {
       extra.push({
-        label: "Remove from this playlist",
+        label: t("trackList.removeFromThis"),
         icon: ListX,
         onSelect: () => removeFromPlaylist(track),
       });
@@ -1128,7 +1142,12 @@ function TrackListPage({
   const shufflePlay = () => void nav.playSource(playable(), { shuffle: true });
 
   const subtitle = [
-    view.type === "favorites" ? `${count} tracks` : spec.subtitle,
+    view.type === "favorites"
+      ? t("common:count.tracks", { count })
+      : spec.creator
+        ? t("common:byName", { name: spec.creator })
+        : spec.subtitle ||
+          (spec.meta.radioOf && radioSubtitle(spec.meta.radioOf)),
     view.type === "playlist"
       ? playlistCountLabel(
           (spec.playlist?.numberOfTracks ?? 0) + countDelta,
@@ -1185,7 +1204,7 @@ function TrackListPage({
       description.includes("\n"));
   const openAbout = () =>
     nav.openMenu({
-      title: "About",
+      title: t("trackList.about"),
       subtitle: title,
       wide: true,
       items: descriptionParagraphs(description ?? "").map((p) => ({
@@ -1232,11 +1251,9 @@ function TrackListPage({
           )}
         </div>
         <div ref={infoRef} className="flex shrink-0 flex-col">
-          {spec.kicker && (
-            <p className="mt-[1.4rem] text-[0.75rem] font-bold uppercase tracking-[0.15em] text-th-text-muted">
-              {spec.kicker}
-            </p>
-          )}
+          <p className="mt-[1.4rem] text-[0.75rem] font-bold uppercase tracking-[0.15em] text-th-text-muted">
+            {t(`common:${spec.kickerKey}`)}
+          </p>
           <h1 className="text-[1.8rem] font-extrabold leading-tight text-th-text-primary line-clamp-2">
             {title}
           </h1>
@@ -1255,7 +1272,7 @@ function TrackListPage({
           )}
           {filtering && (
             <p className="mt-[0.3rem] text-[0.8rem] text-th-text-secondary truncate">
-              Filter: “{query}”
+              {t("filter.current", { query })}
             </p>
           )}
           {/* Play and Shuffle share the first line, the smaller actions the
@@ -1268,20 +1285,20 @@ function TrackListPage({
               primary
               autoFocus
               icon={<Play className="w-[1rem] h-[1rem]" fill="currentColor" />}
-              label="Play"
+              label={t("common:play")}
               control="play"
               onClick={playAll}
             />
             <TvButton
               icon={<Shuffle className="w-[1rem] h-[1rem]" />}
-              label="Shuffle"
+              label={t("common:shufflePlay")}
               onClick={shufflePlay}
             />
           </div>
           <div className="mt-[0.8rem] flex flex-wrap gap-[0.7rem]">
             {media && (
               <TvButton
-                title={liked ? "Remove from collection" : "Add to collection"}
+                title={t(liked ? "collection.remove" : "collection.add")}
                 active={liked}
                 icon={
                   <Heart
@@ -1294,28 +1311,28 @@ function TrackListPage({
             )}
             {pageMenu && (
               <TvButton
-                title="More options"
+                title={t("common:moreOptions")}
                 icon={<MoreHorizontal className="w-[1rem] h-[1rem]" />}
                 onClick={() => nav.openMenu(pageMenu())}
               />
             )}
             {readMore && (
               <TvButton
-                title="Read more"
+                title={t("common:readMore")}
                 icon={<Info className="w-[1rem] h-[1rem]" />}
                 onClick={openAbout}
               />
             )}
             {sortKey && (
               <TvButton
-                label={sortLabel ? `Sort: ${sortLabel}` : "Sort"}
+                label={t(sortedByKey ?? "sort.open")}
                 icon={<SortIcon className="w-[1rem] h-[1rem]" />}
                 onClick={openSort}
               />
             )}
             {view.type === "favorites" && (
               <TvButton
-                label="Filter"
+                label={t("filter.open")}
                 control="filter"
                 icon={<ListFilter className="w-[1rem] h-[1rem]" />}
                 onClick={() => void openFilter()}
@@ -1323,17 +1340,19 @@ function TrackListPage({
             )}
             {filtering && (
               <TvButton
-                label="Clear"
+                label={t("filter.clear")}
                 icon={<X className="w-[1rem] h-[1rem]" />}
                 onClick={clearFilter}
               />
             )}
             {artists.length > 1 ? (
               <TvButton
-                label="Artists"
+                label={t("common:media.artists")}
                 icon={<Users className="w-[1rem] h-[1rem]" />}
                 onClick={() =>
-                  nav.openMenu(artistsMenu("Artists", artists, goToArtist))
+                  nav.openMenu(
+                    artistsMenu(t("common:media.artists"), artists, goToArtist),
+                  )
                 }
               />
             ) : (
@@ -1341,7 +1360,7 @@ function TrackListPage({
                 <TvButton
                   key={a.id}
                   label={a.name}
-                  title={`Go to ${a.name}`}
+                  title={t("trackList.goToArtist", { artist: a.name })}
                   onClick={() => goToArtist(a)}
                 />
               ))
@@ -1359,14 +1378,14 @@ function TrackListPage({
           {selecting && (
             <div className="flex h-[2.5rem] items-center gap-[1.2rem] bg-th-base px-[1rem] text-[0.75rem] text-th-text-secondary">
               <span className="text-[0.85rem] font-bold text-th-accent">
-                {picked.length} selected
+                {t("menus:selection.selected", { count: picked.length })}
               </span>
               {hiddenByFilter > 0 && (
-                <span>{`· ${hiddenByFilter} hidden by filter`}</span>
+                <span>{`· ${t("menus:selection.hiddenByFilter", { count: hiddenByFilter })}`}</span>
               )}
-              <KeyHint k="A" label="select/unselect" />
-              <KeyHint k="X" label="actions" />
-              <KeyHint k="B" label="done" />
+              <KeyHint k="A" label={t("selection.toggleKey")} />
+              <KeyHint k="X" label={t("selection.actionsKey")} />
+              <KeyHint k="B" label={t("selection.doneKey")} />
             </div>
           )}
         </div>
@@ -1382,8 +1401,8 @@ function TrackListPage({
           {listed.length === 0 && !paged.hasMore ? (
             <p className="px-[1rem] text-[0.85rem] text-th-text-muted">
               {filtering
-                ? `No tracks match “${query}”.`
-                : "No tracks here yet."}
+                ? t("trackList.noMatches", { query })
+                : t("trackList.empty")}
             </p>
           ) : shownDiscs ? (
             shownDiscs.map(({ vol, tracks, start }) => (
@@ -1397,7 +1416,7 @@ function TrackListPage({
                     start > 0 ? " pt-[1.5rem]" : ""
                   }`}
                 >
-                  Volume {vol}
+                  {t("library:album.volume", { number: vol })}
                 </h2>
                 {tracks
                   .slice(0, shown - start)
@@ -1421,21 +1440,21 @@ function TrackListPage({
           )}
           {(paged.loadingMore || loadingAll) && (
             <p className="px-[1rem] py-[1rem] text-[0.85rem] text-th-text-muted">
-              Loading…
+              {t("common:loading")}
             </p>
           )}
           {paged.moreError && (
             <div className="flex items-center gap-[1rem] px-[1rem] py-[1rem]">
               <p className="text-[0.85rem] text-th-text-secondary">
-                Couldn't load more
+                {t("loadMoreFailed")}
               </p>
-              <TvButton label="Try again" onClick={paged.retry} />
+              <TvButton label={t("tryAgain")} onClick={paged.retry} />
             </div>
           )}
           {showRecs && (
             <section ref={recsRef} className="mt-[2rem]">
               <h2 className="px-[1rem] pb-[0.6rem] text-[1.1rem] font-bold text-th-text-primary">
-                Recommended tracks
+                {t("trackList.recommended")}
               </h2>
               {recs.visible.map((track, i) => (
                 <TvTrackRow
@@ -1447,7 +1466,7 @@ function TrackListPage({
                     ownPlaylist
                       ? [
                           {
-                            label: "Add to this playlist",
+                            label: t("menus:trackList.addToThisPlaylist"),
                             icon: ListPlus,
                             onSelect: () => addRecommendation(track, i),
                           },
@@ -1462,7 +1481,7 @@ function TrackListPage({
                         meta: {
                           type: "playlist-recs",
                           id: view.uuid,
-                          name: `${title}: Recommended`,
+                          name: `${storedName}: Recommended`,
                         },
                         loaded: recs.visible,
                       },
@@ -1473,7 +1492,7 @@ function TrackListPage({
               ))}
               <div className="px-[1rem] pt-[1rem]">
                 <TvButton
-                  label="Refresh"
+                  label={t("common:refresh")}
                   icon={<RefreshCw className="w-[1rem] h-[1rem]" />}
                   onClick={refreshRecs}
                 />
@@ -1488,7 +1507,7 @@ function TrackListPage({
             !loadingAll && (
               <div className="px-[1rem] py-[1rem]">
                 <TvButton
-                  label="Load more"
+                  label={t("loadMore")}
                   control="load-more"
                   onClick={loadMore}
                 />
