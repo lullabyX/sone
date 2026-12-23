@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   cardScrollColumns,
   columnsAt,
   mediaGridColumns,
+  playerExtrasRef,
 } from "./containerColumns";
 
 describe("columnsAt", () => {
@@ -52,4 +53,27 @@ describe("mediaGridColumns", () => {
     expect(mediaGridColumns(511.96875, 0.6)).toBe(3);
     expect(mediaGridColumns(511, 0.6)).toBe(2);
   });
+});
+
+it("marks the player bar's right group when it is too narrow", () => {
+  let resize = (_width: number) => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(cb: (entries: object[]) => void) {
+        resize = (width) => cb([{ contentRect: { width } }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const group = document.createElement("div");
+  playerExtrasRef(group);
+  const narrow = [399, 400, 308, 0, 470].map((width) => {
+    resize(width);
+    return group.hasAttribute("data-narrow");
+  });
+  vi.unstubAllGlobals();
+  // 0 is a hidden window.
+  expect(narrow).toEqual([true, false, true, true, false]);
 });

@@ -666,7 +666,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[120px]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -776,15 +776,13 @@ export default function PlayerBar() {
       <TransportControls />
 
       {/* Right: Volume & Extras */}
-      {/* Wide enough for all of it, as long as the other two groups keep their
-          180 and 228px. Only the volume slider shrinks. */}
+      {/* 308px hold everything once the gaps and the volume slider have shrunk;
+          408px are the least the other two groups need. */}
       <div
         ref={playerExtrasRef}
         className="group/extras flex items-center justify-end gap-[clamp(4px,calc((100%-244px)/8),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),308px)]"
       >
-        <div className="shrink-0 empty:hidden group-data-tight/extras:w-min">
-          <QualityBadge onClick={() => setSignalPathOpen(true)} />
-        </div>
+        <QualityBadge onClick={() => setSignalPathOpen(true)} />
         <EqButton />
         <DrawerButtons />
         <MiniPlayerButton />

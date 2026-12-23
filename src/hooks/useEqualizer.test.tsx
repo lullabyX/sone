@@ -237,6 +237,23 @@ describe("the shown dots", () => {
     expect(seen).toEqual([dots(3), dots(3)]);
   });
 
+  it("stay when they move again while the state is asked for", async () => {
+    const { set, flush, shown } = setup();
+    let tell = (_: EqState) => {};
+    const usual = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation((cmd, args) =>
+      cmd === "eq_get_state"
+        ? new Promise((resolve) => (tell = resolve))
+        : usual(cmd, args),
+    );
+    set(DAC, dots(3));
+    flush();
+    await sent[0].answer();
+    set(DAC, dots(4));
+    await act(async () => tell(state(2, dots(3))));
+    expect(shown()).toEqual(dots(4));
+  });
+
   it("go back when the change failed", async () => {
     const { set, flush, shown } = setup();
     set(DAC, dots(3));
@@ -292,6 +309,24 @@ describe("other changes", () => {
     expect([sent[1].args.on, sent[2].args.on]).toEqual([false, true]);
     expect([sent[0].args.taste, sent[4].args.taste]).toEqual([
       dots(1),
+      dots(2),
+    ]);
+  });
+
+  it("aren't overtaken by dots that were waiting before them", async () => {
+    const { eq } = setup();
+    act(() => {
+      void eq().setOn(DAC, true);
+      eq().setTaste(DAC, dots(1));
+      void eq().usePreset(DAC, "own:1");
+      eq().setTaste(DAC, dots(2));
+      eq().flushTaste();
+    });
+    for (let i = 0; i < 4; i++) await sent[i].answer(1);
+    expect(sent.map((s) => s.args.taste ?? s.cmd)).toEqual([
+      "eq_set_on",
+      dots(1),
+      "eq_use_preset",
       dots(2),
     ]);
   });
