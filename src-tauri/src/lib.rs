@@ -843,6 +843,9 @@ pub fn run() {
                     .audio_player
                     .set_gapless(state.gapless.load(std::sync::atomic::Ordering::Relaxed));
                 state.sync_equalizer_modes();
+                if state.equalizer.is_used() {
+                    state.equalizer.ensure_watching();
+                }
             }
 
             // Pre-warm audio device cache in background (GStreamer probe is slow)
@@ -1357,6 +1360,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
+                state.equalizer.stop_watching();
                 state.equalizer.flush();
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {

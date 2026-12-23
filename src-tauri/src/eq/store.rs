@@ -326,6 +326,14 @@ impl EqStore {
         outputs.map(|(key, p)| (key.as_str(), p.name.as_str()))
     }
 
+    /// Some output is off, or has a preset or dots that aren't flat.
+    pub fn is_used(&self) -> bool {
+        self.data
+            .outputs
+            .values()
+            .any(|p| !p.on || p.preset.is_some() || p.taste.is_some_and(|t| t != FLAT))
+    }
+
     pub fn profile(&self, output: &str) -> Profile {
         self.data.outputs.get(output).cloned().unwrap_or_default()
     }
@@ -843,6 +851,37 @@ mod tests {
             gain,
             q: 1.0,
         }
+    }
+
+    #[test]
+    fn used_means_some_output_has_something_set() {
+        let (dir, mut store) = fresh();
+        assert!(!store.is_used());
+        store.name_output(A, "Headphones");
+        store.remember_pcm(
+            "hw:1",
+            OutputId {
+                key: A.into(),
+                name: "Headphones".into(),
+            },
+        );
+        store.set_taste(A, FLAT);
+        assert!(!store.is_used());
+
+        store.set_taste(B, X);
+        assert!(store.is_used());
+        store.flush();
+        assert!(reopen(&dir, store).is_used());
+
+        let (_dir, mut store) = fresh();
+        store.set_on(A, false);
+        assert!(store.is_used());
+        store.set_on(A, true);
+        assert!(!store.is_used());
+        store.add_and_use(A, headphones("hd")).unwrap();
+        assert!(store.is_used());
+        store.use_preset(A, None).unwrap();
+        assert!(!store.is_used());
     }
 
     fn hd650() -> Preset {
