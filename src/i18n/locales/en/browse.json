@@ -79,7 +79,29 @@
     "reserved": "Reserved — pick another",
     "pressKey": "Press a key…",
     "editHint": "Double-click to edit · Esc to cancel",
-    "restoreDefaults": "Restore defaults"
+    "restoreDefaults": "Restore defaults",
+    "dismissOverlay": "Dismiss topmost overlay",
+    "actions": {
+      "playPause": "Play / Pause",
+      "nextTrack": "Next track",
+      "prevTrack": "Previous track",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "muteToggle": "Mute / Unmute",
+      "likeToggle": "Like / Unlike current track",
+      "toggleShuffle": "Shuffle on / off",
+      "toggleRepeat": "Repeat off / all / one",
+      "focusSearch": "Focus search bar",
+      "refreshData": "Refresh app data",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Reset zoom to 100%",
+      "toggleExclusive": "Toggle exclusive output",
+      "toggleBitPerfect": "Toggle bit-perfect mode",
+      "toggleShortcuts": "Show keyboard shortcuts",
+      "closeWindow": "Close window",
+      "quitApp": "Quit SONE"
+    }
   },
   "about": {
     "viewReleases": "View releases",
@@ -101,7 +123,12 @@
     "noReply": "SONE isn't getting a reply through the proxy.",
     "noReplyAt": "SONE isn't getting a reply through the proxy at {{endpoint}}.",
     "noReplyDetail": "Requests are going out and nothing is coming back. The proxy may be unreachable, it may be refusing the connection — a rejected password or a blocked destination look the same from here — or this machine may be offline.",
-    "turnOffFailed": "Could not turn the proxy off"
+    "turnOffFailed": "Could not turn the proxy off",
+    "openSettings": "Open network settings",
+    "turnOff": "Turn off proxy",
+    "turningOff": "Turning off…",
+    "dismissBlocked": "Dismiss — shown again if the reason changes",
+    "dismissUnreachable": "Dismiss — shown again the next time this happens"
   },
   "toast": {
     "oldSignIn": "Old sign-in detection, logout and sign in again with PKCE for lossless quality",

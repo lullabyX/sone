@@ -1,3 +1,5 @@
+import type { ParseKeys } from "i18next";
+import { useTranslation } from "react-i18next";
 import { openNetworkSettings, useProxyNotice } from "../hooks/useProxyNotice";
 
 export {
@@ -14,9 +16,9 @@ export {
  *  there is the settings changing, which is the one promise this tooltip can
  *  honestly make. */
 const DISMISS_TITLE = {
-  blocked: "Dismiss — shown again if the reason changes",
-  unreachable: "Dismiss — shown again the next time this happens",
-} as const;
+  blocked: "proxy.dismissBlocked",
+  unreachable: "proxy.dismissUnreachable",
+} as const satisfies Record<string, ParseKeys<"browse">>;
 
 const TONE = {
   blocked: {
@@ -72,6 +74,7 @@ export default function ProxyNoticeBanner({
    *  thing on offer. */
   offerSettings?: boolean;
 } = {}) {
+  const { t } = useTranslation(["browse", "common"]);
   const { notice, busy, actionError, turnOff, dismiss } = useProxyNotice();
   if (!notice) return null;
   const tone = TONE[notice.tone];
@@ -106,7 +109,7 @@ export default function ProxyNoticeBanner({
             onClick={openNetworkSettings}
             className={`px-2.5 py-1 rounded-md text-[11.5px] font-semibold border text-th-text-primary transition-colors ${tone.button}`}
           >
-            Open network settings
+            {t("proxy.openSettings")}
           </button>
         )}
         <button
@@ -114,13 +117,13 @@ export default function ProxyNoticeBanner({
           disabled={busy}
           className={`px-2.5 py-1 rounded-md text-[11.5px] font-semibold border text-th-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${tone.button}`}
         >
-          {busy ? "Turning off…" : "Turn off proxy"}
+          {busy ? t("proxy.turningOff") : t("proxy.turnOff")}
         </button>
         {offerSettings && (
           <button
             onClick={dismiss}
-            aria-label="Dismiss"
-            title={DISMISS_TITLE[notice.tone]}
+            aria-label={t("common:dismiss")}
+            title={t(DISMISS_TITLE[notice.tone])}
             className={`px-2 py-1 rounded-md text-[13px] leading-none font-semibold border text-th-text-primary transition-colors ${tone.button}`}
           >
             ×

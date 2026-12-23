@@ -8,6 +8,7 @@ import {
   updateInfoAtom,
 } from "../atoms/updates";
 import type { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { safeErrorMessage } from "./errorUtils";
 import type { UpdateInfo } from "./updateToast";
 
@@ -42,7 +43,10 @@ export async function runAppImageUpdate(
     const version = await invoke<string>("install_appimage_update");
     set({ phase: "installed", version });
   } catch (err) {
-    set({ phase: "error", message: safeErrorMessage(err, "Update failed") });
+    set({
+      phase: "error",
+      message: safeErrorMessage(err, i18n.t("settings:updates.failed")),
+    });
   } finally {
     unlisten?.();
   }
@@ -54,15 +58,23 @@ export function downloadPercent(downloaded: number, total: number): number {
 
 export function restartAfterUpdate(showToast: ShowToast): void {
   invoke("restart_after_update").catch((err) =>
-    showToast(safeErrorMessage(err, "Restart failed"), "error"),
+    showToast(
+      safeErrorMessage(err, i18n.t("settings:updates.restartFailed")),
+      "error",
+    ),
   );
 }
 
 function showInstalledToast(showToast: ShowToast, version: string): void {
-  showToast(`SONE v${version} is installed`, "success", 30000, {
-    label: "Restart now",
-    onClick: () => restartAfterUpdate(showToast),
-  });
+  showToast(
+    i18n.t("settings:updates.installed", { version }),
+    "success",
+    30000,
+    {
+      label: i18n.t("settings:updates.restartNow"),
+      onClick: () => restartAfterUpdate(showToast),
+    },
+  );
 }
 
 export function recordUpdateCheck(store: Store, info: UpdateInfo): void {
@@ -72,7 +84,7 @@ export function recordUpdateCheck(store: Store, info: UpdateInfo): void {
 
 function viewRelease(url: string) {
   return {
-    label: "View release",
+    label: i18n.t("settings:updates.viewRelease"),
     onClick: () => {
       openUrl(url).catch(() => {});
     },
@@ -90,7 +102,10 @@ export async function installUpdate(
     showInstalledToast(showToast, current.version);
     return;
   }
-  showToast(`Downloading SONE v${info.latest}…`, "info");
+  showToast(
+    i18n.t("settings:updates.downloading", { version: info.latest }),
+    "info",
+  );
   await runAppImageUpdate((s) => store.set(appimageUpdateStateAtom, s));
   const done = store.get(appimageUpdateStateAtom);
   if (done.phase === "installed") showInstalledToast(showToast, done.version);
@@ -103,10 +118,12 @@ export function showUpdateToast(
   store: Store,
   showToast: ShowToast,
 ): void {
-  const message = `Update available: SONE v${info.latest}`;
+  const message = i18n.t("settings:updates.available", {
+    version: info.latest,
+  });
   if (updateToastAction(info) === "update") {
     showToast(message, "info", 30000, {
-      label: "Update",
+      label: i18n.t("settings:updates.install"),
       onClick: () => void installUpdate(store, showToast, info),
     });
   } else {

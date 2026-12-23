@@ -42,5 +42,24 @@
       "reverted": "Rendering mode reverted to {{mode}}",
       "revertedToAuto": "Rendering mode reverted to Auto"
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "checkOnLaunch": "Check for updates on launch",
+    "check": "Check for updates",
+    "checkNow": "Check now",
+    "installedVersion": "Installed: v{{version}}",
+    "lastChecked": "Last checked: {{date}}",
+    "downloadProgress": "Downloading… {{percent}}%",
+    "upToDate": "SONE is up to date",
+    "checkFailed": "Couldn't check for updates",
+    "available": "Update available: SONE v{{version}}",
+    "install": "Update",
+    "viewRelease": "View release",
+    "downloading": "Downloading SONE v{{version}}…",
+    "installed": "SONE v{{version}} is installed",
+    "restartNow": "Restart now",
+    "failed": "Update failed",
+    "restartFailed": "Restart failed"
   }
 }
