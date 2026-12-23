@@ -104,13 +104,20 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
     return new Set(idsOf(items).filter((id) => want.has(id)));
   };
 
-  /** Every row loaded; false when that failed or the rows went stale. */
+  /** Every row loaded; false when that failed, the rows went stale or the
+   *  playlist was edited meanwhile. */
   const loadRest = async (n: number, shown: boolean) => {
     if (!live().latest().hasMore) return true;
+    const revision = playlistRevision(live().uuid);
     await live().loadAll();
     if (live().latest().hasMore) {
       if (shown) fail(n);
       else live().showToast(`Couldn't move ${songs(n)}`, "error");
+      return false;
+    }
+    // Another edit made meanwhile: what was planned may no longer hold.
+    if (playlistRevision(live().uuid) !== revision) {
+      fail(n);
       return false;
     }
     return !live().stale();
