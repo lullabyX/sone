@@ -280,6 +280,42 @@ describe("usePlaylistReorder", () => {
     expect(args.reload).not.toHaveBeenCalled();
   });
 
+  it("nudges made while a move waits for the rest go out in the order made", async () => {
+    vi.useFakeTimers();
+    const rows = five().slice(0, 4);
+    const loaded = deferred<void>();
+    const hook = setup(rows, { hasMore: true });
+    const { reorder, order, args } = hook;
+    vi.mocked(args.loadAll).mockImplementation(async () => {
+      await loaded.promise;
+    });
+
+    let done!: Promise<void>;
+    act(() => {
+      done = reorder().moveToBottom([rows[0]]);
+    });
+    await act(async () => {});
+    expect(args.loadAll).toHaveBeenCalledTimes(1);
+
+    act(() => reorder().nudge([rows[1]], -1));
+    act(() => reorder().nudge([rows[3]], -1));
+    expect(order()).toEqual(["b", "a", "d", "c"]);
+
+    hook.rerender({ ...args, hasMore: false });
+    await act(async () => {
+      loaded.resolve();
+      await done;
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(order()).toEqual(["b", "d", "c", "a"]);
+    expect(sent()).toEqual([
+      ["p", [{ ids: ["b"], before: "a" }]],
+      ["p", [{ ids: ["d"], before: "c" }]],
+      ["p", [{ ids: ["a"], before: null }]],
+    ]);
+  });
+
   it("a reload between switching selection and the first write leaves the page to reload", async () => {
     vi.useFakeTimers();
     move.mockImplementation(async (pid: string) => markPlaylistChanged(pid));
