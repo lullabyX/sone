@@ -58,15 +58,22 @@ export default function AvatarCropper({
             {t("avatar.cropHint")}
           </p>
           <div className="relative w-full aspect-square bg-black rounded-lg overflow-hidden">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={1}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={onCropComplete}
-            />
+            {/* The cropper mixes on-screen and layout sizes, so it only works
+                unzoomed: undo the UI zoom around it. */}
+            <div
+              className="absolute inset-0"
+              style={{ zoom: "calc(1 / var(--zoom, 1))" }}
+            >
+              <Cropper
+                image={imageSrc}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                onCropChange={setCrop}
+                onZoomChange={setZoom}
+                onCropComplete={onCropComplete}
+              />
+            </div>
           </div>
           <div className="flex items-center gap-3 mt-4">
             <ZoomIn size={16} className="text-th-text-muted" />
