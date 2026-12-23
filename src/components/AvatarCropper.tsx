@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
 import Cropper, { type Area } from "react-easy-crop";
 import { X, ZoomIn } from "lucide-react";
 import { getCroppedBlob, blobToBase64 } from "../lib/cropImage";
@@ -14,6 +15,7 @@ export default function AvatarCropper({
   onCancel,
   onConfirm,
 }: AvatarCropperProps) {
+  const { t } = useTranslation(["library", "common"]);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [areaPixels, setAreaPixels] = useState<Area | null>(null);
@@ -40,11 +42,11 @@ export default function AvatarCropper({
       <div className="w-[520px] max-w-[94vw] bg-th-elevated rounded-2xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
           <h3 className="text-[16px] font-bold text-th-text-primary">
-            Crop photo
+            {t("avatar.crop")}
           </h3>
           <button
             onClick={onCancel}
-            aria-label="Close"
+            aria-label={t("common:close")}
             className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-th-inset text-th-text-muted hover:text-th-text-primary transition-colors"
           >
             <X size={18} />
@@ -53,8 +55,7 @@ export default function AvatarCropper({
 
         <div className="px-5 py-4">
           <p className="text-[12px] text-th-text-muted mb-3">
-            TIDAL requires a square photo. Drag to reposition, then zoom to frame
-            it.
+            {t("avatar.cropHint")}
           </p>
           <div className="relative w-full aspect-square bg-black rounded-lg overflow-hidden">
             <Cropper
@@ -76,7 +77,7 @@ export default function AvatarCropper({
               step={0.01}
               value={zoom}
               onChange={(e) => setZoom(Number(e.target.value))}
-              aria-label="Zoom"
+              aria-label={t("avatar.zoom")}
               className="flex-1 accent-th-accent"
             />
           </div>
@@ -87,14 +88,14 @@ export default function AvatarCropper({
             onClick={onCancel}
             className="px-5 py-2 rounded-full text-sm font-semibold text-th-text-secondary hover:text-th-text-primary transition-colors"
           >
-            Cancel
+            {t("common:cancel")}
           </button>
           <button
             onClick={handleSet}
             disabled={!areaPixels || busy}
             className="px-6 py-2 bg-th-accent text-th-on-accent rounded-full text-sm font-bold hover:scale-105 transition-transform disabled:opacity-40 disabled:hover:scale-100"
           >
-            {busy ? "Working…" : "Set photo"}
+            {busy ? t("avatar.working") : t("avatar.set")}
           </button>
         </div>
       </div>

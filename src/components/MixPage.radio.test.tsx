@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { Provider } from "jotai";
+import { ToastProvider } from "../contexts/ToastContext";
+import { optimisticFavoriteMixesAtom } from "../atoms/favorites";
+import { playbackSourceAtom } from "../atoms/playback";
+import i18n from "../i18n";
+import type { RadioOf } from "../types";
+import { mkTrack, signedIn } from "./tv/tvTestUtils";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve(undefined)),
+}));
+vi.mock("../hooks/useNavigation", () => ({
+  useNavigation: () => ({
+    navigateToAlbum: vi.fn(),
+    navigateToArtist: vi.fn(),
+  }),
+}));
+const api = vi.hoisted(() => ({ getMixItems: vi.fn() }));
+vi.mock("../api/tidal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/tidal")>()),
+  ...api,
+}));
+
+import MixPage from "./MixPage";
+
+const trackRadio: RadioOf = { kind: "track", name: "Song", artistName: "Band" };
+
+async function open(radioOf?: RadioOf) {
+  const store = signedIn(42);
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <MixPage
+          mixId="mix-1"
+          mixInfo={{
+            title: "Song Radio",
+            subtitle: "Based on Band",
+            mixType: "TRACK_MIX",
+            radioOf,
+          }}
+          onBack={vi.fn()}
+        />
+      </ToastProvider>
+    </Provider>,
+  );
+  await screen.findByRole("heading", { level: 1 });
+  return store;
+}
+const heading = () =>
+  screen.getByRole("heading", { level: 1 }).textContent ?? "";
+
+beforeEach(() => {
+  localStorage.clear();
+  // No artist on the track, so the page shows the subtitle.
+  api.getMixItems.mockResolvedValue({
+    tracks: [mkTrack(1, { artist: undefined, artists: undefined })],
+    mixType: "TRACK_MIX",
+  });
+  i18n.addResourceBundle("de", "common", {
+    play: "Abspielen",
+    radio: {
+      trackRadio: "Titelradio",
+      trackTitle: "Radio zu „{{track}}“",
+      artistTitle: "Radio von {{artist}}",
+      basedOn: "Basierend auf {{artist}}",
+    },
+  });
+});
+afterEach(async () => {
+  cleanup();
+  await act(() => i18n.changeLanguage("en"));
+  i18n.removeResourceBundle("de", "common");
+});
+
+it("translates the heading and saves the English title", async () => {
+  await act(() => i18n.changeLanguage("de"));
+  const store = await open(trackRadio);
+  expect(heading()).toBe("Radio zu „Song“");
+  expect(screen.getByText("Basierend auf Band")).toBeTruthy();
+  expect(screen.getByText("Titelradio")).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.click(screen.getByText("Abspielen"));
+  });
+  expect(store.get(playbackSourceAtom)).toMatchObject({
+    type: "radio",
+    name: "Song Radio",
+    subtitle: "Based on Band",
+    radioOf: trackRadio,
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Favorite mix" }));
+  });
+  expect(store.get(optimisticFavoriteMixesAtom)[0]).toMatchObject({
+    title: "Song Radio",
+    subTitle: "Based on Band",
+  });
+});
+
+it("follows a language change while open", async () => {
+  await open({ kind: "artist", name: "Band" });
+  expect(heading()).toBe("Band Radio");
+  await act(() => i18n.changeLanguage("de"));
+  expect(heading()).toBe("Radio von Band");
+});
+
+it("shows the saved title when it isn't known what the radio is based on", async () => {
+  await act(() => i18n.changeLanguage("de"));
+  await open();
+  expect(heading()).toBe("Song Radio");
+  expect(screen.getByText("Based on Band")).toBeTruthy();
+});

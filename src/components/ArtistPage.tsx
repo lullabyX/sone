@@ -21,6 +21,7 @@ import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useFavorites } from "../hooks/useFavorites";
 import { useNavigation } from "../hooks/useNavigation";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { getArtistPage } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
 import NotFoundPage from "./NotFoundPage";
@@ -89,6 +90,7 @@ export default function ArtistPage({
   artistInfo,
   onBack,
 }: ArtistPageProps) {
+  const { t } = useTranslation(["library", "common"]);
   const playSource = usePlaySource();
   const playMedia = useMediaPlay();
   const {
@@ -157,7 +159,9 @@ export default function ArtistPage({
           if (getApiStatus(err) === 404) {
             setNotFound(true);
           } else {
-            setError(safeErrorMessage(err, "Failed to load artist"));
+            setError(
+              safeErrorMessage(err, i18n.t("library:artist.loadFailedDetail")),
+            );
           }
         }
       } finally {
@@ -174,7 +178,9 @@ export default function ArtistPage({
   }, [artistId]);
 
   // Derived state from pageData
-  const displayName = pageData?.artistName || artistInfo?.name || "Artist";
+  const artistName = pageData?.artistName || artistInfo?.name;
+  const storedName = artistName || "Artist";
+  const displayName = artistName || t("common:media.artist");
   const picture = pageData?.picture || artistInfo?.picture;
   const bio = pageData?.bio || "";
   const bioSource = pageData?.bioSource;
@@ -183,7 +189,10 @@ export default function ArtistPage({
   const radioMixId = pageData?.radioMixId;
   const fansLabel =
     typeof followers === "number" && followers > 0
-      ? `${formatCompact(followers)} fans`
+      ? t("common:count.fans", {
+          count: followers,
+          formatted: formatCompact(followers),
+        })
       : null;
 
   const artworkId = pageData?.artworkId;
@@ -262,7 +271,7 @@ export default function ArtistPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLow]);
 
-  const artistMeta = { type: "artist", id: artistId, name: displayName };
+  const artistMeta = { type: "artist", id: artistId, name: storedName };
 
   // The preview isn't guaranteed to be a prefix of the full list, so page
   // from 0 and let de-duplication drop the overlap.
@@ -297,7 +306,7 @@ export default function ArtistPage({
       } else {
         await followArtist(artistId, {
           id: artistId,
-          name: displayName,
+          name: storedName,
           picture,
           artworkId,
           selectedAlbumCoverFallback: albumFallback,
@@ -310,28 +319,30 @@ export default function ArtistPage({
 
   const handleArtistRadio = () => {
     if (!radioMixId) return;
+    // The title is saved with the queue, so it stays English.
     navigateToMix(radioMixId, {
-      title: `${displayName} Radio`,
+      title: `${storedName} Radio`,
       image: picture ? getTidalArtistImageUrl(picture, 320) : undefined,
       mixType: "ARTIST_MIX",
+      radioOf: { kind: "artist", name: storedName },
     });
   };
 
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(
-        getShareUrl({ type: "artist", id: artistId, name: displayName }),
+        getShareUrl({ type: "artist", id: artistId, name: storedName }),
       );
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy share link");
+      showToast(t("action.shareLinkFailed"));
     }
   };
 
   const handleMore = (e: React.MouseEvent) => {
     e.stopPropagation();
     setContextMenu({
-      item: { type: "artist", id: artistId, name: displayName, picture },
+      item: { type: "artist", id: artistId, name: storedName, picture },
       position: { x: e.clientX, y: e.clientY },
     });
   };
@@ -454,14 +465,14 @@ export default function ArtistPage({
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <User size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Couldn't load artist
+            {t("artist.loadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -522,7 +533,7 @@ export default function ArtistPage({
                     onClick={() => setShowBioModal(true)}
                     className="text-[13px] text-th-text-primary font-semibold hover:underline mt-1"
                   >
-                    Read more
+                    {t("common:readMore")}
                   </button>
                 </div>
               )}
@@ -541,31 +552,33 @@ export default function ArtistPage({
                   className="flex items-center gap-2 px-6 py-2.5 bg-th-button/40 text-th-text-primary font-bold text-sm rounded-full hover:bg-th-button/60 hover:scale-[1.03] transition-[transform,filter,background-color] duration-150"
                 >
                   <Shuffle size={18} />
-                  Shuffle
+                  {t("common:shufflePlay")}
                 </button>
               </div>
               <div className="flex items-center gap-7">
                 <HeaderAction
                   icon={isFollowed ? <Check size={22} /> : <Plus size={22} />}
-                  label={isFollowed ? "Following" : "Follow"}
+                  label={
+                    isFollowed ? t("common:following") : t("common:follow")
+                  }
                   active={isFollowed}
                   onClick={handleToggleFollow}
                 />
                 {radioMixId && (
                   <HeaderAction
                     icon={<Radio size={22} />}
-                    label="Artist radio"
+                    label={t("artist.radio")}
                     onClick={handleArtistRadio}
                   />
                 )}
                 <HeaderAction
                   icon={<Share size={22} />}
-                  label="Share"
+                  label={t("common:share")}
                   onClick={handleShare}
                 />
                 <HeaderAction
                   icon={<MoreHorizontal size={22} />}
-                  label="More"
+                  label={t("action.more")}
                   onClick={handleMore}
                 />
               </div>
@@ -603,7 +616,9 @@ export default function ArtistPage({
                   <h3 className="text-[15px] font-bold text-th-text-primary leading-tight">
                     {displayName}
                   </h3>
-                  <p className="text-[13px] text-th-text-muted">Biography</p>
+                  <p className="text-[13px] text-th-text-muted">
+                    {t("artist.biography")}
+                  </p>
                 </div>
                 <button
                   onClick={() => setShowBioModal(false)}
@@ -624,7 +639,7 @@ export default function ArtistPage({
                 />
                 {bioSource && (
                   <p className="text-[12px] text-th-text-faint mt-6 italic">
-                    Artist bio from {bioSource}
+                    {t("artist.bioSource", { source: bioSource })}
                   </p>
                 )}
               </div>
@@ -642,7 +657,7 @@ export default function ArtistPage({
                 key={sectionIdx}
                 section={section}
                 onPlayTrack={handlePlayTrack}
-                onViewAll={() => navigateToArtistTracks(artistId, displayName)}
+                onViewAll={() => navigateToArtistTracks(artistId, storedName)}
               />
             );
           }
@@ -699,10 +714,10 @@ export default function ArtistPage({
             <div className="px-8 py-16 text-center">
               <User size={48} className="text-th-text-disabled mx-auto mb-4" />
               <p className="text-th-text-primary font-semibold text-lg mb-2">
-                No content available
+                {t("artist.empty")}
               </p>
               <p className="text-th-text-muted text-sm">
-                This artist doesn't have any tracks or albums yet.
+                {t("artist.emptyHint")}
               </p>
             </div>
           )}
@@ -770,7 +785,7 @@ function TrackSection({
             onClick={onViewAll}
             className="px-3 py-1.5 text-[13px] font-bold text-th-text-muted hover:text-th-text-primary transition-colors"
           >
-            View all
+            {t("viewAll")}
           </button>
         )}
       </div>
