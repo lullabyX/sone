@@ -334,13 +334,9 @@ describe("an audio error's message", () => {
   it("is our own text in full when it is coded", async () => {
     await fail({
       kind: "User",
-      message: { code: "audio.rateUnsupported", detail: "96".repeat(10) },
+      message: { code: "overlay.hostInvalid", detail: LONG },
     });
-    expect(
-      screen.getByText(
-        `DAC doesn't support ${"96".repeat(10)}kHz — turn off bit-perfect mode for compatibility`,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(`Invalid host address: ${LONG}`)).toBeTruthy();
   });
 
   it("is cut short when it is technical", async () => {
