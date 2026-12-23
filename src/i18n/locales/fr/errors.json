@@ -4,6 +4,7 @@
   "rateLimited": "Trop de requêtes, nouvel essai dans {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "Ce titre est en 24 bits, mais votre DAC ne prend en charge que le 16 bits : désactivez le mode bit-perfect pour le lire",
       "formatUnsupported": "Le périphérique audio ne prend en charge aucun format d’échantillon compatible",
       "rateUnsupported": "Le DAC ne prend pas en charge {{detail}} kHz : désactivez le mode bit-perfect pour lire ce titre"
     },

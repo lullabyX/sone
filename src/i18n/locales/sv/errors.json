@@ -4,6 +4,7 @@
   "rateLimited": "För många förfrågningar – försöker igen om {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "Låten är 24-bit, men din DAC stöder bara 16-bit – stäng av bitperfekt läge för att spela den",
       "formatUnsupported": "Ljudenheten stöder inget kompatibelt samplingsformat",
       "rateUnsupported": "DAC:en stöder inte {{detail}} kHz – stäng av bitperfekt läge för bättre kompatibilitet"
     },

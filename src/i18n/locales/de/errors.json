@@ -4,6 +4,7 @@
   "rateLimited": "Zu viele Anfragen – neuer Versuch in {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "Dieser Titel ist 24-bit, dein DAC unterstützt aber nur 16-bit – schalte den Bitperfekt-Modus aus, um ihn abzuspielen",
       "formatUnsupported": "Das Audiogerät unterstützt kein passendes Sampleformat",
       "rateUnsupported": "DAC unterstützt {{detail}} kHz nicht – schalte den Bitperfekt-Modus aus, um den Titel abzuspielen"
     },

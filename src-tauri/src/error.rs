@@ -64,6 +64,7 @@ pub enum SoneError {
 /// English text of every `User` code, for logs. The app shows `backend` in
 /// `src/i18n/locales/en/errors.json`; a test keeps the two equal.
 const USER_TEXT: &[(&str, &str)] = &[
+    ("audio.bitDepthUnsupported", "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it"),
     ("audio.formatUnsupported", "Audio device does not support any compatible sample format"),
     ("audio.rateUnsupported", "DAC doesn't support {{detail}}kHz — turn off bit-perfect mode for compatibility"),
     ("auth.clientIdAndTokenRequired", "Client ID and refresh token are required"),
