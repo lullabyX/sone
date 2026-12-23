@@ -149,33 +149,6 @@ const HARDCODED_TEXT = [
   `${strings(PROSE)}:not(${NOT_SHOWN})`,
 ].join(", ");
 
-// Files whose text has not been moved yet. Each task removes its own.
-const UNCONVERTED = [
-  // Task 11: TV mode
-  "src/components/tv/TvAbout.tsx",
-  "src/components/tv/TvApp.tsx",
-  "src/components/tv/TvArtistScreen.tsx",
-  "src/components/tv/TvCollection.tsx",
-  "src/components/tv/TvCrashScreen.tsx",
-  "src/components/tv/TvFeedScreen.tsx",
-  "src/components/tv/tvFields.ts",
-  "src/components/tv/TvHome.tsx",
-  "src/components/tv/TvLogin.tsx",
-  "src/components/tv/TvLyrics.tsx",
-  "src/components/tv/TvMarginCalibration.tsx",
-  "src/components/tv/TvMiniBar.tsx",
-  "src/components/tv/TvNowPlaying.tsx",
-  "src/components/tv/TvPageScreen.tsx",
-  "src/components/tv/TvProfileScreen.tsx",
-  "src/components/tv/TvProxyNotice.tsx",
-  "src/components/tv/TvSearch.tsx",
-  "src/components/tv/TvSearchResultsScreen.tsx",
-  "src/components/tv/TvSettings.tsx",
-  "src/components/tv/tvSignalPath.ts",
-  "src/components/tv/TvVolumeHud.tsx",
-  "src/components/tv/useTvKeyRouter.ts",
-];
-
 export default [
   {
     ignores: [
@@ -183,7 +156,6 @@ export default [
       "src/components/tv/tvTestUtils.tsx",
       "src/lib/saveForLater.fixture.ts",
       "src/i18n/**",
-      ...UNCONVERTED,
     ],
   },
   {
