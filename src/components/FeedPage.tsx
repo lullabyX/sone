@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, type MouseEvent } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
 import { MoreHorizontal, Music, Play } from "lucide-react";
+import i18n from "../i18n";
 import { getFeed, markFeedSeen } from "../api/tidal";
 import { authTokensAtom } from "../atoms/auth";
 import { feedUnseenCountAtom } from "../atoms/ui";
@@ -20,6 +22,15 @@ import { MediaGridError, MediaGridEmpty } from "./MediaGrid";
 import PageContainer from "./PageContainer";
 import AiBadge from "./AiBadge";
 
+const FEED_TITLE_KEYS: Record<
+  string,
+  "browse:feed.albumBy" | "browse:feed.singleBy" | "browse:feed.epBy"
+> = {
+  ALBUM: "browse:feed.albumBy",
+  SINGLE: "browse:feed.singleBy",
+  EP: "browse:feed.epBy",
+};
+
 /** Album rows read "Single by Artist" / "Album by Artist"; everything else
  *  falls back to the shared subtitle helper. */
 function feedSubtitle(entry: FeedItem): string {
@@ -31,11 +42,15 @@ function feedSubtitle(entry: FeedItem): string {
           .join(", ")
       : "";
     const rawType = typeof entry.item?.type === "string" ? entry.item.type : "";
-    const label =
-      rawType === "EP"
-        ? "EP"
-        : rawType.charAt(0) + rawType.slice(1).toLowerCase();
-    if (label && artists) return `${label} by ${artists}`;
+    if (rawType && artists) {
+      const key = FEED_TITLE_KEYS[rawType];
+      return key
+        ? i18n.t(key, { artists })
+        : i18n.t("browse:feed.otherBy", {
+            type: rawType.charAt(0) + rawType.slice(1).toLowerCase(),
+            artists,
+          });
+    }
     if (artists) return artists;
   }
   return getItemSubtitle(entry.item);
@@ -50,6 +65,7 @@ function FeedRow({
   menuOpen: boolean;
   onOpenMenu: (item: MediaItemType, position: { x: number; y: number }) => void;
 }) {
+  const { t } = useTranslation(["browse", "common"]);
   const { navigateToMix, navigateToAlbum } = useNavigation();
   const playMedia = useMediaPlay();
 
@@ -135,7 +151,7 @@ function FeedRow({
             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
             <button
               onClick={handlePlay}
-              aria-label={`Play ${title}`}
+              aria-label={t("playItem", { title })}
               className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
             >
               <Play size={20} fill="white" className="text-white ml-0.5" />
@@ -162,8 +178,8 @@ function FeedRow({
       {mediaItem && (
         <button
           onClick={openMenu}
-          aria-label={`More options for ${title}`}
-          title="More options"
+          aria-label={t("moreOptionsFor", { title })}
+          title={t("common:moreOptions")}
           className={`shrink-0 p-1.5 rounded-full transition-colors cursor-pointer ${
             menuOpen
               ? "text-th-text-primary opacity-100"
@@ -178,6 +194,7 @@ function FeedRow({
 }
 
 export default function FeedPage() {
+  const { t } = useTranslation(["browse", "common"]);
   const userId = useAtomValue(authTokensAtom)?.user_id;
   const setUnseenCount = useSetAtom(feedUnseenCountAtom);
 
@@ -199,7 +216,7 @@ export default function FeedPage() {
       .catch((err) => {
         console.error("[FeedPage] Failed:", err);
         if (!active) return;
-        setError(safeErrorMessage(err, "Failed to load feed"));
+        setError(safeErrorMessage(err, i18n.t("browse:feed.loadFailed")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -220,7 +237,12 @@ export default function FeedPage() {
     );
   }, [userId, setUnseenCount]);
 
-  const groups = useMemo(() => groupFeedByPeriod(items, new Date()), [items]);
+  // Labels depend on the language too, hence `t`.
+  const groups = useMemo(
+    () => groupFeedByPeriod(items, new Date()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, t],
+  );
 
   // Held here, not in FeedRow: MediaContextMenu renders through a portal, and
   // React portals bubble events up the REACT tree. Nested inside a row, a click
@@ -237,13 +259,13 @@ export default function FeedPage() {
     <div className="flex-1 page-gradient min-h-full">
       <PageContainer className="px-8 py-10">
         <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight mb-10">
-          Feed
+          {t("common:feed")}
         </h1>
 
         {error && <MediaGridError error={error} />}
 
         {!loading && !error && groups.length === 0 && (
-          <MediaGridEmpty message="Nothing here yet" />
+          <MediaGridEmpty message={t("feed.empty")} />
         )}
 
         {!error && groups.length > 0 && (

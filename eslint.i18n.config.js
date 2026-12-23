@@ -18,6 +18,9 @@ const FIXED_STRINGS = [
   "TIDAL User", // stored placeholder that code compares against
   "E", // explicit badge
   "High Hopes|Pink Floyd|The Division Bell", // sample track in the Discord preview
+  "ONE", // logo, after the S-shaped icon
+  "Sone", // tray tooltip
+  "GitHub|GPL-3\\.0|@lullabyX",
   "SONE Miniplayer", // window title, matched by window managers
   "\\{track\\} by \\{artist\\} on \\{album\\}", // Discord status template
 ];
@@ -96,6 +99,10 @@ const NOT_SHOWN = [
   "SwitchCase > .test",
   "Property > .key",
   "Property[key.name='name'][value.value='Custom'] > *", // stored theme name
+  "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
+  "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
+  "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
+  "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
   "CallExpression[callee.name='c'] > *", // key codes in shortcuts.ts
   "VariableDeclarator[id.name=/^(CODE_DISPLAY|[A-Z_]+_CODES)$/] *",
   "Property[key.name=/^(code|direction|animation|transition)$/] *",
@@ -128,40 +135,6 @@ const HARDCODED_TEXT = [
 
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
-  // Task 7: sign-in, navigation, search, home and shared parts
-  "src/api/tidal.ts",
-  "src/components/AboutModal.tsx",
-  "src/components/AiBadge.tsx",
-  "src/components/AppInitializer.tsx",
-  "src/components/CardScrollSection.tsx",
-  "src/components/DebouncedFilterInput.tsx",
-  "src/components/ErrorBoundary.tsx",
-  "src/components/ExplorePage.tsx",
-  "src/components/ExploreSubPage.tsx",
-  "src/components/FeedPage.tsx",
-  "src/components/Header.tsx",
-  "src/components/Home.tsx",
-  "src/components/HomeSection.tsx",
-  "src/components/Login.tsx",
-  "src/components/MediaGrid.tsx",
-  "src/components/NotFoundPage.tsx",
-  "src/components/QualityBadge.tsx",
-  "src/components/RewindArt.tsx",
-  "src/components/SearchBar.tsx",
-  "src/components/SearchView.tsx",
-  "src/components/Sidebar.tsx",
-  "src/components/SourcePlayButton.tsx",
-  "src/components/TitleBar.tsx",
-  "src/components/TrackArtists.tsx",
-  "src/components/UserMenu.tsx",
-  "src/components/ViewAllPage.tsx",
-  "src/hooks/useHomeFeed.ts",
-  "src/hooks/useMcpBridge.ts",
-  "src/hooks/usePlaylists.ts",
-  "src/hooks/useProxyNotice.ts",
-  "src/lib/contentFilter.ts",
-  "src/lib/feedGrouping.ts",
-  "src/utils/itemHelpers.ts",
   // Task 8: library, collections, track lists and menus
   "src/components/AddToPlaylistMenu.tsx",
   "src/components/AlbumView.tsx",

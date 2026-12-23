@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 import { safeErrorMessage } from "../lib/errorUtils";
 import { PROXY_SAVED_EVENT, type ProxySettings } from "../atoms/proxy";
 
@@ -92,9 +94,9 @@ export function proxyNotice(status: unknown): ProxyNotice | null {
     const reason = typeof s.reason === "string" ? s.reason.trim() : "";
     return {
       tone: "blocked",
-      headline: "Proxy blocked — nothing can connect.",
+      headline: i18n.t("browse:proxy.blocked"),
       // A red bar that says nothing is worse than a generic sentence.
-      detail: reason.length > 0 ? reason : "The proxy settings are unusable",
+      detail: reason.length > 0 ? reason : i18n.t("browse:proxy.unusable"),
     };
   }
 
@@ -104,10 +106,9 @@ export function proxyNotice(status: unknown): ProxyNotice | null {
       tone: "unreachable",
       headline:
         endpoint.length > 0
-          ? `SONE isn't getting a reply through the proxy at ${endpoint}.`
-          : "SONE isn't getting a reply through the proxy.",
-      detail:
-        "Requests are going out and nothing is coming back. The proxy may be unreachable, it may be refusing the connection — a rejected password or a blocked destination look the same from here — or this machine may be offline.",
+          ? i18n.t("browse:proxy.noReplyAt", { endpoint })
+          : i18n.t("browse:proxy.noReply"),
+      detail: i18n.t("browse:proxy.noReplyDetail"),
     };
   }
 
@@ -161,6 +162,7 @@ export function openNetworkSettings(): void {
  * `notice` is null when there is nothing to say or it was dismissed.
  */
 export function useProxyNotice() {
+  const { t } = useTranslation("browse");
   const [status, setStatus] = useState<ProxyStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -248,7 +250,7 @@ export function useProxyNotice() {
       await invoke("set_proxy_settings", { settings });
     } catch (e) {
       console.error("Failed to disable the proxy:", e);
-      setActionError(safeErrorMessage(e, "Could not turn the proxy off"));
+      setActionError(safeErrorMessage(e, t("proxy.turnOffFailed")));
     } finally {
       setBusy(false);
       // Same save, same detached gapless branch as the settings screen's — this

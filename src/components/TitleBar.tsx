@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { Minus, X, Square, Copy, Minimize2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWindowFullscreen } from "../hooks/useWindowFullscreen";
@@ -83,6 +84,7 @@ function useWindowControls() {
 }
 
 export default function TitleBar() {
+  const { t } = useTranslation(["browse", "common"]);
   const {
     isMaximized,
     isFullscreen,
@@ -139,7 +141,7 @@ export default function TitleBar() {
       >
         <button
           onClick={minimize}
-          aria-label="Minimize"
+          aria-label={t("window.minimize")}
           className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-muted hover:bg-th-button-hover hover:text-th-text-primary transition-colors"
         >
           <Minus size={14} />
@@ -148,10 +150,10 @@ export default function TitleBar() {
           onClick={toggleMaximize}
           aria-label={
             isFullscreen
-              ? "Exit full screen"
+              ? t("window.exitFullScreen")
               : isMaximized
-                ? "Restore"
-                : "Maximize"
+                ? t("window.restore")
+                : t("window.maximize")
           }
           className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-muted hover:bg-th-button-hover hover:text-th-text-primary transition-colors"
         >
@@ -165,7 +167,7 @@ export default function TitleBar() {
         </button>
         <button
           onClick={close}
-          aria-label="Close"
+          aria-label={t("common:close")}
           className="w-7 h-7 rounded-full flex items-center justify-center text-th-text-muted hover:bg-red-500/80 hover:text-white transition-colors"
         >
           <X size={14} />

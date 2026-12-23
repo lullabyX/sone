@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
 import { getAudioQualityBadge } from "../utils/itemHelpers";
@@ -10,6 +11,7 @@ interface QualityBadgeProps {
 const QualityBadge = memo(function QualityBadge({
   onClick,
 }: QualityBadgeProps) {
+  const { t } = useTranslation("browse");
   const currentTrack = useAtomValue(currentTrackAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
 
@@ -61,7 +63,7 @@ const QualityBadge = memo(function QualityBadge({
       <button
         type="button"
         onClick={onClick}
-        title="Show signal path"
+        title={t("showSignalPath")}
         className="flex flex-col items-end gap-0.5 cursor-pointer hover:opacity-80 transition-opacity"
       >
         {content}

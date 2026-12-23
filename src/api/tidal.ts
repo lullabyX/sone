@@ -634,7 +634,7 @@ function parseArtistPageV1(json: any): ArtistPageData {
           result.topTracks = items;
         }
         result.sections.push({
-          title: title || "Popular tracks",
+          title,
           type: "TRACK_LIST",
           items,
           apiPath: mod?.showMore?.apiPath,

@@ -1,5 +1,9 @@
 import { Play, Music, Search, User, MoreHorizontal } from "lucide-react";
+import type { ParseKeys } from "i18next";
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
+import { safeErrorMessage } from "../lib/errorUtils";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useNavigation } from "../hooks/useNavigation";
@@ -38,14 +42,17 @@ import { SearchPageSkeleton } from "./PageSkeleton";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { isContentBlocked } from "../lib/contentFilter";
 
-const TABS: { id: SearchTab; label: string }[] = [
-  { id: "all", label: "All Results" },
-  { id: "tophits", label: "Top Hits" },
-  { id: "tracks", label: "Tracks" },
-  { id: "videos", label: "Videos" },
-  { id: "playlists", label: "Playlists" },
-  { id: "albums", label: "Albums" },
-  { id: "artists", label: "Artists" },
+const TABS: {
+  id: SearchTab;
+  label: ParseKeys<["browse", "common"]>;
+}[] = [
+  { id: "all", label: "search.allResults" },
+  { id: "tophits", label: "search.topHits" },
+  { id: "tracks", label: "common:media.tracks" },
+  { id: "videos", label: "common:media.videos" },
+  { id: "playlists", label: "common:media.playlists" },
+  { id: "albums", label: "common:media.albums" },
+  { id: "artists", label: "common:media.artists" },
 ];
 
 const TAB_IDS: readonly SearchTab[] = TABS.map((t) => t.id);
@@ -61,6 +68,7 @@ export default function SearchView({
   initialTab,
   onBack,
 }: SearchViewProps) {
+  const { t } = useTranslation(["browse", "common"]);
   const { playSingle, playFromSource } = usePlaybackActions();
   const playMedia = useMediaPlay();
   const { navigateToAlbum, navigateToPlaylist, navigateToArtist } =
@@ -161,7 +169,8 @@ export default function SearchView({
         if (active) setResults(r);
       })
       .catch((err) => {
-        if (active) setError(String(err));
+        if (active)
+          setError(safeErrorMessage(err, i18n.t("errors:unexpected")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -241,14 +250,14 @@ export default function SearchView({
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <Search size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Search failed
+            {t("common:searchFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -278,7 +287,7 @@ export default function SearchView({
                   : "bg-th-hl-med text-th-text-secondary hover:bg-th-inset"
               }`}
             >
-              {tab.label}
+              {t(tab.label)}
             </button>
           ))}
         </div>
@@ -287,9 +296,9 @@ export default function SearchView({
           <div className="flex flex-col items-center justify-center py-20 text-th-text-disabled">
             <Search size={48} className="mb-4" />
             <p className="text-th-text-primary font-semibold text-lg mb-1">
-              No results found
+              {t("search.noResults")}
             </p>
-            <p className="text-sm">Try a different search term</p>
+            <p className="text-sm">{t("search.noResultsHint")}</p>
           </div>
         )}
 
@@ -302,13 +311,13 @@ export default function SearchView({
                   <section>
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-[16px] font-bold text-th-text-primary">
-                        Tracks
+                        {t("common:media.tracks")}
                       </h2>
                       <button
                         onClick={() => setActiveTab("tracks")}
                         className="text-[13px] font-bold text-th-text-muted hover:text-th-text-primary uppercase tracking-wider transition-colors"
                       >
-                        View all
+                        {t("common:viewAll")}
                       </button>
                     </div>
                     <ReusableTrackList
@@ -325,13 +334,13 @@ export default function SearchView({
                   <section>
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-[16px] font-bold text-th-text-primary">
-                        Videos
+                        {t("common:media.videos")}
                       </h2>
                       <button
                         onClick={() => setActiveTab("videos")}
                         className="text-[13px] font-bold text-th-text-muted hover:text-th-text-primary uppercase tracking-wider transition-colors"
                       >
-                        View all
+                        {t("common:viewAll")}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
@@ -343,13 +352,13 @@ export default function SearchView({
                   <section>
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-[16px] font-bold text-th-text-primary">
-                        Playlists
+                        {t("common:media.playlists")}
                       </h2>
                       <button
                         onClick={() => setActiveTab("playlists")}
                         className="text-[13px] font-bold text-th-text-muted hover:text-th-text-primary uppercase tracking-wider transition-colors"
                       >
-                        View all
+                        {t("common:viewAll")}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
@@ -396,13 +405,13 @@ export default function SearchView({
                   <section>
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-[16px] font-bold text-th-text-primary">
-                        Albums
+                        {t("common:media.albums")}
                       </h2>
                       <button
                         onClick={() => setActiveTab("albums")}
                         className="text-[13px] font-bold text-th-text-muted hover:text-th-text-primary uppercase tracking-wider transition-colors"
                       >
-                        View all
+                        {t("common:viewAll")}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
@@ -445,13 +454,13 @@ export default function SearchView({
                   <section>
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-[16px] font-bold text-th-text-primary">
-                        Artists
+                        {t("common:media.artists")}
                       </h2>
                       <button
                         onClick={() => setActiveTab("artists")}
                         className="text-[13px] font-bold text-th-text-muted hover:text-th-text-primary uppercase tracking-wider transition-colors"
                       >
-                        View all
+                        {t("common:viewAll")}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
@@ -695,6 +704,7 @@ function TopHitsList({
     position: { x: number; y: number },
   ) => void;
 }) {
+  const { t } = useTranslation(["browse", "common"]);
   const contentPrefs = useContentPrefs();
   // Track context menu state (managed locally)
   const [ctxTrack, setCtxTrack] = useState<{
@@ -711,9 +721,9 @@ function TopHitsList({
       <div className="flex flex-col items-center justify-center py-20 text-th-text-disabled">
         <Search size={48} className="mb-4" />
         <p className="text-th-text-primary font-semibold text-lg mb-1">
-          No top hits
+          {t("search.noTopHits")}
         </p>
-        <p className="text-sm">Try the other tabs for more results</p>
+        <p className="text-sm">{t("search.noTopHitsHint")}</p>
       </div>
     );
   }
@@ -739,7 +749,7 @@ function TopHitsList({
             >
               <button
                 className="w-12 h-12 rounded bg-th-surface-hover overflow-hidden shrink-0 relative"
-                title="Play"
+                title={t("common:play")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onPlayTrack(hit);
@@ -763,7 +773,8 @@ function TopHitsList({
                   {trackObj.ai && <AiBadge />}
                 </div>
                 <p className="text-[12px] text-th-text-faint truncate">
-                  Track &middot; {getTrackArtistDisplay(trackObj)}
+                  {t("common:media.track")} &middot;{" "}
+                  {getTrackArtistDisplay(trackObj)}
                 </p>
               </div>
               <button
@@ -772,7 +783,7 @@ function TopHitsList({
                   else dotsRefs.current.delete(trackObj.id);
                 }}
                 className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/track:opacity-100 transition-opacity shrink-0"
-                title="More options"
+                title={t("common:moreOptions")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setCtxPos(undefined);
@@ -822,7 +833,7 @@ function TopHitsList({
             >
               <button
                 className="w-12 h-12 rounded bg-th-surface-hover overflow-hidden shrink-0 relative"
-                title="Play"
+                title={t("common:play")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onPlayVideo(hit);
@@ -845,15 +856,19 @@ function TopHitsList({
                   {videoTrack.explicit && <ExplicitBadge />}
                 </div>
                 <p className="text-[12px] text-th-text-faint truncate">
-                  Video &middot; {getTrackArtistDisplay(videoTrack)}
+                  {t("common:media.video")} &middot;{" "}
+                  {getTrackArtistDisplay(videoTrack)}
                 </p>
               </div>
               <button
                 className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                title="More options"
+                title={t("common:moreOptions")}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onMediaContextMenu(videoMedia, { x: e.clientX, y: e.clientY });
+                  onMediaContextMenu(videoMedia, {
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
                 }}
               >
                 <MoreHorizontal size={16} />
@@ -898,13 +913,16 @@ function TopHitsList({
                   {hit.ai === true && <AiBadge />}
                 </div>
                 <p className="text-[12px] text-th-text-faint truncate">
-                  Album &middot; {hit.artistName || "Unknown"}
-                  {hit.numberOfTracks ? ` · ${hit.numberOfTracks} tracks` : ""}
+                  {t("common:media.album")} &middot;{" "}
+                  {hit.artistName || t("common:unknown")}
+                  {hit.numberOfTracks
+                    ? ` · ${t("common:count.tracks", { count: hit.numberOfTracks })}`
+                    : ""}
                 </p>
               </div>
               <button
                 className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                title="More options"
+                title={t("common:moreOptions")}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!hit.id) return;
@@ -963,11 +981,13 @@ function TopHitsList({
                 <p className="text-[14px] text-th-text-primary truncate font-medium">
                   {hit.name}
                 </p>
-                <p className="text-[12px] text-th-text-faint">Artist</p>
+                <p className="text-[12px] text-th-text-faint">
+                  {t("common:media.artist")}
+                </p>
               </div>
               <button
                 className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                title="More options"
+                title={t("common:moreOptions")}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!hit.id) return;
@@ -1027,13 +1047,15 @@ function TopHitsList({
                   {hit.title}
                 </p>
                 <p className="text-[12px] text-th-text-faint truncate">
-                  Playlist
-                  {hit.numberOfTracks ? ` · ${hit.numberOfTracks} tracks` : ""}
+                  {t("common:media.playlist")}
+                  {hit.numberOfTracks
+                    ? ` · ${t("common:count.tracks", { count: hit.numberOfTracks })}`
+                    : ""}
                 </p>
               </div>
               <button
                 className="p-1 rounded-full text-th-text-faint hover:text-th-text-primary opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0"
-                title="More options"
+                title={t("common:moreOptions")}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!hit.uuid) return;

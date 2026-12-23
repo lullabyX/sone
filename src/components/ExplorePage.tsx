@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Users,
   Music,
 } from "lucide-react";
+import i18n from "../i18n";
 import { useNavigation } from "../hooks/useNavigation";
 import { getPageSection } from "../api/tidal";
 import { safeErrorMessage } from "../lib/errorUtils";
@@ -48,6 +50,7 @@ const ICONS_BY_TITLE: Record<string, any> = {
 };
 
 export default function ExplorePage() {
+  const { t } = useTranslation(["browse", "common"]);
   const { navigateToExplorePage } = useNavigation();
 
   const [sections, setSections] = useState<HomeSection[]>([]);
@@ -67,7 +70,7 @@ export default function ExplorePage() {
       } catch (err: any) {
         console.error("[ExplorePage] Failed:", err);
         if (!active) return;
-        setError(safeErrorMessage(err, "Failed to load explore"));
+        setError(safeErrorMessage(err, i18n.t("browse:explore.loadFailed")));
       }
       if (active) setLoading(false);
     };
@@ -108,7 +111,7 @@ export default function ExplorePage() {
       <PageContainer className="px-8 py-10">
         {/* Header */}
         <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight mb-10">
-          Explore
+          {t("common:explore")}
         </h1>
 
         {loading && <ExploreSkeleton />}
@@ -116,7 +119,7 @@ export default function ExplorePage() {
         {error && <MediaGridError error={error} />}
 
         {!loading && !error && sections.length === 0 && (
-          <MediaGridEmpty message="No categories found" />
+          <MediaGridEmpty message={t("explore.empty")} />
         )}
 
         {!loading && !error && sections.length > 0 && (
@@ -168,6 +171,7 @@ function PillSection({
   onItemClick: (item: any) => void;
   onViewAll: () => void;
 }) {
+  const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -204,7 +208,7 @@ function PillSection({
               onClick={onViewAll}
               className="text-[14px] font-semibold text-th-text-muted hover:text-th-text-primary transition-colors mr-2"
             >
-              View all
+              {t("viewAll")}
             </button>
           )}
           <button

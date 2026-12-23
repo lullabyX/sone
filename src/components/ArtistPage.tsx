@@ -15,6 +15,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useFavorites } from "../hooks/useFavorites";
@@ -739,6 +740,7 @@ function TrackSection({
   onPlayTrack: (track: any, index: number, trackList: any[]) => void;
   onViewAll: () => void;
 }) {
+  const { t } = useTranslation();
   const items = section.items || [];
   const displayTracks = useMemo(
     () =>
@@ -757,11 +759,9 @@ function TrackSection({
   return (
     <div className="px-8 pb-6">
       <div className="flex items-center justify-between mb-4">
-        {section.title && (
-          <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight">
-            {section.title}
-          </h2>
-        )}
+        <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight">
+          {section.title || t("popularTracks")}
+        </h2>
         {section.apiPath && (
           <button
             onClick={onViewAll}
