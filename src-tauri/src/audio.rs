@@ -1780,7 +1780,7 @@ fn spawn_alsa_writer(
 
             enum Recovery { Recovered, Unrecoverable, Stopped }
 
-            fn alsa_recover(pcm: &alsa::PCM, errno: i32, stop: &AtomicBool) -> Recovery {
+            fn alsa_recover(pcm: &Dac, errno: i32, stop: &AtomicBool) -> Recovery {
                 if errno == libc::EPIPE {
                     log::warn!("[alsa-writer] XRUN, recovering");
                     pcm.prepare().ok();
