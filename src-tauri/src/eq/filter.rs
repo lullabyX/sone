@@ -103,6 +103,11 @@ impl Biquad {
             a2: a2 / a0,
         }
     }
+
+    /// Exact for a peak; for a narrow shelf, close to its resonance.
+    fn centre(&self, rate: f64) -> f64 {
+        (-self.a1 / (1.0 + self.a2)).acos() * rate / TAU
+    }
 }
 
 pub fn design(bands: &[Band], rate: f64) -> Vec<Biquad> {
@@ -147,8 +152,14 @@ const LOUDNESS_WEIGHTS: [f64; 31] = [
 pub fn level(chain: &[Biquad], rate: f64) -> Level {
     let (bottom, top) = (20.0, f64::min(20_000.0, 0.499 * rate));
     let (mut hi, mut lo) = (0f64, 0f64);
-    for i in 0..GRID_POINTS {
-        let freq = bottom * f64::powf(top / bottom, i as f64 / (GRID_POINTS - 1) as f64);
+    let grid = (0..GRID_POINTS)
+        .map(|i| bottom * f64::powf(top / bottom, i as f64 / (GRID_POINTS - 1) as f64));
+    // Narrow peaks fall between the grid points. A NaN centre is in no range.
+    let centres = chain
+        .iter()
+        .map(|s| s.centre(rate))
+        .filter(|f| (bottom..=top).contains(f));
+    for freq in grid.chain(centres) {
         let db = response_db(chain, freq, rate);
         hi = hi.max(db);
         lo = lo.min(db);
@@ -259,11 +270,28 @@ mod tests {
     }
 
     #[test]
+    fn narrow_boosts_are_not_missed() {
+        for rate in [44_100.0, 192_000.0] {
+            for q in [10.0, 20.0] {
+                for freq in [
+                    99.3, 100.0, 100.7, 101.1, 993.0, 1000.0, 1007.0, 1011.0, 8930.0, 9000.0,
+                    9070.0, 9110.0,
+                ] {
+                    let chain = design(&[peak(freq, 30.0, q)], rate);
+                    near(level(&chain, rate).headroom_db, -31.5, 0.05);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn headroom_ignores_how_the_curve_is_split() {
         let rate = 48_000.0;
         let from_curve = |chain: &[Biquad]| {
             let curve: Vec<f64> = (0..512)
-                .map(|i| response_db(chain, 20.0 * 1000f64.powf(i as f64 / 511.0), rate))
+                .map(|i| 20.0 * 1000f64.powf(i as f64 / 511.0))
+                .chain([1000.0])
+                .map(|freq| response_db(chain, freq, rate))
                 .collect();
             let hi = curve.iter().copied().fold(0.0, f64::max);
             let lo = curve.iter().copied().fold(0.0, f64::min);
@@ -289,8 +317,8 @@ mod tests {
     #[test]
     fn loudness_reference_values() {
         let of = |bands: &[Band]| level(&design(bands, 44_100.0), 44_100.0).loudness_db;
-        near(of(&[peak(1000.0, 6.0, 1.0)]), -6.10993, 1e-4);
-        near(of(&[peak(1000.0, -6.0, 1.0)]), -2.31915, 1e-4);
+        near(of(&[peak(1000.0, 6.0, 1.0)]), -6.11085, 1e-4);
+        near(of(&[peak(1000.0, -6.0, 1.0)]), -2.31933, 1e-4);
         near(
             of(&[band(Shape::LowShelf, 70.0, 10.0, 0.7)]),
             -9.14750,
@@ -303,7 +331,7 @@ mod tests {
         );
         near(
             of(&taste_bands(&[1.0, 0.0, -4.0, 0.0, 2.0])),
-            -3.98710,
+            -3.98720,
             1e-4,
         );
     }
