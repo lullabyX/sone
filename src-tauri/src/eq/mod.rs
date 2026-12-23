@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod catalog;
 pub mod engine;
 pub mod filter;
 pub mod hub;
