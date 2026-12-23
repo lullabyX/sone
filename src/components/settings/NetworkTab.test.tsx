@@ -296,7 +296,7 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
     [null, "Connection successful"],
     [
       "503 Service Unavailable",
-      "Tidal responded with status 503 Service Unavailable",
+      "TIDAL responded with status 503 Service Unavailable",
     ],
   ])("reports a test that got an answer (%s)", async (status, text) => {
     invoke.mockResolvedValue(status);

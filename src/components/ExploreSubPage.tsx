@@ -89,7 +89,7 @@ export default function ExploreSubPage({
       <PageContainer className="px-6 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
-          <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight">
+          <h1 className="min-w-0 text-[32px] font-bold text-th-text-primary tracking-tight wrap-break-word">
             {heading}
           </h1>
         </div>

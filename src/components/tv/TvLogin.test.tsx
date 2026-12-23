@@ -119,7 +119,7 @@ it("closing the on-TV sign-in clears its error and puts focus back on it", async
 it.each([
   [
     { kind: "User", message: { code: "auth.codeMissing", detail: null } },
-    "Tidal redirect did not include an authorization code",
+    "TIDAL redirect did not include an authorization code",
   ],
   [{ kind: "Parse", message: "bad reply" }, "bad reply"],
   [

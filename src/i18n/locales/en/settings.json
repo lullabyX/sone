@@ -1,9 +1,9 @@
 {
   "proxy": {
     "connected": "Connection successful",
-    "unexpectedStatus": "Tidal responded with status {{status}}",
+    "unexpectedStatus": "TIDAL responded with status {{status}}",
     "title": "Proxy",
-    "hint": "Route all Tidal traffic through a proxy server",
+    "hint": "Route all TIDAL traffic through a proxy server",
     "address": "Proxy address",
     "hostPlaceholder": "host",
     "portPlaceholder": "port",
@@ -133,7 +133,7 @@
   },
   "quality": {
     "title": "Audio quality",
-    "hint": "Caps the quality requested from Tidal. Playback steps down automatically when a track isn't available at this tier.",
+    "hint": "Caps the quality requested from TIDAL. Playback steps down automatically when a track isn't available at this tier.",
     "high": "AAC · up to 320 kbps",
     "lossless": "FLAC · 16-bit / 44.1 kHz",
     "hiRes": "FLAC · up to 24-bit / 192 kHz"

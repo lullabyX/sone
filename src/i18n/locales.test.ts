@@ -211,6 +211,15 @@ describe.each(translated)("translation: %s", (code) => {
   });
 });
 
+describe.each(LANGUAGES.map((l) => l.code))("brand names: %s", (code) => {
+  it(`writes TIDAL in capitals (${code})`, () => {
+    const wrong = Object.entries(textsOf(code)).filter(([, text]) =>
+      text.includes("Tidal"),
+    );
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe.each(LANGUAGES.map((l) => l.code))("page names: %s", (code) => {
   it(`heads the Loved Tracks page with its name (${code})`, () => {
     const texts = textsOf(code);

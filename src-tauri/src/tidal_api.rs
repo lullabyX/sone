@@ -42,7 +42,7 @@ pub fn is_terminal_sub_status(body: &str) -> bool {
 }
 
 /// Body for a synthesized 429. The frontend builds its own text from
-/// `retryAfterSecs`; `userMessage` says the same in English, for logs.
+/// `retryAfterSecs`; `userMessage` is the English fallback text.
 fn rate_limited_error(secs: u64) -> SoneError {
     SoneError::Api {
         status: 429,

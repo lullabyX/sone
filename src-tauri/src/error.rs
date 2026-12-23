@@ -68,7 +68,7 @@ const USER_TEXT: &[(&str, &str)] = &[
     ("audio.rateUnsupported", "DAC doesn't support {{detail}}kHz — turn off bit-perfect mode for compatibility"),
     ("auth.clientIdAndTokenRequired", "Client ID and refresh token are required"),
     ("auth.clientIdRequired", "Client ID is required"),
-    ("auth.codeMissing", "Tidal redirect did not include an authorization code"),
+    ("auth.codeMissing", "TIDAL redirect did not include an authorization code"),
     ("auth.loginWindow", "Failed to create login window: {{detail}}"),
     ("auth.loginWindowSetup", "Failed to set up login window: {{detail}}"),
     ("auth.noCredentialsFound", "Could not find any credentials or tokens in the pasted text."),
