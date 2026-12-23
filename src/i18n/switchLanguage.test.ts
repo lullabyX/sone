@@ -264,6 +264,36 @@ describe("startLanguage", () => {
     warn.mockRestore();
   });
 
+  it.each([
+    ["chosen again", async () => {}],
+    ["chosen after another", () => switchLanguage(store, "en")],
+  ])("tries a broken file again when the language is %s", async (_, before) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = vi
+      .fn(
+        async (): Promise<Record<string, unknown>> => ({
+          library: { title: "Bibliothek" },
+        }),
+      )
+      .mockRejectedValueOnce(new Error("no file"));
+    setTestLanguages({ de: { ...de, browse: file } });
+    await startLanguage(store, "de", () => false);
+    expect(i18n.t("browse:library.title")).toBe("Your Library");
+
+    const onText = vi.fn();
+    await before();
+    i18n.on("languageChanged", onText);
+    expect(await switchLanguage(store, "de")).toBe(true);
+    expect(i18n.t("browse:library.title")).toBe("Bibliothek");
+    expect(onText).toHaveBeenCalledOnce();
+
+    await switchLanguage(store, "de");
+    i18n.off("languageChanged", onText);
+    expect(file).toHaveBeenCalledTimes(2);
+    i18n.removeResourceBundle("de", "browse");
+    warn.mockRestore();
+  });
+
   it("leaves the pages to a choice made meanwhile", async () => {
     const slow = slowGerman();
     const starting = startLanguage(store, "de", () => true);
