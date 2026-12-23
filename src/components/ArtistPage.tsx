@@ -38,7 +38,7 @@ import { fetchCachedImageUrl } from "./TidalImage";
 import ArtistHeroCanvas from "./ArtistHeroCanvas";
 import TrackList from "./TrackList";
 import SourcePlayButton from "./SourcePlayButton";
-import { formatCompact } from "../lib/localeFormat";
+import { compactCount } from "../lib/localeFormat";
 import { artistTopTracksPager, type PlayableSource } from "../lib/trackSources";
 import { ArtistPageSkeleton } from "./PageSkeleton";
 import {
@@ -189,10 +189,7 @@ export default function ArtistPage({
   const radioMixId = pageData?.radioMixId;
   const fansLabel =
     typeof followers === "number" && followers > 0
-      ? t("common:count.fans", {
-          count: followers,
-          formatted: formatCompact(followers),
-        })
+      ? t("common:count.fans", compactCount(followers))
       : null;
 
   const artworkId = pageData?.artworkId;

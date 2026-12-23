@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import i18n, { loadLanguage } from ".";
+import { compactCount, setFormatLocale } from "../lib/localeFormat";
 import { LANGUAGES, type LanguageCode } from "./languages";
 import { SAME_AS_ENGLISH, SAME_EVERYWHERE } from "./sameAsEnglish";
 
@@ -208,6 +209,39 @@ describe.runIf(translated.includes("pl"))("Polish", () => {
       [1, 2, 5, 22].map((count) => i18n.t("common:count.tracks", { count })),
     ).toEqual(["1 utwór", "2 utwory", "5 utworów", "22 utwory"]);
   });
+});
+
+describe("fan counts", () => {
+  afterAll(async () => {
+    setFormatLocale("en", []);
+    await loadLanguage("en");
+  });
+
+  const numbers = [0, 1, 999, 1_000, 999_950, 1_000_000, 1_200_000];
+  // prettier-ignore
+  const shown: Record<LanguageCode, string[]> = {
+    en: ["0 fans", "1 fan", "999 fans", "1K fans", "1M fans", "1M fans", "1.2M fans"],
+    de: ["0 Fans", "1 Fan", "999 Fans", "1000 Fans", "999.950 Fans", "1 Mio. Fans", "1,2 Mio. Fans"],
+    es: ["0 fans", "1 fan", "999 fans", "1 mil fans", "1 M de fans", "1 M de fans", "1,2 M de fans"],
+    "pt-BR": ["0 fã", "1 fã", "999 fãs", "1 mil fãs", "1 mi de fãs", "1 mi de fãs", "1,2 mi de fãs"],
+    pl: ["0 fanów", "1 fan", "999 fanów", "1 tys. fanów", "1 mln fanów", "1 mln fanów", "1,2 mln fanów"],
+    fr: ["0 fan", "1 fan", "999 fans", "1 k fans", "1 M de fans", "1 M de fans", "1,2 M de fans"],
+    it: ["0 fan", "1 fan", "999 fan", "1000 fan", "999.950 fan", "1 Mln di fan", "1,2 Mln di fan"],
+    sv: ["0 fans", "1 fan", "999 fans", "1 tn fans", "1 mn fans", "1 mn fans", "1,2 mn fans"],
+  };
+
+  it.each(LANGUAGES.map((l) => l.code))(
+    "agree with the shortened number (%s)",
+    async (code) => {
+      await loadLanguage(code);
+      setFormatLocale(code, []);
+      expect(
+        numbers.map((n) =>
+          i18n.t("common:count.fans", compactCount(n)).replace(/\s/g, " "),
+        ),
+      ).toEqual(shown[code]);
+    },
+  );
 });
 
 describe("the checks", () => {

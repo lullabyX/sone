@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import { getProfile } from "../../api/tidal";
 import { authTokensAtom } from "../../atoms/auth";
-import { formatCompact } from "../../lib/localeFormat";
+import { compactCount } from "../../lib/localeFormat";
 import { pickProfileAvatarHref } from "../ProfilePage";
 import { useTvInitialFocus } from "./TvNavContext";
 import { TvError, TvHeader, TvRow, TvSpinner } from "./TvParts";
@@ -39,10 +39,7 @@ function ProfileBody({ userId }: { userId: number }) {
   const { name, handle, bio, fanCount, pictureFiles, publicPlaylists } = data;
   const fans =
     typeof fanCount === "number"
-      ? t("common:count.fans", {
-          count: fanCount,
-          formatted: formatCompact(fanCount),
-        })
+      ? t("common:count.fans", compactCount(fanCount))
       : null;
 
   return (

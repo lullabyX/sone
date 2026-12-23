@@ -21,8 +21,20 @@ export function setFormatLocale(code: LanguageCode, system: string[]): void {
 
 export const formatNumber = (n: number): string => n.toLocaleString(locale);
 
-export const formatCompact = (n: number): string =>
-  n.toLocaleString(locale, { notation: "compact", maximumFractionDigits: 1 });
+/** For a text with a shortened number, like "{{formatted}} fans". `count` picks
+ *  the plural form that goes with what is shown: "1,2 M" takes the one for exact
+ *  millions ("1,2 M de fans"). */
+export function compactCount(n: number): { count: number; formatted: string } {
+  const parts = new Intl.NumberFormat(locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).formatToParts(n);
+  const isShortened = parts.some((part) => part.type === "compact");
+  return {
+    count: isShortened ? Math.min(Math.round(n / 100) * 100, 1_000_000) : n,
+    formatted: parts.map((part) => part.value).join(""),
+  };
+}
 
 /** Without any fields in `opts`, shows the full date and time. */
 export const formatDate = (d: Date, opts: Intl.DateTimeFormatOptions): string =>
