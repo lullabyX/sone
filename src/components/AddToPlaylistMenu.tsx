@@ -510,7 +510,9 @@ export default function AddToPlaylistMenu({
               : t("playlistPicker.addedSomeTo", {
                   count: added.length,
                   playlist: label,
-                  skipped: skipped.length,
+                  alreadyThere: t("playlistPicker.alreadyThere", {
+                    count: skipped.length,
+                  }),
                 }),
             "info",
             DUPLICATE_TOAST_MS,

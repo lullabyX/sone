@@ -597,8 +597,10 @@ const TvMenuHost = forwardRef<
                 : skipped > 0
                   ? i18n.t("tv:playlistPicker.addedSomeSongs", {
                       count,
-                      skipped,
                       playlist,
+                      alreadyThere: i18n.t("tv:playlistPicker.alreadyThere", {
+                        count: skipped,
+                      }),
                     })
                   : i18n.t("tv:playlistPicker.addedSongs", { count, playlist }),
             );
