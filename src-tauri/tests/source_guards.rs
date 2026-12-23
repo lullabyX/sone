@@ -731,19 +731,15 @@ fn uridecodebin_is_built_in_one_place() {
     );
 }
 
-/// `drain_writer_rx` returns whether it swallowed a Shutdown. A caller that
-/// ignores it leaves the writer running while the worker joins it forever.
+/// By the time the writer handles a Flush its queue can hold the next track's
+/// first audio, its end, or a Shutdown. Emptying it lost all three.
 #[test]
-fn a_flush_never_swallows_a_writer_shutdown() {
-    let body = without_comments(&audio_rs_production_source());
-    let ignored = body
-        .lines()
-        .filter(|l| l.trim().starts_with("drain_writer_rx("))
-        .count()
-        + body.matches("{ drain_writer_rx(&rx);").count();
+fn the_writer_never_empties_its_queue() {
+    let body = audio_rs_production_source();
     assert_eq!(
-        ignored, 0,
-        "a Flush that drains a Shutdown must exit the writer, or the worker's join hangs"
+        body.matches("drain_writer_rx").count(),
+        0,
+        "stale commands are told by their generation, never thrown out unread"
     );
 }
 

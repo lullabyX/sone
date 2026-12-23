@@ -48,7 +48,17 @@ impl Dac {
         }
     }
 
-    #[allow(dead_code)]
+    /// Whether it is playing, as opposed to still filling before its start.
+    /// Not a stand-in for `state`: the pause path reads that from the ALSA
+    /// null device under a simulated DAC.
+    pub(super) fn is_running(&self) -> bool {
+        #[cfg(test)]
+        if let Some(sim) = &self.sim {
+            return sim.is_running();
+        }
+        self.pcm.state() == alsa::pcm::State::Running
+    }
+
     pub(super) fn delay(&self) -> alsa::Result<alsa::pcm::Frames> {
         #[cfg(test)]
         if let Some(sim) = &self.sim {
