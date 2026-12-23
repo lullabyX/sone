@@ -1,3 +1,4 @@
+use futures_util::FutureExt;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{Emitter, Manager, State};
@@ -75,6 +76,7 @@ pub async fn get_album_page(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,
     album_id: u64,
+    parallel: Option<bool>,
 ) -> Result<AlbumPageCached, SoneError> {
     log::debug!("[get_album_page]: album_id={}", album_id);
 
@@ -129,9 +131,17 @@ pub async fn get_album_page(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let page = client.get_album_page(album_id).await?;
-    drop(client);
+    let page = if parallel == Some(true) {
+        state
+            .browse
+            .run(&state.tidal_client, move |c| {
+                c.get_album_page(album_id).boxed()
+            })
+            .await?
+    } else {
+        let mut client = state.tidal_client.lock().await;
+        client.get_album_page(album_id).await?
+    };
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state
@@ -289,9 +299,13 @@ pub async fn get_home_page(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let home = client.get_home_page(&slug).await?;
-    drop(client);
+    let home = state
+        .browse
+        .run(&state.tidal_client, move |c| {
+            let slug = slug.clone();
+            async move { c.get_home_page(&slug).await }.boxed()
+        })
+        .await?;
 
     if let Some(json) = encode_home_for_cache(&home) {
         state
@@ -316,9 +330,13 @@ pub async fn refresh_home_page(
         .to_lowercase();
     let cache_key = format!("home_feed_{}", slug);
     log::debug!("[refresh_home_page] feed={}", slug);
-    let mut client = state.tidal_client.lock().await;
-    let home = client.get_home_page(&slug).await?;
-    drop(client);
+    let home = state
+        .browse
+        .run(&state.tidal_client, move |c| {
+            let slug = slug.clone();
+            async move { c.get_home_page(&slug).await }.boxed()
+        })
+        .await?;
 
     if let Some(json) = encode_home_for_cache(&home) {
         state
@@ -344,10 +362,13 @@ pub async fn get_home_page_more(
         slug,
         &cursor[..cursor.len().min(32)]
     );
-    let mut client = state.tidal_client.lock().await;
-    let result = client.fetch_v2_home_feed(&slug, Some(&cursor)).await;
-    drop(client);
-    let (_tabs, mut sections, next_cursor) = result?;
+    let (_tabs, mut sections, next_cursor) = state
+        .browse
+        .run(&state.tidal_client, move |c| {
+            let (slug, cursor) = (slug.clone(), cursor.clone());
+            async move { c.fetch_v2_home_feed(&slug, Some(&cursor)).await }.boxed()
+        })
+        .await?;
 
     sections.retain(|s| {
         !s.title.trim().is_empty()
@@ -418,9 +439,13 @@ pub async fn get_page_section(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let page = client.get_page(&api_path).await?;
-    drop(client);
+    let page = state
+        .browse
+        .run(&state.tidal_client, move |c| {
+            let path = api_path.clone();
+            async move { c.get_page(&path).await }.boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state
@@ -437,6 +462,7 @@ pub async fn get_mix_items(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,
     mix_id: String,
+    parallel: Option<bool>,
 ) -> Result<MixPageResult, SoneError> {
     log::debug!("[get_mix_items]: mix_id={}", mix_id);
 
@@ -485,9 +511,18 @@ pub async fn get_mix_items(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let result = client.get_mix_items(&mix_id).await?;
-    drop(client);
+    let result = if parallel == Some(true) {
+        state
+            .browse
+            .run(&state.tidal_client, move |c| {
+                let id = mix_id.clone();
+                async move { c.get_mix_items(&id).await }.boxed()
+            })
+            .await?
+    } else {
+        let mut client = state.tidal_client.lock().await;
+        client.get_mix_items(&mix_id).await?
+    };
 
     if let Ok(json) = serde_json::to_vec(&result) {
         state
@@ -788,9 +823,12 @@ pub async fn get_artist_page(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let page = client.get_artist_page(artist_id).await?;
-    drop(client);
+    let page = state
+        .browse
+        .run(&state.tidal_client, move |c| {
+            c.get_artist_page(artist_id).boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state

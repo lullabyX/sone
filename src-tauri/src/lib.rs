@@ -1,4 +1,5 @@
 mod audio;
+mod browse;
 pub mod cache;
 mod commands;
 mod crypto;
@@ -241,6 +242,7 @@ pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
     pub tidal_client: Mutex<TidalClient>,
+    pub browse: browse::BrowseLane,
     /// The one reqwest client every consumer shares. Blocked plans hold an
     /// `Err`, so no caller can fall back to an unproxied client.
     pub proxied_http: crate::proxy_http::ProxiedHttp,
@@ -500,10 +502,19 @@ impl AppState {
             })
         });
 
+        let parallel_pages =
+            browse::parallel_pages_enabled(std::env::var("SONE_PARALLEL_PAGES").ok().as_deref());
+        log::info!(
+            "[browse] parallel pages: {}",
+            if parallel_pages { "on" } else { "off" }
+        );
+        let browse = browse::BrowseLane::new(&tidal_client, proxied_http.clone(), parallel_pages);
+
         Self {
             audio_player,
             pipeline_probe,
             tidal_client: Mutex::new(tidal_client),
+            browse,
             proxied_http,
             host_caps: std::sync::Mutex::new(host_caps),
             settings_path,

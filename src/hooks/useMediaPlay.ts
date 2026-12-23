@@ -1,6 +1,16 @@
 import { useCallback, useRef } from "react";
+import { useStore } from "jotai";
+import {
+  contextSourceAtom,
+  playbackSourceAtom,
+  queueEpochAtom,
+} from "../atoms/playback";
 import { usePlaybackActions } from "./usePlaybackActions";
-import { usePlaySource } from "./usePlaySource";
+import {
+  claimPlayRequest,
+  isLatestPlayRequest,
+  usePlaySource,
+} from "./usePlaySource";
 import { useToast } from "../contexts/ToastContext";
 import { playableFromMedia } from "../lib/trackSources";
 import type { MediaItemType, Track } from "../types";
@@ -11,6 +21,7 @@ export function useMediaPlay() {
   const { playSingle } = usePlaybackActions();
   const playSource = usePlaySource();
   const { showToast } = useToast();
+  const store = useStore();
   const lastInvokeRef = useRef(0);
 
   return useCallback(
@@ -35,15 +46,29 @@ export function useMediaPlay() {
         } as Track);
         return r.ok || r.reason !== "filtered";
       }
+      const request = claimPlayRequest();
+      const epoch = store.get(queueEpochAtom);
+      const source = store.get(playbackSourceAtom);
+      const context = store.get(contextSourceAtom) ?? source;
+      // Autoplay also moves the epoch, but keeps the source or returns to the
+      // one a queued song had interrupted.
+      const replaced = () => {
+        if (!isLatestPlayRequest(request)) return true;
+        if (store.get(queueEpochAtom) === epoch) return false;
+        const now = store.get(playbackSourceAtom);
+        return now !== source && now !== context;
+      };
       try {
         const playable = await playableFromMedia(item);
+        if (replaced()) return false;
         return playable ? await playSource(playable) : false;
       } catch (err) {
+        if (replaced()) return false;
         console.error("Failed to play media:", err);
         showToast("Failed to play", "error");
         return false;
       }
     },
-    [playSingle, playSource, showToast],
+    [store, playSingle, playSource, showToast],
   );
 }
