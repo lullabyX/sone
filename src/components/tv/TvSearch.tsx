@@ -251,7 +251,7 @@ export default function TvSearch() {
     nav.openMenu(
       confirmMenu({
         title: t("search.clearRecentTitle"),
-        confirmLabel: t("common:clearList"),
+        confirmLabel: t("search.clearRecentConfirm"),
         icon: Trash2,
         onConfirm: () => {
           refocusRecent.current = 0;
