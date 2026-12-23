@@ -23,7 +23,7 @@ impl Band {
     pub fn in_range(&self) -> bool {
         (5.0..=24_000.0).contains(&self.freq)
             && (-30.0..=30.0).contains(&self.gain)
-            && (0.1..=20.0).contains(&self.q)
+            && (0.1..=50.0).contains(&self.q)
     }
 }
 
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn narrow_boosts_are_not_missed() {
         for rate in [44_100.0, 192_000.0] {
-            for q in [10.0, 20.0] {
+            for q in [10.0, 20.0, 50.0] {
                 for freq in [
                     99.3, 100.0, 100.7, 101.1, 993.0, 1000.0, 1007.0, 1011.0, 8930.0, 9000.0,
                     9070.0, 9110.0,
@@ -354,7 +354,7 @@ mod tests {
     fn band_limits() {
         for ok in [
             peak(5.0, -30.0, 0.1),
-            peak(24_000.0, 30.0, 20.0),
+            peak(24_000.0, 30.0, 50.0),
             peak(1000.0, 0.0, 1.0),
         ] {
             assert!(ok.in_range(), "{ok:?}");
@@ -365,7 +365,7 @@ mod tests {
             peak(1000.0, 30.1, 1.0),
             peak(1000.0, -30.1, 1.0),
             peak(1000.0, 0.0, 0.09),
-            peak(1000.0, 0.0, 20.1),
+            peak(1000.0, 0.0, 50.1),
             peak(f64::NAN, 0.0, 1.0),
             peak(1000.0, f64::NAN, 1.0),
             peak(1000.0, 0.0, f64::INFINITY),
@@ -380,7 +380,7 @@ mod tests {
             Just(Shape::LowShelf),
             Just(Shape::HighShelf)
         ];
-        (shape, 5.0..=24_000.0, -30.0..=30.0, 0.1..=20.0)
+        (shape, 5.0..=24_000.0, -30.0..=30.0, 0.1..=50.0)
             .prop_map(|(shape, freq, gain, q)| band(shape, freq, gain, q))
     }
 
