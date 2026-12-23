@@ -88,6 +88,10 @@ const DEVELOPER_ERRORS = [
   "failed to load image for cropping|canvas\\.toBlob failed|failed to read blob",
 ].join("|");
 
+// Saved with the queue, like the play source's name.
+const STORED_SUBTITLE =
+  "Property[key.name='meta'] Property[key.name='subtitle']";
+
 const NOT_SHOWN = [
   `${TRANSLATE_CALL} > :first-child`,
   `${TRANSLATE_CALL} > :first-child *`,
@@ -100,6 +104,7 @@ const NOT_SHOWN = [
   "Property > .key",
   "Property[key.name='name'][value.value='Custom'] > *", // stored theme name
   "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
+  `${STORED_SUBTITLE} > *`,
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
@@ -119,7 +124,7 @@ const HARDCODED_TEXT = [
     `JSXAttribute[name.name=${ATTRIBUTE_NAME}] > JSXExpressionContainer`,
   ),
   ...shownIn(
-    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *)`,
+    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *):not(${STORED_SUBTITLE})`,
     ":not(.key)",
   ),
   ...shownIn(`VariableDeclarator[id.name=${FIELD_NAME}]`),

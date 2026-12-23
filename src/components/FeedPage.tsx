@@ -43,13 +43,9 @@ function feedSubtitle(entry: FeedItem): string {
       : "";
     const rawType = typeof entry.item?.type === "string" ? entry.item.type : "";
     if (rawType && artists) {
-      const key = FEED_TITLE_KEYS[rawType];
-      return key
-        ? i18n.t(key, { artists })
-        : i18n.t("browse:feed.otherBy", {
-            type: rawType.charAt(0) + rawType.slice(1).toLowerCase(),
-            artists,
-          });
+      return i18n.t(FEED_TITLE_KEYS[rawType] ?? "browse:feed.otherBy", {
+        artists,
+      });
     }
     if (artists) return artists;
   }

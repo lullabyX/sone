@@ -374,7 +374,7 @@ export default function UserMenu() {
             className={menuItemClass}
           >
             <Info size={16} />
-            {t("common:about")}
+            {t("common:aboutApp")}
           </button>
 
           {/* ── Logout ── */}

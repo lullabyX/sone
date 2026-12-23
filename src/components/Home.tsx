@@ -317,7 +317,7 @@ export default function Home() {
                   onClick={handleRetry}
                   className="mt-4 px-4 py-2 text-[12px] font-bold border border-th-border-subtle rounded-full text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
                 >
-                  {t("common:retry")}
+                  {t("home.retry")}
                 </button>
               </>
             ) : (

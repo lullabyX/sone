@@ -450,7 +450,7 @@ export default function SearchBar() {
                             </div>
                             <p className="text-[11px] text-th-text-faint truncate">
                               {t("common:media.album")} &middot;{" "}
-                              {hit.artistName || t("common:unknown")}
+                              {hit.artistName || t("common:unknownArtistShort")}
                             </p>
                           </div>
                           <button

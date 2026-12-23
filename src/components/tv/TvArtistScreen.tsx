@@ -168,7 +168,7 @@ export default function TvArtistScreen({
           return (
             <section key={key} className="mb-[1.5rem]">
               <h2 className="text-[1.05rem] font-bold text-th-text-primary px-[3rem] mb-[0.4rem]">
-                {section.title || t("popularTracks")}
+                {section.isPopularTracks ? t("popularTracks") : section.title}
               </h2>
               <div className="px-[2rem]">
                 {tracks.slice(0, TRACK_ROWS_SHOWN).map((track, j) => (

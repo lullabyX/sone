@@ -26,7 +26,6 @@ import {
   optimisticFollowedArtistsAtom,
 } from "../atoms/favorites";
 import { authTokensAtom } from "../atoms/auth";
-import i18n from "../i18n";
 import { getTrackArtistDisplay, UNKNOWN_ARTIST } from "../utils/itemHelpers";
 import { usePlaybackActions } from "./usePlaybackActions";
 import { usePlaySource } from "./usePlaySource";
@@ -75,7 +74,7 @@ async function playableForSource(
     } catch {
       // metadata fetch failed — fall back to tracks-only
       return {
-        meta: { type: "playlist", id, name: i18n.t("common:media.playlist") },
+        meta: { type: "playlist", id, name: "Playlist" },
         loaded: [],
         fetchPage,
       };
@@ -102,7 +101,7 @@ async function playableForSource(
           id: Number(id),
           name: detail.name,
           image: detail.picture ?? undefined,
-          subtitle: i18n.t("browse:topTracks"),
+          subtitle: "Top tracks",
         },
         loaded: [],
         fetchPage,
@@ -114,7 +113,7 @@ async function playableForSource(
         meta: {
           type: "artist",
           id: Number(id),
-          name: i18n.t("common:media.artist"),
+          name: "Artist",
         },
         loaded: [],
         fetchPage,
@@ -127,7 +126,7 @@ async function playableForSource(
       meta: {
         type: "mix",
         id,
-        name: result.title ?? i18n.t("common:media.mix"),
+        name: result.title ?? "Mix",
         image: result.image ?? undefined,
         mixType: result.mixType ?? undefined,
       },
