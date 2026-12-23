@@ -39,6 +39,7 @@ import {
 } from "../atoms/favorites";
 import { saveForLaterKeysAtom } from "../atoms/saveForLater";
 import { saveForLaterKey } from "../lib/saveForLater";
+import { loadedSet } from "../lib/loadedSet";
 import { currentViewAtom } from "../atoms/navigation";
 import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
@@ -201,12 +202,6 @@ export function AppInitializer() {
   const setUserName = useSetAtom(userNameAtom);
   const setCurrentUserAvatar = useSetAtom(currentUserAvatarAtom);
   const setUserPlaylists = useSetAtom(userPlaylistsAtom);
-  const setFavoriteTrackIds = useSetAtom(favoriteTrackIdsAtom);
-  const setFavoriteVideoIds = useSetAtom(favoriteVideoIdsAtom);
-  const setFavoriteAlbumIds = useSetAtom(favoriteAlbumIdsAtom);
-  const setFavoritePlaylistUuids = useSetAtom(favoritePlaylistUuidsAtom);
-  const setFollowedArtistIds = useSetAtom(followedArtistIdsAtom);
-  const setFavoriteMixIds = useSetAtom(favoriteMixIdsAtom);
   const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
 
   // ---- Playback atom setters (for restore from localStorage) ----
@@ -484,29 +479,39 @@ export function AppInitializer() {
 
     // Favorite IDs — unified endpoint (tracks/albums/artists/playlists in one call)
     // Runs immediately on auth (both saved-token restore AND fresh login).
+    const tracks = loadedSet(store, favoriteTrackIdsAtom);
+    const albums = loadedSet(store, favoriteAlbumIdsAtom);
+    const artists = loadedSet(store, followedArtistIdsAtom);
+    const playlists = loadedSet(store, favoritePlaylistUuidsAtom);
+    const mixes = loadedSet(store, favoriteMixIdsAtom);
+    const videos = loadedSet(store, favoriteVideoIdsAtom);
+    let signedIn = true;
+
     getAllFavoriteIds(userId)
       .then((ids) => {
-        setFavoriteTrackIds(new Set(ids.tracks));
-        setFavoriteAlbumIds(new Set(ids.albums));
-        setFollowedArtistIds(new Set(ids.artists));
-        setFavoritePlaylistUuids(new Set(ids.playlists));
+        tracks.arrive(ids.tracks);
+        albums.arrive(ids.albums);
+        artists.arrive(ids.artists);
+        playlists.arrive(ids.playlists);
       })
       .catch((error) => console.error("Failed to load favorite IDs:", error));
 
     // Mix IDs still separate (v2 endpoint, not in unified response)
     invoke<string[]>("get_favorite_mix_ids")
-      .then((ids) => setFavoriteMixIds(new Set(ids)))
+      .then((ids) => mixes.arrive(ids))
       .catch((error) =>
         console.error("Failed to load favorite mix IDs:", error),
       );
 
     getSaveForLaterIds()
-      .then((refs) => setSaveForLaterKeys(new Set(refs.map(saveForLaterKey))))
+      .then((refs) => {
+        if (signedIn) setSaveForLaterKeys(new Set(refs.map(saveForLaterKey)));
+      })
       .catch((e) => console.error("Failed to load Save for Later IDs:", e));
 
     // Video IDs separate (not in unified favorite-ids response)
     invoke<number[]>("get_favorite_video_ids", { userId })
-      .then((ids) => setFavoriteVideoIds(new Set(ids)))
+      .then((ids) => videos.arrive(ids))
       .catch((error) =>
         console.error("Failed to load favorite video IDs:", error),
       );
@@ -529,7 +534,12 @@ export function AppInitializer() {
       });
     }, 2000);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      signedIn = false;
+      for (const s of [tracks, albums, artists, playlists, mixes, videos])
+        s.cancel();
+    };
   }, [isAuthenticated]);
 
   // ================================================================

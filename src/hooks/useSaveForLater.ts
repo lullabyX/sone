@@ -24,13 +24,17 @@ export function useSaveForLater() {
     async (ref: SaveForLaterRef, present: boolean) => {
       const key = saveForLaterKey(ref);
       let changed = false;
+      let loading = false;
       setKeys((prev) => {
+        loading = prev === null;
         const next = withKey(prev, key, present);
         changed = next !== prev;
         return next;
       });
       try {
         await (present ? addToSaveForLater(ref) : removeFromSaveForLater(ref));
+        // The saved items have usually arrived by now, without this change.
+        if (loading) setKeys((prev) => withKey(prev, key, present));
       } catch (err) {
         if (changed) setKeys((prev) => withKey(prev, key, !present));
         throw err;
