@@ -186,11 +186,11 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     if (!canRemove || !playlistId) return;
     const tracks = selectedTracks().filter((t) => t.itemUuid);
     if (tracks.length === 0) return;
+    clear();
     // A pending move goes out before the removal, in the order made.
     if (reorder) await reorder.flush();
     const n = tracks.length;
     onRemoved?.(tracks);
-    clear();
 
     const undo = (removed: RemovedEntry[]) => ({
       label: i18n.t("menus:selection.undo"),
