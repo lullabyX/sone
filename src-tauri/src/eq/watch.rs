@@ -768,6 +768,39 @@ mod tests {
     }
 
     #[test]
+    fn the_state_alone_starts_nothing() {
+        let rig = Rig::new(&[]);
+        let _events = rig.feed();
+        let state = |watch| rig.hub.state_with(watch, rig.fake.clone());
+        // Someone who never opens the equalizer, but plays music.
+        for playing in [Playing::Normal, Playing::Nothing] {
+            assert_eq!(state(false).current.key, "");
+            rig.hub.set_playing(playing);
+        }
+        rig.settle();
+        assert_eq!(rig.server().subscriptions.len(), 0);
+        assert_eq!(rig.server().reads.len(), 0);
+
+        state(true);
+        state(true);
+        rig.settle();
+        assert_eq!(rig.server().subscriptions.len(), 1);
+        assert_eq!(state(false).current.key, "sink:one");
+
+        // It goes on, but isn't asked to look again.
+        let before = rig.server().reads.len();
+        rig.server().default = "two";
+        state(false);
+        rig.settle();
+        assert_eq!(rig.server().reads.len(), before);
+        assert_eq!(rig.server().stops, 0);
+        state(true);
+        rig.settle();
+        assert_eq!(state(false).current.key, "sink:two");
+        assert_eq!(rig.server().subscriptions.len(), 1);
+    }
+
+    #[test]
     fn after_stopping_nothing_starts() {
         let rig = Rig::new(&[]);
         let _events = rig.feed();
