@@ -17,10 +17,11 @@ import {
   type MoveStep,
 } from "../lib/playlistMoves";
 import { playlistRevision } from "../lib/playlistEdits";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 import { useToast } from "../contexts/ToastContext";
 import { TRACK_SORT_OPTIONS } from "../components/tv/tvSort";
 import { usePlaylists } from "./usePlaylists";
-import { songs } from "./useSelectionActions";
 
 export interface PlaylistReorder {
   /** Own playlist, custom order, not filtering. */
@@ -128,7 +129,7 @@ function createReorder() {
 
   const fail = (pid: string, n: number) => {
     const a = latest();
-    a.showToast(`Couldn't move ${songs(n)}`, "error");
+    a.showToast(i18n.t("menus:reorder.moveFailed", { count: n }), "error");
     if (a.playlistId === pid) a.reload();
   };
 
@@ -154,14 +155,19 @@ function createReorder() {
         () => {
           if (!undoSteps) return;
           let undone = false;
-          latest().showToast(`Moved ${songs(n)}`, "info", UNDO_TOAST_MS, {
-            label: "Undo",
-            onClick: () => {
-              if (undone) return;
-              undone = true;
-              void run(() => undo(pid, n, tracks, undoSteps));
+          latest().showToast(
+            i18n.t("menus:reorder.moved", { count: n }),
+            "info",
+            UNDO_TOAST_MS,
+            {
+              label: i18n.t("menus:selection.undo"),
+              onClick: () => {
+                if (undone) return;
+                undone = true;
+                void run(() => undo(pid, n, tracks, undoSteps));
+              },
             },
-          });
+          );
         },
         () => fail(pid, n),
       );
@@ -254,7 +260,10 @@ function createReorder() {
         try {
           await latest().loadAll();
         } catch {
-          latest().showToast(`Couldn't move ${songs(p.moved.size)}`, "error");
+          latest().showToast(
+            i18n.t("menus:reorder.moveFailed", { count: p.moved.size }),
+            "error",
+          );
           return;
         }
         // Nudges made while the rest loaded go out first.
@@ -331,6 +340,7 @@ function createReorder() {
 export function usePlaylistReorder(
   args: UsePlaylistReorderArgs,
 ): PlaylistReorder | undefined {
+  const { t } = useTranslation(["common", "tv", "menus"]);
   const { showToast } = useToast();
   const { movePlaylistEntries } = usePlaylists();
   const [c] = useState(createReorder);
@@ -341,6 +351,10 @@ export function usePlaylistReorder(
 
   const { isUserPlaylist, sortColumn } = args;
   const enabled = isEnabled(args);
+  const sortLabelKey =
+    sortColumn === null
+      ? null
+      : TRACK_SORT_OPTIONS.find((o) => o.value === sortColumn)?.labelKey;
   return useMemo(() => {
     if (!isUserPlaylist) return undefined;
     return {
@@ -350,12 +364,8 @@ export function usePlaylistReorder(
       nudge: c.nudge,
       flush: c.flush,
       enabled,
-      blockedReason: enabled ? null : "Only in custom order",
-      sortLabel:
-        sortColumn === null
-          ? null
-          : (TRACK_SORT_OPTIONS.find((o) => o.value === sortColumn)?.label ??
-            null),
+      blockedReason: enabled ? null : t("menus:reorder.onlyCustomOrder"),
+      sortLabel: sortLabelKey ? t(sortLabelKey) : null,
     };
-  }, [c, isUserPlaylist, enabled, sortColumn]);
+  }, [c, isUserPlaylist, enabled, sortLabelKey, t]);
 }

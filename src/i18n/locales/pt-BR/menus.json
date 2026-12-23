@@ -222,6 +222,26 @@
     "undoFailed": "Não foi possível devolver as músicas a “{{playlist}}”",
     "undoFailedUnnamed": "Não foi possível devolver as músicas à playlist"
   },
+  "reorder": {
+    "move": "Mover",
+    "moveToTop": "Mover para o início",
+    "moveToBottom": "Mover para o final",
+    "nudgeHint": "Alt+↑ / Alt+↓ move uma posição",
+    "onlyCustomOrder": "Só na ordem personalizada",
+    "customOrder": "Ordem personalizada · arraste para reorganizar",
+    "sortedBy": "Ordem: {{sort}}",
+    "backToCustom": "Voltar à ordem personalizada",
+    "sortedSwitch": "Ordem: {{sort}} — volte à ordem personalizada para reorganizar",
+    "dragCount_one": "<n>{{count, number}}</n> música",
+    "dragCount_many": "<n>{{count, number}}</n> de músicas",
+    "dragCount_other": "<n>{{count, number}}</n> músicas",
+    "moved_one": "{{count}} música movida",
+    "moved_many": "{{count}} de músicas movidas",
+    "moved_other": "{{count}} músicas movidas",
+    "moveFailed_one": "Não foi possível mover {{count}} música",
+    "moveFailed_many": "Não foi possível mover {{count}} de músicas",
+    "moveFailed_other": "Não foi possível mover {{count}} músicas"
+  },
   "playback": {
     "playFailed": "Não foi possível tocar",
     "nothingPlayable": "Nenhuma música disponível para tocar",

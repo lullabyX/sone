@@ -1413,11 +1413,11 @@ function TrackListPage({
           {carry.carried ? (
             <div className="flex h-[2.5rem] items-center gap-[1.2rem] bg-th-base px-[1rem] text-[0.75rem] text-th-text-secondary">
               <span className="text-[0.85rem] font-bold text-th-accent">
-                Moving {songs(carry.carried.size)}
+                {t("carry.moving", { count: carry.carried.size })}
               </span>
-              <KeyHint k="↑↓" label="move" />
-              <KeyHint k="A" label="drop here" />
-              <KeyHint k="B" label="cancel" />
+              <KeyHint k="↑↓" label={t("carry.moveKey")} />
+              <KeyHint k="A" label={t("carry.dropKey")} />
+              <KeyHint k="B" label={t("carry.cancelKey")} />
             </div>
           ) : (
             selecting && (

@@ -222,6 +222,26 @@
     "undoFailed": "Impossibile rimettere i brani in “{{playlist}}”",
     "undoFailedUnnamed": "Impossibile rimettere i brani nella playlist"
   },
+  "reorder": {
+    "move": "Sposta",
+    "moveToTop": "Sposta in cima",
+    "moveToBottom": "Sposta in fondo",
+    "nudgeHint": "Alt+↑ / Alt+↓ sposta di una posizione",
+    "onlyCustomOrder": "Solo nell’ordine personalizzato",
+    "customOrder": "Ordine personalizzato · trascina per riordinare",
+    "sortedBy": "Ordine: {{sort}}",
+    "backToCustom": "Torna all’ordine personalizzato",
+    "sortedSwitch": "Ordine: {{sort}}. Torna all’ordine personalizzato per riordinare",
+    "dragCount_one": "<n>{{count, number}}</n> brano",
+    "dragCount_many": "<n>{{count, number}}</n> di brani",
+    "dragCount_other": "<n>{{count, number}}</n> brani",
+    "moved_one": "{{count}} brano spostato",
+    "moved_many": "{{count}} di brani spostati",
+    "moved_other": "{{count}} brani spostati",
+    "moveFailed_one": "Impossibile spostare {{count}} brano",
+    "moveFailed_many": "Impossibile spostare {{count}} di brani",
+    "moveFailed_other": "Impossibile spostare {{count}} brani"
+  },
   "playback": {
     "playFailed": "Riproduzione non riuscita",
     "nothingPlayable": "Nessun brano riproducibile",

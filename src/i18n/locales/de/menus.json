@@ -194,6 +194,23 @@
     "undoFailed": "Die Titel konnten nicht wieder zu „{{playlist}}“ hinzugefügt werden",
     "undoFailedUnnamed": "Die Titel konnten nicht wieder zur Playlist hinzugefügt werden"
   },
+  "reorder": {
+    "move": "Verschieben",
+    "moveToTop": "An den Anfang verschieben",
+    "moveToBottom": "Ans Ende verschieben",
+    "nudgeHint": "Alt+↑ / Alt+↓ verschiebt um eine Position",
+    "onlyCustomOrder": "Nur in eigener Reihenfolge",
+    "customOrder": "Eigene Reihenfolge · zum Umsortieren ziehen",
+    "sortedBy": "Sortierung: {{sort}}",
+    "backToCustom": "Zurück zur eigenen Reihenfolge",
+    "sortedSwitch": "Sortierung: {{sort}} – wechsle zur eigenen Reihenfolge, um umzusortieren",
+    "dragCount_one": "<n>{{count, number}}</n> Titel",
+    "dragCount_other": "<n>{{count, number}}</n> Titel",
+    "moved_one": "{{count}} Titel verschoben",
+    "moved_other": "{{count}} Titel verschoben",
+    "moveFailed_one": "{{count}} Titel konnte nicht verschoben werden",
+    "moveFailed_other": "{{count}} Titel konnten nicht verschoben werden"
+  },
   "playback": {
     "playFailed": "Wiedergabe fehlgeschlagen",
     "nothingPlayable": "Keine abspielbaren Titel",

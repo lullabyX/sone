@@ -194,6 +194,23 @@
     "undoFailed": "Couldn't put the songs back in {{playlist}}",
     "undoFailedUnnamed": "Couldn't put the songs back in the playlist"
   },
+  "reorder": {
+    "move": "Move",
+    "moveToTop": "Move to top",
+    "moveToBottom": "Move to bottom",
+    "nudgeHint": "Alt+↑ / Alt+↓ moves one step",
+    "onlyCustomOrder": "Only in custom order",
+    "customOrder": "Custom order · drag to rearrange",
+    "sortedBy": "Sorted by {{sort}}",
+    "backToCustom": "Back to custom order",
+    "sortedSwitch": "Sorted by {{sort}} — switch to custom order to rearrange",
+    "dragCount_one": "<n>{{count, number}}</n> song",
+    "dragCount_other": "<n>{{count, number}}</n> songs",
+    "moved_one": "Moved {{count}} song",
+    "moved_other": "Moved {{count}} songs",
+    "moveFailed_one": "Couldn't move {{count}} song",
+    "moveFailed_other": "Couldn't move {{count}} songs"
+  },
   "playback": {
     "playFailed": "Failed to play",
     "nothingPlayable": "No playable tracks",

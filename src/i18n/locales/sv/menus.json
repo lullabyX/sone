@@ -194,6 +194,23 @@
     "undoFailed": "Kunde inte lägga tillbaka låtarna i ”{{playlist}}”",
     "undoFailedUnnamed": "Kunde inte lägga tillbaka låtarna i spellistan"
   },
+  "reorder": {
+    "move": "Flytta",
+    "moveToTop": "Flytta till början",
+    "moveToBottom": "Flytta till slutet",
+    "nudgeHint": "Alt+↑ / Alt+↓ flyttar ett steg",
+    "onlyCustomOrder": "Bara i egen ordning",
+    "customOrder": "Egen ordning · dra för att ändra ordningen",
+    "sortedBy": "Sortering: {{sort}}",
+    "backToCustom": "Tillbaka till egen ordning",
+    "sortedSwitch": "Sortering: {{sort}} – byt till egen ordning för att ändra ordningen",
+    "dragCount_one": "<n>{{count, number}}</n> låt",
+    "dragCount_other": "<n>{{count, number}}</n> låtar",
+    "moved_one": "{{count}} låt har flyttats",
+    "moved_other": "{{count}} låtar har flyttats",
+    "moveFailed_one": "Kunde inte flytta {{count}} låt",
+    "moveFailed_other": "Kunde inte flytta {{count}} låtar"
+  },
   "playback": {
     "playFailed": "Uppspelningen misslyckades",
     "nothingPlayable": "Inga låtar går att spela",

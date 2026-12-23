@@ -100,6 +100,15 @@
     "actionsKey": "menu",
     "doneKey": "terminer"
   },
+  "carry": {
+    "moveToSpot": "Déplacer à un autre endroit…",
+    "moving_one": "Déplacement de {{count}} titre",
+    "moving_many": "Déplacement de {{count}} de titres",
+    "moving_other": "Déplacement de {{count}} titres",
+    "moveKey": "déplacer",
+    "dropKey": "déposer ici",
+    "cancelKey": "annuler"
+  },
   "link": {
     "title": "Lien",
     "scanToOpen": "Scannez avec votre téléphone pour ouvrir ce lien",

@@ -24,7 +24,7 @@ import {
 import { playlistBusy, playlistRevision } from "../../lib/playlistEdits";
 import { useToast } from "../../contexts/ToastContext";
 import { usePlaylists } from "../../hooks/usePlaylists";
-import { songs } from "../../hooks/useSelectionActions";
+import i18n from "../../i18n";
 import { mediaCommandForKey } from "./tvKeys";
 import type { TvMenuItem } from "./tvMenu";
 
@@ -79,7 +79,7 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
 
   const fail = (n: number) => {
     const a = live();
-    a.showToast(`Couldn't move ${songs(n)}`, "error");
+    a.showToast(i18n.t("menus:reorder.moveFailed", { count: n }), "error");
     a.reload();
   };
 
@@ -94,7 +94,7 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
         before: s.before,
       })),
     ).then(
-      () => live().showToast(`Moved ${songs(n)}`),
+      () => live().showToast(i18n.t("menus:reorder.moved", { count: n })),
       () => fail(n),
     );
   };
@@ -112,7 +112,11 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
     await live().loadAll();
     if (live().latest().hasMore) {
       if (shown) fail(n);
-      else live().showToast(`Couldn't move ${songs(n)}`, "error");
+      else
+        live().showToast(
+          i18n.t("menus:reorder.moveFailed", { count: n }),
+          "error",
+        );
       return false;
     }
     // Another edit made meanwhile: what was planned may no longer hold.
@@ -272,25 +276,27 @@ export function useTvCarry(args: TvCarryArgs) {
   const moveItem = (tracks: Track[]): TvMenuItem =>
     args.enabled
       ? {
-          label: "Move",
+          label: i18n.t("menus:reorder.move"),
           icon: ArrowUpDown,
           submenu: () => ({
-            title: "Move",
+            title: i18n.t("menus:reorder.move"),
             subtitle:
-              tracks.length === 1 ? tracks[0].title : songs(tracks.length),
+              tracks.length === 1
+                ? tracks[0].title
+                : i18n.t("menus:selection.menuTitle", { count: tracks.length }),
             items: [
               {
-                label: "Move to top",
+                label: i18n.t("menus:reorder.moveToTop"),
                 icon: ArrowUpToLine,
                 onSelect: () => c.moveTo(tracks, true),
               },
               {
-                label: "Move to a spot…",
+                label: i18n.t("tv:carry.moveToSpot"),
                 icon: MoveVertical,
                 onSelect: () => c.start(tracks),
               },
               {
-                label: "Move to bottom",
+                label: i18n.t("menus:reorder.moveToBottom"),
                 icon: ArrowDownToLine,
                 onSelect: () => c.moveTo(tracks, false),
               },
@@ -298,9 +304,9 @@ export function useTvCarry(args: TvCarryArgs) {
           }),
         }
       : {
-          label: "Move",
+          label: i18n.t("menus:reorder.move"),
           icon: ArrowUpDown,
-          detail: "Only in custom order",
+          detail: i18n.t("menus:reorder.onlyCustomOrder"),
           disabled: true,
         };
 

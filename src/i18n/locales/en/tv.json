@@ -96,6 +96,14 @@
     "actionsKey": "actions",
     "doneKey": "done"
   },
+  "carry": {
+    "moveToSpot": "Move to a spot…",
+    "moving_one": "Moving {{count}} song",
+    "moving_other": "Moving {{count}} songs",
+    "moveKey": "move",
+    "dropKey": "drop here",
+    "cancelKey": "cancel"
+  },
   "link": {
     "title": "Link",
     "scanToOpen": "Scan with your phone to open this link",

@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { useStore } from "jotai";
+import i18n from "../i18n";
 import { getTrackDisplayTitle, type Track } from "../types";
 import type { PlaylistReorder } from "./usePlaylistReorder";
 import type { TrackSelectionActions } from "../contexts/TrackSelectionContext";
@@ -28,7 +29,7 @@ export function pageZoom(): number {
 /** Pointer coordinates are visual pixels; fixed positions are layout pixels. */
 export function dragCardTransform(x: number, y: number): string {
   const zoom = pageZoom();
-  return `translate3d(${x / zoom + 14}px, ${y / zoom + 10}px, 0)`;
+  return `translate3d(${x / zoom + 14}px,${y / zoom + 10}px,0)`;
 }
 
 interface RowBox {
@@ -240,8 +241,8 @@ export function useRowDrag({
           phase = "inert";
           latest.current.showToast(
             r?.sortLabel
-              ? `Sorted by ${r.sortLabel} — switch to custom order to rearrange`
-              : (r?.blockedReason ?? "Only in custom order"),
+              ? i18n.t("menus:reorder.sortedSwitch", { sort: r.sortLabel })
+              : (r?.blockedReason ?? i18n.t("menus:reorder.onlyCustomOrder")),
             "info",
           );
           return;

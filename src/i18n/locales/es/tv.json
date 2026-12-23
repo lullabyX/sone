@@ -100,6 +100,15 @@
     "actionsKey": "acciones",
     "doneKey": "listo"
   },
+  "carry": {
+    "moveToSpot": "Mover a otro lugar…",
+    "moving_one": "Moviendo {{count}} canción",
+    "moving_many": "Moviendo {{count}} de canciones",
+    "moving_other": "Moviendo {{count}} canciones",
+    "moveKey": "mover",
+    "dropKey": "soltar aquí",
+    "cancelKey": "cancelar"
+  },
   "link": {
     "title": "Enlace",
     "scanToOpen": "Escanear con el celular para abrir este enlace",

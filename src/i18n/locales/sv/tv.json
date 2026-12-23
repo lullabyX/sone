@@ -96,6 +96,14 @@
     "actionsKey": "åtgärder",
     "doneKey": "klar"
   },
+  "carry": {
+    "moveToSpot": "Flytta till en annan plats…",
+    "moving_one": "Flyttar {{count}} låt",
+    "moving_other": "Flyttar {{count}} låtar",
+    "moveKey": "flytta",
+    "dropKey": "släpp här",
+    "cancelKey": "avbryt"
+  },
   "link": {
     "title": "Länk",
     "scanToOpen": "Skanna med telefonen för att öppna länken",

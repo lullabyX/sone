@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+
 /** Says whether an own playlist shows its custom order, beside the filter. */
 export default function PlaylistOrderChip({
   sortLabel,
@@ -6,19 +8,21 @@ export default function PlaylistOrderChip({
   sortLabel: string | null;
   onBackToCustom: () => void;
 }) {
+  const { t } = useTranslation("menus");
   return (
     <div className="shrink-0 text-[12px] text-th-text-muted whitespace-nowrap">
       {sortLabel === null ? (
-        "Custom order · drag to rearrange"
+        t("reorder.customOrder")
       ) : (
         <>
-          {`Sorted by ${sortLabel} · `}
+          {t("reorder.sortedBy", { sort: sortLabel })}
+          {" · "}
           <button
             type="button"
             className="text-th-text-secondary hover:text-th-text-primary hover:underline transition-colors"
             onClick={onBackToCustom}
           >
-            Back to custom order
+            {t("reorder.backToCustom")}
           </button>
         </>
       )}

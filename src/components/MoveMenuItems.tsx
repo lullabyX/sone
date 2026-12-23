@@ -1,4 +1,5 @@
 import { ArrowDownToLine, ArrowUpToLine } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { Track } from "../types";
 import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 
@@ -15,21 +16,24 @@ export default function MoveMenuItems({
   tracks: () => Track[];
   onClose: () => void;
 }) {
+  const { t } = useTranslation("menus");
   const items = [
     {
-      label: "Move to top",
+      id: "top",
+      label: t("reorder.moveToTop"),
       Icon: ArrowUpToLine,
       move: reorder.moveToTop,
     },
     {
-      label: "Move to bottom",
+      id: "bottom",
+      label: t("reorder.moveToBottom"),
       Icon: ArrowDownToLine,
       move: reorder.moveToBottom,
     },
   ];
-  return items.map(({ label, Icon, move }) => (
+  return items.map(({ id, label, Icon, move }) => (
     <button
-      key={label}
+      key={id}
       className={`${itemClass} ${reorder.enabled ? "hover:bg-th-hl-faint hover:text-th-text-primary" : "opacity-40 cursor-default"}`}
       disabled={!reorder.enabled}
       title={reorder.blockedReason ?? undefined}
