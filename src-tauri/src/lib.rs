@@ -586,10 +586,12 @@ impl AppState {
 
     /// Tell the equalizer about a change of the audio settings.
     pub fn sync_equalizer_modes(&self) {
+        // On its own line, so that the lock is free again before the equalizer is called.
+        let device = self.exclusive_device.lock().unwrap().clone();
         self.equalizer.set_modes(Modes {
             exclusive: self.exclusive_mode.load(Ordering::Relaxed),
             bit_perfect: self.bit_perfect.load(Ordering::Relaxed),
-            device: self.exclusive_device.lock().unwrap().clone(),
+            device,
         });
     }
 
