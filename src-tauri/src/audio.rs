@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use tauri::Emitter;
 
 mod dac;
+mod depth;
 mod handoff;
 
 use dac::Dac;
@@ -1387,6 +1388,7 @@ fn probe_supported_rates(pcm: &alsa::PCM) -> Vec<u32> {
 const FORMAT_UNSUPPORTED: &str = "format_unsupported";
 const RATE_UNSUPPORTED: &str = "rate_unsupported:";
 const BIT_DEPTH_UNSUPPORTED: &str = "bit_depth_unsupported";
+const BIT_DEPTH_32_UNSUPPORTED: &str = "bit_depth_32_unsupported";
 
 fn rate_unsupported(hz: u32) -> String {
     format!("{RATE_UNSUPPORTED}{}", f64::from(hz) / 1000.0)
@@ -1399,6 +1401,8 @@ pub(crate) fn worker_error(e: String) -> SoneError {
         SoneError::user("audio.formatUnsupported")
     } else if e == BIT_DEPTH_UNSUPPORTED {
         SoneError::user("audio.bitDepthUnsupported")
+    } else if e == BIT_DEPTH_32_UNSUPPORTED {
+        SoneError::user("audio.bitDepth32Unsupported")
     } else if let Some(khz) = e.strip_prefix(RATE_UNSUPPORTED) {
         SoneError::user_with("audio.rateUnsupported", khz)
     } else {
@@ -1409,7 +1413,7 @@ pub(crate) fn worker_error(e: String) -> SoneError {
 /// A pipeline error as the frontend gets it: our own as a code to translate,
 /// GStreamer's as plain text.
 fn pipeline_error_message(message: &str) -> serde_json::Value {
-    if message == BIT_DEPTH_UNSUPPORTED {
+    if message == BIT_DEPTH_UNSUPPORTED || message == BIT_DEPTH_32_UNSUPPORTED {
         serde_json::json!(worker_error(message.to_string()))
     } else {
         serde_json::json!(message)
@@ -5088,6 +5092,9 @@ fn build_appsink_pipeline(
             }
             gst::PadProbeReturn::Ok
         });
+        if bit_perfect {
+            depth::refuse_real_32_bit(&sink_pad, supported_gst_formats.iter().map(|s| s.to_string()).collect());
+        }
     }
 
     // Connect uridecodebin's dynamic pad to audioconvert
@@ -6571,6 +6578,19 @@ mod proxy_source_tests {
                     "dash={dash}"
                 );
                 assert!(played.formats.is_empty(), "dash={dash}: {:?}", played.formats);
+                assert!(played.audio.is_empty(), "dash={dash}");
+            }
+        }
+
+        #[test]
+        fn real_32_bit_audio_is_refused_on_a_24_bit_dac_through_either_wiring() {
+            for dash in [false, true] {
+                let played = play(32, &["S24_32LE", "S16LE"], dash, true);
+                assert_eq!(
+                    played.error.as_deref(),
+                    Some("bit_depth_32_unsupported"),
+                    "dash={dash}"
+                );
                 assert!(played.audio.is_empty(), "dash={dash}");
             }
         }
