@@ -150,7 +150,7 @@ describe("a page already on the stack", () => {
     expect(tvPush(s, album(3, 9), false)).toEqual([...s, album(3, 9)]);
     const search = {
       id: 3,
-      view: { type: "searchResults", query: "x", what: "tracks", title: "T" },
+      view: { type: "searchResults", query: "x", what: "tracks" },
     } as TvStackEntry;
     expect(tvPush([...s, search], { ...search, id: 4 }, false)).toHaveLength(4);
   });

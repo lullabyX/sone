@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Power, Settings, X } from "lucide-react";
 import {
   openNetworkSettings,
@@ -34,6 +35,7 @@ export default function TvProxyNotice({
   /** Puts focus back on the screen when the notice goes away with it. */
   onGone?: () => void;
 }) {
+  const { t } = useTranslation(["tv", "common", "browse"]);
   const { notice, busy, actionError, turnOff, dismiss } = useProxyNotice();
   const rootRef = useRef<HTMLDivElement>(null);
   // The notice's button that last had focus, until focus moves elsewhere.
@@ -93,14 +95,16 @@ export default function TvProxyNotice({
         {offerSettings && (
           <TvButton
             icon={<Settings className="w-[1rem] h-[1rem]" />}
-            label="Network settings"
+            label={t("proxy.openSettings")}
             onClick={openNetworkSettings}
           />
         )}
         <TvButton
           primary={!offerSettings}
           icon={<Power className="w-[1rem] h-[1rem]" />}
-          label={busy ? "Turning off…" : "Turn off proxy"}
+          label={
+            busy ? t("browse:proxy.turningOff") : t("browse:proxy.turnOff")
+          }
           onClick={() => {
             if (!busy) void turnOff();
           }}
@@ -108,7 +112,7 @@ export default function TvProxyNotice({
         {offerSettings && (
           <TvButton
             icon={<X className="w-[1.1rem] h-[1.1rem]" />}
-            title="Dismiss"
+            title={t("common:dismiss")}
             onClick={dismiss}
           />
         )}

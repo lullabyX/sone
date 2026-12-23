@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAtom } from "jotai";
+import { Trans, useTranslation } from "react-i18next";
 import {
   ArrowDownLeft,
   ArrowDownRight,
@@ -13,6 +14,7 @@ import {
   tvOverscanAtom,
   type TvOverscan,
 } from "../../atoms/tv";
+import i18n from "../../i18n";
 import { focusElement } from "../../lib/spatialNav";
 
 const BACK = new Set(["Escape", "Backspace", "BrowserBack", "GoBack"]);
@@ -23,8 +25,14 @@ const clamp = (v: number) =>
     Math.max(0, Math.round(v / TV_OVERSCAN_STEP) * TV_OVERSCAN_STEP),
   );
 
+const isOff = ({ x, y }: TvOverscan) => x === 0 && y === 0;
+
 export const formatTvOverscan = ({ x, y }: TvOverscan) =>
-  x === 0 && y === 0 ? "Off" : x === y ? `${x} %` : `${x} % × ${y} %`;
+  isOff({ x, y })
+    ? i18n.t("tv:screenMargin.off")
+    : x === y
+      ? `${x} %`
+      : `${x} % × ${y} %`;
 
 const CORNERS = [
   { Icon: ArrowUpLeft, at: "top-0 left-0" },
@@ -44,6 +52,7 @@ export default function TvMarginCalibration({
 }: {
   onClose: () => void;
 }) {
+  const { t } = useTranslation("tv");
   const [overscan, setOverscan] = useAtom(tvOverscanAtom);
   const [initial] = useState(overscan);
   const ref = useRef<HTMLDivElement>(null);
@@ -94,7 +103,7 @@ export default function TvMarginCalibration({
     <div
       data-tv-modal
       role="dialog"
-      aria-label="Screen margin"
+      aria-label={t("screenMargin.title")}
       className="fixed inset-0 z-[10000] bg-black/70"
     >
       <div
@@ -102,7 +111,11 @@ export default function TvMarginCalibration({
         tabIndex={0}
         data-tv-focusable
         onKeyDown={onKeyDown}
-        aria-label={`Screen margin: ${formatTvOverscan(overscan)}`}
+        aria-label={
+          isOff(overscan)
+            ? t("screenMargin.currentOff")
+            : t("screenMargin.current", { margin: formatTvOverscan(overscan) })
+        }
         className="absolute border-[0.15rem] border-dashed border-th-accent/60 outline-none"
         style={{ inset: `${overscan.y}vh ${overscan.x}vw` }}
       >
@@ -117,19 +130,23 @@ export default function TvMarginCalibration({
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="max-w-[34rem] rounded-[1rem] bg-th-elevated px-[2rem] py-[1.6rem] text-center shadow-2xl">
             <h2 className="text-[1.3rem] font-bold text-th-text-primary">
-              Screen margin
+              {t("screenMargin.title")}
             </h2>
             <p className="mt-[0.6rem] text-[0.9rem] text-th-text-secondary">
-              Move the arrows until their tips touch the edges of your screen.
+              {t("screenMargin.instructions")}
             </p>
             <p className="mt-[1rem] text-[0.9rem] font-semibold tabular-nums text-th-text-primary">
-              Sides {overscan.x} % · Top and bottom {overscan.y} %
+              {t("screenMargin.sides", { x: overscan.x, y: overscan.y })}
             </p>
             <p className="mt-[1rem] text-[0.8rem] text-th-text-muted">
-              ← → narrower / wider · ↑ ↓ taller / shorter
+              {t("screenMargin.arrowKeys")}
             </p>
             <p className="mt-[0.3rem] text-[0.8rem] text-th-text-muted">
-              OK to save · Back to cancel
+              <Trans
+                t={t}
+                i18nKey="screenMargin.saveOrCancel"
+                components={{ key: <></> }}
+              />
             </p>
           </div>
         </div>

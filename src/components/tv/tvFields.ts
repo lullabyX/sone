@@ -1,3 +1,5 @@
+import i18n from "../../i18n";
+
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
 /** Sets the value through the native setter, so React's `onChange` sees it. */
@@ -32,5 +34,5 @@ export function fieldLabel(el: TextField): string {
     const t = text(sib);
     if (HAS_WORD.test(t)) return t;
   }
-  return el.placeholder.trim() || "Edit";
+  return el.placeholder.trim() || i18n.t("tv:prompt.edit");
 }

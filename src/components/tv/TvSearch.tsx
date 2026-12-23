@@ -1,8 +1,10 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useAtom, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { History, Search, Trash2, X } from "lucide-react";
 import { searchTidal } from "../../api/tidal";
 import { tvSearchQueryAtom } from "../../atoms/tv";
+import i18n from "../../i18n";
 import {
   addToSearchHistory,
   clearSearchHistory,
@@ -15,6 +17,7 @@ import { TvScreenContext, useTvInitialFocus, useTvNav } from "./TvNavContext";
 import TvKeyboard from "./TvKeyboard";
 import { TvButton, TvError, TvRow, TvSpinner } from "./TvParts";
 import {
+  SEARCH_KIND_KEYS,
   SEARCH_LIMIT,
   type SearchKind,
   searchEntries,
@@ -29,12 +32,12 @@ import { videoHasKeys } from "./useTvKeyRouter";
 const DEBOUNCE_MS = 450;
 /** Cards per row; the rest of a kind is behind "View all". */
 const ROW_SIZE = 12;
-const KINDS: { what: SearchKind; title: string }[] = [
-  { what: "tracks", title: "Tracks" },
-  { what: "artists", title: "Artists" },
-  { what: "albums", title: "Albums" },
-  { what: "playlists", title: "Playlists" },
-  { what: "videos", title: "Videos" },
+const KINDS: SearchKind[] = [
+  "tracks",
+  "artists",
+  "albums",
+  "playlists",
+  "videos",
 ];
 
 interface Outcome {
@@ -44,6 +47,7 @@ interface Outcome {
 }
 
 export default function TvSearch() {
+  const { t } = useTranslation(["tv", "common"]);
   const { active } = useContext(TvScreenContext);
   const store = useStore();
   const nav = useTvNav();
@@ -119,7 +123,7 @@ export default function TvSearch() {
           settle({
             q: asked,
             results: null,
-            error: tvErrorText(e, "Search failed"),
+            error: tvErrorText(e, i18n.t("common:searchFailed")),
           }),
       );
     };
@@ -166,20 +170,27 @@ export default function TvSearch() {
   // The query that found the results on screen, which newer typing may not
   // have replaced yet.
   const foundBy = shown?.q ?? q;
+  const storedName = `Search: ${foundBy}`;
   // Top hits play on their own (no `tracks`); a track or video plays with
   // every result of its kind queued, as on the desktop.
   const sections: {
+    id: string;
     title: string;
     entries: TvEntry[];
     tracks?: Track[];
     viewAll?: TvView;
   }[] = results
     ? [
-        { title: "Top hits", entries: topHitEntries(results.topHits ?? []) },
-        ...KINDS.map(({ what, title }) => {
+        {
+          id: "topHits",
+          title: t("search.topHits"),
+          entries: topHitEntries(results.topHits ?? []),
+        },
+        ...KINDS.map((what) => {
           const { entries, tracks } = searchEntries(results, what);
           return {
-            title,
+            id: what,
+            title: t(SEARCH_KIND_KEYS[what]),
             entries: entries.slice(0, ROW_SIZE),
             tracks,
             viewAll:
@@ -188,7 +199,6 @@ export default function TvSearch() {
                     type: "searchResults" as const,
                     query: foundBy,
                     what,
-                    title,
                   }
                 : undefined,
           };
@@ -240,8 +250,8 @@ export default function TvSearch() {
   const clearRecent = () =>
     nav.openMenu(
       confirmMenu({
-        title: "Clear recent searches?",
-        confirmLabel: "Clear",
+        title: t("search.clearRecentTitle"),
+        confirmLabel: t("common:clearList"),
         icon: Trash2,
         onConfirm: () => {
           refocusRecent.current = 0;
@@ -267,7 +277,7 @@ export default function TvSearch() {
               e.preventDefault();
               submit();
             }}
-            placeholder="Search TIDAL"
+            placeholder={t("search.placeholder")}
             spellCheck={false}
             className="flex-1 min-w-0 bg-transparent outline-none text-[0.9rem] text-th-text-primary placeholder:text-th-text-faint"
           />
@@ -289,19 +299,19 @@ export default function TvSearch() {
           <TvError message={error} onRetry={retry} busy={retrying} />
         ) : empty ? (
           <p className="px-[3rem] pt-[1rem] text-[0.85rem] text-th-text-secondary">
-            Nothing found for “{q}”.
+            {t("search.noResults", { query: q })}
           </p>
         ) : results ? (
           sections.map((s) => (
             <TvRow
-              key={s.title}
+              key={s.id}
               title={s.title}
               entries={s.entries}
               showExplicit
               queueTracks={s.tracks}
               queueId={s.tracks && foundBy}
               queueType={s.tracks && "search"}
-              queueName={s.tracks && `Search: ${foundBy}`}
+              queueName={s.tracks && storedName}
               viewAll={s.viewAll}
               onActivate={() => record(foundBy)}
             />
@@ -309,7 +319,7 @@ export default function TvSearch() {
         ) : !q && history.length > 0 ? (
           <section className="px-[3rem]">
             <h2 className="text-[1.05rem] font-bold text-th-text-primary mb-[0.6rem]">
-              Recent searches
+              {t("common:recentSearches")}
             </h2>
             <div
               ref={recentRef}
@@ -326,7 +336,7 @@ export default function TvSearch() {
                     title: h,
                     items: [
                       {
-                        label: "Remove from recent searches",
+                        label: t("search.removeRecent"),
                         icon: X,
                         onSelect: () => removeRecent(h),
                       },
@@ -344,7 +354,7 @@ export default function TvSearch() {
               <div className="mt-[0.8rem]">
                 <TvButton
                   icon={<Trash2 className="w-[1rem] h-[1rem]" />}
-                  label="Clear recent searches"
+                  label={t("search.clearRecent")}
                   onClick={clearRecent}
                 />
               </div>
@@ -352,7 +362,7 @@ export default function TvSearch() {
           </section>
         ) : (
           <p className="px-[3rem] pt-[1rem] text-[0.85rem] text-th-text-muted">
-            Find artists, albums, tracks and playlists.
+            {t("search.hint")}
           </p>
         )}
       </div>

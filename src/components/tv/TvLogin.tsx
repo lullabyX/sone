@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
+import { Trans, useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowLeft, LogOut, RefreshCw, Smartphone, Tv } from "lucide-react";
 import {
@@ -11,6 +12,7 @@ import { authTokensAtom, isAuthenticatedAtom } from "../../atoms/auth";
 import { tvModeAtom, tvSignInReturnAtom } from "../../atoms/tv";
 import type { AuthTokens } from "../../types";
 import { useAuth } from "../../hooks/useAuth";
+import i18n from "../../i18n";
 import {
   formatSoneError,
   isNetworkError,
@@ -42,6 +44,17 @@ const phoneErrorText = (e: unknown) =>
 const withScheme = (uri: string) =>
   uri.startsWith("http") ? uri : `https://${uri}`;
 
+/** Where to enter the code, on a line of its own; a placeholder until known. */
+function SignInAddress({ uri }: { uri: string | null }) {
+  return (
+    <span className="block my-[0.3rem] text-[1.1rem] font-semibold text-th-accent break-all">
+      {uri?.replace(/^https?:\/\//, "") ?? (
+        <span className="inline-block h-[1em] w-[11em] align-middle rounded bg-th-surface-hover animate-pulse" />
+      )}
+    </span>
+  );
+}
+
 /**
  * Sign-in for TV mode, two ways:
  * - On this TV (the desktop's PKCE sign-in, in a maximized window scaled for
@@ -53,6 +66,7 @@ const withScheme = (uri: string) =>
  * (other methods) is one button away.
  */
 export default function TvLogin() {
+  const { t } = useTranslation(["tv", "auth", "common"]);
   const { startDeviceAuth, pollDeviceAuth, getUserPlaylists } = useAuth();
   const setTvMode = useSetAtom(tvModeAtom);
   const setSignInReturn = useSetAtom(tvSignInReturnAtom);
@@ -88,7 +102,7 @@ export default function TvLogin() {
       }
     }).then(keep);
     listen<unknown>("pkce-login-error", (event) => {
-      setTvError(safeErrorMessage(event.payload, "Signing in failed."));
+      setTvError(safeErrorMessage(event.payload, i18n.t("tv:login.failed")));
     }).then(keep);
     listen("pkce-login-cancelled", () => {
       setTvError(null);
@@ -145,7 +159,7 @@ export default function TvLogin() {
           if (Date.now() > deadline) {
             setState({
               step: "error",
-              message: "The code expired. Get a new one to try again.",
+              message: i18n.t("tv:login.codeExpired"),
             });
             return;
           }
@@ -222,7 +236,7 @@ export default function TvLogin() {
         <div className="flex-1 min-h-0 flex items-center justify-center px-[5rem]">
           <div className="max-w-[40rem]">
             <h1 className="text-[2.4rem] font-extrabold leading-tight">
-              Sign in to TIDAL
+              {t("auth:loginWindowTitle")}
             </h1>
             {pkce === null ? (
               <p className="mt-[1rem] text-[1rem] text-th-text-secondary">…</p>
@@ -233,12 +247,11 @@ export default function TvLogin() {
                     primary
                     autoFocus
                     icon={<Tv className="w-[1rem] h-[1rem]" />}
-                    label="Sign in on this TV"
+                    label={t("login.onTv")}
                     onClick={signInOnTv}
                   />
                   <p className="mt-[0.6rem] text-[0.85rem] text-th-text-secondary">
-                    Full quality, up to Hi-Res. Opens TIDAL&apos;s sign-in page;
-                    e-mail and password need a keyboard.
+                    {t("login.onTvHint")}
                   </p>
                   {tvError && (
                     <p className="mt-[0.6rem] text-[0.85rem] text-red-400">
@@ -249,19 +262,18 @@ export default function TvLogin() {
                 <div className="mt-[2rem]">
                   <TvButton
                     icon={<Smartphone className="w-[1rem] h-[1rem]" />}
-                    label="Sign in with your phone"
+                    label={t("login.withPhone")}
                     onClick={choosePhone}
                   />
                   <p className="mt-[0.6rem] text-[0.85rem] text-th-text-secondary">
-                    Scan a QR code, nothing to type. TIDAL limits this kind of
-                    sign-in to High quality (AAC, 320 kbps).
+                    {t("login.withPhoneHint")}
                   </p>
                 </div>
                 <div className="mt-[2rem]">
                   <TvButton
                     icon={<LogOut className="w-[1rem] h-[1rem]" />}
-                    label="Other sign-in options"
-                    title="Leave TV mode for the desktop sign-in"
+                    label={t("login.otherOptions")}
+                    title={t("login.otherOptionsHint")}
                     onClick={otherOptions}
                   />
                 </div>
@@ -287,25 +299,27 @@ export default function TvLogin() {
       <div className="flex-1 min-h-0 flex items-center justify-center gap-[5rem] px-[5rem]">
         <div className="max-w-[34rem]">
           <h1 className="text-[2.4rem] font-extrabold leading-tight">
-            Sign in to TIDAL
+            {t("auth:loginWindowTitle")}
           </h1>
           {(state.step === "code" || state.step === "starting") && (
             <>
               {state.step === "starting" && (
-                <span className="sr-only">Getting a sign-in code…</span>
+                <span className="sr-only">{t("login.gettingCode")}</span>
               )}
               <p className="mt-[1rem] text-[1rem] text-th-text-secondary">
-                Scan the code with your phone and sign in there. Or open
-              </p>
-              <p className="mt-[0.3rem] text-[1.1rem] font-semibold text-th-accent break-all">
-                {state.step === "code" ? (
-                  state.verificationUri.replace(/^https?:\/\//, "")
-                ) : (
-                  <span className="inline-block h-[1em] w-[11em] align-middle rounded bg-th-surface-hover animate-pulse" />
-                )}
-              </p>
-              <p className="mt-[0.3rem] text-[1rem] text-th-text-secondary">
-                and enter this code:
+                <Trans
+                  t={t}
+                  i18nKey="login.enterCode"
+                  components={{
+                    address: (
+                      <SignInAddress
+                        uri={
+                          state.step === "code" ? state.verificationUri : null
+                        }
+                      />
+                    ),
+                  }}
+                />
               </p>
               <p className="mt-[0.8rem] text-[2.6rem] font-extrabold tracking-[0.2em] tabular-nums">
                 {state.step === "code" ? (
@@ -315,14 +329,13 @@ export default function TvLogin() {
                 )}
               </p>
               <p className="mt-[0.8rem] text-[0.8rem] text-th-text-muted">
-                TIDAL limits this kind of sign-in to High quality (AAC, 320
-                kbps).
+                {t("login.qualityLimit")}
               </p>
             </>
           )}
           {state.step === "signing-in" && (
             <p className="mt-[1rem] text-[1rem] text-th-text-secondary">
-              Signed in — loading your library…
+              {t("login.signedIn")}
             </p>
           )}
           {state.step === "error" && (
@@ -332,8 +345,7 @@ export default function TvLogin() {
           )}
           {state.step === "no-credentials" && (
             <p className="mt-[1rem] text-[1rem] text-th-text-secondary">
-              This build has no built-in sign-in code. Sign in once in the
-              desktop layout; TV mode picks up from there.
+              {t("login.noCredentials")}
             </p>
           )}
           <div className="mt-[2rem] flex flex-wrap gap-[0.8rem]">
@@ -344,10 +356,10 @@ export default function TvLogin() {
                 icon={<RefreshCw className="w-[1rem] h-[1rem]" />}
                 label={
                   state.step !== "error"
-                    ? "New code"
+                    ? t("login.newCode")
                     : retrying
-                      ? "Trying again…"
-                      : "Try again"
+                      ? t("login.tryingAgain")
+                      : t("tryAgain")
                 }
                 onClick={retry}
               />
@@ -355,7 +367,7 @@ export default function TvLogin() {
             {pkce && (
               <TvButton
                 icon={<ArrowLeft className="w-[1rem] h-[1rem]" />}
-                label="Back"
+                label={t("common:back")}
                 autoFocus={!canRetry}
                 onClick={back}
               />
@@ -364,8 +376,8 @@ export default function TvLogin() {
               primary={state.step === "no-credentials"}
               autoFocus={!canRetry && !pkce}
               icon={<LogOut className="w-[1rem] h-[1rem]" />}
-              label="Other sign-in options"
-              title="Leave TV mode for the desktop sign-in"
+              label={t("login.otherOptions")}
+              title={t("login.otherOptionsHint")}
               onClick={otherOptions}
             />
           </div>
@@ -373,7 +385,7 @@ export default function TvLogin() {
         {state.step === "code" && (
           <TvQrCode
             value={state.qrUrl}
-            label="Phone sign-in code"
+            label={t("login.qrCode")}
             className="w-[16rem] h-[16rem]"
           />
         )}

@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { ParseKeys } from "i18next";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import {
   Bell,
   Compass,
@@ -85,14 +87,18 @@ type RootType =
   | "nowPlaying"
   | "settings";
 
-const RAIL: { type: RootType; label: string; icon: typeof Home }[] = [
-  { type: "home", label: "Home", icon: Home },
-  { type: "search", label: "Search", icon: Search },
-  { type: "explore", label: "Explore", icon: Compass },
-  { type: "feed", label: "Feed", icon: Bell },
-  { type: "collection", label: "My Collection", icon: Library },
-  { type: "nowPlaying", label: "Now Playing", icon: Disc3 },
-  { type: "settings", label: "Settings", icon: Settings },
+const RAIL: {
+  type: RootType;
+  labelKey: ParseKeys<["tv", "common"]>;
+  icon: typeof Home;
+}[] = [
+  { type: "home", labelKey: "common:home", icon: Home },
+  { type: "search", labelKey: "rail.search", icon: Search },
+  { type: "explore", labelKey: "common:explore", icon: Compass },
+  { type: "feed", labelKey: "common:feed", icon: Bell },
+  { type: "collection", labelKey: "rail.collection", icon: Library },
+  { type: "nowPlaying", labelKey: "rail.nowPlaying", icon: Disc3 },
+  { type: "settings", labelKey: "common:settings", icon: Settings },
 ];
 
 const ROOTS = new Set<string>(RAIL.map((r) => r.type));
@@ -103,6 +109,18 @@ const LONG_PRESS_MS = 550;
 
 let nextEntryId = 1;
 const entry = (view: TvView): TvStackEntry => ({ id: nextEntryId++, view });
+
+function ExploreScreen() {
+  const { t } = useTranslation();
+  const storedName = "Explore";
+  return (
+    <TvPageScreen
+      title={t("explore")}
+      queueName={storedName}
+      apiPath="pages/explore"
+    />
+  );
+}
 
 function renderScreen(view: TvView): ReactNode {
   switch (view.type) {
@@ -117,7 +135,7 @@ function renderScreen(view: TvView): ReactNode {
     case "settings":
       return <TvSettings />;
     case "explore":
-      return <TvPageScreen title="Explore" apiPath="pages/explore" />;
+      return <ExploreScreen />;
     case "feed":
       return <TvFeedScreen />;
     case "profile":
@@ -133,13 +151,7 @@ function renderScreen(view: TvView): ReactNode {
         />
       );
     case "searchResults":
-      return (
-        <TvSearchResultsScreen
-          query={view.query}
-          what={view.what}
-          title={view.title}
-        />
-      );
+      return <TvSearchResultsScreen query={view.query} what={view.what} />;
     case "artist":
       return <TvArtistScreen view={view} />;
     case "album":
@@ -178,6 +190,7 @@ function Screen({ active, view }: { active: boolean; view: TvView }) {
  * app keep running underneath unchanged.
  */
 export default function TvApp() {
+  const { t } = useTranslation(["tv", "common"]);
   const store = useStore();
   const setTvMode = useSetAtom(tvModeAtom);
   const currentVideo = useAtomValue(currentVideoAtom);
@@ -680,7 +693,7 @@ export default function TvApp() {
           void askText({
             title: fieldLabel(el),
             initial: el.value,
-            confirm: "Done",
+            confirm: t("prompt.done"),
             placeholder: el.placeholder,
             allowEmpty: true,
             trim: false,
@@ -838,10 +851,10 @@ export default function TvApp() {
             data-tv-rail
             data-tv-remember
             data-tv-side
-            aria-label="Main"
+            aria-label={t("rail.label")}
             className="tv-rail group overflow-hidden absolute inset-y-0 left-0 z-20 flex flex-col gap-[0.4rem] py-[2rem] px-[0.8rem] bg-th-sidebar"
           >
-            {RAIL.map(({ type, label, icon: Icon }) => (
+            {RAIL.map(({ type, labelKey, icon: Icon }) => (
               <button
                 key={type}
                 data-tv-focusable
@@ -861,7 +874,7 @@ export default function TvApp() {
                   )}
                 </span>
                 <span className="tv-rail-label whitespace-nowrap text-[0.85rem] font-semibold">
-                  {label}
+                  {t(labelKey)}
                 </span>
               </button>
             ))}
@@ -873,7 +886,7 @@ export default function TvApp() {
             >
               <RefreshCw className="w-[1.3rem] h-[1.3rem] shrink-0" />
               <span className="tv-rail-label whitespace-nowrap text-[0.85rem] font-semibold">
-                Refresh app
+                {t("rail.refreshApp")}
               </span>
             </button>
             <button
@@ -883,7 +896,7 @@ export default function TvApp() {
             >
               <LogOut className="w-[1.3rem] h-[1.3rem] shrink-0" />
               <span className="tv-rail-label whitespace-nowrap text-[0.85rem] font-semibold">
-                Exit TV mode
+                {t("exitTvMode")}
               </span>
             </button>
           </nav>

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ParseKeys } from "i18next";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, LogOut, SlidersHorizontal } from "lucide-react";
 import {
@@ -37,13 +39,17 @@ import { useTvInitialFocus, useTvNav } from "./TvNavContext";
 import { TvSettingsRow, TvSettingsSection } from "./TvSettingsParts";
 import TvMarginCalibration, { formatTvOverscan } from "./TvMarginCalibration";
 
-const QUALITY_TIERS = [
-  { id: "HIGH", label: "High", spec: "AAC · up to 320 kbps" },
-  { id: "LOSSLESS", label: "Lossless", spec: "FLAC · 16-bit / 44.1 kHz" },
+const QUALITY_TIERS: {
+  id: string;
+  label: string;
+  specKey: ParseKeys<["tv", "settings"]>;
+}[] = [
+  { id: "HIGH", label: "High", specKey: "settings:quality.high" },
+  { id: "LOSSLESS", label: "Lossless", specKey: "settings:quality.lossless" },
   {
     id: "HI_RES_LOSSLESS",
     label: "Hi-Res Lossless",
-    spec: "FLAC · up to 24-bit / 192 kHz",
+    specKey: "settings:quality.hiRes",
   },
 ];
 
@@ -54,6 +60,7 @@ const QUALITY_TIERS = [
  * the desktop settings sheet.
  */
 export default function TvSettings() {
+  const { t } = useTranslation(["tv", "common", "settings"]);
   const nav = useTvNav();
   const store = useStore();
   const { showToast } = useToast();
@@ -147,12 +154,14 @@ export default function TvSettings() {
       applyContentOff(which);
       return;
     }
-    const label = which === "ai" ? "AI" : "explicit";
     nav.openMenu(
       confirmMenu({
-        title: `Turn off ${label} content?`,
-        subtitle: "Turning this off clears your current queue.",
-        confirmLabel: "Yes, turn off",
+        title:
+          which === "ai"
+            ? t("settings:contentOff.aiTitle")
+            : t("settings:contentOff.explicitTitle"),
+        subtitle: t("settings:contentOff.message"),
+        confirmLabel: t("settings:contentOff.confirm"),
         onConfirm: () => applyContentOff(which),
       }),
     );
@@ -161,29 +170,29 @@ export default function TvSettings() {
   return (
     <div className="max-w-[44rem] px-[2rem] pt-[2.5rem] pb-[3rem]">
       <h1 className="text-[2rem] font-extrabold text-th-text-primary px-[1rem] mb-[1.5rem]">
-        Settings
+        {t("common:settings")}
       </h1>
 
-      <TvSettingsSection title="Audio quality">
-        {QUALITY_TIERS.map((t, i) => (
+      <TvSettingsSection title={t("settings:quality.title")}>
+        {QUALITY_TIERS.map((tier, i) => (
           <TvSettingsRow
-            key={t.id}
-            title={t.label}
-            subtitle={t.spec}
-            checked={maxQuality === t.id}
+            key={tier.id}
+            title={tier.label}
+            subtitle={t(tier.specKey)}
+            checked={maxQuality === tier.id}
             autoFocus={i === 0}
             onSelect={() => {
-              setMaxQuality(t.id);
-              invoke("set_max_quality", { quality: t.id }).catch(() => {});
+              setMaxQuality(tier.id);
+              invoke("set_max_quality", { quality: tier.id }).catch(() => {});
             }}
           />
         ))}
       </TvSettingsSection>
 
-      <TvSettingsSection title="Output">
+      <TvSettingsSection title={t("settings.output")}>
         <TvSettingsRow
-          title="Exclusive output"
-          subtitle="Send audio straight to the device, bypassing the system mixer"
+          title={t("common:output.exclusive")}
+          subtitle={t("settings.exclusiveHint")}
           toggle={exclusive}
           onSelect={() => {
             const next = !exclusive;
@@ -192,15 +201,15 @@ export default function TvSettings() {
             invoke("set_exclusive_mode", { enabled: next }).catch(() => {});
             showToast(
               next
-                ? "Exclusive output on — takes effect next track"
-                : "Exclusive output off",
+                ? t("common:output.exclusiveOn")
+                : t("common:output.exclusiveOff"),
             );
           }}
         />
         {exclusive && devices?.length === 0 && (
           <TvSettingsRow
-            title="No output devices found"
-            subtitle="Connect the device, then select to look again"
+            title={t("settings.noDevices")}
+            subtitle={t("settings.noDevicesHint")}
             onSelect={() => {
               focusFoundDevice.current = true;
               setReload((n) => n + 1);
@@ -213,7 +222,7 @@ export default function TvSettings() {
               <TvSettingsRow
                 key={d.id}
                 title={d.name}
-                subtitle="Output device"
+                subtitle={t("settings.outputDevice")}
                 checked={device === d.id}
                 onSelect={() => {
                   setDevice(d.id);
@@ -227,37 +236,37 @@ export default function TvSettings() {
         )}
         {exclusive && (
           <TvSettingsRow
-            title="Bit-perfect"
-            subtitle="The DAC gets the source unaltered. Volume and normalization switch at once; the output path changes with the next track"
+            title={t("common:output.bitPerfect")}
+            subtitle={t("settings.bitPerfectHint")}
             toggle={bitPerfect}
             onSelect={() => {
               const next = !bitPerfect;
               setBitPerfect(next);
               showToast(
                 next
-                  ? "Bit-perfect on — takes effect next track"
-                  : "Bit-perfect off — takes effect next track",
+                  ? t("common:output.bitPerfectOn")
+                  : t("common:output.bitPerfectOff"),
               );
             }}
           />
         )}
       </TvSettingsSection>
 
-      <TvSettingsSection title="Playback">
+      <TvSettingsSection title={t("settings:tabs.playback")}>
         <TvSettingsRow
-          title="Autoplay"
-          subtitle="Play similar tracks when the queue ends"
+          title={t("settings:playback.autoplay")}
+          subtitle={t("settings:playback.autoplayHint")}
           toggle={autoplay}
           onSelect={() => setAutoplay(!autoplay)}
         />
         <TvSettingsRow
-          title="Gapless playback"
+          title={t("settings:playback.gapless")}
           subtitle={
             !gaplessSupported
-              ? "Not available with this GStreamer installation"
+              ? t("settings:playback.gaplessUnsupported")
               : exclusive || bitPerfect
-                ? "Available in normal output mode only"
-                : "Seamless transitions between continuous tracks"
+                ? t("settings.gaplessNormalOnly")
+                : t("settings:playback.gaplessHint")
           }
           toggle={gapless && !gaplessDisabled}
           disabled={gaplessDisabled}
@@ -268,11 +277,11 @@ export default function TvSettings() {
           }}
         />
         <TvSettingsRow
-          title="Normalize volume"
+          title={t("settings:playback.normalize")}
           subtitle={
             bitPerfect
-              ? "Disabled while bit-perfect output is on"
-              : "Even out volume differences between tracks"
+              ? t("settings:playback.normalizeOff")
+              : t("settings:playback.normalizeHint")
           }
           toggle={normalize}
           disabled={bitPerfect}
@@ -285,29 +294,29 @@ export default function TvSettings() {
           }}
         />
         <TvSettingsRow
-          title="Animated album covers"
-          subtitle="Play motion covers in the player when available"
+          title={t("settings:playback.animatedCovers")}
+          subtitle={t("settings:playback.animatedCoversHint")}
           toggle={videoCovers}
           onSelect={() => setVideoCovers(!videoCovers)}
         />
       </TvSettingsSection>
 
-      <TvSettingsSection title="Content">
+      <TvSettingsSection title={t("settings.content")}>
         <TvSettingsRow
-          title="Allow explicit content"
-          subtitle="Allow playing tracks marked as explicit"
+          title={t("settings:playback.allowExplicit")}
+          subtitle={t("settings:playback.allowExplicitHint")}
           toggle={allowExplicit}
           onSelect={() => onContentToggle("explicit", allowExplicit)}
         />
         <TvSettingsRow
-          title="Allow AI content"
-          subtitle="Allow playing tracks labeled as AI-generated"
+          title={t("settings:playback.allowAi")}
+          subtitle={t("settings:playback.allowAiHint")}
           toggle={allowAi}
           onSelect={() => onContentToggle("ai", allowAi)}
         />
       </TvSettingsSection>
 
-      <TvSettingsSection title="Theme">
+      <TvSettingsSection title={t("settings.theme")}>
         <div
           data-tv-remember
           className="grid grid-cols-5 gap-[0.8rem] px-[0.5rem] py-[0.4rem]"
@@ -350,19 +359,21 @@ export default function TvSettings() {
         </div>
       </TvSettingsSection>
 
-      <TvSettingsSection title="TV mode">
+      <TvSettingsSection title={t("common:tvMode")}>
         <TvSettingsRow
-          title="Show lyrics in Now Playing"
-          subtitle="When a track has lyrics, show them instead of the cover"
+          title={t("settings.showLyrics")}
+          subtitle={t("settings.showLyricsHint")}
           toggle={lyricsOn}
           onSelect={() => setLyricsOn(!lyricsOn)}
         />
         <TvSettingsRow
-          title="Text size"
-          subtitle="Larger text and controls for a small screen or a far couch"
+          title={t("settings.textSize")}
+          subtitle={t("settings.textSizeHint")}
           value={
             <span className="text-[0.8rem] text-th-text-muted">
-              {textSize === "large" ? "Large" : "Normal"}
+              {textSize === "large"
+                ? t("settings.textLarge")
+                : t("settings.textNormal")}
             </span>
           }
           onSelect={() =>
@@ -370,8 +381,8 @@ export default function TvSettings() {
           }
         />
         <TvSettingsRow
-          title="Screen margin"
-          subtitle="Shrink the picture if your TV cuts off its edges"
+          title={t("screenMargin.title")}
+          subtitle={t("screenMargin.hint")}
           value={
             <span className="text-[0.8rem] text-th-text-muted">
               {formatTvOverscan(overscan)}
@@ -383,11 +394,11 @@ export default function TvSettings() {
           <TvMarginCalibration onClose={() => setCalibrating(false)} />
         )}
         <TvSettingsRow
-          title="Volume"
-          subtitle="Choose TV when the TV's remote sets the volume (HDMI-CEC)"
+          title={t("common:volume")}
+          subtitle={t("settings.volumeHint")}
           value={
             <span className="text-[0.8rem] text-th-text-muted">
-              {volumeOnTv ? "TV" : "SONE"}
+              {volumeOnTv ? t("settings.volumeOnTv") : "SONE"}
             </span>
           }
           onSelect={() => {
@@ -397,20 +408,20 @@ export default function TvSettings() {
             // Full level, so the TV's volume has the whole range. Under
             // bit-perfect output it already is.
             if (!bitPerfect) void setVolume(1);
-            showToast("Volume is now set on your TV; SONE plays at 100 %");
+            showToast(t("settings.volumeSetToTv"));
           }}
         />
         <TvSettingsRow
-          title="More settings"
-          subtitle="Scrobbling, Discord, network, custom colors and everything else"
+          title={t("settings.more")}
+          subtitle={t("settings.moreHint")}
           value={
             <SlidersHorizontal className="w-[1.1rem] h-[1.1rem] text-th-text-muted" />
           }
           onSelect={() => nav.openMoreSettings()}
         />
         <TvSettingsRow
-          title="Exit TV mode"
-          subtitle="Back to the desktop layout"
+          title={t("exitTvMode")}
+          subtitle={t("settings.exitHint")}
           value={
             <LogOut className="w-[1.1rem] h-[1.1rem] text-th-text-muted" />
           }
@@ -418,24 +429,33 @@ export default function TvSettings() {
         />
       </TvSettingsSection>
 
-      <TvSettingsSection title="Account">
+      <TvSettingsSection title={t("common:account")}>
         <TvSettingsRow
-          title="Your profile"
-          subtitle="Your name, bio and public playlists"
+          title={t("settings.profile")}
+          subtitle={t("settings.profileHint")}
           onSelect={() => nav.push({ type: "profile" })}
         />
         <TvSettingsRow
-          title={userName ? `Signed in as ${userName}` : "Signed in"}
-          subtitle="Log out of TIDAL on this device"
+          title={
+            userName
+              ? t("settings.signedInAs", {
+                  name:
+                    userName === "TIDAL User"
+                      ? t("common:tidalUser")
+                      : userName,
+                })
+              : t("settings.signedIn")
+          }
+          subtitle={t("settings.logOutHint")}
           value={
             <LogOut className="w-[1.1rem] h-[1.1rem] text-th-text-muted" />
           }
           onSelect={() =>
             nav.openMenu(
               confirmMenu({
-                title: "Log out?",
-                subtitle: "You can sign in again right here.",
-                confirmLabel: "Log out",
+                title: t("settings.logOutTitle"),
+                subtitle: t("settings.logOutMessage"),
+                confirmLabel: t("common:logOut"),
                 icon: LogOut,
                 onConfirm: () => logout(),
               }),

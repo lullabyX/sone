@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { useAtomValue, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { getFavoriteVideos } from "../../api/tidal";
 import { authTokensAtom } from "../../atoms/auth";
 import {
@@ -17,6 +18,7 @@ import {
   renamedFoldersAtom,
 } from "../../atoms/playlists";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
+import i18n from "../../i18n";
 import {
   applyLocalPlaylistEdits,
   fetchLibraryPage,
@@ -58,15 +60,6 @@ interface Rows {
   videos: Row<TvEntry>;
 }
 
-const MY_TRACKS: TvEntry = {
-  key: "my-tracks",
-  title: "Loved Tracks",
-  subtitle: "Your favorite tracks",
-  image: "",
-  icon: "heart",
-  action: { kind: "open", view: { type: "favorites" } },
-};
-
 /** The Playlists row lists the top level, as the desktop Sidebar does. */
 const ROOT_FOLDER = { folderId: "root" };
 
@@ -89,6 +82,7 @@ function capped(
 }
 
 export default function TvCollection() {
+  const { t } = useTranslation(["tv", "common"]);
   const store = useStore();
   const userId = useAtomValue(authTokensAtom)?.user_id;
   // Primitives, so a re-read of the same stored sort doesn't load again.
@@ -101,7 +95,7 @@ export default function TvCollection() {
   const { order: mixOrder, direction: mixDir } = useAtomValue(mixSortAtom);
 
   const load = useCallback(async (): Promise<Rows> => {
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new Error(i18n.t("common:notSignedIn"));
     // One failing row (e.g. no mixes endpoint access) leaves the others.
     const first = (
       type: "albums" | "artists" | "mixes",
@@ -129,7 +123,7 @@ export default function TvCollection() {
         getFavoriteVideos(userId, 0, ROW_LIMIT).catch(() => null),
       ]);
     if (!saved && !playlists && !albums && !artists && !mixes && !videos) {
-      throw new Error("Couldn't load your collection");
+      throw new Error(i18n.t("tv:collection.loadFailed"));
     }
     const more = (p: { items: unknown[]; cursor: string | null } | null) =>
       !!p && (p.cursor != null || p.items.length >= ROW_LIMIT);
@@ -168,7 +162,7 @@ export default function TvCollection() {
     error,
     retry,
     refresh,
-  } = useTvLoader(load, "Couldn't load your collection");
+  } = useTvLoader(load, t("collection.loadFailed"));
 
   const deletedPlaylistIds = useAtomValue(deletedPlaylistIdsAtom);
   const deletedFolderIds = useAtomValue(deletedFolderIdsAtom);
@@ -177,6 +171,7 @@ export default function TvCollection() {
   const renamedFolders = useAtomValue(renamedFoldersAtom);
   const countAdjustments = useAtomValue(folderCountAdjustmentsAtom);
   const playlistItems = rows?.playlists.items;
+  // Card labels depend on the language too, hence `t`.
   const playlists = useMemo(
     () =>
       libraryEntries(
@@ -189,7 +184,9 @@ export default function TvCollection() {
         renamedFolders,
         countAdjustments,
       ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      t,
       playlistItems,
       deletedPlaylistIds,
       deletedFolderIds,
@@ -204,7 +201,8 @@ export default function TvCollection() {
   const savedItems = rows?.saved.items;
   const saved = useMemo(
     () => savedEntries(savedItems ?? [], savedKeys),
-    [savedItems, savedKeys],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t, savedItems, savedKeys],
   );
 
   // Coming back to the collection (after liking an album, creating or
@@ -221,51 +219,60 @@ export default function TvCollection() {
   if (error) return <TvError message={error} onRetry={retry} />;
   if (!rows) return <TvSpinner screen />;
 
+  const lovedTracks: TvEntry = {
+    key: "my-tracks",
+    title: t("common:lovedTracks"),
+    subtitle: t("lovedTracksHint"),
+    image: "",
+    icon: "heart",
+    action: { kind: "open", view: { type: "favorites" } },
+  };
+
   return (
     <div className="pt-[2rem] pb-[2rem]">
       <TvRow
-        title="Playlists"
+        title={t("common:media.playlists")}
         {...capped(
-          [MY_TRACKS, ...playlists],
+          [lovedTracks, ...playlists],
           rows.playlists.more,
-          listView("Playlists", "playlists"),
+          listView(t("common:media.playlists"), "playlists"),
         )}
         menuContext={ROOT_FOLDER}
       />
       <TvRow
-        title="Albums"
+        title={t("common:media.albums")}
         {...capped(
           rows.albums.items,
           rows.albums.more,
-          listView("Albums", "albums"),
+          listView(t("common:media.albums"), "albums"),
         )}
       />
       <TvRow
-        title="Artists"
+        title={t("common:media.artists")}
         {...capped(
           rows.artists.items,
           rows.artists.more,
-          listView("Artists", "artists"),
+          listView(t("common:media.artists"), "artists"),
         )}
       />
       <TvRow
-        title="Mixes & Radio"
+        title={t("common:mixesAndRadio")}
         {...capped(
           rows.mixes.items,
           rows.mixes.more,
-          listView("Mixes & Radio", "mixes"),
+          listView(t("common:mixesAndRadio"), "mixes"),
         )}
       />
       <TvRow
-        title="Videos"
+        title={t("common:media.videos")}
         {...capped(
           rows.videos.items,
           rows.videos.more,
-          listView("Videos", "videos"),
+          listView(t("common:media.videos"), "videos"),
         )}
       />
       <TvRow
-        title="Save for Later"
+        title={t("common:saveForLater.page")}
         {...capped(saved.entries, rows.saved.more, SAVE_FOR_LATER_VIEW)}
         queueTracks={saved.tracks}
         queueId={SAVE_FOR_LATER_QUEUE.id}
