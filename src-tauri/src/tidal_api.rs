@@ -1,3 +1,4 @@
+use crate::browse::{BrowseSession, BrowseSlot};
 use crate::save_for_later::{self, SaveForLaterPage, SaveForLaterRef};
 use crate::SoneError;
 use serde::{Deserialize, Serialize};
@@ -1808,6 +1809,10 @@ pub struct TidalClient {
     pub country_code: String,
     token_persist: Option<TokenPersist>,
     gate: Arc<crate::rate_gate::RateGate>,
+    browse: Arc<BrowseSlot>,
+    /// Set on the throwaway clients pages use: they can't refresh a login.
+    read_only: bool,
+    rejected: bool,
 }
 
 impl TidalClient {
@@ -1820,7 +1825,42 @@ impl TidalClient {
             country_code: "US".to_string(),
             token_persist: None,
             gate: Arc::new(crate::rate_gate::RateGate::new()),
+            browse: Arc::default(),
+            read_only: false,
+            rejected: false,
         }
+    }
+
+    /// A throwaway client for one page read. It never refreshes or saves a
+    /// login; after a 401 it sends nothing more.
+    pub fn read_only(
+        http: crate::proxy_http::ProxiedHttp,
+        gate: Arc<crate::rate_gate::RateGate>,
+        session: &BrowseSession,
+    ) -> Self {
+        Self {
+            tokens: Some(AuthTokens {
+                access_token: session.access_token.clone(),
+                refresh_token: String::new(),
+                expires_in: 0,
+                token_type: "Bearer".to_string(),
+                user_id: Some(session.user_id),
+            }),
+            country_code: session.country_code.clone(),
+            gate,
+            read_only: true,
+            ..Self::new(http)
+        }
+    }
+
+    /// A read-only client got a 401, so its result can't be trusted: some page
+    /// functions swallow the error.
+    pub fn was_rejected(&self) -> bool {
+        self.rejected
+    }
+
+    pub fn browse_slot(&self) -> Arc<BrowseSlot> {
+        self.browse.clone()
     }
 
     /// Register the hook that writes refreshed tokens to disk.
@@ -1828,9 +1868,39 @@ impl TidalClient {
         self.token_persist = Some(persist);
     }
 
+    /// Every login starts here, so pages stop using the previous one until
+    /// `get_session_info` confirms the new one.
     pub fn set_credentials(&mut self, client_id: &str, client_secret: &str) {
+        self.browse.close();
         self.client_id = client_id.to_string();
         self.client_secret = client_secret.to_string();
+    }
+
+    /// Forget the account. Client credentials stay for the next login.
+    pub fn end_session(&mut self) {
+        self.browse.close();
+        self.tokens = None;
+        self.country_code = "US".to_string();
+    }
+
+    fn adopt_refreshed(&mut self, tokens: AuthTokens) {
+        self.browse.renew(&tokens.access_token);
+        // Persist immediately: the auto-refresh on 401 is the common path, and
+        // without this the stored token stays stale forever.
+        if let Some(persist) = &self.token_persist {
+            persist(&tokens);
+        }
+        self.tokens = Some(tokens);
+    }
+
+    fn adopt_session(&mut self, user_id: u64, country: Option<String>) {
+        let Some(country) = country.filter(|cc| !cc.is_empty()) else {
+            return;
+        };
+        if let Some(tokens) = &self.tokens {
+            self.browse.open(user_id, &tokens.access_token, &country);
+        }
+        self.country_code = country;
     }
 
     /// The one place a request this client makes is actually sent.
@@ -1965,12 +2035,7 @@ impl TidalClient {
             user_id: parsed.user_id.or(old_user_id),
         };
 
-        self.tokens = Some(new_tokens.clone());
-        // Persist immediately: the auto-refresh on 401 is the common path, and
-        // without this the stored token stays stale forever.
-        if let Some(persist) = &self.token_persist {
-            persist(&new_tokens);
-        }
+        self.adopt_refreshed(new_tokens.clone());
         Ok(new_tokens)
     }
 
@@ -1989,7 +2054,7 @@ impl TidalClient {
 
     /// Perform an authenticated GET, check status, and return the raw body string.
     /// Use for endpoints that need custom post-processing after status validation.
-    async fn api_get_body(
+    pub(crate) async fn api_get_body(
         &mut self,
         path: &str,
         query: &[(&str, &str)],
@@ -2040,6 +2105,13 @@ impl TidalClient {
         url: &str,
         query: &[(&str, &str)],
     ) -> Result<reqwest::Response, SoneError> {
+        if self.rejected {
+            return Err(SoneError::Api {
+                status: 401,
+                body: String::new(),
+            });
+        }
+
         // 1. Get current token (clone to avoid borrow)
         let access_token = self
             .tokens
@@ -2060,10 +2132,14 @@ impl TidalClient {
 
         // 3. Check 401
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let body = response.text().await.unwrap_or_default();
+            if self.read_only {
+                self.rejected = true;
+                return Err(SoneError::Api { status: 401, body });
+            }
             // A 401 carrying a playbackinfo sub-status is not auth expiry.
             // Refreshing costs a token round-trip, a settings rewrite and a
             // second GET, and the answer never changes.
-            let body = response.text().await.unwrap_or_default();
             if is_playbackinfo_sub_status(&body) {
                 log::warn!(
                     "[authenticated_get] {} -> 401 playbackinfo sub-status, not retrying: {}",
@@ -2279,12 +2355,7 @@ impl TidalClient {
         let data: SessionResponse =
             serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
 
-        // Store the user's country code for all subsequent API calls
-        if let Some(cc) = data.country_code {
-            if !cc.is_empty() {
-                self.country_code = cc;
-            }
-        }
+        self.adopt_session(data.user_id, data.country_code);
         Ok(data.user_id)
     }
 
@@ -8648,5 +8719,82 @@ mod search_fallback_tests {
         let e = tc.search("x", 5).await.unwrap_err();
         assert!(e.is_network(), "{e}");
         assert_eq!(dials.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[cfg(test)]
+mod browse_session_tests {
+    use super::*;
+    use crate::proxy_http::ProxiedHttp;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn tokens(access: &str) -> AuthTokens {
+        AuthTokens {
+            access_token: access.into(),
+            refresh_token: "r".into(),
+            expires_in: 3600,
+            token_type: "Bearer".into(),
+            user_id: Some(7),
+        }
+    }
+
+    fn signed_in() -> TidalClient {
+        let mut tc = TidalClient::new(ProxiedHttp::blocked("test"));
+        tc.tokens = Some(tokens("a"));
+        tc
+    }
+
+    #[test]
+    fn a_confirmed_session_opens_the_slot() {
+        let mut tc = signed_in();
+        tc.adopt_session(7, Some("GB".into()));
+        let s = tc.browse_slot().get().unwrap();
+        assert_eq!(s.user_id, 7);
+        assert_eq!(s.access_token, "a");
+        assert_eq!(s.country_code, "GB");
+        assert_eq!(tc.country_code, "GB");
+    }
+
+    #[test]
+    fn a_session_without_a_country_does_not_open_the_slot() {
+        for country in [None, Some(String::new())] {
+            let mut tc = signed_in();
+            tc.adopt_session(7, country);
+            assert!(tc.browse_slot().get().is_none());
+            assert_eq!(tc.country_code, "US");
+        }
+    }
+
+    #[test]
+    fn starting_a_login_closes_the_slot() {
+        let mut tc = signed_in();
+        tc.adopt_session(7, Some("GB".into()));
+        tc.set_credentials("id", "");
+        assert!(tc.browse_slot().get().is_none());
+    }
+
+    #[test]
+    fn a_refresh_updates_the_slot_and_is_saved() {
+        let saved = Arc::new(AtomicUsize::new(0));
+        let mut tc = signed_in();
+        let counter = saved.clone();
+        tc.set_token_persist(Arc::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        tc.adopt_session(7, Some("GB".into()));
+        tc.adopt_refreshed(tokens("b"));
+        assert_eq!(tc.browse_slot().get().unwrap().access_token, "b");
+        assert_eq!(tc.tokens.as_ref().unwrap().access_token, "b");
+        assert_eq!(saved.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn signing_out_closes_the_slot() {
+        let mut tc = signed_in();
+        tc.adopt_session(7, Some("GB".into()));
+        tc.end_session();
+        assert!(tc.browse_slot().get().is_none());
+        assert!(tc.tokens.is_none());
+        assert_eq!(tc.country_code, "US");
     }
 }

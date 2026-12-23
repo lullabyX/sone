@@ -24,6 +24,10 @@ interface PlaySourceOptions {
 // Module-level so a press on any screen supersedes a pending one elsewhere.
 let latestRequest = 0;
 
+export const claimPlayRequest = () => ++latestRequest;
+export const isLatestPlayRequest = (request: number) =>
+  request === latestRequest;
+
 export function usePlaySource() {
   const store = useStore();
   const { playFromSource, playAllFromSource, appendToQueue } =
@@ -39,7 +43,7 @@ export function usePlaySource() {
         showToast(blockedMessage(startBlocked), "info");
         return false;
       }
-      const request = ++latestRequest;
+      const request = claimPlayRequest();
       const epochAtRequest = store.get(queueEpochAtom);
       const shuffleModeAtStart = store.get(shuffleAtom);
       const { meta } = src;

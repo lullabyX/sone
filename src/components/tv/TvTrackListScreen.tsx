@@ -244,7 +244,7 @@ async function loadList(
 ): Promise<TrackListSpec> {
   switch (view.type) {
     case "album": {
-      const { page } = await getAlbumPage(view.id);
+      const { page } = await getAlbumPage(view.id, { parallel: true });
       const a = page.album;
       const year = a.releaseDate?.slice(0, 4);
       const artists = [
@@ -329,7 +329,7 @@ async function loadList(
       };
     }
     case "mix": {
-      const mix = await getMixItems(view.mixId);
+      const mix = await getMixItems(view.mixId, { parallel: true });
       // As the desktop MixPage: what the opened card showed comes first, and
       // a track radio plays as "radio".
       const mixType = view.mixType ?? mix.mixType ?? undefined;

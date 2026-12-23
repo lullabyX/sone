@@ -66,7 +66,7 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
       setNotFound(false);
 
       try {
-        const result = await getMixItems(mixId);
+        const result = await getMixItems(mixId, { parallel: true });
         if (!cancelled) {
           setTracks(result.tracks);
           if (result.mixType) setMixType(result.mixType);

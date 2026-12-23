@@ -109,7 +109,7 @@ export default function AlbumView({
       setNotFound(false);
 
       try {
-        const { page } = await getAlbumPage(albumId);
+        const { page } = await getAlbumPage(albumId, { parallel: true });
         if (!cancelled) {
           setPageData(page);
         }

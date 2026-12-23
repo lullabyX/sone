@@ -440,8 +440,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
     // credentials (client_id/secret) for the next login.
     {
         let mut client = state.tidal_client.lock().await;
-        client.tokens = None;
-        client.country_code = "US".to_string();
+        client.end_session();
     }
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest

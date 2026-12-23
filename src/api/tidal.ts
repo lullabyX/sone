@@ -411,11 +411,16 @@ export async function getAlbumDetail(albumId: number): Promise<AlbumDetail> {
   );
 }
 
-export async function getAlbumPage(albumId: number): Promise<AlbumPageCached> {
+/** `parallel` is for pages on screen. Anything that plays or queues the tracks
+ *  leaves it off, so its requests keep the order of the clicks. */
+export async function getAlbumPage(
+  albumId: number,
+  { parallel = false }: { parallel?: boolean } = {},
+): Promise<AlbumPageCached> {
   return cached(
     `album-page:${albumId}`,
     ["album"],
-    () => invoke<AlbumPageCached>("get_album_page", { albumId }),
+    () => invoke<AlbumPageCached>("get_album_page", { albumId, parallel }),
     TTL.STATIC,
   );
 }
@@ -778,13 +783,20 @@ export interface MixPageResult {
   tracks: Track[];
 }
 
-export async function getMixItems(mixId: string): Promise<MixPageResult> {
+/** `parallel`: see `getAlbumPage`. */
+export async function getMixItems(
+  mixId: string,
+  { parallel = false }: { parallel?: boolean } = {},
+): Promise<MixPageResult> {
   return cached(
     `mix-page:${mixId}`,
     ["mix-page"],
     async () => {
       try {
-        return await invoke<MixPageResult>("get_mix_items", { mixId });
+        return await invoke<MixPageResult>("get_mix_items", {
+          mixId,
+          parallel,
+        });
       } catch (error: any) {
         console.error("Failed to get mix items:", error);
         throw error;
