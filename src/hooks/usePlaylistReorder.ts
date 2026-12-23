@@ -138,9 +138,10 @@ function createReorder() {
     tracks: Track[],
     steps: MoveStep[],
     undoSteps: MoveStep[] | null,
+    shown: boolean,
   ) => {
     const byId = new Map(tracks.map((t) => [t.itemUuid, t]));
-    markOwnWrite(pid);
+    if (shown) markOwnWrite(pid);
     latest()
       .movePlaylistEntries(
         pid,
@@ -174,10 +175,21 @@ function createReorder() {
   ) => {
     await sendBurst(take());
     const a = latest();
-    if (a.playlistId === pid && a.sortColumn === null) {
-      show(pid, applySteps(idsOf(a.rowsRef.current), steps));
-    }
-    write(pid, n, tracks, steps, null);
+    const order = idsOf(a.rowsRef.current);
+    const present = new Set(order);
+    // Rows reloaded since may lack an entry or its anchor: the page then
+    // reloads after the write rather than guessing.
+    const shown =
+      a.playlistId === pid &&
+      a.sortColumn === null &&
+      !(a.hasMore && needsEnd(steps)) &&
+      steps.every(
+        (s) =>
+          s.ids.every((id) => present.has(id)) &&
+          (s.before === null || present.has(s.before)),
+      );
+    if (shown) show(pid, applySteps(order, steps));
+    write(pid, n, tracks, steps, null, shown);
   };
 
   const sendBurst = async (b: Burst | null) => {
@@ -202,7 +214,11 @@ function createReorder() {
       steps = planMoves(from, to, b.moved);
       back = planMoves(to, from, b.moved);
     }
-    write(b.playlistId, b.moved.size, b.tracks, steps, back);
+    // A reload since the nudges replaced the rows they were made on.
+    const rows = idsOf(a.rowsRef.current);
+    const shown =
+      rows.length === to.length && rows.every((id, i) => id === to[i]);
+    write(b.playlistId, b.moved.size, b.tracks, steps, back, shown);
   };
 
   /** `target` picks the entry to land before (null = end), or undefined
@@ -244,7 +260,7 @@ function createReorder() {
       }
       if (p.steps.length === 0) return;
       show(pid, p.to);
-      write(pid, p.moved.size, tracks, p.steps, p.back);
+      write(pid, p.moved.size, tracks, p.steps, p.back, true);
     });
 
   const firstUnmoved = (rows: Track[], from: number, moved: Set<string>) => {

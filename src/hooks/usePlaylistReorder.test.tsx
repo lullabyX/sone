@@ -3,7 +3,11 @@ import { act, renderHook } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import type { ReactNode } from "react";
 import { queueAtom } from "../atoms/playback";
-import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
+import {
+  __resetPlaylistEditsForTests,
+  markPlaylistChanged,
+  playlistRevision,
+} from "../lib/playlistEdits";
 import { deferred, mkTrack } from "../components/tv/tvTestUtils";
 import type { Track } from "../types";
 
@@ -203,7 +207,7 @@ describe("usePlaylistReorder", () => {
   it("batches rapid nudges into one write after 600 ms", async () => {
     vi.useFakeTimers();
     const rows = five();
-    const { reorder, order, setRows } = setup(rows);
+    const { reorder, order, setRows, rowsRevisionRef } = setup(rows);
 
     act(() => reorder().nudge([rows[4]], -1));
     act(() => reorder().nudge([rows[4]], -1));
@@ -217,6 +221,67 @@ describe("usePlaylistReorder", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(sent()).toEqual([["p", [{ ids: ["e"], before: "b" }]]]);
     expect(lastToast()[0]).toBe("Moved 1 song");
+    expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 1 });
+  });
+
+  it("a reload between the nudges and their write leaves the page to reload again", async () => {
+    vi.useFakeTimers();
+    const rows = five();
+    const { reorder, order, rowsRef, rowsRevisionRef } = setup(rows);
+
+    act(() => reorder().nudge([rows[4]], -1));
+    // A write made elsewhere reloaded the rows in the server's order.
+    markPlaylistChanged("p");
+    rowsRef.current = five();
+    rowsRevisionRef.current = { id: "p", revision: playlistRevision("p") };
+    await act(() => vi.advanceTimersByTimeAsync(600));
+
+    expect(sent()).toEqual([["p", [{ ids: ["e"], before: "d" }]]]);
+    expect(order()).toEqual(["a", "b", "c", "d", "e"]);
+    expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 1 });
+  });
+
+  it("undo after a reload that loaded only part of the playlist leaves the rows to a reload", async () => {
+    const rows = five().slice(0, 3);
+    const hook = setup(rows, { hasMore: true });
+    const { reorder, order, rowsRef, rowsRevisionRef, setRows, args } = hook;
+    vi.mocked(args.loadAll).mockImplementation(async () => {
+      rowsRef.current = [...rowsRef.current, entry("d"), entry("e")];
+      return rowsRef.current;
+    });
+    await act(() => reorder().moveBefore([rows[2]], rows[0]));
+    const undo = lastToast()[3];
+
+    // The page reloaded its first page only.
+    rowsRef.current = [rows[2], rows[0], rows[1]];
+    rowsRevisionRef.current = { id: "p", revision: 5 };
+    hook.rerender({ ...args, hasMore: true });
+    setRows.mockClear();
+    await act(async () => undo.onClick());
+
+    expect(sent()[1]).toEqual(["p", [{ ids: ["c"], before: "d" }]]);
+    expect(order()).toEqual(["c", "a", "b"]);
+    expect(setRows).not.toHaveBeenCalled();
+    expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 5 });
+  });
+
+  it("undo that would need the end while more is to load leaves the rows to a reload", async () => {
+    const rows = five();
+    const hook = setup(rows);
+    const { reorder, order, rowsRef, rowsRevisionRef, setRows, args } = hook;
+    await act(() => reorder().moveToTop([rows[4]]));
+    const undo = lastToast()[3];
+
+    rowsRef.current = [rows[4], rows[0], rows[1]];
+    rowsRevisionRef.current = { id: "p", revision: 5 };
+    hook.rerender({ ...args, hasMore: true });
+    setRows.mockClear();
+    await act(async () => undo.onClick());
+
+    expect(sent()[1]).toEqual(["p", [{ ids: ["e"], before: null }]]);
+    expect(order()).toEqual(["e", "a", "b"]);
+    expect(setRows).not.toHaveBeenCalled();
+    expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 5 });
   });
 
   it("sends a pending nudge before a move made right after it", async () => {
