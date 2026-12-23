@@ -6,6 +6,7 @@ import {
   isUserError,
   safeErrorMessage,
 } from "./errorUtils";
+import { setFormatLocale } from "./localeFormat";
 
 const user = (code: unknown, detail: unknown = null) => ({
   kind: "User",
@@ -19,6 +20,7 @@ const UNEXPECTED = "An unexpected error occurred";
 
 afterEach(() => {
   i18n.removeResourceBundle("de", "errors");
+  setFormatLocale("en", []);
   return i18n.changeLanguage("en");
 });
 
@@ -36,6 +38,20 @@ describe("coded backend errors", () => {
     expect(safeErrorMessage(user(code, detail), "x")).toBe(text);
     expect(formatSoneError(user(code, detail))).toBe(text);
     expect(formatSoneError(JSON.stringify(user(code, detail)))).toBe(text);
+  });
+
+  it("shows a sample rate with the language's decimal sign", async () => {
+    const shown = (khz: string) =>
+      safeErrorMessage(user("audio.rateUnsupported", khz), "x").replace(
+        /\s/g,
+        " ",
+      );
+    expect(shown("44.1")).toContain("44.1kHz");
+    setFormatLocale("de", []);
+    await loadLanguage("de");
+    expect(shown("44.1")).toContain("44,1 kHz");
+    expect(shown("22.05")).toContain("22,05 kHz");
+    expect(shown("96")).toContain("96 kHz");
   });
 
   it("leaves detail that looks like a placeholder alone", () => {

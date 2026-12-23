@@ -1356,6 +1356,10 @@ fn probe_supported_rates(pcm: &alsa::PCM) -> Vec<u32> {
 const FORMAT_UNSUPPORTED: &str = "format_unsupported";
 const RATE_UNSUPPORTED: &str = "rate_unsupported:";
 
+fn rate_unsupported(hz: u32) -> String {
+    format!("{RATE_UNSUPPORTED}{}", f64::from(hz) / 1000.0)
+}
+
 /// The worker reports plain strings. Those written for the user are markers,
 /// turned into codes here; the rest are technical and shown as they are.
 pub(crate) fn worker_error(e: String) -> SoneError {
@@ -1438,7 +1442,7 @@ fn configure_alsa_hwparams(
         .map_err(|e| {
             if bit_perfect {
                 log::warn!("[audio] bit-perfect set_rate({}) failed: {e}", fmt.sample_rate);
-                format!("{RATE_UNSUPPORTED}{}", fmt.sample_rate / 1000)
+                rate_unsupported(fmt.sample_rate)
             } else {
                 format!("set_rate({}): {e}", fmt.sample_rate)
             }
@@ -1450,7 +1454,7 @@ fn configure_alsa_hwparams(
                 "[audio] bit-perfect rate mismatch: DAC negotiated {}Hz, track requires {}Hz",
                 actual_rate, fmt.sample_rate
             );
-            return Err(format!("{RATE_UNSUPPORTED}{}", fmt.sample_rate / 1000));
+            return Err(rate_unsupported(fmt.sample_rate));
         }
     }
     // Negotiate channel count. Some DACs (USB pro interfaces like Focusrite /
@@ -6353,6 +6357,11 @@ mod proxy_source_tests {
                 "DAC doesn't support 96kHz — turn off bit-perfect mode for compatibility".into()
             )
         );
+        assert_eq!(rate_unsupported(96_000), "rate_unsupported:96");
+        assert!(matches!(
+            worker_error(rate_unsupported(44_100)),
+            SoneError::User { code: "audio.rateUnsupported", detail: Some(d) } if d == "44.1"
+        ));
         assert_eq!(
             shown("format_unsupported"),
             (

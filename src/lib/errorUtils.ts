@@ -1,4 +1,5 @@
 import i18n from "../i18n";
+import { formatNumber } from "./localeFormat";
 
 // Helpers for safely working with SoneError values that arrive over Tauri IPC.
 //
@@ -57,8 +58,13 @@ function userErrorMessage(err: unknown, fallback: string): string | null {
   const key = `errors:backend.${code}`;
   // Without `returnObjects: false` a group such as "overlay" counts as a key.
   if (!i18n.exists(key, { returnObjects: false })) return fallback;
+  const text = typeof detail === "string" ? detail : "";
   return i18n.t(key as "errors:unexpected", {
-    detail: typeof detail === "string" ? detail : "",
+    // In kHz, with a decimal point.
+    detail:
+      code === "audio.rateUnsupported" && text
+        ? formatNumber(Number(text))
+        : text,
   });
 }
 
