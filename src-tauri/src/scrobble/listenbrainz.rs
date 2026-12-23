@@ -11,6 +11,23 @@ use super::{request_error, ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
 const API_BASE: &str = "https://api.listenbrainz.org";
 
+/// The API root of the server the user typed: ListenBrainz itself when empty,
+/// `https://` without a scheme, and no trailing slash or pasted `/1`.
+fn api_root(server: Option<&str>) -> String {
+    let typed = server.unwrap_or_default().trim().trim_end_matches('/');
+    let typed = typed
+        .strip_suffix("/1")
+        .unwrap_or(typed)
+        .trim_end_matches('/');
+    if typed.is_empty() {
+        API_BASE.to_string()
+    } else if typed.contains("://") {
+        typed.to_string()
+    } else {
+        format!("https://{typed}")
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Token data
 // ---------------------------------------------------------------------------
@@ -28,13 +45,17 @@ pub struct TokenData {
 pub struct ListenBrainzProvider {
     token: RwLock<Option<TokenData>>,
     http: crate::proxy_http::ProxiedHttp,
+    /// ListenBrainz itself, or a compatible server of the user's own.
+    api_base: String,
 }
 
 impl ListenBrainzProvider {
-    pub fn new(http: crate::proxy_http::ProxiedHttp) -> Self {
+    /// `server` is the user's own server, `None` for ListenBrainz itself.
+    pub fn new(http: crate::proxy_http::ProxiedHttp, server: Option<&str>) -> Self {
         Self {
             token: RwLock::new(None),
             http,
+            api_base: api_root(server),
         }
     }
 
@@ -43,10 +64,14 @@ impl ListenBrainzProvider {
         *data = Some(TokenData { token, username });
     }
 
-    /// Validate a ListenBrainz user token. Returns the username on success.
-    pub async fn validate_token(client: &reqwest::Client, token: &str) -> Result<String, SoneError> {
+    /// Validate a user token against this provider's server. Returns the username on success.
+    pub async fn validate_token(
+        &self,
+        client: &reqwest::Client,
+        token: &str,
+    ) -> Result<String, SoneError> {
         let resp = client
-            .get(format!("{API_BASE}/1/validate-token"))
+            .get(format!("{}/1/validate-token", self.api_base))
             .header("Authorization", format!("Token {token}"))
             .timeout(Duration::from_secs(5))
             .send()
@@ -54,10 +79,19 @@ impl ListenBrainzProvider {
             .map_err(|e| request_error("validate-token request", e))?;
 
         let status = resp.status();
-        let body: Value = resp
-            .json()
-            .await
-            .map_err(|e| request_error("validate-token parse", e))?;
+        // A wrong address answers with a 404 or a web page. A server error can
+        // be a page too, but says nothing about the address.
+        let no_api = || SoneError::user_with("scrobble.noServer", &self.api_base);
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Err(no_api());
+        }
+        let body: Value = resp.json().await.map_err(|e| {
+            if e.is_decode() && !status.is_server_error() {
+                no_api()
+            } else {
+                request_error("validate-token parse", e)
+            }
+        })?;
 
         Self::validated_username(status, &body)
     }
@@ -155,7 +189,7 @@ impl ListenBrainzProvider {
             .client()
             .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
         let resp = client
-            .post(format!("{API_BASE}/1/submit-listens"))
+            .post(format!("{}/1/submit-listens", self.api_base))
             .header("Authorization", format!("Token {token}"))
             .header("Content-Type", "application/json")
             .json(&body)
@@ -189,6 +223,10 @@ impl ScrobbleProvider for ListenBrainzProvider {
     async fn username(&self) -> Option<String> {
         let data = self.token.read().await;
         data.as_ref().map(|d| d.username.clone())
+    }
+
+    fn server(&self) -> Option<String> {
+        (self.api_base != API_BASE).then(|| self.api_base.clone())
     }
 
     async fn now_playing(&self, track: &ScrobbleTrack) -> ScrobbleResult {
@@ -281,6 +319,28 @@ mod tests {
             recording_mbid: None,
             artist_primary: "A".to_string(),
             artist_mbids: mbids,
+        }
+    }
+
+    #[test]
+    fn no_server_means_listenbrainz_itself() {
+        for typed in [None, Some(""), Some("  "), Some("/")] {
+            assert_eq!(api_root(typed), API_BASE);
+        }
+    }
+
+    #[test]
+    fn a_typed_server_becomes_its_api_root() {
+        for (typed, root) in [
+            ("https://lb.example.com", "https://lb.example.com"),
+            (" https://lb.example.com/ ", "https://lb.example.com"),
+            ("lb.example.com", "https://lb.example.com"),
+            ("http://192.168.1.5:8080", "http://192.168.1.5:8080"),
+            ("https://lb.example.com/1/", "https://lb.example.com"),
+            ("https://example.com/apis/lb/1", "https://example.com/apis/lb"),
+            ("http://192.168.1.1", "http://192.168.1.1"),
+        ] {
+            assert_eq!(api_root(Some(typed)), root, "{typed}");
         }
     }
 

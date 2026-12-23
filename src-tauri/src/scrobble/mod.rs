@@ -72,6 +72,8 @@ pub struct ProviderStatus {
     pub name: String,
     pub connected: bool,
     pub username: Option<String>,
+    /// The user's own server, `None` for the service itself.
+    pub server: Option<String>,
 }
 
 pub enum ScrobbleResult {
@@ -90,6 +92,10 @@ pub trait ScrobbleProvider: Send + Sync {
     fn is_authenticated(&self) -> bool;
     fn max_batch_size(&self) -> usize;
     async fn username(&self) -> Option<String>;
+    /// The user's own server, `None` for the service itself.
+    fn server(&self) -> Option<String> {
+        None
+    }
     async fn now_playing(&self, track: &ScrobbleTrack) -> ScrobbleResult;
     async fn scrobble(&self, tracks: &[ScrobbleTrack]) -> ScrobbleResult;
 }
@@ -219,12 +225,14 @@ impl ScrobbleManager {
                     name: name.to_string(),
                     connected: p.is_authenticated(),
                     username: p.username().await,
+                    server: p.server(),
                 });
             } else {
                 statuses.push(ProviderStatus {
                     name: name.to_string(),
                     connected: false,
                     username: None,
+                    server: None,
                 });
             }
         }

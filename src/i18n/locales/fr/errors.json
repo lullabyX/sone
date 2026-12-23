@@ -35,6 +35,7 @@
     },
     "scrobble": {
       "invalidToken": "Jeton non valide",
+      "noServer": "Aucune API ListenBrainz à l’adresse {{detail}}",
       "notAuthorized": "SONE n’a pas encore l’autorisation. Accordez-la dans votre navigateur, puis réessayez.",
       "notConfigured": "Service non configuré : {{detail}}"
     },

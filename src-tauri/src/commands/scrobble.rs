@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::scrobble::listenbrainz::ListenBrainzProvider;
-use crate::scrobble::{ProviderStatus, ScrobbleTrack};
+use crate::scrobble::{ProviderStatus, ScrobbleProvider, ScrobbleTrack};
 use crate::{AppState, LastfmCredentials, ListenBrainzCredentials, SoneError};
 
 #[derive(Debug, Serialize)]
@@ -147,17 +147,19 @@ pub async fn get_scrobble_queue_size(state: State<'_, AppState>) -> Result<usize
 pub async fn connect_listenbrainz(
     state: State<'_, AppState>,
     token: String,
+    server: Option<String>,
 ) -> Result<String, SoneError> {
     // Validation needs a live client, so a blocked proxy fails the connect
-    // outright rather than reaching ListenBrainz directly.
+    // outright rather than reaching the server directly.
     let client = state
         .proxied_http
         .client()
         .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
-    let username = ListenBrainzProvider::validate_token(&client, &token).await?;
+    let provider = ListenBrainzProvider::new(state.proxied_http.clone(), server.as_deref());
+    let username = provider.validate_token(&client, &token).await?;
+    let server = provider.server();
 
-    // Create and register the provider
-    let provider = ListenBrainzProvider::new(state.proxied_http.clone());
+    // Register the provider
     provider.set_token(token.clone(), username.clone()).await;
     state
         .scrobble_manager
@@ -169,6 +171,7 @@ pub async fn connect_listenbrainz(
         s.scrobble.listenbrainz = Some(ListenBrainzCredentials {
             token,
             username: username.clone(),
+            server,
         });
     })?;
 

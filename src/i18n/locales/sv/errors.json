@@ -35,6 +35,7 @@
     },
     "scrobble": {
       "invalidToken": "Ogiltig token",
+      "noServer": "Inget ListenBrainz-API på {{detail}}",
       "notAuthorized": "SONE har inte godkänts än. Godkänn i webbläsaren och försök igen.",
       "notConfigured": "Inte konfigurerat: {{detail}}"
     },

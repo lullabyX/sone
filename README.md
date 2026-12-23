@@ -87,7 +87,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Integrations
 
-- **Scrobbling** — Last.fm, ListenBrainz and Libre.fm, with ISRC and MusicBrainz IDs where available.
+- **Scrobbling** — Last.fm, ListenBrainz (or your own ListenBrainz-compatible server) and Libre.fm, with ISRC and MusicBrainz IDs where available.
 - **TIDAL play reporting** — keeps Recently Played in sync with what you play in SONE. On by default.
 - **[Private session](#private-session)** — pauses scrobbling and play reporting until SONE closes.
 - **Discord Rich Presence** — the current track with cover art and a "Listen on TIDAL" link.
