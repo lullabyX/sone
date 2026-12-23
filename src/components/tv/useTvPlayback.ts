@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { ParseKeys } from "i18next";
 import { useStore } from "jotai";
 import {
   currentTrackAtom,
@@ -11,16 +12,17 @@ import { useToast } from "../../contexts/ToastContext";
 import { useMediaPlay } from "../../hooks/useMediaPlay";
 import { usePlaySource } from "../../hooks/usePlaySource";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
+import i18n from "../../i18n";
 import { contentBlockReason, readContentPrefs } from "../../lib/contentFilter";
 import { isTrackUnavailable } from "../../lib/trackAvailability";
 import type { MediaItemType, Track } from "../../types";
 import type { TvNav } from "./TvNavContext";
 
-const REFUSED = {
-  explicit: "Explicit content is off — turn it on in Settings › Content",
-  ai: "AI-generated content is off — turn it on in Settings › Content",
-  unavailable: "This track isn't available",
-};
+const REFUSED_KEYS = {
+  explicit: "tv:playback.explicitOff",
+  ai: "tv:playback.aiOff",
+  unavailable: "tv:playback.unavailable",
+} satisfies Record<string, ParseKeys<["common", "tv"]>>;
 
 /**
  * The only way TV starts playback. A track that cannot play is refused here
@@ -55,7 +57,7 @@ export function useTvPlayback(show: () => void) {
     (track: Track) => {
       const reason = reasonFor(track);
       if (!reason) return false;
-      showToast(REFUSED[reason], "info");
+      showToast(i18n.t(REFUSED_KEYS[reason]), "info");
       return true;
     },
     [reasonFor, showToast],

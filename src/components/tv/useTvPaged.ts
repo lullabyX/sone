@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import i18n from "../../i18n";
 import { safeErrorMessage } from "../../lib/errorUtils";
 
 export type TvPage<T> = {
@@ -25,8 +26,6 @@ type PagedState<T> = {
   error: string | null;
   moreError: boolean;
 };
-
-const FAILURE = "Couldn't load this list";
 
 /** One key's loading run; a new key ends it so its late pages are dropped. */
 type Run = { live: boolean; inFlight: Promise<void> | null };
@@ -144,7 +143,7 @@ export function useTvPaged<T>(
           commit({
             ...stateRef.current,
             loading: false,
-            error: safeErrorMessage(e, FAILURE),
+            error: safeErrorMessage(e, i18n.t("tv:list.loadFailed")),
           });
         }
       })(),

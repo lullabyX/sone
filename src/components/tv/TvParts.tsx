@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import {
   Check,
@@ -25,6 +26,16 @@ import { useTvLike } from "./useTvLike";
 
 const BADGE =
   "inline-block px-[0.25rem] rounded-[0.15rem] bg-th-button text-[0.75rem] font-bold leading-[0.66rem]";
+
+/** Its own component, so only AI cards and rows subscribe to the language. */
+function AiBadge({ className = "" }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <span title={t("aiGenerated")} className={`${className} ${BADGE}`}>
+      {t("ai")}
+    </span>
+  );
+}
 
 /** A one-line title, cut off with an ellipsis at rest; scrolls to its end
  *  while its item is focused once `armMarquee` finds it overflowing. */
@@ -137,11 +148,7 @@ function TvCard({
               {entry.title}
             </TvMarquee>
             {explicitBadge && <span className={`shrink-0 ${BADGE}`}>E</span>}
-            {aiBadge && (
-              <span title="AI-generated" className={`shrink-0 ${BADGE}`}>
-                AI
-              </span>
-            )}
+            {aiBadge && <AiBadge className="shrink-0" />}
           </div>
           {entry.subtitle && (
             <div className="text-[0.75rem] text-th-text-muted truncate">
@@ -215,11 +222,7 @@ export function TvTile({
           {entry.title}
         </TvMarquee>
         {explicitBadge && <span className={`shrink-0 ${BADGE}`}>E</span>}
-        {aiBadge && (
-          <span title="AI-generated" className={`shrink-0 ${BADGE}`}>
-            AI
-          </span>
-        )}
+        {aiBadge && <AiBadge className="shrink-0" />}
       </div>
     </button>
   );
@@ -319,6 +322,7 @@ export function TvRow({
   /** Runs before a card (or "View all") is opened or played. */
   onActivate?: () => void;
 }) {
+  const { t } = useTranslation();
   const nav = useTvNav();
   if (entries.length === 0) return null;
   const wide = entries.every((e) => e.key.startsWith("promo:"));
@@ -327,7 +331,7 @@ export function TvRow({
         ...entries,
         {
           key: "view-all",
-          title: "View all",
+          title: t("viewAll"),
           subtitle: "",
           image: "",
           icon: "more",
@@ -356,7 +360,7 @@ export function TvRow({
               nav.run(entry.action, {
                 tracks: queueTracks ?? [],
                 name: queueName ?? title,
-                id: queueId ?? title,
+                id: queueId,
                 type: queueType,
               });
             }}
@@ -465,6 +469,7 @@ export function TvTrackRow({
   menu?: () => TvMenuSpec;
   onSelect: () => void;
 }) {
+  const { t } = useTranslation(["common", "menus"]);
   const nav = useTvNav();
   const current = useAtomValue(currentTrackAtom);
   const playing = useAtomValue(isPlayingAtom);
@@ -499,7 +504,7 @@ export function TvTrackRow({
         <span className="w-[1.6rem] shrink-0 text-right text-[0.75rem] text-th-text-muted tabular-nums">
           {selected ? (
             <span
-              aria-label="Selected"
+              aria-label={t("menus:selection.rowSelected")}
               className="inline-flex items-center justify-center w-[1.1rem] h-[1.1rem] rounded-[0.25rem] bg-th-accent text-black align-middle"
             >
               <Check className="w-[0.8rem] h-[0.8rem]" strokeWidth={3} />
@@ -535,11 +540,7 @@ export function TvTrackRow({
             {track.explicit && (
               <span className={`mr-[0.4rem] ${BADGE}`}>E</span>
             )}
-            {track.ai && (
-              <span title="AI-generated" className={`mr-[0.4rem] ${BADGE}`}>
-                AI
-              </span>
-            )}
+            {track.ai && <AiBadge className="mr-[0.4rem]" />}
             {getTrackArtistDisplay(track)}
           </span>
         </span>
@@ -551,8 +552,8 @@ export function TvTrackRow({
       {hasMenu ? (
         <button
           data-tv-focusable
-          aria-label="More options"
-          title="More options"
+          aria-label={t("moreOptions")}
+          title={t("moreOptions")}
           onClick={() => nav.openMenu(menu())}
           className="tv-track shrink-0 w-[2.4rem] h-[2.4rem] flex items-center justify-center rounded-full text-th-text-muted"
         >
@@ -616,12 +617,13 @@ export function TvError({
   onRetry: () => void;
   busy?: boolean;
 }) {
+  const { t } = useTranslation("tv");
   return (
     <div className="flex flex-col items-center justify-center gap-[1rem] py-[4rem] text-center px-[3rem]">
       {busy ? (
         <div
           role="status"
-          aria-label="Trying again"
+          aria-label={t("tryingAgain")}
           className="h-[1.6rem] w-[1.6rem] animate-spin rounded-full border-[0.18rem] border-th-accent border-t-transparent"
         />
       ) : (
@@ -631,7 +633,7 @@ export function TvError({
       )}
       <div className={busy ? "opacity-50" : undefined}>
         <TvButton
-          label="Try again"
+          label={t("tryAgain")}
           onClick={busy ? () => {} : onRetry}
           autoFocus
         />

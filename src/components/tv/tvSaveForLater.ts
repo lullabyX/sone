@@ -16,11 +16,13 @@ import { sectionEntries, type TvEntry } from "./tvItems";
 
 type Store = ReturnType<typeof createStore>;
 
+const storedName = "Save for Later";
+
 /** The queue a saved track starts, as the desktop page names it. */
 export const SAVE_FOR_LATER_QUEUE = {
   type: "save-for-later",
   id: "save-for-later",
-  name: "Save for Later",
+  name: storedName,
 };
 
 /** A page of saved items, newest first. Its keys join the saved set, which

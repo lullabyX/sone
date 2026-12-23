@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { ListPlus, X } from "lucide-react";
 import { useToast } from "../../contexts/ToastContext";
 import { type OnDupes, usePlaylists } from "../../hooks/usePlaylists";
+import i18n from "../../i18n";
 import type { Track } from "../../types";
 import type { TvMenuSpec } from "./tvMenu";
 
@@ -35,22 +36,24 @@ export function useTvPlaylistAdd(openMenu: (spec: TvMenuSpec) => void) {
       if (await addToPlaylist(playlist.uuid, track.id)) return true;
       const name = menuLabel(playlist.title);
       openMenu({
-        title: `Already in "${name}"`,
+        title: i18n.t("menus:playlistPicker.alreadyIn", { playlist: name }),
         subtitle: track.title,
         items: [
           {
-            label: "Add anyway",
+            label: i18n.t("menus:playlistPicker.addAnyway"),
             icon: ListPlus,
             onSelect: async () => {
               try {
                 await addToPlaylist(playlist.uuid, track.id, "ADD");
-                showToast(`Added to "${name}" again`);
+                showToast(
+                  i18n.t("menus:playlistPicker.addedAgain", { playlist: name }),
+                );
               } catch {
-                showToast("Couldn't add to playlist", "error");
+                showToast(i18n.t("tv:playlistPicker.addFailed"), "error");
               }
             },
           },
-          { label: "Cancel", icon: X, onSelect: () => {} },
+          { label: i18n.t("common:cancel"), icon: X, onSelect: () => {} },
         ],
       });
       return false;
