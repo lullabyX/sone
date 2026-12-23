@@ -18,7 +18,7 @@ import { manualQueueAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom } from "../atoms/favorites";
 import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import type { Track } from "../types";
-import { mkTrack, signedIn } from "./tv/tvTestUtils";
+import { deferred, mkTrack, signedIn } from "./tv/tvTestUtils";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(() => Promise.resolve(undefined)),
@@ -272,6 +272,29 @@ describe("TrackContextMenu move", () => {
     fireEvent.contextMenu(row("entry-3"));
     fireEvent.click(item("Move to top")!);
     expect(reorder.moveToTop).toHaveBeenCalledWith([tracks[2]]);
+  });
+
+  it("remove sends a pending move first", async () => {
+    const reorder = fakeReorder();
+    const flushed = deferred<void>();
+    reorder.flush.mockImplementation(() => flushed.promise);
+    const removals = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([cmd]) => cmd === "remove_track_from_playlist");
+    const { row } = setup([mkTrack(1), mkTrack(2)], {
+      playlistId: "p",
+      isUserPlaylist: true,
+      reorder,
+    });
+    fireEvent.contextMenu(row("entry-2"));
+    fireEvent.click(item("Remove from playlist")!);
+    await act(async () => {});
+    expect(reorder.flush).toHaveBeenCalledTimes(1);
+    expect(removals()).toHaveLength(0);
+
+    await act(async () => flushed.resolve());
+    await vi.waitFor(() => expect(removals()).toHaveLength(1));
   });
 
   it("is disabled outside custom order", () => {
