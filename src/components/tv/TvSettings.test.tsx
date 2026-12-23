@@ -32,6 +32,8 @@ import {
   volumeAtom,
 } from "../../atoms/playback";
 import { updateInfoAtom } from "../../atoms/updates";
+import i18n from "../../i18n";
+import { LANGUAGES } from "../../i18n/languages";
 import { moveFocus } from "../../lib/spatialNav";
 
 setupTvTest();
@@ -278,4 +280,30 @@ it.each([
   renderTv(<TvSettings />, { store });
   fireEvent.click(screen.getByRole("button", { name: /^Bit-perfect/ }));
   expect(await screen.findByText(toast)).toBeTruthy();
+});
+
+it("picks the language in the side panel, from one row", async () => {
+  const { nav } = renderTv(<TvSettings />);
+  expect(screen.queryByText("Deutsch")).toBeNull();
+  const row = screen.getByRole("button", { name: /App language/ });
+  expect(row.textContent).toContain("System default");
+
+  fireEvent.click(row);
+  const menu = vi.mocked(nav.openMenu).mock.lastCall![0];
+  expect(menu.items.map((i) => i.label)).toEqual([
+    "System default",
+    ...LANGUAGES.map((l) => l.name),
+  ]);
+  const checked = menu.items.filter((i) => i.checked).map((i) => i.label);
+  expect(checked).toEqual(["System default"]);
+
+  try {
+    await act(async () => {
+      await menu.items.find((i) => i.label === "Deutsch")!.onSelect!();
+    });
+    expect(row.isConnected).toBe(true);
+    expect(row.textContent).toBe("Sprache der AppDeutsch");
+  } finally {
+    await act(() => i18n.changeLanguage("en"));
+  }
 });

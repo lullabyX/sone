@@ -265,20 +265,21 @@ it("TV mode: stays in Settings with the focus it had, and Back shows Home in the
   await screen.findByText("Songs for you");
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   const heading = await screen.findByRole("heading", { name: "Language" });
-  const rows = within(heading.closest("section")!).getAllByRole("button");
-  expect(rows.map((row) => row.textContent)).toEqual([
+  const row = within(heading.closest("section")!).getByRole("button");
+  act(() => row.focus());
+  fireEvent.click(row);
+  const choices = screen.getAllByRole("menuitem");
+  expect(choices.map((choice) => choice.textContent)).toEqual([
     "System default",
     "English",
     "Deutsch",
   ]);
-  const german = rows[2];
-  act(() => german.focus());
-  await act(async () => fireEvent.click(german));
+  await act(async () => fireEvent.click(choices[2]));
 
   expect(await screen.findByRole("heading", { name: "Sprache" })).toBe(heading);
   await screen.findByText("Songs für dich");
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  expect(document.activeElement).toBe(german);
+  expect(document.activeElement).toBe(row);
   expect(heading.closest(".hidden")).toBeNull();
 
   pressKey(window, { key: "Escape" });
@@ -313,7 +314,10 @@ it.each([
     invoke.mockClear();
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    await act(async () => fireEvent.click(await screen.findByText("Deutsch")));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /App language/ }),
+    );
+    await act(async () => fireEvent.click(screen.getByText("Deutsch")));
     expect(await screen.findByText(german)).toBeTruthy();
     expect(screen.queryByText(english)).toBeNull();
     expect(played(store)).toEqual(before);
