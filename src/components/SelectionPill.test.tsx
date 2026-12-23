@@ -496,6 +496,37 @@ describe("SelectionPill", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
+  it("remove sends a pending move first", async () => {
+    onInvoke({
+      remove_playlist_entries: () => ({ removed: [], skipped: 0, error: null }),
+    });
+    let flushed!: () => void;
+    const flush = vi.fn(
+      () => new Promise<void>((resolve) => (flushed = resolve)),
+    );
+    const onRemoved = vi.fn();
+    const { pick } = setup([mkTrack(1), mkTrack(2)], {
+      playlistId: "p",
+      playlistName: "Road trip",
+      isUserPlaylist: true,
+      onRemoved,
+      reorder: { flush } as unknown as SelectionScopeOptions["reorder"],
+    });
+    pick("entry-1");
+    fireEvent.click(button("Remove"));
+
+    expect(flush).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(onRemoved).not.toHaveBeenCalled();
+    expect(calls("remove_playlist_entries")).toEqual([]);
+
+    await act(async () => flushed());
+    await waitFor(() =>
+      expect(calls("remove_playlist_entries")).toHaveLength(1),
+    );
+    expect(onRemoved).toHaveBeenCalledTimes(1);
+  });
+
   it("remove failure from a rejected call reloads and shows an error", async () => {
     onInvoke({
       remove_playlist_entries: () => {

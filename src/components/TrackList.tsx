@@ -11,6 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { type Track, getTidalImageUrl, getTrackDisplayTitle } from "../types";
+import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import TidalImage from "./TidalImage";
@@ -96,6 +97,8 @@ interface TrackListProps {
   /** Whether a selected song is still in the list's collection: one that
    *  left it (unloved, deleted elsewhere) leaves the selection. */
   inCollection?: (track: Track) => boolean;
+  /** Rearranging an own playlist's songs. */
+  reorder?: PlaylistReorder;
 }
 
 export interface SelectAllTotal {

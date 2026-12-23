@@ -14,6 +14,7 @@ import {
   type PrimitiveAtom,
 } from "jotai";
 import type { Track } from "../types";
+import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import { currentTrackAtom } from "../atoms/playback";
 import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
 import {
@@ -43,6 +44,7 @@ export interface SelectionScopeOptions {
   onRemoved?: (tracks: Track[]) => void;
   /** Reload the list from the server (after Undo or a failed remove). */
   onRestored?: () => void;
+  reorder?: PlaylistReorder;
 }
 
 export interface TrackSelectionActions {
