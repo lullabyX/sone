@@ -125,15 +125,16 @@ struct Voice {
     /// Two values for each channel, per filter.
     memory: Vec<[[f64; 2]; 2]>,
     gain: f64,
+    /// Plays the input. The filters still run, to be settled when it ends.
+    hold: bool,
 }
 
 impl Voice {
     fn new(target: &EqTarget, rate: u32) -> Self {
         let rate = rate as f64;
-        let mut chain = design(&target.bands, rate);
+        let chain = design(&target.bands, rate);
         let level = level(&chain, rate);
         let db = if target.hold {
-            chain.clear();
             level.loudness_db
         } else {
             level.headroom_db
@@ -142,11 +143,12 @@ impl Voice {
             memory: vec![[[0.0; 2]; 2]; chain.len()],
             chain,
             gain: 10f64.powf(db / 20.0),
+            hold: target.hold,
         }
     }
 
     fn is_dry(&self) -> bool {
-        self.chain.is_empty() && self.gain == 1.0
+        self.chain.is_empty()
     }
 
     /// Takes over the memory of the leading filters that are the same. Narrow bass filters need
@@ -163,7 +165,8 @@ impl Voice {
 
     /// Transposed direct form II.
     #[inline]
-    fn render(&mut self, mut x: [f64; 2]) -> [f64; 2] {
+    fn render(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let mut x = input;
         // Decaying memory would end in subnormal numbers, which are very slow.
         let settle = |v: f64| if v.abs() < 1e-30 { 0.0 } else { v };
         for (c, [s1, s2]) in self.chain.iter().zip(&mut self.memory) {
@@ -174,7 +177,8 @@ impl Voice {
                 *x = y;
             }
         }
-        x.map(|v| v * self.gain)
+        let output = if self.hold { input } else { x };
+        output.map(|v| v * self.gain)
     }
 }
 
@@ -922,6 +926,48 @@ mod tests {
         let input = noise(0.5, 4800);
         let expected: Vec<f64> = input.iter().map(|v| v * gain).collect();
         same(&run(&mut eq, &input), &expected, 1e-12);
+    }
+
+    #[test]
+    fn releasing_hold_returns_to_the_settled_sound() {
+        const FADE: usize = 1440;
+        const PRESS: usize = 96_000;
+        let bands = vec![peak(30.0, 8.0, 6.0)];
+        let target = |hold| EqTarget {
+            bands: bands.clone(),
+            hold,
+        };
+        let input = sine(30.0, 0.25, 48_000, 2, 4 * 48_000);
+        let expected = run(&mut start(target(false), F64, 48_000, 2).1, &input);
+        let gain = 10f64.powf(level(&design(&bands, 48_000.0), 48_000.0).loudness_db / 20.0);
+        let original: Vec<f64> = input.iter().map(|v| v * gain).collect();
+
+        // Frames after the press at which the button is released, pressed, released and so on.
+        for (changes, settled) in [
+            (vec![48_000], 48_000 + FADE),
+            (vec![480], 2 * FADE),
+            (vec![48_000, 48_480, 48_960], 48_000 + FADE),
+            (vec![480, 960, 2000], 2000 + FADE),
+        ] {
+            let (slot, mut eq) = start(target(false), F64, 48_000, 2);
+            let mut output = run(&mut eq, &input[..2 * PRESS]);
+            let mut hold = true;
+            for at in changes.iter().map(|at| PRESS + at) {
+                slot.set(target(hold));
+                output.extend(run(&mut eq, &input[output.len()..2 * at]));
+                hold = !hold;
+            }
+            assert!(!hold);
+            slot.set(target(hold));
+            output.extend(run(&mut eq, &input[output.len()..]));
+
+            if changes[0] > FADE {
+                let held = 2 * (PRESS + FADE)..2 * (PRESS + changes[0]);
+                same(&output[held.clone()], &original[held], 1e-12);
+            }
+            let settled = 2 * (PRESS + settled);
+            same(&output[settled..], &expected[settled..], 1e-9);
+        }
     }
 
     #[test]
