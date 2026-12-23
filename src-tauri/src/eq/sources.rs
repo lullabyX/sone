@@ -908,13 +908,20 @@ mod tests {
     const PINNED_RECOMMENDED: &str = "/pinned/results/README.md";
     const OPRA_BACKUP: &str = "/github/opra.jsonl";
 
+    /// What follows the body.
+    #[derive(Clone)]
+    enum After {
+        End,
+        Silence,
+        Endless(Vec<u8>),
+    }
+
     #[derive(Clone)]
     struct Reply {
         status: u16,
         headers: String,
         body: Vec<u8>,
-        /// Sends the body over and over.
-        endless: bool,
+        after: After,
         /// Waits for a permit before answering.
         gate: Option<Arc<Semaphore>>,
     }
@@ -924,7 +931,7 @@ mod tests {
             status: 200,
             headers: String::new(),
             body: body.into(),
-            endless: false,
+            after: After::End,
             gate: None,
         }
     }
@@ -993,10 +1000,9 @@ mod tests {
             if let Some(gate) = &reply.gate {
                 gate.acquire().await.ok()?.forget();
             }
-            let length = if reply.endless {
-                String::new()
-            } else {
-                format!("Content-Length: {}\r\n", reply.body.len())
+            let length = match reply.after {
+                After::End => format!("Content-Length: {}\r\n", reply.body.len()),
+                _ => String::new(),
             };
             let head = format!(
                 "HTTP/1.1 {} X\r\n{}{length}Connection: close\r\n\r\n",
@@ -1004,11 +1010,12 @@ mod tests {
             );
             socket.write_all(head.as_bytes()).await.ok()?;
             socket.write_all(&reply.body).await.ok()?;
-            if !reply.endless {
-                return socket.shutdown().await.ok();
-            }
-            loop {
-                socket.write_all(&reply.body).await.ok()?;
+            match reply.after {
+                After::End => socket.shutdown().await.ok(),
+                After::Silence => std::future::pending().await,
+                After::Endless(more) => loop {
+                    socket.write_all(&more).await.ok()?;
+                },
             }
         }
 
@@ -1334,7 +1341,7 @@ mod tests {
             "[".repeat(20_000),
             "]".repeat(20_000)
         );
-        let huge = eq("huge", &"x".repeat(MAX_LINE_BYTES), GOOD_BAND);
+        let huge = eq("huge", "x", GOOD_BAND) + &" ".repeat(MAX_LINE_BYTES);
         let other_type = good
             .replace("parametric_eq", "graphic_eq")
             .replace("good", "g");
@@ -1528,43 +1535,37 @@ mod tests {
     #[tokio::test]
     async fn endless_and_silent_servers_are_left() {
         let site = Site::new().await;
-        site.set(
-            "/plain",
-            Reply {
-                endless: true,
-                ..reply("x".repeat(1000))
-            },
-        );
-        assert!(matches!(
-            get(&site, "/plain", MB).await,
-            Err(Failure::Unusable(_))
-        ));
-
-        // Empty stored blocks: never any output.
-        let mut endless = gzipped("");
-        endless.body = b"\x1f\x8b\x08\0\0\0\0\0\0\xff".to_vec();
-        endless.body.extend(b"\0\0\0\xff\xff".repeat(1000));
-        site.set("/first", endless.clone());
-        assert!(get(&site, "/first", MB).await.is_err());
-        endless.endless = true;
-        endless.body = b"\x1f\x8b\x08\x08\0\0\0\0\0\xff".to_vec();
-        site.set("/header", endless);
-        assert!(get(&site, "/header", MB).await.is_err());
+        let endless = |headers: &str, body: &[u8], more: &[u8]| Reply {
+            headers: headers.into(),
+            after: After::Endless(more.repeat(1000)),
+            ..reply(body)
+        };
+        let gzip = "Content-Encoding: gzip\r\n";
+        site.set("/plain", endless("", b"", b"x"));
+        // Neither gives any output: blocks with nothing in them, and a file name in the header.
+        let blocks = endless(gzip, b"\x1f\x8b\x08\0\0\0\0\0\0\xff", b"\0\0\0\xff\xff");
+        site.set("/blocks", blocks);
+        let name = endless(gzip, b"\x1f\x8b\x08\x08\0\0\0\0\0\xff", b"x");
+        site.set("/name", name);
+        for path in ["/plain", "/blocks", "/name"] {
+            let got = tokio::time::timeout(Duration::from_secs(10), get(&site, path, MB)).await;
+            assert!(matches!(got, Ok(Err(Failure::Unusable(_)))), "{path}");
+        }
 
         let gate = Some(Arc::new(Semaphore::new(0)));
         site.set("/silent", Reply { gate, ..reply("x") });
-        assert!(matches!(
-            get(&site, "/silent", MB).await,
-            Err(Failure::NoAnswer(_))
-        ));
+        let after = After::Silence;
         site.set(
             "/stops",
             Reply {
-                headers: "Content-Length: 5\r\nX-".into(),
-                ..reply("abc")
+                after,
+                ..reply("x")
             },
         );
-        assert!(get(&site, "/stops", MB).await.is_err());
+        for path in ["/silent", "/stops"] {
+            let got = tokio::time::timeout(Duration::from_secs(10), get(&site, path, MB)).await;
+            assert!(matches!(got, Ok(Err(Failure::NoAnswer(_)))), "{path}");
+        }
     }
 
     #[tokio::test]
@@ -1886,6 +1887,12 @@ mod tests {
             assert!(!caller.await.unwrap().unwrap().incomplete);
         }
         assert_eq!(site.asked(), sorted([INDEX, RECOMMENDED, OPRA]));
+
+        // Two presets that moved.
+        sources.0.state().copies[Kind::Index as usize].tried = None;
+        let refresh = || sources.0.refresh(Kind::Index, PAUSE);
+        tokio::join!(refresh(), refresh());
+        assert_eq!(site.asked(), [INDEX]);
     }
 
     #[tokio::test]
