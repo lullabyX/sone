@@ -51,9 +51,12 @@ void i18n.use(initReactI18next).init({
 i18n.services.formatter?.add("number", formatNumber);
 
 let requested: LanguageCode = "en";
+/** Languages with a file that couldn't be loaded, to try again. */
+const incomplete = new Set<LanguageCode>();
 
 /** False if there is nothing to show in that language. */
 async function loadFiles(code: LanguageCode): Promise<boolean> {
+  incomplete.delete(code);
   const loaded = await Promise.all(
     filesFor(code).map(async ([path, load]) => {
       try {
@@ -65,6 +68,7 @@ async function loadFiles(code: LanguageCode): Promise<boolean> {
         return true;
       } catch (err) {
         console.warn(`Failed to load ${path}:`, err);
+        incomplete.add(code);
         return false;
       }
     }),
@@ -77,7 +81,7 @@ async function loadFiles(code: LanguageCode): Promise<boolean> {
  *  language stays and the result is false. */
 export async function loadLanguage(code: LanguageCode): Promise<boolean> {
   requested = code;
-  if (code !== i18n.language) {
+  if (code !== i18n.language || incomplete.has(code)) {
     if (code !== "en" && !(await loadFiles(code))) return false;
     if (requested !== code) return true;
     await i18n.changeLanguage(code);
