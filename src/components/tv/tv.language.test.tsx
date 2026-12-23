@@ -42,7 +42,12 @@ beforeEach(() => {
   i18n.addResourceBundle("de", "common", {
     lovedTracks: "Lieblingstitel",
     tracksLoadFailed: "Titel nicht geladen",
-    media: { album: "Album (de)", albums: "Alben", track: "Titel" },
+    media: {
+      artist: "Künstler",
+      album: "Album (de)",
+      albums: "Alben",
+      track: "Titel",
+    },
     count: { tracks_one: "{{count}} Titel", tracks_other: "{{count}} Titel" },
     radio: {
       trackRadio: "Titelradio",
@@ -224,4 +229,22 @@ it("a menu opened after another doesn't show its artist pictures", async () => {
   expect(picture()?.getAttribute("src")).toBe("blob:first");
   await open(2, "bb");
   expect(picture()).toBeNull();
+});
+
+it("the menu of an artist without a name is headed in the app's language", async () => {
+  await german();
+  const { ref, onNavigate } = renderMenuHost();
+  const menu = ref.current!.mediaMenu({
+    type: "artist",
+    id: 9,
+    name: "Artist",
+  });
+  expect(menu.title).toBe("Künstler");
+  await act(async () => {
+    await menu.items.at(-1)!.onSelect!();
+  });
+  expect(onNavigate.mock.lastCall![0]).toMatchObject({
+    type: "artist",
+    name: "Artist",
+  });
 });
