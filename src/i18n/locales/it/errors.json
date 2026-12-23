@@ -4,6 +4,7 @@
   "rateLimited": "Troppe richieste: nuovo tentativo tra {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepth32Unsupported": "Questo brano è a 32 bit, ma il DAC non supporta i 32 bit: disattiva la modalità bit-perfect per riprodurlo",
       "bitDepthUnsupported": "Questo brano è a 24 bit, ma il DAC supporta solo 16 bit: disattiva la modalità bit-perfect per riprodurlo",
       "formatUnsupported": "Il dispositivo audio non supporta nessun formato di campionamento compatibile",
       "rateUnsupported": "Il DAC non supporta {{detail}} kHz: disattiva la modalità bit-perfect per la compatibilità"
