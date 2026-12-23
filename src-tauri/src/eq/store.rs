@@ -307,9 +307,23 @@ impl EqStore {
 
     /// Write what isn't saved yet and wait for it.
     pub fn flush(&self) {
-        if let Some(saver) = &self.saver {
-            saver.shared.write();
+        self.flusher()();
+    }
+
+    /// `flush` for whoever can't hold on to the store while the file is written.
+    pub fn flusher(&self) -> impl Fn() + Send + Sync + 'static {
+        let shared = self.saver.as_ref().map(|s| Arc::clone(&s.shared));
+        move || {
+            if let Some(shared) = &shared {
+                shared.write();
+            }
         }
+    }
+
+    /// Key and name of every saved output.
+    pub fn outputs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let outputs = self.data.outputs.iter();
+        outputs.map(|(key, p)| (key.as_str(), p.name.as_str()))
     }
 
     pub fn profile(&self, output: &str) -> Profile {
