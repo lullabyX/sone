@@ -21,6 +21,8 @@ import {
   memo,
   type RefObject,
 } from "react";
+import type { ParseKeys } from "i18next";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useSetAtom, useAtom, useStore } from "jotai";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -50,11 +52,11 @@ import VolumeSlider from "./VolumeSlider";
 import TrackContextMenu from "./TrackContextMenu";
 
 const QUALITIES: VideoQuality[] = ["HIGH", "MEDIUM", "LOW"];
-const QUALITY_LABEL: Record<VideoQuality, string> = {
-  HIGH: "High",
-  MEDIUM: "Medium",
-  LOW: "Low",
-};
+const QUALITY_LABEL = {
+  HIGH: "video.qualityHigh",
+  MEDIUM: "video.qualityMedium",
+  LOW: "video.qualityLow",
+} as const satisfies Record<VideoQuality, ParseKeys<"player">>;
 
 // ─── HLS attach: native-first, hls.js fallback ──────────────────────────────
 
@@ -257,6 +259,7 @@ export default function VideoPlayer() {
   const stream = useAtomValue(videoStreamAtom);
   const setVideoPlaying = useSetAtom(videoPlayingAtom);
   const fullscreen = useAtomValue(videoFullscreenAtom);
+  const { t } = useTranslation(["player", "common"]);
   const setFullscreen = useSetAtom(videoFullscreenAtom);
   const expanded = useAtomValue(videoExpandedAtom);
   const volume = useAtomValue(volumeAtom);
@@ -510,9 +513,7 @@ export default function VideoPlayer() {
       {(loading || failed) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           {failed ? (
-            <p className="text-th-text-muted text-sm">
-              Unable to play this video
-            </p>
+            <p className="text-th-text-muted text-sm">{t("video.failed")}</p>
           ) : (
             <Loader2 size={40} className="text-th-text-primary animate-spin" />
           )}
@@ -546,7 +547,7 @@ export default function VideoPlayer() {
           onClick={minimizeVideo}
           className="ml-4 shrink-0 text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
           data-control="minimize-video"
-          title="Minimize video"
+          title={t("video.minimize")}
         >
           <X size={22} />
         </button>
@@ -580,7 +581,11 @@ export default function VideoPlayer() {
                   ? "text-th-accent"
                   : "text-th-text-faint hover:text-th-text-primary"
               }`}
-              title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+              title={
+                isFavorite
+                  ? t("common:removeFromFavorites")
+                  : t("common:addToFavorites")
+              }
             >
               <Heart
                 size={16}
@@ -596,7 +601,7 @@ export default function VideoPlayer() {
                   onClick={() => setMenuOpen(true)}
                   className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150 active:scale-90"
                   data-control="more-options"
-                  title="More options"
+                  title={t("common:moreOptions")}
                 >
                   <MoreHorizontal size={16} />
                 </button>
@@ -622,14 +627,14 @@ export default function VideoPlayer() {
                   : "text-th-text-secondary hover:text-th-text-primary"
               }`}
               data-control="shuffle"
-              title="Shuffle"
+              title={t("common:shuffleMode")}
             >
               <Shuffle size={15} strokeWidth={2} />
             </button>
             <button
               onClick={playPrevious}
               className="text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 active:scale-90"
-              title="Previous"
+              title={t("common:previousTrack")}
             >
               <SkipBack size={18} fill="currentColor" />
             </button>
@@ -651,7 +656,7 @@ export default function VideoPlayer() {
             <button
               onClick={() => playNext({ explicit: true })}
               className="text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 active:scale-90"
-              title="Next"
+              title={t("common:nextTrack")}
             >
               <SkipForward size={18} fill="currentColor" />
             </button>
@@ -663,7 +668,7 @@ export default function VideoPlayer() {
                   : "text-th-text-secondary hover:text-th-text-primary"
               }`}
               data-control="repeat"
-              title="Repeat"
+              title={t("common:repeatMode")}
             >
               <Repeat size={15} strokeWidth={2} />
               {repeatMode === 2 && (
@@ -688,10 +693,12 @@ export default function VideoPlayer() {
                     : "text-th-text-faint hover:text-th-text-primary"
                 }`}
                 data-control="quality"
-                title="Quality"
+                title={t("video.quality")}
               >
                 <Settings size={16} strokeWidth={2} />
-                <span className="tabular-nums">{QUALITY_LABEL[quality]}</span>
+                <span className="tabular-nums">
+                  {t(QUALITY_LABEL[quality])}
+                </span>
               </button>
               {qualityMenuOpen && (
                 <div className="absolute bottom-full right-0 mb-2 py-1 min-w-[120px] bg-th-elevated border border-th-border-subtle rounded-lg shadow-xl shadow-black/40">
@@ -705,7 +712,7 @@ export default function VideoPlayer() {
                           : "text-th-text-secondary hover:text-th-text-primary hover:bg-th-hl-faint"
                       }`}
                     >
-                      {QUALITY_LABEL[q]}
+                      {t(QUALITY_LABEL[q])}
                     </button>
                   ))}
                 </div>
@@ -716,7 +723,7 @@ export default function VideoPlayer() {
               onClick={toggleFullscreen}
               className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
               data-control="fullscreen"
-              title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+              title={fullscreen ? t("fullscreen.exit") : t("fullscreen.enter")}
             >
               {fullscreen ? (
                 <Minimize2 size={16} strokeWidth={2} />

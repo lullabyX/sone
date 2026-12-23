@@ -1,4 +1,5 @@
 import type { SignalPath } from "../../atoms/playback";
+import i18n from "../../i18n";
 import type { StreamInfo, Track } from "../../types";
 
 export interface SignalPathViewProps {
@@ -281,42 +282,68 @@ export function signalHeadline(
     losslessPromotion,
   } = deriveAlterations(sp);
   const sourceSummary = signalSourceSummary(streamInfo);
-  if (!sp || !sp.backend) return "Idle — no track playing";
-  if (!sp.dac && !sp.outputFormat) return "Pipeline starting…";
+  if (!sp || !sp.backend) return i18n.t("player:signalPath.headline.idle");
+  if (!sp.dac && !sp.outputFormat)
+    return i18n.t("player:signalPath.headline.starting");
   if (sp.dac?.state === "Closed")
-    return "DAC inactive — output may be routed elsewhere";
+    return i18n.t("player:signalPath.headline.dacInactive");
   if (isPristine) {
     return losslessPromotion
-      ? `${displayFormat(sp.decodedFormat)} → ${displayFormat(sp.outputFormat)} — lossless promotion, every source bit preserved`
+      ? i18n.t("player:signalPath.headline.promoted", {
+          from: displayFormat(sp.decodedFormat),
+          to: displayFormat(sp.outputFormat),
+        })
       : sourceSummary
-        ? `${sourceSummary} reaches your DAC untouched`
-        : "Source PCM reaches your DAC untouched";
+        ? i18n.t("player:signalPath.headline.untouched", {
+            source: sourceSummary,
+          })
+        : i18n.t("player:signalPath.headline.untouchedUnknown");
   }
   if (sp.resampledFrom && sp.resampledTo)
-    return `Resampled ${formatRate(sp.resampledFrom)} → ${formatRate(sp.resampledTo)}`;
+    return i18n.t("player:signalPath.headline.resampled", {
+      from: formatRate(sp.resampledFrom),
+      to: formatRate(sp.resampledTo),
+    });
   if (sp.formatFallbackFrom && sp.formatFallbackTo)
-    return `DAC refused ${sp.formatFallbackFrom} — fell back to ${sp.formatFallbackTo}`;
+    return i18n.t("player:signalPath.headline.fallback", {
+      from: sp.formatFallbackFrom,
+      to: sp.formatFallbackTo,
+    });
   if (lossyFormatChange)
-    return `Bit-depth reduced ${displayFormat(sp.decodedFormat)} → ${displayFormat(sp.outputFormat)}`;
+    return i18n.t("player:signalPath.headline.bitDepthReduced", {
+      from: displayFormat(sp.decodedFormat),
+      to: displayFormat(sp.outputFormat),
+    });
   if (normAltered && userVolAltered)
-    return "Samples scaled by volume slider and ReplayGain";
-  if (normAltered) return `ReplayGain applied · ${gainFactorToDb(normFactor)}`;
+    return i18n.t("player:signalPath.headline.volumeAndGain");
+  if (normAltered)
+    return i18n.t("player:signalPath.headline.gain", {
+      gain: gainFactorToDb(normFactor),
+    });
   if (userVolAltered)
-    return `Volume slider scaling samples · ${amplitudeToSliderPercent(userVol)}%`;
-  if (sp.osMixer && !isDirectAlsa) return `Routed through ${sp.osMixer.server}`;
-  if (!sp.bitPerfect)
-    return "Bit-perfect mode off — pipeline at unity, not guaranteed";
-  return "Pipeline pass-through";
+    return i18n.t("player:signalPath.headline.volume", {
+      percent: amplitudeToSliderPercent(userVol),
+    });
+  if (sp.osMixer && !isDirectAlsa)
+    return i18n.t("player:signalPath.headline.routed", {
+      server: sp.osMixer.server,
+    });
+  if (!sp.bitPerfect) return i18n.t("player:signalPath.headline.notGuaranteed");
+  return i18n.t("player:signalPath.headline.passThrough");
 }
 
 /** Output mode, bit-perfect and route, in the words the app's menus use. */
 export function outputModeFacts(sp: SignalPath | null | undefined): string[] {
   if (!sp?.backend) return [];
   const isDirectAlsa = sp.backend === "DirectAlsa";
-  const route = isDirectAlsa ? "ALSA direct" : sp.osMixer?.server;
+  const route = isDirectAlsa
+    ? i18n.t("player:signalPath.mode.alsaDirect")
+    : sp.osMixer?.server;
   return [
-    sp.exclusiveMode ? "Exclusive" : "Normal",
-    sp.bitPerfect ? "Bit-perfect" : null,
+    sp.exclusiveMode
+      ? i18n.t("player:signalPath.mode.exclusive")
+      : i18n.t("player:signalPath.mode.normal"),
+    sp.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
     route ?? null,
   ].filter((f): f is string => !!f);
 }

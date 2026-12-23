@@ -7,7 +7,7 @@ const MESSAGE = "Move this text to src/i18n/locales/en";
 const NAMES = [
   "SONE|TIDAL|Last\\.fm|Libre\\.fm|ListenBrainz|Discord",
   "[Ff]acebook|[Ii]nstagram|[Tt]ik[Tt]ok|[Ss]napchat|[Xx]",
-  "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|API|EP",
+  "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|EP",
   "Hi-Res|HI-RES|Lossless|LOSSLESS|High|HIGH|LOW",
   "kHz|KHZ|Hz|kbps|dB|\\d+-bit|-BIT|v",
   "Ctrl|Alt|Shift|Enter|Escape|Esc|Tab|Space|Backspace|Del|End|PgUp|PgDn|Num|Numpad",
@@ -111,6 +111,7 @@ const NOT_SHOWN = [
   "VariableDeclarator[id.name='storedName'] *", // saved with the queue or a favorite
   "VariableDeclarator[id.name='mixMeta'] Property[key.name='name'] *",
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
+  "VariableDeclarator[id.name='RECOMMENDED'] > *", // ends a saved source's name
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
   "CallExpression[callee.name='c'] > *", // key codes in shortcuts.ts
@@ -145,19 +146,6 @@ const HARDCODED_TEXT = [
 
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
-  // Task 9: player, lyrics and signal path
-  "src/components/MaximizedPlayer.tsx",
-  "src/components/MiniPlayer.tsx",
-  "src/components/NowPlayingDrawer.tsx",
-  "src/components/PlayerBar.tsx",
-  "src/components/signal-path/flow.ts",
-  "src/components/signal-path/FlowDiagramBody.tsx",
-  "src/components/signal-path/types.ts",
-  "src/components/SignalPathPanel.tsx",
-  "src/components/VideoPlayer.tsx",
-  "src/components/VolumeSlider.tsx",
-  "src/hooks/useMiniplayerEmitter.ts",
-  "src/lib/previewNotice.ts",
   // Task 10: settings, shortcuts and updates
   "src/api/render.ts",
   "src/components/ProxyNoticeBanner.tsx",

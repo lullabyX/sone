@@ -21,6 +21,7 @@ import { isNavigableSource } from "../lib/playbackSource";
 import { getTrackArtistDisplay } from "../utils/itemHelpers";
 import TidalImage from "./TidalImage";
 import { useCallback, useRef, useState, useEffect, memo } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useAtom, useSetAtom } from "jotai";
 import {
   currentTrackAtom,
@@ -49,6 +50,7 @@ import QualityBadge from "./QualityBadge";
 import SignalPathPanel from "./SignalPathPanel";
 import VolumeSlider from "./VolumeSlider";
 import TrackContextMenu from "./TrackContextMenu";
+import PlaySourceText from "./PlaySourceText";
 
 /** Build a video-session input from a restored/queued video-typed track. */
 function videoInputFromTrack(t: Track) {
@@ -64,6 +66,7 @@ function videoInputFromTrack(t: Track) {
 // ─── TrackInfoSection ──────────────────────────────────────────────────────
 
 const TrackInfoSection = memo(function TrackInfoSection() {
+  const { t } = useTranslation("player");
   const currentTrack = useAtomValue(currentTrackAtom);
   const currentVideo = useAtomValue(currentVideoAtom);
   const { toggleDrawer } = useDrawer();
@@ -74,8 +77,7 @@ const TrackInfoSection = memo(function TrackInfoSection() {
   // `currentTrack` with no session is a restored/queued video (the session
   // atom isn't persisted) — show it as a video and (re)start it on click.
   const videoItem =
-    currentVideo ??
-    (currentTrack?.itemType === "video" ? currentTrack : null);
+    currentVideo ?? (currentTrack?.itemType === "video" ? currentTrack : null);
   if (videoItem) {
     // artists[] first: videoToTrack always backfills the singular `artist` from
     // artists[0], so preferring it would collapse a multi-artist video to one
@@ -89,7 +91,7 @@ const TrackInfoSection = memo(function TrackInfoSection() {
         <div
           onClick={openVideo}
           className="w-16 h-16 rounded-md bg-th-surface-hover flex-shrink-0 overflow-hidden shadow-lg shadow-black/40 group cursor-pointer"
-          title={currentVideo ? "Expand video" : "Play video"}
+          title={currentVideo ? t("video.expand") : t("video.play")}
         >
           <TidalImage
             src={getTidalImageUrl(videoItem.imageId, 160)}
@@ -115,7 +117,9 @@ const TrackInfoSection = memo(function TrackInfoSection() {
   }
 
   if (!currentTrack) {
-    return <div className="text-th-text-faint text-sm">No track playing</div>;
+    return (
+      <div className="text-th-text-faint text-sm">{t("nothingPlaying")}</div>
+    );
   }
 
   return (
@@ -223,6 +227,7 @@ const FavoriteButton = memo(function FavoriteButton() {
 // ─── ContextMenuButton ────────────────────────────────────────────────────
 
 const ContextMenuButton = memo(function ContextMenuButton() {
+  const { t } = useTranslation();
   const currentTrack = useAtomValue(currentTrackAtom);
   const [showMenu, setShowMenu] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -235,7 +240,7 @@ const ContextMenuButton = memo(function ContextMenuButton() {
         ref={anchorRef}
         onClick={() => setShowMenu(true)}
         className="ml-0.5 flex-shrink-0 text-th-text-faint hover:text-th-text-primary transition-colors duration-200 active:scale-90"
-        title="More options"
+        title={t("moreOptions")}
       >
         <MoreHorizontal size={16} />
       </button>
@@ -289,6 +294,7 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
           image: source.image,
           subtitle: source.subtitle,
           mixType: source.mixType,
+          radioOf: source.radioOf,
         });
         break;
       case "artist":
@@ -305,6 +311,7 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
           title: source.name,
           image: source.image,
           mixType: "TRACK_MIX",
+          radioOf: source.radioOf,
         });
         break;
       case "save-for-later":
@@ -327,18 +334,18 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
   const isNavigable = isNavigableSource(source.type);
 
   return (
-    <span className="flex items-center text-th-text-faint text-[10px] mt-1.5 min-w-0">
-      <span className="flex-shrink-0">Playing from&nbsp;</span>
-      {isNavigable ? (
-        <button
-          onClick={navigateToSource}
-          className="underline hover:text-th-text-primary transition-colors truncate"
-        >
-          {source.name}
-        </button>
-      ) : (
-        <span className="truncate">{source.name}</span>
-      )}
+    // whitespace-pre keeps the space before the name, a flex item of its own.
+    <span className="flex items-center whitespace-pre text-th-text-faint text-[10px] mt-1.5 min-w-0">
+      <PlaySourceText
+        sentence="playingFrom"
+        source={source}
+        onOpen={isNavigable ? navigateToSource : undefined}
+        nameClass={
+          isNavigable
+            ? "underline hover:text-th-text-primary transition-colors truncate"
+            : "truncate"
+        }
+      />
     </span>
   );
 });
@@ -379,7 +386,10 @@ const VideoProgressScrubber = memo(function VideoProgressScrubber() {
       const v = videoElementRef.current;
       if (!track || !v || !duration) return;
       const rect = track.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const ratio = Math.min(
+        1,
+        Math.max(0, (clientX - rect.left) / rect.width),
+      );
       const target = ratio * duration;
       setPosition(target);
       v.currentTime = target;
@@ -635,6 +645,7 @@ const TransportControls = memo(function TransportControls() {
 // ─── DrawerButtons ─────────────────────────────────────────────────────────
 
 const DrawerButtons = memo(function DrawerButtons() {
+  const { t } = useTranslation(["player", "common"]);
   const { drawerOpen, drawerTab, toggleDrawerTab } = useDrawer();
 
   const lyricsActive = drawerOpen && drawerTab === "lyrics";
@@ -649,7 +660,7 @@ const DrawerButtons = memo(function DrawerButtons() {
             ? "text-th-accent"
             : "text-th-text-faint hover:text-th-text-primary"
         } transition-colors duration-150`}
-        title="Lyrics"
+        title={t("common:lyrics")}
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
@@ -661,7 +672,7 @@ const DrawerButtons = memo(function DrawerButtons() {
             ? "text-th-accent"
             : "text-th-text-faint hover:text-th-text-primary"
         } transition-colors duration-150`}
-        title="Play queue"
+        title={t("queue.title")}
       >
         <ListMusic size={16} strokeWidth={2} />
       </button>
@@ -672,6 +683,7 @@ const DrawerButtons = memo(function DrawerButtons() {
 // ─── MaximizeButton ──────────────────────────────────────────────────────
 
 const MaximizeButton = memo(function MaximizeButton() {
+  const { t } = useTranslation("player");
   const setMaximized = useSetAtom(maximizedPlayerAtom);
   const currentTrack = useAtomValue(currentTrackAtom);
   const currentVideo = useAtomValue(currentVideoAtom);
@@ -711,7 +723,7 @@ const MaximizeButton = memo(function MaximizeButton() {
     <button
       onClick={onClick}
       className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
-      title="Fullscreen player"
+      title={t("fullscreen.openPlayer")}
     >
       <Maximize2 size={16} strokeWidth={2} />
     </button>
@@ -721,6 +733,7 @@ const MaximizeButton = memo(function MaximizeButton() {
 // ─── MiniPlayerButton ────────────────────────────────────────────────────
 
 const MiniPlayerButton = memo(function MiniPlayerButton() {
+  const { t } = useTranslation("player");
   const { miniplayerOpen, toggleMiniplayer, canToggle } = useMiniplayerWindow();
 
   if (!canToggle) return null;
@@ -733,7 +746,7 @@ const MiniPlayerButton = memo(function MiniPlayerButton() {
           ? "text-th-accent"
           : "text-th-text-faint hover:text-th-text-primary"
       }`}
-      title={miniplayerOpen ? "Close miniplayer" : "Open miniplayer"}
+      title={miniplayerOpen ? t("miniplayer.close") : t("miniplayer.open")}
     >
       <PictureInPicture2 size={16} strokeWidth={2} />
     </button>

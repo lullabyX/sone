@@ -1,4 +1,6 @@
 import type { SignalPath } from "../../atoms/playback";
+import i18n, { type english } from "../../i18n";
+import { formatUpperCase } from "../../lib/localeFormat";
 import type { StreamInfo, Track } from "../../types";
 import {
   amplitudeToSliderPercent,
@@ -38,6 +40,13 @@ export interface CableSpec {
   alterations: Alteration[];
 }
 
+const changeLabel = (
+  change: keyof typeof english.player.signalPath.change,
+): string => formatUpperCase(i18n.t(`player:signalPath.change.${change}`));
+
+const channelCount = (channels: number): string =>
+  i18n.t("player:signalPath.node.channels", { channels });
+
 function shortRate(hz: number | null | undefined): string {
   if (!hz) return "—";
   if (hz % 1000 === 0) return `${hz / 1000}k`;
@@ -57,6 +66,15 @@ function shortConversion(
     hz: number | null | undefined,
   ) => (hz ? `${displayFormat(fmt)}/${formatRate(hz)}` : displayFormat(fmt));
   return `${side(fromFmt, fromRate)} → ${side(toFmt, toRate)}`;
+}
+
+function osLayerReason(
+  reason: "osRepacked" | "osResampled" | "osReduced",
+  server: string | undefined,
+): string {
+  return server === undefined
+    ? i18n.t(`player:signalPath.reason.${reason}Unnamed`)
+    : i18n.t(`player:signalPath.reason.${reason}`, { server });
 }
 
 /** The signal path as stages (nodes) joined by cables, each cable with the
@@ -81,9 +99,8 @@ export function buildSignalFlow(
   const sourceBits = streamInfo?.bitDepth ?? null;
   const sourceRate = streamInfo?.sampleRate ?? null;
   const sourceQuality =
-    getAudioQualityBadge(
-      streamInfo?.audioQuality || currentTrack?.audioQuality,
-    )?.label ?? null;
+    getAudioQualityBadge(streamInfo?.audioQuality || currentTrack?.audioQuality)
+      ?.label ?? null;
 
   const trackTitle = currentTrack?.title ?? null;
   // Prefer the full `artists` list when present (Tidal sets both, with `artist`
@@ -111,33 +128,40 @@ export function buildSignalFlow(
     ? {
         fmt: sp?.outputFormat ?? null,
         rate: sp?.outputRate ?? null,
-        tertiary: userVolAltered || normAltered ? "+gain stage" : "pass-thru",
+        tertiary:
+          userVolAltered || normAltered
+            ? i18n.t("player:signalPath.node.gainStage")
+            : i18n.t("player:signalPath.node.passThrough"),
       }
     : sp?.osMixer
       ? {
           fmt: sp.osMixer.sinkFormat,
           rate: sp.osMixer.sinkRate,
           tertiary: sp.osMixer.sinkChannels
-            ? `${sp.osMixer.server} · ${sp.osMixer.sinkChannels}ch`
+            ? `${sp.osMixer.server} · ${channelCount(sp.osMixer.sinkChannels)}`
             : sp.osMixer.server,
         }
-      : { fmt: null, rate: null, tertiary: "sw mixer" };
+      : {
+          fmt: null,
+          rate: null,
+          tertiary: i18n.t("player:signalPath.node.softwareMixer"),
+        };
 
   const nodes: NodeSpec[] = [
     {
       title: "TIDAL",
-      primary: "stream",
+      primary: i18n.t("player:signalPath.node.stream"),
       secondary: sourceQualityLine || "—",
       tertiary: sourceQuality ?? null,
     },
     {
-      title: "DECODE",
+      title: formatUpperCase(i18n.t("player:signalPath.node.decode")),
       primary: displayFormat(sp?.decodedFormat ?? null),
       secondary: formatRate(sp?.decodedRate ?? null),
-      tertiary: sp?.decodedChannels ? `${sp.decodedChannels}ch` : null,
+      tertiary: sp?.decodedChannels ? channelCount(sp.decodedChannels) : null,
     },
     {
-      title: "MIX",
+      title: formatUpperCase(i18n.t("player:signalPath.node.mix")),
       primary: displayFormat(mixSource.fmt),
       secondary: formatRate(mixSource.rate),
       tertiary: mixSource.tertiary,
@@ -155,17 +179,19 @@ export function buildSignalFlow(
         sp?.dac?.cardName ??
         (isDirectAlsa
           ? sp?.outputChannels
-            ? `${sp.outputChannels}ch`
+            ? channelCount(sp.outputChannels)
             : null
           : sp?.backend
-            ? "not detected"
+            ? i18n.t("player:signalPath.node.notDetected")
             : null),
     },
   ];
 
   const cable0: CableSpec = {
     state: "pristine",
-    caption: sourceCodec ? `${sourceCodec} → PCM` : "lossless decompression",
+    caption: sourceCodec
+      ? `${sourceCodec} → PCM`
+      : i18n.t("player:signalPath.caption.decompression"),
     alterations: [],
   };
 
@@ -173,10 +199,9 @@ export function buildSignalFlow(
   if (sp?.resampledFrom && sp?.resampledTo) {
     cable1Alterations.push({
       state: "lossy",
-      label: "RESAMPLED",
+      label: changeLabel("resampled"),
       detail: `${formatRate(sp.resampledFrom)} → ${formatRate(sp.resampledTo)}`,
-      reason:
-        "DAC does not accept the source rate at the chosen exclusive mode",
+      reason: i18n.t("player:signalPath.reason.resampled"),
     });
   }
   // Only surface promotion when it actually reaches the DAC. If
@@ -189,9 +214,9 @@ export function buildSignalFlow(
   if (promotionVisible) {
     cable1Alterations.push({
       state: "altered",
-      label: "PROMOTED",
+      label: changeLabel("promoted"),
       detail: `${displayFormat(sp!.promotedFrom)} → ${displayFormat(sp!.promotedTo)}`,
-      reason: "Lossless zero-pad — sample values preserved",
+      reason: i18n.t("player:signalPath.reason.promoted"),
     });
   }
   // DirectAlsa mode: detect when audioconvert is doing a lossless container
@@ -207,10 +232,9 @@ export function buildSignalFlow(
   if (containerRepack) {
     cable1Alterations.push({
       state: "altered",
-      label: "CONTAINER REPACK",
+      label: changeLabel("containerRepack"),
       detail: `${displayFormat(sp!.decodedFormat)} → ${displayFormat(sp!.outputFormat)}`,
-      reason:
-        "audioconvert repacked the sample container — audio bits preserved, byte layout differs",
+      reason: i18n.t("player:signalPath.reason.containerRepack"),
     });
   }
   // Normal mode: detect pipeline-output → OS-mixer-input divergence.
@@ -239,21 +263,24 @@ export function buildSignalFlow(
       sp!.decodedRate !== null &&
       mixerRate !== null &&
       mixerRate !== sp!.decodedRate;
-    const mixServer = sp?.osMixer?.server ?? "OS mixer";
+    const server = sp!.osMixer!.server;
     const mixerSpec =
       mixerRate !== null
         ? `${displayFormat(sp!.osMixer!.sinkFormat)}/${formatRate(mixerRate)}`
         : displayFormat(sp!.osMixer!.sinkFormat);
     cable1Alterations.push({
       state: mixState,
-      label: "MIX CONVERSION",
-      detail: `pipeline ${displayFormat(sp!.decodedFormat)}/${formatRate(sp!.decodedRate)} → mixer ${mixerSpec}`,
+      label: changeLabel("mixConversion"),
+      detail: i18n.t("player:signalPath.detail.pipelineToMixer", {
+        from: `${displayFormat(sp!.decodedFormat)}/${formatRate(sp!.decodedRate)}`,
+        to: mixerSpec,
+      }),
       reason:
         mixState === "altered"
-          ? `${mixServer} widened/repacked the stream into its internal mix format — audio bits preserved`
+          ? i18n.t("player:signalPath.reason.mixRepacked", { server })
           : mixRateChanged
-            ? `${mixServer} resampled the stream to its internal mix rate`
-            : `${mixServer} reduced bit depth converting into its internal mix format`,
+            ? i18n.t("player:signalPath.reason.mixResampled", { server })
+            : i18n.t("player:signalPath.reason.mixReduced", { server }),
       short: shortConversion(
         sp!.decodedFormat,
         sp!.decodedRate,
@@ -261,8 +288,16 @@ export function buildSignalFlow(
         mixerRate,
       ),
       headline: mixRateChanged
-        ? `Resampled ${formatRate(sp!.decodedRate)} → ${formatRate(mixerRate)} by ${mixServer}`
-        : `Bit depth reduced ${displayFormat(sp!.decodedFormat)} → ${displayFormat(sp!.osMixer!.sinkFormat)} by ${mixServer}`,
+        ? i18n.t("player:signalPath.headline.resampledBy", {
+            from: formatRate(sp!.decodedRate),
+            to: formatRate(mixerRate),
+            server,
+          })
+        : i18n.t("player:signalPath.headline.bitDepthReducedBy", {
+            from: displayFormat(sp!.decodedFormat),
+            to: displayFormat(sp!.osMixer!.sinkFormat),
+            server,
+          }),
     });
   }
   const cable1State: CableState = cable1Alterations.some(
@@ -274,14 +309,20 @@ export function buildSignalFlow(
       : "pristine";
   const cable1Caption =
     sp?.resampledFrom && sp?.resampledTo
-      ? `resample ${shortRate(sp.resampledFrom)}→${shortRate(sp.resampledTo)}`
+      ? i18n.t("player:signalPath.caption.resample", {
+          from: shortRate(sp.resampledFrom),
+          to: shortRate(sp.resampledTo),
+        })
       : promotionVisible
-        ? `promote ${displayFormat(sp!.promotedFrom)}→${displayFormat(sp!.promotedTo)}`
+        ? i18n.t("player:signalPath.caption.promote", {
+            from: displayFormat(sp!.promotedFrom),
+            to: displayFormat(sp!.promotedTo),
+          })
         : mixerDiverges
-          ? "mix conversion"
+          ? i18n.t("player:signalPath.caption.mixConversion")
           : containerRepack
-            ? "container repack"
-            : "pass-thru";
+            ? i18n.t("player:signalPath.caption.containerRepack")
+            : i18n.t("player:signalPath.caption.passThrough");
   const cable1: CableSpec = {
     state: cable1State,
     caption: cable1Caption,
@@ -292,26 +333,26 @@ export function buildSignalFlow(
   if (sp?.formatFallbackFrom && sp?.formatFallbackTo) {
     cable2Alterations.push({
       state: "lossy",
-      label: "FORMAT FALLBACK",
+      label: changeLabel("formatFallback"),
       detail: `${displayFormat(sp.formatFallbackFrom)} → ${displayFormat(sp.formatFallbackTo)}`,
-      reason: "DAC rejected requested format — fell back to nearest accepted",
+      reason: i18n.t("player:signalPath.reason.formatFallback"),
     });
   }
   if (userVolAltered) {
     cable2Alterations.push({
       state: "altered",
-      label: "VOLUME",
+      label: changeLabel("volume"),
       detail: `${amplitudeToSliderPercent(userVol)}% (${gainFactorToDb(userVol)})`,
-      reason: "Software volume scales samples in the writer thread",
+      reason: i18n.t("player:signalPath.reason.volume"),
     });
   }
   if (normAltered) {
     cable2Alterations.push({
       state: "altered",
-      label: "REPLAYGAIN",
+      label: changeLabel("replayGain"),
       detail: `${gainFactorToDb(normFactor)} (×${normFactor.toFixed(3)})`,
       short: gainFactorToDb(normFactor),
-      reason: "Loudness normalization scales samples before output",
+      reason: i18n.t("player:signalPath.reason.replayGain"),
     });
   }
   // Normal mode: surface OS mixer mute / volume scaling. We're not the only
@@ -329,17 +370,23 @@ export function buildSignalFlow(
   if (osMuted) {
     cable2Alterations.push({
       state: "lossy",
-      label: "OS MUTED",
-      detail: `${sp?.osMixer?.server ?? "OS mixer"} sink is muted`,
-      reason: "OS mixer is muted — samples are zeroed before reaching the DAC",
-      headline: `${sp?.osMixer?.server ?? "The OS mixer"} has the output muted`,
+      label: changeLabel("osMuted"),
+      detail: i18n.t("player:signalPath.detail.sinkMuted", {
+        server: sp!.osMixer!.server,
+      }),
+      reason: i18n.t("player:signalPath.reason.osMuted"),
+      headline: i18n.t("player:signalPath.headline.muted", {
+        server: sp!.osMixer!.server,
+      }),
     });
   } else if (osVolumeAltered) {
     cable2Alterations.push({
       state: "altered",
-      label: "OS VOLUME",
+      label: changeLabel("osVolume"),
       detail: `${sp!.osMixer!.sinkVolumePercent}% (${gainFactorToDb(sp!.osMixer!.sinkVolume)})`,
-      reason: `${sp?.osMixer?.server ?? "OS mixer"} scales samples by this factor before the kernel write`,
+      reason: i18n.t("player:signalPath.reason.osVolume", {
+        server: sp!.osMixer!.server,
+      }),
     });
   }
   // Normal mode: virtual sinks (EQ, crossfeed, convolution, loopbacks)
@@ -349,16 +396,17 @@ export function buildSignalFlow(
   if (virtualRoute.length > 0) {
     cable2Alterations.push({
       state: "altered",
-      label: "VIRTUAL ROUTING",
+      label: changeLabel("virtualRouting"),
       short:
         virtualRoute.length === 1
           ? virtualRoute[0].name
-          : `${virtualRoute.length} virtual sinks`,
+          : i18n.t("player:signalPath.detail.virtualSinks", {
+              count: virtualRoute.length,
+            }),
       detail: virtualRoute
         .map((h) => (h.rate ? `${h.name} (${shortRate(h.rate)})` : h.name))
         .join(" → "),
-      reason:
-        "Audio passes through virtual sinks before the DAC — any processing they apply is invisible to SONE",
+      reason: i18n.t("player:signalPath.reason.virtualRouting"),
     });
   }
   // Each change between known hop rates is a resample; a change across an
@@ -372,11 +420,10 @@ export function buildSignalFlow(
     if (prev && prev.rate !== hop.rate) {
       cable2Alterations.push({
         state: "lossy",
-        label: "ROUTE RESAMPLE",
+        label: changeLabel("routeResample"),
         detail: `${prev.name} ${shortRate(prev.rate)} → ${hop.name} ${shortRate(hop.rate)}`,
         short: `${formatRate(prev.rate)} → ${formatRate(hop.rate)}`,
-        reason:
-          "Virtual sinks run at different rates — audio is resampled between them",
+        reason: i18n.t("player:signalPath.reason.routeResample"),
       });
     }
   });
@@ -425,23 +472,30 @@ export function buildSignalFlow(
       samplesUntouched ? sp?.decodedFormat : null,
     );
     const dacRateChanged = sp!.dac!.rate !== upstreamRate;
-    const dacServer = sp?.osMixer?.server ?? "OS mixer";
+    const route = {
+      from: `${displayFormat(upstreamFormat)}/${formatRate(upstreamRate)}`,
+      to: `${displayFormat(sp!.dac!.format)}/${formatRate(sp!.dac!.rate)}`,
+    };
     cable2Alterations.push({
       state: dacState,
-      label: "OS-LAYER CONVERSION",
-      detail: `${isDirectAlsa ? "pipeline" : "mixer"} ${displayFormat(upstreamFormat)}/${formatRate(upstreamRate)} → DAC ${displayFormat(sp!.dac!.format)}/${formatRate(sp!.dac!.rate)}`,
+      label: changeLabel("osLayerConversion"),
+      detail: isDirectAlsa
+        ? i18n.t("player:signalPath.detail.pipelineToDac", route)
+        : i18n.t("player:signalPath.detail.mixerToDac", route),
       short: shortConversion(
         upstreamFormat,
         upstreamRate,
         sp!.dac!.format,
         sp!.dac!.rate,
       ),
-      reason:
+      reason: osLayerReason(
         dacState === "altered"
-          ? `${dacServer} widened/repacked the stream before it reached ALSA — audio bits preserved`
+          ? "osRepacked"
           : dacRateChanged
-            ? `${dacServer} resampled the stream before it reached ALSA`
-            : `${dacServer} reduced bit depth before it reached ALSA`,
+            ? "osResampled"
+            : "osReduced",
+        sp?.osMixer?.server,
+      ),
     });
   }
   // No kernel hw_params (Bluetooth, sandbox): the OS still reports the
@@ -456,10 +510,15 @@ export function buildSignalFlow(
   if (deviceResample) {
     cable2Alterations.push({
       state: "lossy",
-      label: "OS-LAYER CONVERSION",
-      detail: `mixer ${formatRate(upstreamRate)} → device ${formatRate(deviceRate)}`,
+      label: changeLabel("osLayerConversion"),
+      detail: i18n.t("player:signalPath.detail.mixerToDevice", {
+        from: formatRate(upstreamRate),
+        to: formatRate(deviceRate),
+      }),
       short: `${formatRate(upstreamRate)} → ${formatRate(deviceRate)}`,
-      reason: `${sp?.osMixer?.server ?? "OS mixer"} resampled the stream before it reached the device`,
+      reason: i18n.t("player:signalPath.reason.deviceResampled", {
+        server: sp!.osMixer!.server,
+      }),
     });
   }
   const cable2State: CableState = cable2Alterations.some(
@@ -471,20 +530,25 @@ export function buildSignalFlow(
       : "pristine";
   const cable2Caption =
     sp?.formatFallbackFrom && sp?.formatFallbackTo
-      ? `fallback ${displayFormat(sp.formatFallbackFrom)}→${displayFormat(sp.formatFallbackTo)}`
+      ? i18n.t("player:signalPath.caption.fallback", {
+          from: displayFormat(sp.formatFallbackFrom),
+          to: displayFormat(sp.formatFallbackTo),
+        })
       : osMuted
-        ? "OS muted"
+        ? i18n.t("player:signalPath.caption.osMuted")
         : dacDiverges || deviceResample
-          ? "OS-layer conversion"
+          ? i18n.t("player:signalPath.caption.osLayerConversion")
           : routeResamples > 0
-            ? "route resample"
+            ? i18n.t("player:signalPath.caption.routeResample")
             : virtualRoute.length > 0
-              ? "virtual routing"
+              ? i18n.t("player:signalPath.caption.virtualRouting")
               : osVolumeAltered
-                ? `OS vol ${gainFactorToDb(sp!.osMixer!.sinkVolume)}`
+                ? i18n.t("player:signalPath.caption.osVolume", {
+                    gain: gainFactorToDb(sp!.osMixer!.sinkVolume),
+                  })
                 : userVolAltered || normAltered
-                  ? "gain applied"
-                  : "pass-thru";
+                  ? i18n.t("player:signalPath.caption.gainApplied")
+                  : i18n.t("player:signalPath.caption.passThrough");
   const cable2: CableSpec = {
     state: cable2State,
     caption: cable2Caption,

@@ -1,4 +1,6 @@
 import { ArrowLeft } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { formatUpperCase } from "../../lib/localeFormat";
 import { dacDisplayName, type SignalPathViewProps } from "./types";
 import { buildSignalFlow, type CableState } from "./flow";
 
@@ -16,6 +18,7 @@ export default function FlowDiagramBody({
   hideTrackHeader = false,
   onBack,
 }: FlowProps) {
+  const { t } = useTranslation(["player", "common"]);
   const {
     nodes,
     cables,
@@ -44,6 +47,21 @@ export default function FlowDiagramBody({
         ? "text-amber-300"
         : "text-red-400";
 
+  const result = isPristineVerdict
+    ? losslessPromotion
+      ? t("signalPath.result.promoted")
+      : t("signalPath.result.pristine")
+    : lossyCount > 0
+      ? alteredCount > 0
+        ? t("signalPath.result.lossyAndModified", {
+            count: lossyCount,
+            modified: alteredCount,
+          })
+        : t("signalPath.result.lossy", { count: lossyCount })
+      : alteredCount > 0
+        ? t("signalPath.result.modified", { count: alteredCount })
+        : t("signalPath.verdict.modified");
+
   return (
     <>
       {/* Track header */}
@@ -58,7 +76,9 @@ export default function FlowDiagramBody({
                 )}
               </>
             ) : (
-              <span className="text-th-text-muted">No track</span>
+              <span className="text-th-text-muted">
+                {t("signalPath.noTrack")}
+              </span>
             )}
           </div>
           <div className="mt-1 flex items-center gap-2 text-[10px] font-mono text-th-text-faint">
@@ -79,13 +99,13 @@ export default function FlowDiagramBody({
             )}
             <div className="flex gap-1.5 ml-auto pr-2">
               {sp?.exclusiveMode && (
-                <span className="px-1.5 py-0.5 rounded bg-th-inset text-th-text-muted tracking-wider">
-                  EXCLUSIVE
+                <span className="px-1.5 py-0.5 rounded bg-th-inset text-th-text-muted tracking-wider uppercase">
+                  {t("signalPath.mode.exclusive")}
                 </span>
               )}
               {sp?.bitPerfect && (
-                <span className="px-1.5 py-0.5 rounded bg-th-inset text-green-400 tracking-wider">
-                  BIT-PERFECT
+                <span className="px-1.5 py-0.5 rounded bg-th-inset text-green-400 tracking-wider uppercase">
+                  {t("common:output.bitPerfect")}
                 </span>
               )}
             </div>
@@ -97,7 +117,7 @@ export default function FlowDiagramBody({
       <div className="px-6 pt-2 pb-5">
         <div className="flex items-stretch">
           {nodes.map((node, i) => (
-            <div key={node.title} className="flex items-stretch flex-1">
+            <div key={i} className="flex items-stretch flex-1">
               <div className="w-[120px] shrink-0 bg-th-surface border border-th-border-subtle rounded-lg px-2 py-2.5 flex flex-col items-center text-center">
                 <div className="text-[10px] font-bold tracking-wider text-th-text-faint">
                   {node.title}
@@ -165,22 +185,22 @@ export default function FlowDiagramBody({
           ))}
         </div>
 
-        <div className="mt-7 flex items-center justify-center gap-4 text-[9px] text-th-text-faint tracking-wider">
+        <div className="mt-7 flex items-center justify-center gap-4 text-[9px] text-th-text-faint tracking-wider uppercase">
           <div className="flex items-center gap-1.5">
             <div className="flex flex-col gap-[2px]">
               <div className="w-4 h-[2px] bg-green-400" />
               <div className="w-4 h-[2px] bg-green-400" />
             </div>
-            <span>PRISTINE</span>
+            <span>{t("signalPath.verdict.pristine")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-4 h-[3px] bg-amber-400" />
-            <span>ALTERED LOSSLESS</span>
+            <span>{t("signalPath.alteredLossless")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-4 h-[3px] bg-red-400" />
             <span className="text-red-400/70">╳</span>
-            <span>LOSSY</span>
+            <span>{t("signalPath.verdict.lossy")}</span>
           </div>
         </div>
       </div>
@@ -225,30 +245,18 @@ export default function FlowDiagramBody({
         {onBack && (
           <button
             onClick={onBack}
-            className="group absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium tracking-wider text-th-text-muted bg-th-surface/60 hover:bg-th-button-hover hover:text-th-text-primary transition-all border border-th-border-subtle hover:border-th-text-faint/30"
-            aria-label="Back to verdict"
-            title="Back to verdict"
+            className="group absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium tracking-wider uppercase text-th-text-muted bg-th-surface/60 hover:bg-th-button-hover hover:text-th-text-primary transition-all border border-th-border-subtle hover:border-th-text-faint/30"
+            aria-label={t("signalPath.backToVerdict")}
+            title={t("signalPath.backToVerdict")}
           >
             <ArrowLeft
               size={11}
               className="transition-transform group-hover:-translate-x-0.5"
             />
-            <span>BACK</span>
+            <span>{t("common:back")}</span>
           </button>
         )}
-        <span className="text-center">
-          {isPristineVerdict
-            ? losslessPromotion
-              ? "PRISTINE · BIT-TRANSPARENT — LOSSLESS PROMOTION"
-              : "PRISTINE — NO ALTERATIONS DETECTED"
-            : lossyCount > 0
-              ? `NOT PRISTINE — ${lossyCount} LOSSY STAGE${lossyCount === 1 ? "" : "S"}${
-                  alteredCount > 0 ? ` · ${alteredCount} MODIFIED` : ""
-                }`
-              : alteredCount > 0
-                ? `MODIFIED — ${alteredCount} STAGE${alteredCount === 1 ? "" : "S"}`
-                : "MODIFIED"}
-        </span>
+        <span className="text-center">{formatUpperCase(result)}</span>
       </div>
     </>
   );

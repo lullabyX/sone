@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { DacHwParams, SignalPath } from "../../atoms/playback";
+import i18n from "../../i18n";
 import { signalSummary } from "./flow";
 import { outputModeFacts } from "./types";
 
@@ -124,6 +125,27 @@ describe("signalSummary", () => {
     );
     expect(s.sourceQuality).toBe("HI-RES LOSSLESS");
     expect(s.nodes[0].tertiary).toBe("HI-RES LOSSLESS");
+  });
+});
+
+describe("in another language", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+    i18n.removeResourceBundle("de", "player");
+  });
+
+  it("translates whole phrases and reaches the same verdict", async () => {
+    i18n.addResourceBundle("de", "player", {
+      signalPath: {
+        headline: { resampledBy: "{{server}}: {{from}} wird zu {{to}}" },
+        change: { mixConversion: "Mixer-Umwandlung" },
+      },
+    });
+    await i18n.changeLanguage("de");
+    const s = signalSummary(shared(48000), null, null);
+    expect(s.verdict).toBe("lossy");
+    expect(s.headline).toBe("PipeWire: 192 kHz wird zu 48 kHz");
+    expect(s.allAlterations[0].label).toBe("MIXER-UMWANDLUNG");
   });
 });
 
