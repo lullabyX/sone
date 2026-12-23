@@ -674,9 +674,9 @@ fn send_chunk(
 const WRITER_SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Stops an ALSA writer without ever blocking past `timeout`. The stop flag is
-/// authoritative: a Shutdown can be swallowed by a Flush or refused by a full
-/// queue, and the bus watcher's sender means the writer never sees a
-/// disconnect. A writer still running at the deadline is handed back.
+/// authoritative: a Shutdown can be refused by a full queue, and the bus
+/// watcher's sender means the writer never sees a disconnect. A writer still
+/// running at the deadline is handed back.
 fn shutdown_writer(
     tx: Option<crossbeam_channel::Sender<WriterCommand>>,
     handle: Option<JoinHandle<()>>,
@@ -1862,6 +1862,53 @@ fn spawn_alsa_writer(
                 }
             }
 
+            /// How a wait at the end of a track ended.
+            enum Tail {
+                Played,
+                /// The generation moved.
+                Stale,
+                Stopped,
+                Fault,
+                /// `keep_going` said no.
+                Interrupted,
+            }
+
+            /// Writes one device buffer plus one period of silence, a period
+            /// at a time, so everything written before it has been played.
+            /// Sleeps instead while `paused`. Leaves early on `stop`, on a
+            /// moved generation, or when `keep_going` says no.
+            #[allow(clippy::too_many_arguments)]
+            fn play_out_tail(
+                pcm: &Dac,
+                silence_buf: &[u8],
+                fmt: &PcmFormat,
+                stop: &AtomicBool,
+                paused: &AtomicBool,
+                writer_gen: &AtomicU64,
+                generation: u64,
+                keep_going: &mut dyn FnMut() -> bool,
+            ) -> Tail {
+                let period = silence_buf.len() / (fmt.channels * fmt.bytes_per_sample) as usize;
+                let buffer = pcm.hw_params_current().and_then(|p| p.get_buffer_size()).unwrap_or(0);
+                let mut left = buffer as usize + period;
+                loop {
+                    if stop.load(Ordering::Acquire) { return Tail::Stopped; }
+                    if generation < writer_gen.load(Ordering::Acquire) { return Tail::Stale; }
+                    if paused.load(Ordering::Acquire) {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        continue;
+                    }
+                    if !keep_going() { return Tail::Interrupted; }
+                    // Last, so that a pause or a seek during the last write counts.
+                    if left == 0 { return Tail::Played; }
+                    match write_silence(pcm, silence_buf, stop) {
+                        Ok(()) => left = left.saturating_sub(period),
+                        Err(WRITE_STOPPED) => return Tail::Stopped,
+                        Err(_) => return Tail::Fault,
+                    }
+                }
+            }
+
             /// Scale raw PCM samples in-place by a volume multiplier.
             fn apply_volume(data: &mut [u8], fmt: &PcmFormat, vol: f32) {
                 if (vol - 1.0).abs() < f32::EPSILON {
@@ -1931,14 +1978,6 @@ fn spawn_alsa_writer(
                 let silence_frames = (negotiated.sample_rate as usize * 50) / 1000;
                 *sbuf = vec![0u8; silence_frames * negotiated.channels as usize * negotiated.bytes_per_sample as usize];
                 Ok((pcm, negotiated))
-            }
-
-            #[must_use]
-            fn drain_writer_rx(rx: &crossbeam_channel::Receiver<WriterCommand>) -> bool {
-                while let Ok(cmd) = rx.try_recv() {
-                    if let WriterCommand::Shutdown = cmd { return true; }
-                }
-                false
             }
 
             log::info!(
@@ -2104,21 +2143,20 @@ fn spawn_alsa_writer(
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
-                        match write_silence(&pcm, &silence_buf, &stop) {
-                            Ok(()) => {}
-                            Err(WRITE_STOPPED) => break 'main,
-                            Err(_) => {
+                        // The interface answers `track-finished` by closing the
+                        // device, which drops what has not been played.
+                        match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut || true) {
+                            Tail::Played | Tail::Interrupted => {}
+                            // A seek meanwhile: what is queued now is the
+                            // track playing on.
+                            Tail::Stale => continue,
+                            Tail::Stopped => break 'main,
+                            Tail::Fault => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
                                 report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
-                        }
-
-                        // A seek while the silence was written: what is
-                        // queued now is the track playing on.
-                        if generation < writer_gen.load(Ordering::Acquire) {
-                            continue;
                         }
                         played_out_gen.store(generation, Ordering::Release);
 
@@ -2199,9 +2237,7 @@ fn spawn_alsa_writer(
                                 }
                                 Ok(WriterCommand::Shutdown) => break 'main,
                                 Ok(WriterCommand::Flush) => {
-                                    let got_shutdown = drain_writer_rx(&rx);
                                     pcm.drop().ok();
-                                    if got_shutdown { break 'main; }
                                     pcm.prepare().ok();
                                     pending_promotion_from = None;
                                     break;
@@ -2262,9 +2298,9 @@ fn spawn_alsa_writer(
                     }
 
                     Ok(WriterCommand::Flush) => {
-                        let got_shutdown = drain_writer_rx(&rx);
+                        // Nothing leaves the queue: the next track may be in
+                        // it already, and stale audio is told by generation.
                         pcm.drop().ok();
-                        if got_shutdown { break 'main; }
                         pcm.prepare().ok();
                         pending_promotion_from = None;
                     }
@@ -2281,6 +2317,13 @@ fn spawn_alsa_writer(
                     }
 
                     Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                        // Silence now would be a hole in the track if more
+                        // audio is only a moment late. A device that has not
+                        // started needs it to start.
+                        let two_periods = (current_fmt.sample_rate / 10) as alsa::pcm::Frames;
+                        if pcm.is_running() && pcm.delay().is_ok_and(|queued| queued >= two_periods) {
+                            continue;
+                        }
                         match write_silence(&pcm, &silence_buf, &stop) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
@@ -2968,6 +3011,9 @@ impl AudioPlayer {
                                         // writer instantly discards stale Data, channel
                                         // drains fast, pipeline can reach Null without blocking.
                                         paused.store(false, Ordering::Release);
+                                        // First, or late audio of this pipeline
+                                        // could carry the new generation.
+                                        sink_closing.store(true, Ordering::Release);
                                         track_generation += 1;
                                         writer_gen.store(track_generation, Ordering::Release);
                                         if let Some(ref tx) = writer_tx {
@@ -2979,7 +3025,6 @@ impl AudioPlayer {
                                         if let Some(bus) = pipeline.bus() {
                                             bus.set_flushing(true);
                                         }
-                                        sink_closing.store(true, Ordering::Release);
                                         pipeline.set_state(gst::State::Null).ok();
                                         let _ = pipeline.state(gst::ClockTime::from_mseconds(500));
                                         drop(pipeline);
@@ -5102,6 +5147,7 @@ fn build_appsink_pipeline(
     // pad_added runs on the GStreamer streaming thread; clone writer_gen up front
     // since `writer_gen` itself is moved into the appsink callback later.
     let pad_gen = Arc::clone(&writer_gen);
+    let pad_closing = Arc::clone(&sink_closing);
     uridecodebin.connect_pad_added(move |_src, src_pad| {
         let Some(convert) = convert_weak.upgrade() else {
             return;
@@ -5125,6 +5171,14 @@ fn build_appsink_pipeline(
             log::error!("Failed to link uridecodebin pad: {e:?}");
         }
 
+        // A format hint carries no generation, so one from a pipeline being
+        // closed would pass for the next track's.
+        let tell_writer = |cmd| {
+            if !pad_closing.load(Ordering::Acquire) {
+                let _ = resample_tx.try_send(cmd);
+            }
+        };
+
         // Detect if resampling will occur (non-bit-perfect exclusive only)
         if !is_bit_perfect {
             if let Some(caps) = src_pad.current_caps() {
@@ -5137,7 +5191,7 @@ fn build_appsink_pipeline(
                                 .copied()
                                 .min_by_key(|&r| (r as i64 - native as i64).unsigned_abs())
                                 .unwrap_or(48000);
-                            let _ = resample_tx.try_send(
+                            tell_writer(
                                 WriterCommand::Resampling { from: native, to: closest },
                             );
                         }
@@ -5180,7 +5234,7 @@ fn build_appsink_pipeline(
                         // Bit-perfect: announce source format so the writer
                         // can emit a truthful promotion toast once negotiation lands.
                         if is_bit_perfect {
-                            let _ = resample_tx.try_send(WriterCommand::PendingPromotion {
+                            tell_writer(WriterCommand::PendingPromotion {
                                 from: format.to_string(),
                                 generation: pad_gen.load(Ordering::Acquire),
                             });
@@ -5231,7 +5285,7 @@ fn build_appsink_pipeline(
                                         channels: device_channels,
                                         bytes_per_sample: bps,
                                     };
-                                    let _ = resample_tx.try_send(WriterCommand::FormatHint(hint_fmt));
+                                    tell_writer(WriterCommand::FormatHint(hint_fmt));
                                 }
                             }
                         }
@@ -5290,6 +5344,7 @@ fn build_appsink_pipeline(
     }
     if let Some(sink_pad) = appsink.static_pad("sink") {
         let output_cell_for_probe = Arc::clone(&output_cell);
+        let probe_closing = Arc::clone(&sink_closing);
         sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
             if let Some(gst::PadProbeData::Event(ref event)) = info.data {
                 if let gst::EventView::Caps(caps_event) = event.view() {
@@ -5303,7 +5358,9 @@ fn build_appsink_pipeline(
                                 channels: fmt.channels,
                             });
                         }
-                        let _ = probe_tx.try_send(WriterCommand::FormatHint(fmt));
+                        if !probe_closing.load(Ordering::Acquire) {
+                            let _ = probe_tx.try_send(WriterCommand::FormatHint(fmt));
+                        }
                     }
                 }
             }
@@ -5324,6 +5381,11 @@ fn build_appsink_pipeline(
                 let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
                 let data = map.as_slice().to_vec();
                 let generation = chunk_gen.load(Ordering::Acquire);
+                // After reading the generation: teardown closes the sink
+                // before it moves it, so old audio never carries the new one.
+                if sink_closing.load(Ordering::Acquire) {
+                    return Err(gst::FlowError::Flushing);
+                }
 
                 send_chunk(
                     &writer_tx,

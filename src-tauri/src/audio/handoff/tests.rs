@@ -1,9 +1,11 @@
 use super::rig::*;
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::dac::Dac;
-use crate::audio::{configure_alsa_hwparams, WriterCommand};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use crate::audio::{build_appsink_pipeline, configure_alsa_hwparams, WriterCommand};
+use gstreamer as gst;
+use gstreamer::prelude::*;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -229,4 +231,184 @@ fn within_gives_up_on_a_call_that_hangs() {
     within(Duration::from_millis(50), || {
         std::thread::sleep(Duration::from_secs(1))
     });
+}
+
+#[test]
+fn the_end_of_a_track_is_heard_before_the_device_is_closed() {
+    let rig = Rig::new(&["S16LE"], &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 900, 10);
+    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.wait("track-finished");
+    rig.player.stop().unwrap(); // what the interface does next
+    for entry in rig.dac.log() {
+        if let Wrote::Dropped(bytes) = entry {
+            assert!(
+                bytes.iter().all(|b| *b == 0),
+                "{} bytes of the track were never played",
+                bytes.len()
+            );
+        }
+    }
+}
+
+fn end_of_track(generation: u64) -> WriterCommand {
+    WriterCommand::EndOfTrack {
+        emit_finished: true,
+        generation,
+    }
+}
+
+#[test]
+fn a_pause_in_the_last_moment_holds_the_ending() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    w.tx.send(data(&clip(16, 48_000, 300, 11).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    w.paused.store(true, Ordering::Release);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(
+        w.count("track-finished"),
+        0,
+        "the track ended under a paused player"
+    );
+    w.paused.store(false, Ordering::Release);
+    w.wait("track-finished");
+}
+
+#[test]
+fn a_seek_back_in_the_last_moment_takes_the_ending_back() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    w.tx.send(data(&clip(16, 48_000, 300, 16).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    let again = clip(16, 48_000, 300, 17);
+    w.writer_gen.store(1, Ordering::Release);
+    w.tx.send(WriterCommand::SeekFlush).unwrap();
+    w.tx.send(data(&again.pcm, &fmt, 1)).unwrap();
+    w.tx.send(end_of_track(1)).unwrap();
+    w.wait("track-finished");
+    assert!(
+        find(&written(&w.dac.log()), &again.pcm).is_some(),
+        "it ended before the audio the seek asked for"
+    );
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(w.count("track-finished"), 1);
+}
+
+#[test]
+fn a_stop_does_not_wait_for_a_paused_ending() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    w.tx.send(data(&clip(16, 48_000, 300, 18).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    w.paused.store(true, Ordering::Release);
+    std::thread::sleep(Duration::from_millis(100));
+    let start = Instant::now();
+    drop(w);
+    assert!(
+        start.elapsed() < Duration::from_millis(300),
+        "took {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn a_short_stall_puts_no_silence_into_a_full_buffer() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    let (a, b) = (clip(16, 48_000, 300, 12), clip(16, 48_000, 100, 13));
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    std::thread::sleep(Duration::from_millis(130)); // longer than two receive timeouts
+    w.tx.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    let joined: Vec<u8> = [a.pcm.as_slice(), b.pcm.as_slice()].concat();
+    assert!(
+        find(&written(&w.dac.log()), &joined).is_some(),
+        "silence went between two chunks"
+    );
+}
+
+#[test]
+fn a_track_started_over_another_keeps_its_start_and_its_end() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    // The writer is busy with one long chunk of the old track while the new track arrives whole.
+    w.tx.send(data(&clip(16, 48_000, 1500, 14).pcm, &fmt, 0))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    let b = clip(16, 48_000, 200, 15);
+    w.writer_gen.store(1, Ordering::Release);
+    w.tx.send(WriterCommand::Flush).unwrap();
+    w.writer_gen.store(2, Ordering::Release);
+    w.tx.send(data(&b.pcm, &fmt, 2)).unwrap();
+    w.tx.send(end_of_track(2)).unwrap();
+    w.wait("track-finished");
+    assert!(
+        find(&written(&w.dac.log()), &b.pcm).is_some(),
+        "the new track lost its audio"
+    );
+}
+
+#[test]
+fn a_track_played_over_another_is_heard_whole() {
+    let rig = Rig::new(&["S16LE"], &[48_000]).bit_perfect();
+    let old = clip(16, 48_000, 3_000, 20);
+    for seed in 30..32 {
+        rig.player.play_url(&old.uri(), None).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let new = clip(16, 48_000, 200, seed);
+        rig.player.play_url(&new.uri(), None).unwrap();
+        rig.wait("track-finished");
+        assert!(
+            find(&written(&rig.dac.log()), &new.pcm).is_some(),
+            "the new track lost its audio"
+        );
+    }
+    assert_eq!(rig.count("track-finished"), 2);
+    assert_eq!(rig.count("audio-error"), 0);
+}
+
+#[test]
+fn a_pipeline_being_closed_sends_nothing_more() {
+    let _turn = one_rig_at_a_time();
+    gst::init().unwrap();
+    // Exclusive at a rate the DAC lacks also sends `Resampling`, bit-perfect
+    // sends `PendingPromotion`.
+    for (bit_perfect, rate) in [(false, 44_100), (true, 48_000)] {
+        let a = clip(16, 48_000, 300, 19);
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let (pipe, ..) = build_appsink_pipeline(
+            &a.uri(),
+            false,
+            crate::proxy::Route::NoProxy,
+            true,
+            bit_perfect,
+            tx,
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicU64::new(0)),
+            &pcm_format("S16LE", rate),
+            &["S16LE"],
+            &[rate],
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+        )
+        .unwrap();
+        pipe.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let sent = rx.try_iter().count();
+        within(Duration::from_secs(2), move || {
+            pipe.set_state(gst::State::Null).unwrap();
+        });
+        assert_eq!(sent, 0, "bit_perfect={bit_perfect}: commands were sent");
+        assert!(rx.try_recv().is_err(), "bit_perfect={bit_perfect}");
+    }
 }

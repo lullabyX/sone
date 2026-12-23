@@ -207,6 +207,13 @@ impl Attached {
         }
     }
 
+    pub(super) fn is_running(&self) -> bool {
+        lock(&self.0.state).ring.as_mut().is_some_and(|ring| {
+            ring.advance();
+            ring.playing.is_some()
+        })
+    }
+
     /// Frames accepted and not played yet.
     pub(super) fn delay(&self) -> alsa::pcm::Frames {
         lock(&self.0.state).ring.as_mut().map_or(0, |ring| {
