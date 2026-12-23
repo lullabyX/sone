@@ -101,6 +101,19 @@
       "toggleShortcuts": "Tastenkürzel anzeigen",
       "closeWindow": "Fenster schließen",
       "quitApp": "SONE beenden"
+    },
+    "keys": {
+      "ctrl": "Strg",
+      "shift": "Umschalt",
+      "space": "Leertaste",
+      "escape": "Esc",
+      "enter": "Eingabe",
+      "backspace": "Rücktaste",
+      "delete": "Entf",
+      "home": "Pos1",
+      "end": "Ende",
+      "pageUp": "Bild auf",
+      "pageDown": "Bild ab"
     }
   },
   "about": {

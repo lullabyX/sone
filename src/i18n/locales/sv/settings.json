@@ -120,7 +120,7 @@
   },
   "tv": {
     "title": "TV",
-    "hint": "Helskärmsläge för en TV eller mediedator som styrs med piltangenterna, Enter och Tillbaka eller en fjärrkontroll. Starta med --tv för att öppna det direkt."
+    "hint": "Helskärmsläge för en TV eller mediedator som styrs med piltangenterna, Retur och Tillbaka eller en fjärrkontroll. Starta med --tv för att öppna det direkt."
   },
   "utilities": {
     "writeLogs": "Spara loggar på disk",

@@ -101,6 +101,19 @@
       "toggleShortcuts": "Mostra scorciatoie da tastiera",
       "closeWindow": "Chiudi la finestra",
       "quitApp": "Esci da SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Maiusc",
+      "space": "Spazio",
+      "escape": "Esc",
+      "enter": "Invio",
+      "backspace": "Backspace",
+      "delete": "Canc",
+      "home": "Home",
+      "end": "Fine",
+      "pageUp": "Pag Su",
+      "pageDown": "Pag Giù"
     }
   },
   "about": {

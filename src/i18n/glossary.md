@@ -8,7 +8,7 @@ One word per term in each language, so the app reads as one piece. Checked by `l
 - Sentence case for buttons, headings, menus and tabs, also where English writes "Keyboard Shortcuts". Styling adds capitals where they belong. German keeps its capital nouns.
 - Actions use the form in the table below, also in menus and tooltips.
 - "Track" and "song" are the same word.
-- Not translated: SONE, TIDAL and other names, codecs, quality tiers (High, Lossless, Hi-Res Lossless, LOW), units, key names (Ctrl, Esc). "Lossless" as a description is translated.
+- Not translated: SONE, TIDAL and other names, codecs, quality tiers (High, Lossless, Hi-Res Lossless, LOW), units. "Lossless" as a description is translated.
 - Use "…", never "...", and the curly apostrophe (l’album). Decimal comma in fixed numbers (44,1 kHz).
 - Every plural form keeps `{{count}}`. Only the `_one` form may drop it, only where it means exactly 1 (German, Spanish, Polish, Italian, Swedish), and only if a number reads badly ("Remove this song?"). Spanish, French, Italian and Portuguese have a `_many` form for exact millions ("1 000 000 de titres").
 - "Loved Tracks" and "Save for Later" (page) are names: as a page title, tab or source, write them exactly as in the table, without quotes. Inside a sentence they are ordinary words with the right case and article ("zu deinen Lieblingstiteln hinzugefügt").
@@ -28,6 +28,8 @@ Music terms that stay English everywhere they are used: single and playlist (exc
 ## Terms
 
 (m), (f), (n) give the gender where endings depend on it; Swedish (en), (ett).
+
+Key names are the ones printed on that language's keyboards, the same in the shortcuts window (`browse:shortcuts.keys`) and in sentences: German Strg, Umschalt, Eingabe, Entf; Spanish Mayús, Supr; French Maj, Échap, Entrée, Suppr; Italian Maiusc, Invio, Canc; Swedish Skift, Retur.
 
 The selection bar has shorter texts of its own (`menus:selection`): German "Als Nächstes", Spanish "A continuación" and "A la fila".
 

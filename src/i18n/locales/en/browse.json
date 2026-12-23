@@ -101,6 +101,19 @@
       "toggleShortcuts": "Show keyboard shortcuts",
       "closeWindow": "Close window",
       "quitApp": "Quit SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Shift",
+      "space": "Space",
+      "escape": "Esc",
+      "enter": "Enter",
+      "backspace": "Backspace",
+      "delete": "Del",
+      "home": "Home",
+      "end": "End",
+      "pageUp": "PgUp",
+      "pageDown": "PgDn"
     }
   },
   "about": {
