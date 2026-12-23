@@ -224,11 +224,11 @@ async fn pick(
     eq.edit(|s| s.finish_pick(ticket, preset.map(|p| Preset { trial, ..p })))
 }
 
-/// Also looks again where the sound goes. What that finds comes as `eq-changed`.
+/// `watch` is for when someone looks at the equalizer: it follows the output from then on, and
+/// looks again where the sound goes. What that finds comes as `eq-changed`.
 #[tauri::command]
-pub fn eq_get_state(state: State<'_, AppState>) -> EqState {
-    state.equalizer.ensure_watching();
-    state.equalizer.state()
+pub fn eq_get_state(state: State<'_, AppState>, watch: bool) -> EqState {
+    state.equalizer.state_for(watch)
 }
 
 #[tauri::command]

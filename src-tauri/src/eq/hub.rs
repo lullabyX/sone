@@ -240,6 +240,22 @@ impl Equalizer {
         }
     }
 
+    /// With `watch`, also `ensure_watching`. Without it, nothing starts.
+    pub fn state_for(self: &Arc<Self>, watch: bool) -> EqState {
+        self.state_with(watch, SystemPactl::default())
+    }
+
+    pub(super) fn state_with(
+        self: &Arc<Self>,
+        watch: bool,
+        pactl: impl Pactl + Clone + Sync,
+    ) -> EqState {
+        if watch {
+            self.ensure_watching_with(pactl);
+        }
+        self.state()
+    }
+
     /// Ends the watcher's processes for good. SONE's own end does that too, but a restart that
     /// keeps the process would inherit them.
     pub fn stop_watching(&self) {
