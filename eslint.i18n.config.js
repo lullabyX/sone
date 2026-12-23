@@ -25,18 +25,30 @@ const FIXED_STRINGS = [
 const name = `(?<!\\p{L})(?:${NAMES})(?!\\p{L})`;
 const url = "[a-z][\\w+.-]*:\\u002F\\u002F\\S*";
 const translationKey = "[a-z]\\w*(?:[.:]\\w+)+";
-const shader = "#version[^]*";
-const cssTiming = "\\d*ms linear";
-const NOT_TEXT = `(?:\\s*(?:${[url, shader, cssTiming, translationKey, ...FIXED_STRINGS].join("|")})\\s*|(?:${name}|[^\\p{L}])*)$`;
+const NOT_TEXT = `(?:\\s*(?:${[url, translationKey, ...FIXED_STRINGS].join("|")})\\s*|(?:${name}|[^\\p{L}])*)$`;
 
 const capitalizedWord =
-  "(?<![\\p{L}\\d_.:\\u002F#-])\\p{Lu}\\p{Ll}+(?![\\p{L}\\d_\\u002F=-]|:\\S)";
-const lowercaseWords = "(?<!\\S)\\p{Ll}+ \\p{Ll}+ \\p{Ll}+(?![^\\s.,!?…])";
-const lowercasePhrase =
-  '^(?:\\s|\\P{L}*\\p{Ll}+ )\\p{Ll}+(?: \\p{Ll}+)*[\\s.,:!?…”"]*$|^\\s\\p{Ll}+ \\p{Ll}+\\s';
+  "(?<![\\p{L}\\d_.:\\u002F#-])\\p{Lu}\\p{Ll}+(?![\\p{L}\\d_=]|:\\S)";
+const lowercaseWord = `(?<![^\\s"'“‘(\\u002F])(?!(?:${NAMES})(?!\\p{L}))\\p{Ll}{2,}(?:['’-]\\p{Ll}+)*(?![^\\s.,:;!?…)"'”’\\u002F])`;
+
+// Strings with spaces that are code: class lists, CSS, selectors, shaders.
+const CODE = [
+  "(?<![^\\s:])-?(?:[mp][xytblr]?|[wh]|gap|inset|opacity|text|font|bg|border|cursor)-(?:\\[|\\d|th-|full|left|bold|medium|semibold|black|pointer|default)",
+  "(?:gradient|rgba?|color-mix|var|rotate[XY])\\(",
+  "\\((?:prefers-|resolution:)",
+  "\\[(?:role|data-[\\w-]+)[=\\]]",
+  "(?<!\\S)\\d*ms (?:linear|ease)",
+  "^\\s*\\.[\\w-]+ \\{",
+  "^#version ",
+  "^mkdir -p ",
+  '^\\{\\\\n *"mcpServers"',
+].join("|");
 
 const ANY_TEXT = `/^(?!${NOT_TEXT})/u`;
-const PROSE = `/^(?!${NOT_TEXT})(?=[^]*(?:${capitalizedWord}|${lowercaseWords})|(?:${lowercasePhrase}))/u`;
+const PROSE = `/^(?!${NOT_TEXT})(?![^]*(?:${CODE}))(?=[^]*${capitalizedWord}|(?=[^]*\\s)[^]*${lowercaseWord})/u`;
+
+// Finding an element by its label breaks once the label is translated.
+const LABEL_SELECTOR = "/\\[(aria-label|title)[*^$]?=[\"'][^\"']/";
 
 const strings = (pattern) =>
   `:matches(Literal[value=${pattern}], TemplateElement[value.raw=${pattern}])`;
@@ -46,24 +58,38 @@ const strings = (pattern) =>
 const BRANCH =
   ":matches(ConditionalExpression, LogicalExpression, TemplateLiteral, TSAsExpression, BinaryExpression[operator='+'])";
 const shownIn = (parent, position = "") =>
-  [0, 1, 2, 3, 4, 5, 6].map((depth) => {
+  Array.from({ length: 12 }, (_, depth) => {
     const path = [...Array(depth).fill(BRANCH), strings(ANY_TEXT)];
     path[0] += position;
     return [parent, ...path].join(" > ");
   });
 
 const FIELDS =
-  "title|label|placeholder|subtitle|description|tooltip|message|msg|kicker|headline|detail|caption|spec|word|tertiary|confirm";
-const FIELD_NAME = `/^(${FIELDS})$|(Label|Title|Placeholder|Caption|Message)$/`;
-const ATTRIBUTE_NAME = `/^(${FIELDS}|alt|text|aria-(label|description|valuetext|roledescription))$|(Label|Title|Placeholder)$/`;
+  "title|label|placeholder|subtitle|description|tooltip|message|msg|kicker|headline|detail|caption|spec|word|primary|secondary|tertiary|confirm|eyebrow|heading|header|hint";
+const FIELD_NAME = `/^(${FIELDS})$|(Label|Title|Placeholder|Caption|Message|Heading|Hint|Text)$/`;
+const ATTRIBUTE_NAME = `/^(${FIELDS}|alt|text|aria-(label|description|valuetext|roledescription))$|(Label|Title|Placeholder|Caption|Message|Heading|Hint|Text)$/`;
 const TEXT_TABLE = "VariableDeclarator[id.name=/(WORD|LABEL|TITLE)S?$/i]";
 const MESSAGE_FUNCTION =
   "/^(showToast|setStatus|setFailed|set\\w*(Error|Message))$/";
 
+const TRANSLATE_CALL =
+  "CallExpression:matches([callee.name='t'], [callee.property.name='t'])";
+
+// Thrown errors can reach the screen through safeErrorMessage. These never do.
+const DEVELOPER_ERRORS = [
+  "use\\w+ (must be used|needs a) .*",
+  "Not authenticated",
+  "Playlist entry has no id",
+  "The rest of (Loved Tracks|the playlist) didn't load",
+  "image load failed|empty image|no 2d (canvas )?context",
+  "failed to load image for cropping|canvas\\.toBlob failed|failed to read blob",
+].join("|");
+
 const NOT_SHOWN = [
-  "CallExpression:matches([callee.name='t'], [callee.property.name='t']) *",
+  `${TRANSLATE_CALL} > :first-child`,
+  `${TRANSLATE_CALL} > :first-child *`,
   "CallExpression[callee.object.name='console'] *",
-  "NewExpression[callee.name='Error'] *",
+  `NewExpression[callee.name='Error'] > [value=/^(${DEVELOPER_ERRORS})$/]`,
   "BinaryExpression[operator=/^([!=]==?|in)$/] > *",
   "CallExpression[callee.property.name=/^(includes|indexOf|startsWith|endsWith|split)$/] > *",
   "MemberExpression > *",
@@ -76,7 +102,7 @@ const NOT_SHOWN = [
   "VariableDeclarator[id.name='PRESET_THEMES'] *",
   "TSLiteralType *",
   "ImportDeclaration *",
-  "JSXAttribute[name.name=/^(className|style|type|id|key|role|d|href|src)$|^data-/] *",
+  "JSXAttribute[name.name=/^(className|style|type|id|key|role|d|href|src|preserveAspectRatio)$|^data-/] *",
 ].join(", ");
 
 const HARDCODED_TEXT = [
@@ -86,7 +112,8 @@ const HARDCODED_TEXT = [
     `JSXAttribute[name.name=${ATTRIBUTE_NAME}] > JSXExpressionContainer`,
   ),
   ...shownIn(
-    `Property[key.name=${FIELD_NAME}]:not(NewExpression[callee.name='CustomEvent'] *)`,
+    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *)`,
+    ":not(.key)",
   ),
   ...shownIn(`VariableDeclarator[id.name=${FIELD_NAME}]`),
   ...shownIn(`${TEXT_TABLE} > ObjectExpression > Property`, ":not(.key)"),
@@ -95,6 +122,7 @@ const HARDCODED_TEXT = [
   ...shownIn("CallExpression[callee.name='safeErrorMessage']", ":nth-child(2)"),
   // i18next/no-literal-string skips JSX in these two places.
   `:matches(VariableDeclarator[id.name=/^[A-Z_-]+$/], AssignmentPattern) JSXText[value=${ANY_TEXT}]`,
+  strings(LABEL_SELECTOR),
   `${strings(PROSE)}:not(${NOT_SHOWN})`,
 ].join(", ");
 
@@ -267,6 +295,7 @@ export default [
           mode: "jsx-text-only",
           words: { exclude: [new RegExp(`^${NOT_TEXT}`, "u")] },
           "object-properties": { exclude: [] },
+          "jsx-components": { exclude: [] },
           message: MESSAGE,
         },
       ],
