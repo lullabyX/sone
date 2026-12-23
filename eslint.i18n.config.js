@@ -91,6 +91,8 @@ const DEVELOPER_ERRORS = [
 // Saved with the queue, like the play source's name.
 const STORED_SUBTITLE =
   "Property[key.name='meta'] Property[key.name='subtitle']";
+const STORED_MIX_TEXT =
+  "CallExpression[callee.name='navigateToMix'] Property[key.name=/^(title|subtitle)$/]";
 
 const NOT_SHOWN = [
   `${TRANSLATE_CALL} > :first-child`,
@@ -105,6 +107,7 @@ const NOT_SHOWN = [
   "Property[key.name='name'][value.value='Custom'] > *", // stored theme name
   "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
   `${STORED_SUBTITLE} > *`,
+  `${STORED_MIX_TEXT} *`,
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
@@ -124,7 +127,7 @@ const HARDCODED_TEXT = [
     `JSXAttribute[name.name=${ATTRIBUTE_NAME}] > JSXExpressionContainer`,
   ),
   ...shownIn(
-    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *):not(${STORED_SUBTITLE})`,
+    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *):not(${STORED_SUBTITLE}):not(${STORED_MIX_TEXT})`,
     ":not(.key)",
   ),
   ...shownIn(`VariableDeclarator[id.name=${FIELD_NAME}]`),
@@ -141,37 +144,20 @@ const HARDCODED_TEXT = [
 // Files whose text has not been moved yet. Each task removes its own.
 const UNCONVERTED = [
   // Task 8: library, collections, track lists and menus
-  "src/components/AddToPlaylistMenu.tsx",
   "src/components/AlbumView.tsx",
   "src/components/ArtistPage.tsx",
   "src/components/ArtistTracksPage.tsx",
   "src/components/AvatarCropper.tsx",
   "src/components/FavoritesView.tsx",
-  "src/components/FolderContextMenu.tsx",
   "src/components/LibraryViewAll.tsx",
-  "src/components/MediaContextMenu.tsx",
   "src/components/MixPage.tsx",
-  "src/components/MoveToFolderMenu.tsx",
   "src/components/PlaylistView.tsx",
   "src/components/ProfileEditModal.tsx",
   "src/components/ProfilePage.tsx",
   "src/components/ProfilePlaylistsPage.tsx",
-  "src/components/SaveForLaterMenuItem.tsx",
-  "src/components/SaveForLaterNavButton.tsx",
   "src/components/SaveForLaterPage.tsx",
-  "src/components/SelectionContextMenu.tsx",
-  "src/components/SelectionPill.tsx",
   "src/components/SocialLinks.tsx",
   "src/components/SocialMediaPanel.tsx",
-  "src/components/SortDropdown.tsx",
-  "src/components/TrackContextMenu.tsx",
-  "src/components/TrackList.tsx",
-  "src/constants/sortOptions.ts",
-  "src/hooks/useMediaPlay.ts",
-  "src/hooks/usePlaybackActions.ts",
-  "src/hooks/usePlaySource.ts",
-  "src/hooks/useSelectionActions.ts",
-  "src/lib/saveForLater.ts",
   // Task 9: player, lyrics and signal path
   "src/components/MaximizedPlayer.tsx",
   "src/components/MiniPlayer.tsx",

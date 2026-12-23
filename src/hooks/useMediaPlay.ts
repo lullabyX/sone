@@ -12,6 +12,7 @@ import {
   usePlaySource,
 } from "./usePlaySource";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { playableFromMedia } from "../lib/trackSources";
 import type { MediaItemType, Track } from "../types";
 
@@ -65,7 +66,7 @@ export function useMediaPlay() {
       } catch (err) {
         if (replaced()) return false;
         console.error("Failed to play media:", err);
-        showToast("Failed to play", "error");
+        showToast(i18n.t("menus:playback.playFailed"), "error");
         return false;
       }
     },

@@ -43,6 +43,7 @@ import {
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems, checkNetworkError } from "../api/tidal";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { stampQid, stampQids, ensureQid } from "../lib/qid";
 import {
   notifySeek,
@@ -147,7 +148,7 @@ function buildTrackStartedPayload(
 
 /** Safely extract a human-readable message from a SoneError (or any thrown value). */
 function extractPlaybackError(error: unknown): string {
-  if (!error) return "Playback failed";
+  if (!error) return i18n.t("common:playbackFailed");
   let parsed: any = error;
   if (typeof error === "string") {
     try {
@@ -160,9 +161,10 @@ function extractPlaybackError(error: unknown): string {
   // reason worth showing verbatim, and it is the whole explanation.
   const blocked = getProxyBlockedReason(parsed);
   if (blocked) return blocked;
-  if (isUserError(parsed)) return safeErrorMessage(parsed, "Playback failed");
+  if (isUserError(parsed))
+    return safeErrorMessage(parsed, i18n.t("common:playbackFailed"));
   const msg = parsed?.message;
-  return typeof msg === "string" ? msg : "Playback failed";
+  return typeof msg === "string" ? msg : i18n.t("common:playbackFailed");
 }
 
 /** Check if an error is a device_busy error from exclusive ALSA mode. */
@@ -265,7 +267,7 @@ export function usePlaybackActions() {
       // The backend cooldown is a deadline, not a duration; add a second so the
       // retry lands after it rather than exactly on it.
       const wait = (retryAfterSecs(error) ?? 5) + 1;
-      showToast(`Too many requests — resuming in ${wait}s`, "info");
+      showToast(i18n.t("menus:playback.resumingIn", { seconds: wait }), "info");
       const gen = playGenerationRef.current;
       cancelPendingResume();
       pendingResumeTimer = setTimeout(() => {
@@ -418,7 +420,7 @@ export function usePlaybackActions() {
           store.get(useTrackGainAtom),
           () => {
             store.set(isPlayingAtom, false);
-            showToast("Preparing exclusive audio…", "info");
+            showToast(i18n.t("menus:playback.preparingExclusive"), "info");
           },
         );
 
@@ -485,7 +487,7 @@ export function usePlaybackActions() {
         }
         if (isUnplayableError(error)) {
           if (!opts?.suppressUnplayableToast) {
-            showToast("Track unavailable", "info");
+            showToast(i18n.t("common:trackUnavailable"), "info");
           }
           return { ok: false, reason: "unplayable" };
         }
@@ -560,7 +562,7 @@ export function usePlaybackActions() {
           store.get(useTrackGainAtom),
           () => {
             store.set(isPlayingAtom, false);
-            showToast("Preparing exclusive audio…", "info");
+            showToast(i18n.t("menus:playback.preparingExclusive"), "info");
           },
           startSecs,
         );
@@ -607,11 +609,13 @@ export function usePlaybackActions() {
         checkNetworkError(error);
       } else if (isRateLimitedError(error)) {
         showToast(
-          `Too many requests — try again in ${retryAfterSecs(error) ?? 5}s`,
+          i18n.t("menus:playback.tryAgainIn", {
+            seconds: retryAfterSecs(error) ?? 5,
+          }),
           "info",
         );
       } else if (isUnplayableError(error)) {
-        showToast("Track unavailable", "info");
+        showToast(i18n.t("common:trackUnavailable"), "info");
       } else {
         window.dispatchEvent(
           new CustomEvent("playback-error", {
@@ -802,21 +806,24 @@ export function usePlaybackActions() {
     [store, rampVolume],
   );
 
-  const seekTo = useCallback(async (positionSecs: number) => {
-    try {
-      await invoke("seek_track", { positionSecs });
-      notifySeek(positionSecs);
-    } catch (error) {
-      // Stopped by an error: Play resumes where the bar was moved to.
-      const track = store.get(currentTrackAtom);
-      if (track && currentResumePoint()?.trackId === track.id) {
-        moveResumePoint(track.id, positionSecs);
+  const seekTo = useCallback(
+    async (positionSecs: number) => {
+      try {
+        await invoke("seek_track", { positionSecs });
         notifySeek(positionSecs);
-        return;
+      } catch (error) {
+        // Stopped by an error: Play resumes where the bar was moved to.
+        const track = store.get(currentTrackAtom);
+        if (track && currentResumePoint()?.trackId === track.id) {
+          moveResumePoint(track.id, positionSecs);
+          notifySeek(positionSecs);
+          return;
+        }
+        console.error("Failed to seek:", error);
       }
-      console.error("Failed to seek:", error);
-    }
-  }, [store]);
+    },
+    [store],
+  );
 
   const addToQueue = useCallback(
     (track: Track, source?: ManualTrackSource) => {
@@ -1040,7 +1047,10 @@ export function usePlaybackActions() {
                 store.get(useTrackGainAtom),
                 () => {
                   store.set(isPlayingAtom, false);
-                  showToast("Preparing exclusive audio…", "info");
+                  showToast(
+                    i18n.t("menus:playback.preparingExclusive"),
+                    "info",
+                  );
                 },
               );
               store.set(streamInfoAtom, info);
@@ -1066,7 +1076,7 @@ export function usePlaybackActions() {
                 // playNext() lands back on this same branch and retries it.
                 scheduleRateLimitResume(error);
               } else if (isUnplayableError(error)) {
-                showToast("Track unavailable", "info");
+                showToast(i18n.t("common:trackUnavailable"), "info");
               } else {
                 // Without this the chain simply ended: a refusal the other
                 // classifiers do not recognise — a blocked proxy above all —
@@ -1097,14 +1107,14 @@ export function usePlaybackActions() {
         let toastedSkipThisCall = false;
         const toastSkipOnce = () => {
           if (toastedSkipThisCall) return;
-          showToast("Track unavailable — skipping", "info");
+          showToast(i18n.t("menus:playback.skippingUnavailable"), "info");
           toastedSkipThisCall = true;
         };
         const recordUnplayableAndCheckCap = (): boolean => {
           const next = store.get(consecutiveFailCountAtom) + 1;
           store.set(consecutiveFailCountAtom, next);
           if (next >= MAX_CONSECUTIVE_PLAY_FAILS) {
-            showToast("Multiple tracks failed to play — stopped", "error");
+            showToast(i18n.t("menus:playback.stoppedAfterFailures"), "error");
             store.set(consecutiveFailCountAtom, 0);
             store.set(isPlayingAtom, false);
             return true;
@@ -1500,7 +1510,7 @@ export function usePlaybackActions() {
             store.get(useTrackGainAtom),
             () => {
               store.set(isPlayingAtom, false);
-              showToast("Preparing exclusive audio…", "info");
+              showToast(i18n.t("menus:playback.preparingExclusive"), "info");
             },
           );
           store.set(streamInfoAtom, info);
@@ -1531,11 +1541,13 @@ export function usePlaybackActions() {
             checkNetworkError(error);
           } else if (isRateLimitedError(error)) {
             showToast(
-              `Too many requests — try again in ${retryAfterSecs(error) ?? 5}s`,
+              i18n.t("menus:playback.tryAgainIn", {
+                seconds: retryAfterSecs(error) ?? 5,
+              }),
               "info",
             );
           } else if (isUnplayableError(error)) {
-            showToast("Track unavailable", "info");
+            showToast(i18n.t("common:trackUnavailable"), "info");
           } else {
             window.dispatchEvent(
               new CustomEvent("playback-error", {
@@ -1640,7 +1652,10 @@ export function usePlaybackActions() {
                 store.get(useTrackGainAtom),
                 () => {
                   store.set(isPlayingAtom, false);
-                  showToast("Preparing exclusive audio…", "info");
+                  showToast(
+                    i18n.t("menus:playback.preparingExclusive"),
+                    "info",
+                  );
                 },
               );
               store.set(streamInfoAtom, info);
@@ -1667,7 +1682,7 @@ export function usePlaybackActions() {
               if (isNetworkError(error)) {
                 checkNetworkError(error);
               } else if (isUnplayableError(error)) {
-                showToast("Track unavailable", "info");
+                showToast(i18n.t("common:trackUnavailable"), "info");
               } else {
                 window.dispatchEvent(
                   new CustomEvent("playback-error", {
@@ -1770,7 +1785,7 @@ export function usePlaybackActions() {
         track = queue[index - manual.length];
       }
       if (isTrackUnavailable(track)) {
-        showToast("Track unavailable", "info");
+        showToast(i18n.t("common:trackUnavailable"), "info");
         return;
       }
       const blocked = contentBlockReason(track, readContentPrefs(store));
