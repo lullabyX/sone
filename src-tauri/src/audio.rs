@@ -1370,18 +1370,50 @@ fn eq_writer_format(dac_supported: &[String]) -> Option<String> {
         .find_map(|wide| dac_supported.iter().find(|f| f == wide).cloned())
 }
 
-/// The formats an exclusive pipeline may deliver. `eq_active` is from when it is built.
+/// The formats the DAC takes at all of `rates`.
 #[cfg(target_os = "linux")]
-fn exclusive_formats(dac: &[String], bit_perfect: bool, eq_active: bool) -> Vec<String> {
-    match eq_writer_format(dac) {
-        Some(wide) if eq_active && !bit_perfect => vec![wide],
+fn formats_at_every_rate(
+    formats: &[&str],
+    rates: &[u32],
+    takes: impl Fn(&str, u32) -> bool,
+) -> Vec<String> {
+    formats
+        .iter()
+        .filter(|f| rates.iter().all(|&rate| takes(f, rate)))
+        .map(|f| f.to_string())
+        .collect()
+}
+
+/// Asked the way `configure_alsa_hwparams` will.
+#[cfg(target_os = "linux")]
+fn takes_format_at_rate(pcm: &alsa::PCM, format: &str, rate: u32) -> bool {
+    use alsa::pcm::{Access, HwParams};
+
+    HwParams::any(pcm).is_ok_and(|hwp| {
+        hwp.set_access(Access::RWInterleaved).is_ok()
+            && hwp.set_format(gst_format_to_alsa(format)).is_ok()
+            && hwp.test_rate(rate).is_ok()
+    })
+}
+
+/// The formats an exclusive pipeline may deliver. `eq_format` is the
+/// equalizer's, if it is active when the pipeline is built.
+#[cfg(target_os = "linux")]
+fn exclusive_formats(dac: &[String], bit_perfect: bool, eq_format: Option<&str>) -> Vec<String> {
+    match eq_format {
+        Some(wide) if !bit_perfect => vec![wide.to_string()],
         _ => dac.to_vec(),
     }
 }
 
 #[cfg(target_os = "linux")]
-fn exclusive_format(source: &str, dac: &[String], bit_perfect: bool, eq_active: bool) -> String {
-    pick_capsfilter_format(source, &exclusive_formats(dac, bit_perfect, eq_active))
+fn exclusive_format(
+    source: &str,
+    dac: &[String],
+    bit_perfect: bool,
+    eq_format: Option<&str>,
+) -> String {
+    pick_capsfilter_format(source, &exclusive_formats(dac, bit_perfect, eq_format))
 }
 
 /// Probe which standard sample rates an ALSA device supports.
@@ -1773,7 +1805,7 @@ fn spawn_alsa_writer(
     // `None` in bit-perfect mode.
     eq: Option<Arc<EqSlot>>,
     worker: mpsc::Sender<AudioCommand>,
-) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>, (u32, u32)), String> {
+) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>, (u32, u32), Option<String>), String> {
     let device = device.to_string();
     let initial_format = initial_format.clone();
     let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(256);
@@ -1813,6 +1845,16 @@ fn spawn_alsa_writer(
 
     let supported_rates = pcm.limit_rates(probe_supported_rates(&pcm));
     log::debug!("[alsa-writer] DAC supported rates: {:?}", supported_rates);
+
+    // Some DACs take their wide formats only at some rates, and the equalizer
+    // must not change the rate or keep a track from playing.
+    let eq_format = eq.as_ref().and_then(|_| {
+        eq_writer_format(&formats_at_every_rate(
+            &supported_gst_formats,
+            &supported_rates,
+            |format, rate| takes_format_at_rate(&pcm, format, rate),
+        ))
+    });
 
     // Adjust initial format to something the DAC actually supports.
     // This is a placeholder — the real format arrives via FormatHint/pad_added
@@ -2618,7 +2660,7 @@ fn spawn_alsa_writer(
         })
         .map_err(|e| format!("Failed to spawn ALSA writer thread: {e}"))?;
 
-    Ok((tx, handle, negotiated_fmt, supported_gst_formats, supported_rates, opened_pcm))
+    Ok((tx, handle, negotiated_fmt, supported_gst_formats, supported_rates, opened_pcm, eq_format))
 }
 
 /// Whether a DirectAlsa EOS ends the track. EOS arrives while the writer still
@@ -3043,8 +3085,9 @@ impl AudioPlayer {
             // negotiation), so a same-device exclusive↔bit-perfect toggle must
             // force a respawn rather than reuse a stale-mode writer.
             let mut writer_bit_perfect: Option<bool> = None;
-            // `None` for a bit-perfect writer.
-            let mut writer_eq: Option<Arc<EqSlot>> = None;
+            // `None` for a bit-perfect writer. With the slot, the format for
+            // pipelines built while the equalizer is active.
+            let mut writer_eq: Option<(Arc<EqSlot>, Option<String>)> = None;
             let frames_written = Arc::new(AtomicU64::new(0));
             let current_sample_rate = Arc::new(AtomicU32::new(48000));
             let mut writer_gen = Arc::new(AtomicU64::new(0));
@@ -3662,7 +3705,7 @@ impl AudioPlayer {
                                         );
                                         let stop = Arc::new(AtomicBool::new(false));
                                         let eq = (!bit_perfect).then(EqSlot::new);
-                                        let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates, (card, pcm)) = spawn_alsa_writer(
+                                        let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates, (card, pcm), eq_format) = spawn_alsa_writer(
                                             dev,
                                             &default_fmt,
                                             app_handle.clone(),
@@ -3693,7 +3736,7 @@ impl AudioPlayer {
                                         if let Some(slot) = &eq {
                                             equalizer.bind_exclusive(slot, dev, card, pcm);
                                         }
-                                        writer_eq = eq;
+                                        writer_eq = eq.map(|slot| (slot, eq_format));
                                     }
 
                                     let wtx = writer_tx.as_ref().unwrap().clone();
@@ -3711,7 +3754,10 @@ impl AudioPlayer {
                                         route,
                                         exclusive,
                                         bit_perfect,
-                                        writer_eq.as_ref().is_some_and(|slot| slot.is_active()),
+                                        writer_eq
+                                            .as_ref()
+                                            .filter(|(slot, _)| slot.is_active())
+                                            .and_then(|(_, format)| format.clone()),
                                         wtx.clone(),
                                         Arc::clone(&writer_gen),
                                         Arc::clone(&sink_closing),
@@ -4814,8 +4860,11 @@ impl AudioPlayer {
                             });
                             let output = match (&writer_fmt, &writer_supported_fmts, &writer_supported_rates) {
                                 (Some(fmt), Some(formats), Some(rates)) => {
-                                    let eq_active = writer_eq.as_ref().is_some_and(|slot| slot.is_active());
-                                    Some(handoff::Output { exclusive, bit_perfect, eq_active, fmt, formats, rates })
+                                    let eq_format = writer_eq
+                                        .as_ref()
+                                        .filter(|(slot, _)| slot.is_active())
+                                        .and_then(|(_, format)| format.clone());
+                                    Some(handoff::Output { exclusive, bit_perfect, eq_format, fmt, formats, rates })
                                 }
                                 _ => None,
                             };
@@ -5465,7 +5514,8 @@ fn build_appsink_pipeline(
     route: crate::proxy::Route,
     exclusive: bool,
     bit_perfect: bool,
-    eq_active: bool,
+    // The equalizer's format, if it is active.
+    eq_format: Option<String>,
     writer_tx: crossbeam_channel::Sender<WriterCommand>,
     writer_gen: Arc<AtomicU64>,
     // Set by teardown before Null, so the appsink stops waiting on the writer.
@@ -5534,7 +5584,11 @@ fn build_appsink_pipeline(
     // "DAC doesn't support XkHz — turn off bit-perfect mode" toast (matching the
     // non-DASH/BTS path).
     if is_dash {
-        let formats = exclusive_formats(&supported_fmts_for_closure, bit_perfect, eq_active);
+        let formats = exclusive_formats(
+            &supported_fmts_for_closure,
+            bit_perfect,
+            eq_format.as_deref(),
+        );
         let mut caps_builder = gst::Caps::builder("audio/x-raw")
             .field("format", gst::List::new(&formats))
             .field("channels", device_channels as i32);
@@ -5705,7 +5759,7 @@ fn build_appsink_pipeline(
                 rate,
                 device_channels,
                 &supported_rates_for_closure,
-                eq_active,
+                eq_format.is_some(),
                 &pad_closing,
             )
         };
@@ -5714,7 +5768,12 @@ fn build_appsink_pipeline(
         if is_dash && pin.is_some() {
             let source = fixed_caps(src_pad).and_then(|caps| parse_pcm_format(&caps));
             let open = source.and_then(|source| {
-                let own = exclusive_format(&source.gst_format, &supported_fmts_for_closure, is_bit_perfect, eq_active);
+                let own = exclusive_format(
+                    &source.gst_format,
+                    &supported_fmts_for_closure,
+                    is_bit_perfect,
+                    eq_format.as_deref(),
+                );
                 format_to_join(&source.gst_format, &own, source.sample_rate)
             });
             if let (Some(open), Some(sink)) = (open, appsink_weak.upgrade()) {
@@ -5787,7 +5846,12 @@ fn build_appsink_pipeline(
                             });
                         }
 
-                        let chosen = exclusive_format(format, &supported_fmts_for_closure, is_bit_perfect, eq_active);
+                        let chosen = exclusive_format(
+                            format,
+                            &supported_fmts_for_closure,
+                            is_bit_perfect,
+                            eq_format.as_deref(),
+                        );
 
                         if let Some(ref cf_weak) = capsfilter_weak {
                             if let Some(cf) = cf_weak.upgrade() {
@@ -7137,7 +7201,7 @@ mod proxy_source_tests {
                 Route::NoProxy,
                 true,
                 bit_perfect,
-                false,
+                None,
                 tx,
                 Arc::new(AtomicU64::new(1)),
                 Arc::new(AtomicBool::new(false)),
@@ -7460,9 +7524,10 @@ mod proxy_source_tests {
             for dac in dacs() {
                 for (source, _) in FORMATS {
                     let today = pick_capsfilter_format(source, &dac);
-                    for (bit_perfect, active) in [(true, true), (true, false), (false, false)] {
-                        assert_eq!(exclusive_formats(&dac, bit_perfect, active), dac);
-                        let format = exclusive_format(source, &dac, bit_perfect, active);
+                    let wide = Some("S32LE");
+                    for (bit_perfect, eq) in [(true, wide), (true, None), (false, None)] {
+                        assert_eq!(exclusive_formats(&dac, bit_perfect, eq), dac);
+                        let format = exclusive_format(source, &dac, bit_perfect, eq);
                         assert_eq!(format, today, "{source} on {dac:?}");
                     }
                 }
@@ -7474,18 +7539,32 @@ mod proxy_source_tests {
             for dac in dacs() {
                 let wide = eq_writer_format(&dac);
                 for (source, _) in FORMATS {
-                    let format = exclusive_format(source, &dac, false, true);
+                    let format = exclusive_format(source, &dac, false, wide.as_deref());
                     let today = pick_capsfilter_format(source, &dac);
                     assert_eq!(format, wide.clone().unwrap_or(today), "{source} on {dac:?}");
                 }
                 // DASH picks from the list itself.
-                let expected = wide.map_or_else(|| dac.clone(), |wide| vec![wide]);
-                assert_eq!(exclusive_formats(&dac, false, true), expected);
+                let formats = exclusive_formats(&dac, false, wide.as_deref());
+                assert_eq!(formats, wide.map_or(dac, |wide| vec![wide]));
             }
-            let only_16 = list(&["S16LE"]);
-            assert_eq!(exclusive_format("S24_32LE", &only_16, false, true), "S16LE");
-            let dac = list(&["S32LE", "S16LE"]);
-            assert_eq!(exclusive_format("S16LE", &dac, false, true), "S32LE");
+        }
+
+        #[test]
+        fn the_wide_format_must_work_at_every_rate() {
+            let rates = [44_100, 48_000, 96_000, 192_000];
+            // What a 16-bit track plays in when these formats need at least 96 kHz.
+            let plays = |dac: &[&str], from_96: &[&str]| {
+                let takes = |f: &str, rate| rate >= 96_000 || !from_96.contains(&f);
+                let wide = eq_writer_format(&formats_at_every_rate(dac, &rates, takes));
+                exclusive_format("S16LE", &list(dac), false, wide.as_deref())
+            };
+            let all = ["S32LE", "S24_32LE", "S24LE", "S16LE"];
+            assert_eq!(plays(&all, &[]), "S32LE");
+            assert_eq!(plays(&all, &["S32LE"]), "S24_32LE");
+            assert_eq!(plays(&all, &["S32LE", "S24_32LE"]), "S24LE");
+            assert_eq!(plays(&all, &["S32LE", "S24_32LE", "S24LE"]), "S16LE");
+            assert_eq!(plays(&["S32LE", "S16LE"], &["S32LE"]), "S16LE");
+            assert_eq!(plays(&["S16LE"], &[]), "S16LE");
         }
 
         #[test]

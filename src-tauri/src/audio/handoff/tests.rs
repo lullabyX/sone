@@ -637,7 +637,7 @@ fn a_pipeline_being_closed_sends_nothing_more() {
             crate::proxy::Route::NoProxy,
             true,
             bit_perfect,
-            false,
+            None,
             tx,
             Arc::new(AtomicU64::new(0)),
             Arc::new(AtomicBool::new(true)),
