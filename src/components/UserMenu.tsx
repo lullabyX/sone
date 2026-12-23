@@ -492,7 +492,7 @@ export default function UserMenu() {
                 </div>
               ))}
             </div>
-            <div className="border-t border-th-border-subtle px-5 py-3 flex justify-between items-center">
+            <div className="border-t border-th-border-subtle px-5 py-3 flex justify-between items-center gap-3">
               <span className="text-[11px] text-th-text-muted">
                 {t("shortcuts.editHint")}
               </span>
@@ -502,7 +502,7 @@ export default function UserMenu() {
                   setEditingId(null);
                   setReservedHint(false);
                 }}
-                className="text-[12px] px-3 py-1.5 rounded-md bg-th-surface hover:bg-th-border-subtle text-th-text-secondary transition-colors"
+                className="shrink-0 text-[12px] px-3 py-1.5 rounded-md bg-th-surface hover:bg-th-border-subtle text-th-text-secondary transition-colors"
               >
                 {t("shortcuts.restoreDefaults")}
               </button>

@@ -465,9 +465,10 @@ const TrackRow = memo(function TrackRow({
         </div>
       )}
 
-      {/* Date Added */}
+      {/* Date Added: long dates ("28 de ago. de 2024") reach into the free
+          space beside the time. */}
       {showDateAdded && (
-        <div className="flex items-center min-w-0">
+        <div className="flex items-center min-w-0 -mr-9">
           <span className="text-[14px] text-th-text-muted truncate">
             {formatDateAdded(track.dateAdded)}
           </span>

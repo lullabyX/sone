@@ -79,7 +79,7 @@
     "reserved": "Schon belegt – wähle ein anderes",
     "pressKey": "Taste drücken …",
     "editHint": "Doppelklick zum Ändern · Esc zum Abbrechen",
-    "restoreDefaults": "Standard wiederherstellen",
+    "restoreDefaults": "Zurücksetzen",
     "dismissOverlay": "Menü oder Dialog schließen",
     "actions": {
       "playPause": "Abspielen / Pause",
