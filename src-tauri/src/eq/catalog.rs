@@ -724,6 +724,11 @@ mod tests {
             names(&all, "aria"),
             ["Aria", "B Aria", "C Aria 2", "Dariax", "A Maria"]
         );
+        let rows = ["Acme 165", "Acme HD65"].map(|n| autoeq(n, "x/y"));
+        assert_eq!(
+            names(&catalog(rows.into(), &[], vec![]), "65"),
+            ["Acme HD65", "Acme 165"]
+        );
         // What more people measured is better known.
         let rows = vec![
             autoeq("A X1 b", "x/y"),
