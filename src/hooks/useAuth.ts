@@ -39,7 +39,10 @@ import {
   optimisticFollowedArtistsAtom,
   optimisticFavoriteMixesAtom,
 } from "../atoms/favorites";
-import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import {
+  saveForLaterEditsAtom,
+  saveForLaterKeysAtom,
+} from "../atoms/saveForLater";
 import { currentViewAtom } from "../atoms/navigation";
 import { tvSearchQueryAtom } from "../atoms/tv";
 import { resetHomeFeed } from "./useHomeFeed";
@@ -82,6 +85,7 @@ export function useAuth() {
   const setFollowedArtistIds = useSetAtom(followedArtistIdsAtom);
   const setFavoriteMixIds = useSetAtom(favoriteMixIdsAtom);
   const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
+  const setSaveForLaterEdits = useSetAtom(saveForLaterEditsAtom);
   const setOptimisticFavoriteAlbums = useSetAtom(optimisticFavoriteAlbumsAtom);
   const setOptimisticFollowedArtists = useSetAtom(
     optimisticFollowedArtistsAtom,
@@ -269,6 +273,7 @@ export function useAuth() {
       setFollowedArtistIds(new Set());
       setFavoriteMixIds(new Set());
       setSaveForLaterKeys(null);
+      setSaveForLaterEdits(new Map());
       setOptimisticFavoriteAlbums([]);
       setOptimisticFollowedArtists([]);
       setOptimisticFavoriteMixes([]);
@@ -316,6 +321,7 @@ export function useAuth() {
     setFollowedArtistIds,
     setFavoriteMixIds,
     setSaveForLaterKeys,
+    setSaveForLaterEdits,
     setOptimisticFavoriteAlbums,
     setOptimisticFollowedArtists,
     setOptimisticFavoriteMixes,

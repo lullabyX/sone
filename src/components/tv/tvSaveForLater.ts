@@ -1,6 +1,9 @@
 import type { createStore } from "jotai";
 import { getSaveForLaterIds, getSaveForLaterPage } from "../../api/tidal";
-import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
+import {
+  saveForLaterKeysAtom,
+  saveForLaterLoadedAtom,
+} from "../../atoms/saveForLater";
 import {
   KIND_LABEL,
   parseSaveForLaterPage,
@@ -32,10 +35,13 @@ export async function fetchSavedPage(
   ]);
   const page = parseSaveForLaterPage(raw);
   const pageKeys = page.items.map((i) => i.key);
-  store.set(saveForLaterKeysAtom, (prev) => {
-    if (prev) return new Set([...prev, ...pageKeys]);
-    return ids ? new Set([...ids.map(saveForLaterKey), ...pageKeys]) : prev;
-  });
+  const known = store.get(saveForLaterKeysAtom);
+  if (known) store.set(saveForLaterKeysAtom, new Set([...known, ...pageKeys]));
+  else if (ids)
+    store.set(saveForLaterLoadedAtom, [
+      ...ids.map(saveForLaterKey),
+      ...pageKeys,
+    ]);
   return page;
 }
 

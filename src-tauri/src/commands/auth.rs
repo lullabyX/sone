@@ -1,4 +1,5 @@
 use base64::Engine;
+use futures_util::FutureExt;
 use rand::RngExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -855,8 +856,12 @@ pub async fn get_user_profile(
     user_id: u64,
 ) -> Result<(String, Option<String>), SoneError> {
     log::debug!("[get_user_profile]");
-    let mut client = state.tidal_client.lock().await;
-    client.get_user_profile(user_id).await
+    state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            c.get_user_profile(user_id).boxed()
+        })
+        .await
 }
 
 #[cfg(test)]

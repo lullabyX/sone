@@ -37,7 +37,7 @@ import {
   followedArtistIdsAtom,
   favoriteMixIdsAtom,
 } from "../atoms/favorites";
-import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import { saveForLaterLoadedAtom } from "../atoms/saveForLater";
 import { saveForLaterKey } from "../lib/saveForLater";
 import { loadedSet } from "../lib/loadedSet";
 import { currentViewAtom } from "../atoms/navigation";
@@ -202,7 +202,7 @@ export function AppInitializer() {
   const setUserName = useSetAtom(userNameAtom);
   const setCurrentUserAvatar = useSetAtom(currentUserAvatarAtom);
   const setUserPlaylists = useSetAtom(userPlaylistsAtom);
-  const setSaveForLaterKeys = useSetAtom(saveForLaterKeysAtom);
+  const setSaveForLaterLoaded = useSetAtom(saveForLaterLoadedAtom);
 
   // ---- Playback atom setters (for restore from localStorage) ----
   const setCurrentTrack = useSetAtom(currentTrackAtom);
@@ -505,7 +505,7 @@ export function AppInitializer() {
 
     getSaveForLaterIds()
       .then((refs) => {
-        if (signedIn) setSaveForLaterKeys(new Set(refs.map(saveForLaterKey)));
+        if (signedIn) setSaveForLaterLoaded(refs.map(saveForLaterKey));
       })
       .catch((e) => console.error("Failed to load Save for Later IDs:", e));
 

@@ -1,3 +1,4 @@
+use futures_util::FutureExt;
 use tauri::{Manager, State};
 
 use crate::cache::{CacheResult, CacheTier, DiskCache};
@@ -176,12 +177,17 @@ pub async fn get_all_playlists(
         CacheResult::Miss => {}
     }
 
-    let data = {
-        let mut client = state.tidal_client.lock().await;
-        client
-            .get_all_playlists(user_id, offset, limit, &order, &order_direction)
-            .await?
-    };
+    let data = state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let (order, dir) = (order.clone(), order_direction.clone());
+            async move {
+                c.get_all_playlists(user_id, offset, limit, &order, &dir)
+                    .await
+            }
+            .boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&data) {
         state
@@ -552,9 +558,17 @@ pub async fn get_favorite_albums(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let data = client.get_favorite_albums(user_id, offset, limit, &order, &order_direction).await?;
-    drop(client);
+    let data = state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let (order, dir) = (order.clone(), order_direction.clone());
+            async move {
+                c.get_favorite_albums(user_id, offset, limit, &order, &dir)
+                    .await
+            }
+            .boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&data) {
         state
@@ -578,6 +592,7 @@ pub async fn create_playlist(
     description: String,
     access_type: String,
 ) -> Result<TidalPlaylist, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[create_playlist]: title={}, access_type={}", title, access_type);
     let client = state.tidal_client.lock().await;
     let playlist = client
@@ -601,6 +616,7 @@ pub async fn update_playlist(
     description: String,
     access_type: String,
 ) -> Result<TidalPlaylist, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[update_playlist]: playlist_id={}, title={}", playlist_id, title);
     let client = state.tidal_client.lock().await;
     let playlist = client
@@ -634,6 +650,7 @@ pub async fn add_track_to_playlist(
     playlist_id: String,
     track_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_track_to_playlist]: playlist_id={}, track_id={}",
         playlist_id,
@@ -653,6 +670,7 @@ pub async fn remove_track_from_playlist(
     playlist_id: String,
     entry: PlaylistEntryRef,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_track_from_playlist]: playlist_id={}, entry={:?}",
         playlist_id,
@@ -670,6 +688,7 @@ pub async fn remove_playlist_entries(
     playlist_id: String,
     entries: Vec<PlaylistEntryRef>,
 ) -> Result<RemoveOutcome, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_playlist_entries]: playlist_id={}, entries={}",
         playlist_id,
@@ -687,6 +706,7 @@ pub async fn restore_playlist_entries(
     playlist_id: String,
     removed: Vec<RemovedEntry>,
 ) -> Result<RestoreOutcome, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[restore_playlist_entries]: playlist_id={}, entries={}",
         playlist_id,
@@ -704,6 +724,7 @@ pub async fn delete_playlist(
     user_id: u64,
     playlist_id: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[delete_playlist]: user_id={}, playlist_id={}",
         user_id,
@@ -850,6 +871,7 @@ pub async fn add_favorite_track(
     user_id: u64,
     track_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_favorite_track]: user_id={}, track_id={}",
         user_id,
@@ -868,6 +890,7 @@ pub async fn remove_favorite_track(
     user_id: u64,
     track_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_favorite_track]: user_id={}, track_id={}",
         user_id,
@@ -886,8 +909,10 @@ pub async fn get_favorite_video_ids(
     user_id: u64,
 ) -> Result<Vec<u64>, SoneError> {
     log::debug!("[get_favorite_video_ids]");
-    let client = state.tidal_client.lock().await;
-    client.get_favorite_video_ids(user_id).await
+    state
+        .browse
+        .run_lookup(&state.tidal_client, move |c| c.get_favorite_video_ids(user_id).boxed())
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -913,6 +938,7 @@ pub async fn add_favorite_video(
     user_id: u64,
     video_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_favorite_video]: user_id={}, video_id={}",
         user_id,
@@ -928,6 +954,7 @@ pub async fn remove_favorite_video(
     user_id: u64,
     video_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_favorite_video]: user_id={}, video_id={}",
         user_id,
@@ -968,6 +995,7 @@ pub async fn add_favorite_album(
     user_id: u64,
     album_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_favorite_album]: user_id={}, album_id={}",
         user_id,
@@ -986,6 +1014,7 @@ pub async fn remove_favorite_album(
     user_id: u64,
     album_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_favorite_album]: user_id={}, album_id={}",
         user_id,
@@ -1014,6 +1043,7 @@ pub async fn add_favorite_playlist(
     user_id: u64,
     playlist_uuid: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_favorite_playlist]: user_id={}, playlist_uuid={}",
         user_id,
@@ -1034,6 +1064,7 @@ pub async fn remove_favorite_playlist(
     user_id: u64,
     playlist_uuid: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_favorite_playlist]: user_id={}, playlist_uuid={}",
         user_id,
@@ -1064,6 +1095,7 @@ pub async fn add_favorite_artist(
     user_id: u64,
     artist_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_favorite_artist]: user_id={}, artist_id={}",
         user_id,
@@ -1082,6 +1114,7 @@ pub async fn remove_favorite_artist(
     user_id: u64,
     artist_id: u64,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[remove_favorite_artist]: user_id={}, artist_id={}",
         user_id,
@@ -1100,12 +1133,15 @@ pub async fn get_all_favorite_ids(
     user_id: u64,
 ) -> Result<AllFavoriteIds, SoneError> {
     log::debug!("[get_all_favorite_ids]");
-    let client = state.tidal_client.lock().await;
-    client.get_all_favorite_ids(user_id).await
+    state
+        .browse
+        .run_lookup(&state.tidal_client, move |c| c.get_all_favorite_ids(user_id).boxed())
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn add_favorite_mix(state: State<'_, AppState>, mix_id: String) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[add_favorite_mix]: mix_id={}", mix_id);
     let client = state.tidal_client.lock().await;
     client.add_favorite_mix(&mix_id).await?;
@@ -1119,6 +1155,7 @@ pub async fn remove_favorite_mix(
     state: State<'_, AppState>,
     mix_id: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[remove_favorite_mix]: mix_id={}", mix_id);
     let client = state.tidal_client.lock().await;
     client.remove_favorite_mix(&mix_id).await?;
@@ -1130,8 +1167,10 @@ pub async fn remove_favorite_mix(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_favorite_mix_ids(state: State<'_, AppState>) -> Result<Vec<String>, SoneError> {
     log::debug!("[get_favorite_mix_ids]");
-    let mut client = state.tidal_client.lock().await;
-    client.get_favorite_mix_ids().await
+    state
+        .browse
+        .run_lookup(&state.tidal_client, |c| c.get_favorite_mix_ids().boxed())
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1139,8 +1178,10 @@ pub async fn get_save_for_later_ids(
     state: State<'_, AppState>,
 ) -> Result<Vec<SaveForLaterRef>, SoneError> {
     log::debug!("[get_save_for_later_ids]");
-    let mut client = state.tidal_client.lock().await;
-    client.get_save_for_later_ids().await
+    state
+        .browse
+        .run_lookup(&state.tidal_client, |c| c.get_save_for_later_ids().boxed())
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1149,8 +1190,13 @@ pub async fn get_save_for_later_page(
     cursor: Option<String>,
 ) -> Result<SaveForLaterPage, SoneError> {
     log::debug!("[get_save_for_later_page]: has_cursor={}", cursor.is_some());
-    let mut client = state.tidal_client.lock().await;
-    client.get_save_for_later_page(cursor.as_deref()).await
+    state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let cursor = cursor.clone();
+            async move { c.get_save_for_later_page(cursor.as_deref()).await }.boxed()
+        })
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1158,6 +1204,7 @@ pub async fn add_to_save_for_later(
     state: State<'_, AppState>,
     items: Vec<SaveForLaterRef>,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[add_to_save_for_later]: {} items", items.len());
     let client = state.tidal_client.lock().await;
     client.add_to_save_for_later(&items).await
@@ -1168,6 +1215,7 @@ pub async fn remove_from_save_for_later(
     state: State<'_, AppState>,
     items: Vec<SaveForLaterRef>,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[remove_from_save_for_later]: {} items", items.len());
     let client = state.tidal_client.lock().await;
     client.remove_from_save_for_later(&items).await
@@ -1239,9 +1287,13 @@ pub async fn get_favorite_mixes(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let data = client.get_favorite_mixes(offset, limit, &order, &order_direction).await?;
-    drop(client);
+    let data = state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let (order, dir) = (order.clone(), order_direction.clone());
+            async move { c.get_favorite_mixes(offset, limit, &order, &dir).await }.boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&data) {
         state
@@ -1260,6 +1312,7 @@ pub async fn add_tracks_to_playlist(
     track_ids: Vec<u64>,
     on_dupes: crate::tidal_api::OnDupes,
 ) -> Result<Vec<u64>, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[add_tracks_to_playlist]: playlist_id={}, count={}, on_dupes={:?}",
         playlist_id,
@@ -1349,9 +1402,17 @@ pub async fn get_favorite_artists(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
-    let data = client.get_favorite_artists(user_id, offset, limit, &order, &order_direction).await?;
-    drop(client);
+    let data = state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let (order, dir) = (order.clone(), order_direction.clone());
+            async move {
+                c.get_favorite_artists(user_id, offset, limit, &order, &dir)
+                    .await
+            }
+            .boxed()
+        })
+        .await?;
 
     if let Ok(json) = serde_json::to_vec(&data) {
         state
@@ -1468,20 +1529,27 @@ pub async fn get_playlist_folders(
         CacheResult::Miss => {}
     }
 
-    let data = {
-        let mut client = state.tidal_client.lock().await;
-        client
-            .get_playlist_folders(
-                &folder_id,
-                include_only.as_deref().unwrap_or(""),
-                offset,
-                limit,
-                &order,
-                &order_direction,
-                cursor.as_deref().unwrap_or(""),
-            )
-            .await?
-    };
+    let folder = folder_id.clone();
+    let data = state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let (folder, include_only) = (folder.clone(), include_only.clone());
+            let (order, dir, cursor) = (order.clone(), order_direction.clone(), cursor.clone());
+            async move {
+                c.get_playlist_folders(
+                    &folder,
+                    include_only.as_deref().unwrap_or(""),
+                    offset,
+                    limit,
+                    &order,
+                    &dir,
+                    cursor.as_deref().unwrap_or(""),
+                )
+                .await
+            }
+            .boxed()
+        })
+        .await?;
 
     if let Ok(bytes) = serde_json::to_vec(&data) {
         state
@@ -1503,8 +1571,10 @@ pub async fn get_playlist_folders(
 pub async fn get_all_flattened_playlists(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, SoneError> {
-    let mut client = state.tidal_client.lock().await;
-    client.get_all_flattened_playlists().await
+    state
+        .browse
+        .run_list(&state.tidal_client, |c| c.get_all_flattened_playlists().boxed())
+        .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1514,6 +1584,7 @@ pub async fn create_playlist_folder(
     name: String,
     trns: String,
 ) -> Result<serde_json::Value, SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[create_playlist_folder]: folder_id={}, name={}, trns={}",
         folder_id,
@@ -1536,6 +1607,7 @@ pub async fn rename_playlist_folder(
     folder_trn: String,
     name: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[rename_playlist_folder]: folder_trn={}, name={}",
         folder_trn,
@@ -1554,6 +1626,7 @@ pub async fn delete_playlist_folder(
     state: State<'_, AppState>,
     folder_trn: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!("[delete_playlist_folder]: folder_trn={}", folder_trn);
     let result = {
         let client = state.tidal_client.lock().await;
@@ -1569,6 +1642,7 @@ pub async fn move_playlist_to_folder(
     folder_id: String,
     playlist_trn: String,
 ) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     log::debug!(
         "[move_playlist_to_folder]: folder_id={}, playlist_trn={}",
         folder_id,
