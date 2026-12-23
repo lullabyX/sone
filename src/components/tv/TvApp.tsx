@@ -581,7 +581,7 @@ export default function TvApp() {
       );
       const dialog = video?.closest<HTMLElement>("[role='dialog']") ?? null;
       const qualityButton = dialog?.querySelector<HTMLElement>(
-        "button[title='Quality']",
+        "[data-control='quality']",
       );
       const qualityList =
         qualityButton?.nextElementSibling instanceof HTMLElement
@@ -731,9 +731,8 @@ export default function TvApp() {
           return;
         case "videoControls": {
           if (!dialog) return;
-          // Start on play/pause, the button right after "Previous".
           const play = dialog.querySelector<HTMLElement>(
-            "button[title='Previous'] + button",
+            "[data-control='play']",
           );
           if (play) focusElement(play);
           else focusFirstIn(dialog);

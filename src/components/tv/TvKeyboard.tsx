@@ -151,6 +151,7 @@ export default function TvKeyboard({
       {onSubmit && (
         <button
           data-tv-focusable
+          data-control="search"
           aria-label="Search"
           onClick={onSubmit}
           className="tv-key col-span-6 h-[2.4rem] rounded-[0.4rem] bg-th-surface flex items-center justify-center gap-[0.5rem] text-[0.8rem] font-semibold text-th-text-primary"

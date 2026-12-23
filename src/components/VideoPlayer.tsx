@@ -176,7 +176,10 @@ const VideoScrubber = memo(function VideoScrubber({
       const v = videoRef.current;
       if (!track || !v || !duration) return;
       const rect = track.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const ratio = Math.min(
+        1,
+        Math.max(0, (clientX - rect.left) / rect.width),
+      );
       const target = ratio * duration;
       setPosition(target);
       v.currentTime = target;
@@ -482,9 +485,7 @@ export default function VideoPlayer() {
   if (!video) return null;
 
   const artistName =
-    video.artist?.name ||
-    video.artists?.map((a) => a.name).join(", ") ||
-    "";
+    video.artist?.name || video.artists?.map((a) => a.name).join(", ") || "";
 
   const isFavorite = favoriteVideoIds.has(video.id);
 
@@ -524,7 +525,8 @@ export default function VideoPlayer() {
           controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
         style={{
-          background: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)",
+          background:
+            "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)",
         }}
       >
         <div className="flex flex-col min-w-0">
@@ -543,6 +545,7 @@ export default function VideoPlayer() {
         <button
           onClick={minimizeVideo}
           className="ml-4 shrink-0 text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
+          data-control="minimize-video"
           title="Minimize video"
         >
           <X size={22} />
@@ -592,6 +595,7 @@ export default function VideoPlayer() {
                   ref={menuAnchorRef}
                   onClick={() => setMenuOpen(true)}
                   className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150 active:scale-90"
+                  data-control="more-options"
                   title="More options"
                 >
                   <MoreHorizontal size={16} />
@@ -617,6 +621,7 @@ export default function VideoPlayer() {
                   ? "text-th-accent"
                   : "text-th-text-secondary hover:text-th-text-primary"
               }`}
+              data-control="shuffle"
               title="Shuffle"
             >
               <Shuffle size={15} strokeWidth={2} />
@@ -630,6 +635,7 @@ export default function VideoPlayer() {
             </button>
             <button
               onClick={togglePlay}
+              data-control="play"
               className="w-9 h-9 bg-th-text-primary rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-transform duration-150"
             >
               {isPlaying ? (
@@ -656,6 +662,7 @@ export default function VideoPlayer() {
                   ? "text-th-accent"
                   : "text-th-text-secondary hover:text-th-text-primary"
               }`}
+              data-control="repeat"
               title="Repeat"
             >
               <Repeat size={15} strokeWidth={2} />
@@ -680,6 +687,7 @@ export default function VideoPlayer() {
                     ? "text-th-accent"
                     : "text-th-text-faint hover:text-th-text-primary"
                 }`}
+                data-control="quality"
                 title="Quality"
               >
                 <Settings size={16} strokeWidth={2} />
@@ -707,6 +715,7 @@ export default function VideoPlayer() {
             <button
               onClick={toggleFullscreen}
               className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
+              data-control="fullscreen"
               title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
             >
               {fullscreen ? (

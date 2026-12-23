@@ -31,8 +31,8 @@ function Router(p: {
   return null;
 }
 const SCREEN = `<div id="root"><nav id="rail"><button>Home</button></nav><main><div class="tv-screen"><button id="b" data-tv-focusable>b</button></div></main></div>`;
-const VIDEO = `<div role="dialog"><video></video><button title="Previous">prev</button><button>play</button>
-  <button title="Quality">Quality</button><div><button id="q1">1080p</button></div></div>`;
+const VIDEO = `<div role="dialog"><video></video><button title="Previous">prev</button><button data-control="play">play</button>
+  <button data-control="quality" title="Quality">Quality</button><div><button id="q1">1080p</button></div></div>`;
 function mount(
   html: string,
   opts: { store?: TvStore; wakeVideo?: () => void } = {},
@@ -113,7 +113,7 @@ it("lets Enter on a quality choice click natively, then refocuses", () => {
   expect(e.defaultPrevented).toBe(false);
 });
 const VIDEO_VOL = `<div role="dialog"><video></video><div><button id="spk">spk</button>
-  <input id="vol" type="range" aria-label="Volume" /></div><button title="Quality">Quality</button></div>`;
+  <input id="vol" type="range" data-control="volume" aria-label="Volume" /></div><button data-control="quality" title="Quality">Quality</button></div>`;
 it("Right on the video's volume slider raises the volume instead of moving focus", () => {
   const { execute, $ } = mount(VIDEO_VOL, { store: videoShowing() });
   $("vol").focus();

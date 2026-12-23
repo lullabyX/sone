@@ -841,7 +841,7 @@ function TrackListPage({
     // The Clear button goes away with the filter.
     requestAnimationFrame(() => {
       const b = sideRef.current?.querySelector<HTMLElement>(
-        '[aria-label="Filter"]',
+        '[data-control="filter"]',
       );
       if (b) focusElement(b);
     });
@@ -866,7 +866,7 @@ function TrackListPage({
       list
         .querySelector(`[data-tv-index="${from}"]`)
         ?.querySelector<HTMLElement>("[data-tv-focusable]") ??
-      list.querySelector<HTMLElement>('[aria-label="Load more"]');
+      list.querySelector<HTMLElement>('[data-control="load-more"]');
     if (next) focusElement(next);
   }, [paged.loadingMore, listed]);
   // Where focus last was among the rows. A reload that takes that row away
@@ -1064,7 +1064,7 @@ function TrackListPage({
       listRef.current
         ?.querySelector(`[data-tv-index="${rows.length - 1}"]`)
         ?.querySelector<HTMLElement>("[data-tv-focusable]") ??
-      sideRef.current?.querySelector<HTMLElement>('[aria-label="Play"]');
+      sideRef.current?.querySelector<HTMLElement>('[data-control="play"]');
     if (next) focusElement(next);
   }, [showRecs, rows.length]);
   // `position` is the row's flat index in the list, `number` the one shown,
@@ -1269,6 +1269,7 @@ function TrackListPage({
               autoFocus
               icon={<Play className="w-[1rem] h-[1rem]" fill="currentColor" />}
               label="Play"
+              control="play"
               onClick={playAll}
             />
             <TvButton
@@ -1315,6 +1316,7 @@ function TrackListPage({
             {view.type === "favorites" && (
               <TvButton
                 label="Filter"
+                control="filter"
                 icon={<ListFilter className="w-[1rem] h-[1rem]" />}
                 onClick={() => void openFilter()}
               />
@@ -1485,7 +1487,11 @@ function TrackListPage({
             !paged.moreError &&
             !loadingAll && (
               <div className="px-[1rem] py-[1rem]">
-                <TvButton label="Load more" onClick={loadMore} />
+                <TvButton
+                  label="Load more"
+                  control="load-more"
+                  onClick={loadMore}
+                />
               </div>
             )}
         </div>

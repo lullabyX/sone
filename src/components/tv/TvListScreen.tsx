@@ -268,7 +268,7 @@ export default function TvListScreen({
   const clearFilter = () => {
     // The Clear button goes away with the filter.
     const b = rootRef.current?.querySelector<HTMLElement>(
-      '[aria-label="Filter"]',
+      '[data-control="filter"]',
     );
     if (b) focusElement(b);
     setQuery("");
@@ -293,6 +293,7 @@ export default function TvListScreen({
             />
             <TvButton
               label="Filter"
+              control="filter"
               icon={<ListFilter className="w-[1rem] h-[1rem]" />}
               onClick={() => void openFilter()}
             />

@@ -893,7 +893,7 @@ export default function TvNowPlaying() {
         {showLyrics ? (
           <div
             data-tv-keep-list
-            data-tv-keep-fallback='[aria-label="Show cover"]'
+            data-tv-keep-fallback='[data-control="show-cover"]'
             className="shrink-0 h-[min(72vh,40rem)] w-[min(46vw,48rem)]"
           >
             <TvLyricsPanel
@@ -1087,6 +1087,7 @@ export default function TvNowPlaying() {
                 icon={<Mic2 className={icon} />}
                 label="Lyrics"
                 title={lyricsOn ? "Show cover" : "Show lyrics"}
+                control={lyricsOn ? "show-cover" : undefined}
                 onClick={() => setLyricsOn(!lyricsOn)}
               />
             )}
