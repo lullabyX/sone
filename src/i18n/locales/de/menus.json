@@ -139,6 +139,8 @@
     "hiddenByFilter_other": "{{count}} ausgefiltert",
     "notShown_one": "{{count}} nicht sichtbar",
     "notShown_other": "{{count}} nicht sichtbar",
+    "playNext": "Als Nächstes",
+    "addToQueue": "In die Warteschlange",
     "love": "Favorisieren",
     "unlove": "Aus Favoriten",
     "loveAll": "Alle favorisieren",
