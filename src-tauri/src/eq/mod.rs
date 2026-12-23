@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 pub mod catalog;
 pub mod engine;
 pub mod filter;
@@ -30,6 +28,10 @@ pub struct UndoToken(u64);
     rename_all_fields = "camelCase"
 )]
 pub enum EqError {
+    #[error("the output isn't known")]
+    NoOutput,
+    #[error("no such headphones")]
+    UnknownModel,
     #[error("no such preset")]
     UnknownPreset,
     #[error("only your own presets can be changed this way")]
@@ -40,6 +42,13 @@ pub enum EqError {
     TooManyBands { max: usize },
     #[error("a filter is outside the supported range")]
     BandOutOfRange,
+    #[error("the text has no filters")]
+    NothingToRead,
+    #[error("the text is too long")]
+    TextTooLong,
+    /// `line` starts at 1. `text` is what it says, shortened.
+    #[error("line {line} can't be read")]
+    UnreadableLine { line: usize, text: String },
     #[error("couldn't load the headphone lists")]
     ListsUnavailable,
     #[error("couldn't download the preset")]

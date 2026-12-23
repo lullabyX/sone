@@ -295,7 +295,7 @@ pub(super) fn server(address: &str) -> &str {
 }
 
 #[cfg(test)]
-pub(super) mod fixtures {
+pub(crate) mod fixtures {
     pub const INDEX_MD: &str = include_str!("fixtures/presets/autoeq_index.md");
     pub const RECOMMENDED_MD: &str = include_str!("fixtures/presets/autoeq_recommended.md");
     pub const OPRA_JSONL: &str = include_str!("fixtures/presets/opra.jsonl");

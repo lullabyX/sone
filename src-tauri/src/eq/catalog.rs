@@ -382,6 +382,14 @@ impl Catalog {
     pub fn preset(&self, version: &str) -> Option<Preset> {
         self.presets.get(version).cloned()
     }
+
+    pub fn has_preset(&self, version: &str) -> bool {
+        self.presets.contains_key(version)
+    }
+
+    pub fn presets(&self) -> impl Iterator<Item = &Preset> {
+        self.presets.values()
+    }
 }
 
 /// Best first.
