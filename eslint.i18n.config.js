@@ -22,7 +22,7 @@ const FIXED_STRINGS = [
   "Sone", // tray tooltip
   "GitHub|GPL-3\\.0|@lullabyX",
   "SONE Miniplayer", // window title, matched by window managers
-  "TIDAL via SONE|Listening to|Listen on TIDAL", // Discord preview
+  "Listening to|Listen on TIDAL", // Discord preview
   "Streamable HTTP|URL|\\u002Foverlay|~\\u002F\\.config\\u002Fsone\\u002Flogs",
   "\\{track\\} by \\{artist\\} on \\{album\\}", // Discord status template
 ];
@@ -114,7 +114,7 @@ const NOT_SHOWN = [
   "VariableDeclarator[id.name='mixMeta'] Property[key.name='name'] *",
   "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
   "VariableDeclarator[id.name='RECOMMENDED'] > *", // ends a saved source's name
-  "VariableDeclarator[id.name='discordLine'] *", // what Discord shows
+  "VariableDeclarator[id.name=/^discord(Default|Line)$/] *", // what Discord shows
   "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
   "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
   "CallExpression[callee.name='c'] > *", // key codes in shortcuts.ts

@@ -13,6 +13,8 @@ import {
   formatStreamQuality,
 } from "../../utils/itemHelpers";
 
+const discordDefault = "TIDAL via SONE";
+
 const TAGS = ["{track}", "{artist}", "{album}"] as const;
 
 const SNAP_RELAY = `mkdir -p $XDG_RUNTIME_DIR/snap.sone
@@ -99,7 +101,7 @@ export default function DiscordTab() {
       .join(artist)
       .split("{album}")
       .join(album)
-      .trim() || "TIDAL via SONE";
+      .trim() || discordDefault;
   const discordLine = `by ${artist}${album ? ` on ${album}` : ""}`;
 
   return (
