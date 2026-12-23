@@ -35,6 +35,7 @@
     },
     "scrobble": {
       "invalidToken": "Ungültiges Token",
+      "noServer": "Keine ListenBrainz-API unter {{detail}}",
       "notAuthorized": "SONE hat noch keinen Zugriff. Erlaube ihn im Browser und versuche es dann erneut.",
       "notConfigured": "Nicht eingerichtet: {{detail}}"
     },

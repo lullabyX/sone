@@ -35,6 +35,7 @@
     },
     "scrobble": {
       "invalidToken": "Token inválido",
+      "noServer": "Nenhuma API do ListenBrainz em {{detail}}",
       "notAuthorized": "O SONE ainda não foi autorizado. Autorize no navegador e tente de novo.",
       "notConfigured": "Não configurado: {{detail}}"
     },
