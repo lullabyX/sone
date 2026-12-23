@@ -630,6 +630,12 @@ mod tests {
         rig.pick(THERE, OPRA).await.unwrap();
         use_preset(&rig.eq, THERE, None).unwrap();
         rig.eq.edit(|s| s.remove(OPRA)).unwrap();
+        paste(&rig.eq, THERE, "", PRESET).unwrap();
+        rig.eq
+            .edit(|s| s.edit_bands(THERE, vec![band(100.0, 1.0)]))
+            .unwrap();
+        rig.eq.edit(|s| s.undo_edits("own:1")).unwrap();
+        use_preset(&rig.eq, THERE, None).unwrap();
         // Here, but not another choice.
         rig.eq.edit(|s| {
             s.set_taste(HERE, X);
@@ -1113,6 +1119,14 @@ mod tests {
                 vec![SUNDARA, HD_650],
             ),
             (
+                "chosen there before",
+                true,
+                there_for_a_moment,
+                nothing,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+            (
                 "edited there",
                 true,
                 there,
@@ -1121,7 +1135,7 @@ mod tests {
                 vec![SUNDARA, HD_650],
             ),
         ]
-            as [(&str, bool, Act, Act, bool, Vec<&str>); 8]
+            as [(&str, bool, Act, Act, bool, Vec<&str>); 9]
         {
             let rig = Rig::ready().await;
             pick(&rig.eq, &rig.headphones, HERE, SUNDARA, was_trial)
@@ -1141,6 +1155,21 @@ mod tests {
             let used = if arrives { HD_650 } else { SUNDARA };
             assert_eq!(rig.preset(HERE).as_deref(), Some(used), "{what}");
         }
+
+        // An undo can't bring back what was only tried there as well.
+        let rig = Rig::ready().await;
+        for output in [HERE, THERE] {
+            pick(&rig.eq, &rig.headphones, output, SUNDARA, true)
+                .await
+                .unwrap();
+        }
+        let (picked, gate) = rig.slow_pick(gzipped(PRESET), true).await;
+        rig.eq.edit(|s| s.end_trial());
+        let undo = use_preset(&rig.eq, THERE, None).unwrap();
+        gate.add_permits(1);
+        assert_eq!(picked.await, Ok(true));
+        assert!(!rig.eq.edit(|s| s.undo(undo)));
+        assert_eq!(rig.preset(THERE), None);
 
         // Another one is picked before that one arrives.
         let rig = Rig::ready().await;
