@@ -9,7 +9,7 @@ import {
 import { Provider } from "jotai";
 import { ToastProvider } from "../contexts/ToastContext";
 import { optimisticFavoriteMixesAtom } from "../atoms/favorites";
-import { playbackSourceAtom } from "../atoms/playback";
+import { manualQueueAtom, playbackSourceAtom } from "../atoms/playback";
 import i18n from "../i18n";
 import type { RadioOf } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
@@ -23,7 +23,10 @@ vi.mock("../hooks/useNavigation", () => ({
     navigateToArtist: vi.fn(),
   }),
 }));
-const api = vi.hoisted(() => ({ getMixItems: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getMixItems: vi.fn(),
+  fetchMediaTracks: vi.fn(),
+}));
 vi.mock("../api/tidal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/tidal")>()),
   ...api,
@@ -60,6 +63,7 @@ const heading = () =>
 beforeEach(() => {
   localStorage.clear();
   // No artist on the track, so the page shows the subtitle.
+  api.fetchMediaTracks.mockResolvedValue([mkTrack(2)]);
   api.getMixItems.mockResolvedValue({
     tracks: [mkTrack(1, { artist: undefined, artists: undefined })],
     mixType: "TRACK_MIX",
@@ -67,6 +71,7 @@ beforeEach(() => {
   i18n.addResourceBundle("de", "common", {
     play: "Abspielen",
     shufflePlay: "Zufällig",
+    addedToQueue: "„{{title}}“ hinzugefügt",
     radio: {
       trackRadio: "Titelradio",
       trackTitle: "Radio zu „{{track}}“",
@@ -114,6 +119,34 @@ it("translates the heading and saves the English title", async () => {
     title: "Song Radio",
     subTitle: "Based on Band",
   });
+});
+
+it("translates the messages of its menu and plays the radio with the English title", async () => {
+  i18n.addResourceBundle("de", "menus", {
+    addToPlayQueue: "In die Warteschlange",
+    media: { playNow: "Jetzt abspielen" },
+  });
+  await act(() => i18n.changeLanguage("de"));
+  const store = await open(trackRadio);
+  const choose = async (label: string) => {
+    fireEvent.click(screen.getAllByRole("button", { name: "More options" })[0]);
+    await act(async () => {
+      fireEvent.click(screen.getByText(label));
+    });
+  };
+
+  await choose("In die Warteschlange");
+  expect(screen.getByText("„Radio zu „Song““ hinzugefügt")).toBeTruthy();
+  expect(store.get(manualQueueAtom)[0]).toMatchObject({
+    _source: { name: "Song Radio", radioOf: trackRadio },
+  });
+
+  await choose("Jetzt abspielen");
+  expect(store.get(playbackSourceAtom)).toMatchObject({
+    name: "Song Radio",
+    radioOf: trackRadio,
+  });
+  i18n.removeResourceBundle("de", "menus");
 });
 
 it("follows a language change while open", async () => {

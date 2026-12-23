@@ -187,6 +187,7 @@ export default function MixPage({ mixId, mixInfo, onBack }: MixPageProps) {
     title: storedName,
     image: displayImage ?? undefined,
     subtitle: subtitle ?? undefined,
+    radioOf,
   };
 
   const handleShare = async () => {

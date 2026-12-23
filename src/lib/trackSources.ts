@@ -148,6 +148,7 @@ export async function playableFromMedia(
           image: item.image,
           subtitle: item.subtitle,
           mixType: result.mixType ?? undefined,
+          radioOf: item.radioOf,
         },
         loaded: result.tracks,
       };

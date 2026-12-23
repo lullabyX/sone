@@ -13,7 +13,9 @@ import {
 import { favoriteTrackIdsAtom } from "../atoms/favorites";
 import { miniplayerOpenAtom } from "../atoms/ui";
 import { themeAtom } from "../atoms/theme";
+import i18n from "../i18n";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
+import type { LabelledSource } from "../lib/sourceLabel";
 import { usePlaybackActions } from "./usePlaybackActions";
 import { useFavorites } from "./useFavorites";
 import { useDrawer } from "./useDrawer";
@@ -29,7 +31,7 @@ export interface MiniplayerState {
     id: number;
     title: string;
     version?: string;
-    artist: { id: number; name: string };
+    artist?: { id: number; name: string };
     artists?: { id: number; name: string }[];
     album: { id: number; cover?: string; vibrantColor?: string };
     ai?: boolean;
@@ -41,11 +43,7 @@ export interface MiniplayerState {
   shuffle: boolean;
   repeat: number;
   volume: number;
-  playbackSourceLabel: {
-    type: string;
-    id: string | number;
-    name: string;
-  } | null;
+  playbackSourceLabel: LabelledSource | null;
   bitPerfect: boolean;
   accentColor: string;
   error?: string;
@@ -79,7 +77,7 @@ export function useMiniplayerEmitter() {
             version: track.version,
             artist: track.artist
               ? { id: track.artist.id, name: track.artist.name }
-              : { id: 0, name: "Unknown" },
+              : undefined,
             artists: track.artists?.map((a) => ({ id: a.id, name: a.name })),
             album: {
               id: track.album?.id ?? 0,
@@ -97,7 +95,12 @@ export function useMiniplayerEmitter() {
       repeat,
       volume,
       playbackSourceLabel: source
-        ? { type: source.type, id: source.id, name: source.name }
+        ? {
+            type: source.type,
+            id: source.id,
+            name: source.name,
+            radioOf: source.radioOf,
+          }
         : null,
       bitPerfect: store.get(bitPerfectAtom),
       accentColor,
@@ -151,7 +154,7 @@ export function useMiniplayerEmitter() {
       lastErrorRef.current =
         typeof detail === "string"
           ? detail
-          : detail?.message || "Playback error";
+          : detail?.message || i18n.t("common:playbackError");
       scheduleEmit();
       // Auto-clear error after 5 seconds
       setTimeout(() => {
@@ -308,6 +311,7 @@ export function useMiniplayerEmitter() {
                   image: src.image,
                   subtitle: src.subtitle,
                   mixType: src.mixType,
+                  radioOf: src.radioOf,
                 });
                 break;
               case "artist":
@@ -324,6 +328,7 @@ export function useMiniplayerEmitter() {
                   title: src.name,
                   image: src.image,
                   mixType: "TRACK_MIX",
+                  radioOf: src.radioOf,
                 });
                 break;
               case "save-for-later":
@@ -341,9 +346,9 @@ export function useMiniplayerEmitter() {
                 await navigator.clipboard.writeText(
                   getTrackShareUrl(shareTrack.id),
                 );
-                showToast("Copied share link to clipboard");
+                showToast(i18n.t("common:shareLinkCopied"));
               } catch {
-                showToast("Failed to copy link", "error");
+                showToast(i18n.t("common:shareLinkFailed"), "error");
               }
             }
             break;
