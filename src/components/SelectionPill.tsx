@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -113,15 +114,47 @@ function Pill() {
   const divider = (
     <div aria-hidden className="w-px h-5 mx-1 bg-th-border-subtle shrink-0" />
   );
-  const loveLabel = unloveAll ? t("selection.unlove") : t("selection.love");
-  const loveIcon = (
-    <Heart
-      size={16}
-      className={unloveAll ? "text-th-accent" : undefined}
-      fill={unloveAll ? "currentColor" : "none"}
-    />
-  );
   const compact = mode === "compact";
+  const buttons: PillAction[] = [
+    {
+      label: t("selection.playNext"),
+      icon: <ListEnd size={16} />,
+      onClick: playNext,
+      inCompact: true,
+    },
+    {
+      label: t("selection.addToQueue"),
+      icon: <ListPlus size={16} />,
+      onClick: addToQueue,
+    },
+    {
+      label: t("common:addToPlaylist"),
+      icon: <ListMusic size={16} />,
+      onClick: () => setAddIds((ids) => (ids ? null : playlistTrackIds())),
+      buttonRef: playlistBtnRef,
+      inCompact: true,
+    },
+    {
+      label: unloveAll ? t("selection.unlove") : t("selection.love"),
+      icon: (
+        <Heart
+          size={16}
+          className={unloveAll ? "text-th-accent" : undefined}
+          fill={unloveAll ? "currentColor" : "none"}
+        />
+      ),
+      onClick: () => void love(),
+      inCompact: true,
+    },
+  ];
+  if (canRemove)
+    buttons.push({
+      label: t("common:remove"),
+      icon: <Trash2 size={16} />,
+      onClick: () => void remove(),
+      tone: danger,
+      divided: true,
+    });
   const selectedText = t("selection.selected", { count: selection.count });
   const hint =
     hidden === 0
@@ -144,20 +177,12 @@ function Pill() {
               {selectedText}
               {hint && <span className="font-normal">{` · ${hint}`}</span>}
             </span>
-            {[
-              t("selection.playNext"),
-              t("selection.addToQueue"),
-              t("common:addToPlaylist"),
-              loveLabel,
-            ].map((label) => (
-              <LabelWidth key={label} label={label} />
+            {buttons.map(({ label, divided }) => (
+              <Fragment key={label}>
+                {divided && divider}
+                <LabelWidth label={label} />
+              </Fragment>
             ))}
-            {canRemove && (
-              <>
-                {divider}
-                <LabelWidth label={t("common:remove")} />
-              </>
-            )}
             {divider}
             <span className={`${btn} w-8`} />
           </div>
@@ -191,45 +216,14 @@ function Pill() {
           </span>
         )}
 
-        <PillButton
-          label={t("selection.playNext")}
-          icon={<ListEnd size={16} />}
-          labels={labels}
-          onClick={playNext}
-        />
-        {!compact && (
-          <PillButton
-            label={t("selection.addToQueue")}
-            icon={<ListPlus size={16} />}
-            labels={labels}
-            onClick={addToQueue}
-          />
-        )}
-        <PillButton
-          label={t("common:addToPlaylist")}
-          icon={<ListMusic size={16} />}
-          labels={labels}
-          buttonRef={playlistBtnRef}
-          onClick={() => setAddIds((ids) => (ids ? null : playlistTrackIds()))}
-        />
-        <PillButton
-          label={loveLabel}
-          icon={loveIcon}
-          labels={labels}
-          onClick={() => void love()}
-        />
-        {!compact && canRemove && (
-          <>
-            {divider}
-            <PillButton
-              label={t("common:remove")}
-              icon={<Trash2 size={16} />}
-              labels={labels}
-              tone={danger}
-              onClick={() => void remove()}
-            />
-          </>
-        )}
+        {buttons
+          .filter(({ inCompact }) => inCompact || !compact)
+          .map(({ divided, inCompact: _, ...button }) => (
+            <Fragment key={button.label}>
+              {divided && divider}
+              <PillButton {...button} labels={labels} />
+            </Fragment>
+          ))}
         {compact && (
           <PillButton
             label={t("selection.moreActions")}
@@ -283,6 +277,18 @@ function Pill() {
       )}
     </div>
   );
+}
+
+interface PillAction {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  tone?: string;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** Set off from the button before it. */
+  divided?: boolean;
+  /** Stays a button of its own when the bar is compact. */
+  inCompact?: boolean;
 }
 
 /** As wide as a PillButton with its label. */
