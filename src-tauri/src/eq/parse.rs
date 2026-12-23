@@ -4,6 +4,7 @@ const MAX_BYTES: usize = 64 * 1024;
 const MAX_BANDS: usize = 32;
 const MAX_ERROR_CHARS: usize = 80;
 const DEFAULT_SLOPE: f64 = 0.9;
+const NON_BREAKING_SPACES: [char; 2] = ['\u{a0}', '\u{202f}'];
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum ParseError {
@@ -23,9 +24,17 @@ pub fn parse_preset(text: &str) -> Result<Vec<Band>, ParseError> {
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut bands = Vec::new();
+    let mut after_equaliser = false;
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
-        match read_line(line) {
+        let lower = line.to_ascii_lowercase();
+        // Room EQ Wizard puts the name of the measurement here.
+        let is_name = after_equaliser && !is_command(&lower);
+        after_equaliser = label(&lower) == Some("equaliser");
+        if is_name {
+            continue;
+        }
+        match read_line(&lower) {
             Some(Some(_)) if bands.len() == MAX_BANDS => return Err(ParseError::TooMany),
             Some(band) => bands.extend(band),
             None => {
@@ -42,17 +51,26 @@ pub fn parse_preset(text: &str) -> Result<Vec<Band>, ParseError> {
     Ok(bands)
 }
 
-/// `None` if the line can't be read, `Some(None)` if there is nothing to use in it.
+fn label(line: &str) -> Option<&str> {
+    line.split_once(':').map(|(label, _)| label.trim_end())
+}
+
+fn is_command(line: &str) -> bool {
+    line.starts_with("filter")
+        || label(line).is_some_and(|l| !l.is_empty() && l.chars().all(char::is_alphabetic))
+}
+
+/// Takes a lower-case line. `None` if it can't be read, `Some(None)` if there is nothing to
+/// use in it.
 fn read_line(line: &str) -> Option<Option<Band>> {
-    let lower = line.to_ascii_lowercase();
-    if lower.is_empty()
-        || lower.starts_with('#')
-        || lower.starts_with("room eq v")
-        || lower == "filter settings file"
+    if line.is_empty()
+        || line.starts_with('#')
+        || line.starts_with("room eq v")
+        || line == "filter settings file"
     {
         return Some(None);
     }
-    let (label, rest) = lower.split_once(':')?;
+    let (label, rest) = line.split_once(':')?;
     let label = label.trim_end();
     if matches!(label, "preamp" | "dated" | "notes" | "equaliser") {
         return Some(None);
@@ -80,30 +98,26 @@ fn read_filter(kind: &str, rest: &str) -> Option<Band> {
         "hs" => (Shape::HighShelf, true),
         _ => return None,
     };
-    let (freq, rest) = field(rest, "fc", "hz")?;
-    // "10,000" could be 10 kHz or 10 Hz.
-    if let Some((_, decimals)) = freq.split_once(',') {
-        if decimals.bytes().take_while(u8::is_ascii_digit).count() == 3 {
+    let (freq, rest) = field(rest, "fc", &["h", "z"])?;
+    let (gain, rest) = field(rest, "gain", &["db"])?;
+    let (freq, gain) = (frequency(freq)?, decimal(gain)?);
+    let (q, factor) = if !rest.trim().is_empty() {
+        let (q, rest) = field(rest, "q", &[])?;
+        if !(rest.trim().is_empty() || kind == "modal" && is_t60_target(rest)) {
             return None;
         }
-    }
-    let (gain, rest) = field(rest, "gain", "db")?;
-    let (freq, gain) = (decimal(freq)?, decimal(gain)?);
-    let q = if !rest.trim().is_empty() {
-        let (q, rest) = field(rest, "q", "")?;
-        if !rest.trim().is_empty() {
-            return None;
-        }
-        decimal(q)?
+        let q = decimal(q)?;
+        let factor = if is_corner {
+            corner_to_centre(q, gain)
+        } else {
+            1.0
+        };
+        (q, factor)
     } else if shape != Shape::Peak {
-        q_from_slope(DEFAULT_SLOPE, gain)
+        // Equalizer APO doesn't shift the corner here.
+        (q_from_slope(DEFAULT_SLOPE, gain), 1.0)
     } else {
         return None;
-    };
-    let factor = if is_corner {
-        corner_to_centre(q, gain)
-    } else {
-        1.0
     };
     let band = Band {
         shape,
@@ -122,22 +136,55 @@ fn word(text: &str) -> (&str, &str) {
     text.split_at(text.find(char::is_whitespace).unwrap_or(text.len()))
 }
 
-/// Reads `name number unit` and returns the number and what follows.
-fn field<'a>(text: &'a str, name: &str, unit: &str) -> Option<(&'a str, &'a str)> {
+/// Reads `name number unit` and returns the number and what follows. There may be spaces
+/// before each part of the unit.
+fn field<'a>(text: &'a str, name: &str, unit: &[&str]) -> Option<(&'a str, &'a str)> {
     let (first, rest) = word(text);
     if first != name {
         return None;
     }
     let rest = rest.trim_start();
     let end = rest
-        .find(|c: char| !c.is_ascii_digit() && !"+-.,e".contains(c))
+        .find(|c: char| {
+            !c.is_ascii_digit() && !"+-.,e".contains(c) && !NON_BREAKING_SPACES.contains(&c)
+        })
         .unwrap_or(rest.len());
-    let (number, rest) = rest.split_at(end);
-    Some((number, rest.trim_start().strip_prefix(unit)?))
+    let (number, mut rest) = rest.split_at(end);
+    for part in unit {
+        rest = rest.trim_start().strip_prefix(part)?;
+    }
+    Some((number.trim_end(), rest))
+}
+
+fn is_t60_target(text: &str) -> bool {
+    let (first, rest) = word(text);
+    first == "t60"
+        && field(rest, "target", &["ms"])
+            .is_some_and(|(time, rest)| !time.is_empty() && rest.trim().is_empty())
 }
 
 fn decimal(number: &str) -> Option<f64> {
     number.replace(',', ".").parse().ok()
+}
+
+/// Room EQ Wizard separates thousands by locale: "8.000", "8,000" or a non-breaking space.
+fn frequency(number: &str) -> Option<f64> {
+    let is_digit = |c: char| c.is_ascii_digit();
+    let groups: Vec<&str> = number.split(NON_BREAKING_SPACES).collect();
+    if groups
+        .windows(2)
+        .any(|pair| !pair[0].ends_with(is_digit) || !pair[1].starts_with(is_digit))
+    {
+        return None;
+    }
+    let number = groups.concat();
+    if let Some((whole, last)) = number.split_once(['.', ',']) {
+        let whole = whole.strip_prefix('+').unwrap_or(whole);
+        if !whole.is_empty() && whole.chars().chain(last.chars()).all(is_digit) && last.len() == 3 {
+            return decimal(&format!("{whole}{last}"));
+        }
+    }
+    decimal(&number)
 }
 
 /// `A + 1/A` in the Audio EQ Cookbook, which relates a shelf's slope to its Q.
@@ -152,7 +199,7 @@ fn q_from_slope(slope: f64, gain: f64) -> f64 {
         .recip()
 }
 
-/// How far Equalizer APO moves a shelf's centre from the corner that `LS` and `HS` give.
+/// How far Equalizer APO moves a shelf's centre from the corner that `LS` and `HS` give with a Q.
 fn corner_to_centre(q: f64, gain: f64) -> f64 {
     let inverse_slope = 1.0 + (1.0 / (q * q) - 2.0) / slope_scale(gain);
     10f64.powf(gain.abs() / 80.0 * inverse_slope)
@@ -247,20 +294,20 @@ mod tests {
     #[test]
     fn corner_shelves_are_converted() {
         follows(
-            "Filter 1: ON LS Fc 100 Hz Gain 6 dB",
+            "Filter 1: ON LS Fc 100 Hz Gain 6 dB Q 0.7",
             [
-                (20.0, 5.9757),
-                (40.0, 5.8506),
-                (60.0, 5.5004),
-                (80.0, 4.8434),
-                (100.0, 3.9612),
-                (120.0, 3.0497),
-                (150.0, 1.9391),
-                (200.0, 0.9068),
-                (300.0, 0.2702),
-                (500.0, 0.0634),
-                (1000.0, 0.0119),
-                (5000.0, 0.0004),
+                (20.0, 5.9914),
+                (40.0, 5.9057),
+                (60.0, 5.5895),
+                (80.0, 4.9172),
+                (100.0, 3.9626),
+                (120.0, 2.9643),
+                (150.0, 1.7744),
+                (200.0, 0.7385),
+                (300.0, 0.175),
+                (500.0, 0.0279),
+                (1000.0, 0.0031),
+                (5000.0, 0.0001),
             ],
         );
         follows(
@@ -282,6 +329,32 @@ mod tests {
         );
     }
 
+    // Equalizer APO shifts the corner only if the filter has a Q.
+    #[test]
+    fn corner_shelf_without_q_stays_where_it_is() {
+        follows(
+            "Filter 1: ON LS Fc 100 Hz Gain 6 dB",
+            [
+                (20.0, 5.9612),
+                (40.0, 5.7374),
+                (60.0, 5.1178),
+                (80.0, 4.104),
+                (100.0, 3.0),
+                (120.0, 2.0835),
+                (150.0, 1.1874),
+                (200.0, 0.5142),
+                (300.0, 0.1536),
+                (500.0, 0.0387),
+                (1000.0, 0.0078),
+                (5000.0, 0.0003),
+            ],
+        );
+        for (corner, centre) in [("LS", "LSC"), ("HS", "HSC")] {
+            let line = |kind| format!("Filter 1: ON {kind} Fc 300 Hz Gain -5 dB");
+            assert_eq!(one(&line(corner)), one(&line(centre)));
+        }
+    }
+
     #[test]
     fn shelf_without_q_uses_slope_0_9() {
         for (text, shape, freq, q) in [
@@ -300,7 +373,7 @@ mod tests {
             (
                 "Filter: ON LS Fc 100 Hz Gain 6 dB",
                 Shape::LowShelf,
-                121.152_765_86,
+                100.0,
                 0.668_808_91,
             ),
         ] {
@@ -392,22 +465,127 @@ Filter 5: ON PK Fc 1000 Hz Gain 3 dB Q 1
         }
     }
 
+    // Room EQ Wizard writes 8000 as "8.000", "8,000" or "8 000" (non-breaking), by locale.
     #[test]
-    fn a_frequency_that_may_have_a_thousands_comma_is_refused() {
-        refused("Filter 1: ON PK Fc 10,000 Hz Gain 3 dB Q 1");
-        refused("Filter 1: ON PK Fc 2,001 Hz Gain 3 dB Q 1");
-        for (text, freq) in [("62,5", 62.5), ("62,50", 62.5), ("62,5000", 62.5)] {
-            let line = format!("Filter 1: ON PK Fc {text} Hz Gain 3 dB Q 1");
-            assert_eq!(one(&line).freq, freq);
+    fn thousands_separators_in_frequencies() {
+        let line = |freq| format!("Filter 1: ON PK Fc {freq} Hz Gain 3 dB Q 1");
+        for (text, freq) in [
+            ("8.000", 8000.0),
+            ("1.000", 1000.0),
+            ("10,000", 10_000.0),
+            ("2,001", 2001.0),
+            ("1\u{a0}000", 1000.0),
+            ("12\u{202f}500", 12_500.0),
+            ("1\u{a0}000,5", 1000.5),
+            ("62,5", 62.5),
+            ("33.70", 33.7),
+            ("62,5000", 62.5),
+            ("1.234e3", 1234.0),
+        ] {
+            assert_eq!(one(&line(text)).freq, freq, "{text}");
+        }
+        for text in [
+            "1.234,5",
+            "1,234.567",
+            "1.234.567",
+            "1 000",
+            "1\u{a0}000.000",
+            "1,\u{a0}000",
+            ".500",
+        ] {
+            refused(&line(text));
+        }
+
+        let other = one("Filter 1: ON PK Fc 100 Hz Gain -2,125 dB Q 15.304");
+        assert_eq!((other.gain, other.q), (-2.125, 15.304));
+        refused("Filter 1: ON PK Fc 100 Hz Gain 1\u{a0}0 dB Q 1");
+    }
+
+    #[test]
+    fn room_eq_wizard_export() {
+        let text = "\
+Filter Settings file
+
+Room EQ V5,01
+Dated: 16.05.2013 21:56:38
+
+Notes:This file demonstrates all filter types
+
+Equaliser: Generic
+No measurement
+Filter  1: ON  PK       Fc    50,0 Hz  Gain -10,0 dB  Q  2,50
+Filter  2: ON  Modal    Fc     100H z  Gain   3,0 dB  Q  5,41  T60 target   100 ms
+Filter  3: ON  HS       Fc   1.000 Hz  Gain  -3,0 dB
+Filter  4: ON  None   
+Filter  5: OFF None   
+
+";
+        let expected = vec![
+            band(Shape::Peak, 50.0, -10.0, 2.5),
+            band(Shape::Peak, 100.0, 3.0, 5.41),
+            band(Shape::HighShelf, 1000.0, -3.0, q_from_slope(0.9, -3.0)),
+        ];
+        assert_eq!(parse_preset(text), Ok(expected.clone()));
+        assert_eq!(parse_preset(&text.replace('\n', "\r\n")), Ok(expected));
+    }
+
+    #[test]
+    fn measurement_name_after_the_equaliser_is_skipped() {
+        let filter = "Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 1";
+        for name in [
+            "Jun 24 21:41:10",
+            "l-Average 1",
+            "No measurement",
+            "L Baseline non-EXCL 14",
+            "",
+        ] {
+            one(&format!("Equaliser: Generic\n{name}\n{filter}"));
+            if !name.is_empty() {
+                refused(name);
+                let later = format!("Equaliser: Generic\n\n{name}\n{filter}");
+                assert!(parse_preset(&later).is_err(), "{name}");
+                let twice = format!("Equaliser: Generic\n{name}\n{name}\n{filter}");
+                assert!(parse_preset(&twice).is_err(), "{name}");
+            }
+        }
+
+        one(&format!("Equaliser: Generic\n{filter}"));
+        for command in [
+            "Channel: L",
+            "GraphicEQ: 20 0; 20000 0",
+            "Filter 1: ON LP Fc 100 Hz",
+            "Filter 1 ON PK Fc 100 Hz Gain 3 dB Q 1",
+        ] {
+            assert_eq!(
+                parse_preset(&format!("Equaliser: Generic\n{command}\n{filter}")),
+                Err(ParseError::Line {
+                    number: 2,
+                    text: command.into()
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn only_modal_filters_may_end_with_a_t60_target() {
+        one("Filter 1: ON Modal Fc 100 Hz Gain 3 dB Q 5.41 T60 target 100 ms");
+        for line in [
+            "Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 5.41 T60 target 100 ms",
+            "Filter 1: ON Modal Fc 100 Hz Gain 3 dB T60 target 100 ms",
+            "Filter 1: ON Modal Fc 100 Hz Gain 3 dB Q 5.41 T60 target ms",
+            "Filter 1: ON Modal Fc 100 Hz Gain 3 dB Q 5.41 T60 target 100 ms Q 2",
+            "Filter 1: ON Modal Fc 100 Hz Gain 3 dB Q 5.41 loud",
+        ] {
+            refused(line);
         }
     }
 
     #[test]
     fn range_is_checked_after_the_corner_is_converted() {
-        assert!(one("Filter: ON LS Fc 4.5 Hz Gain 6 dB").freq > 5.0);
+        assert!(one("Filter: ON LS Fc 4.5 Hz Gain 6 dB Q 0.7").freq > 5.0);
         assert!(one("Filter: ON LSC Fc 23000 Hz Gain 6 dB").freq == 23_000.0);
-        refused("Filter: ON LS Fc 23000 Hz Gain 6 dB");
-        refused("Filter: ON HS Fc 5.5 Hz Gain 6 dB");
+        refused("Filter: ON LS Fc 23000 Hz Gain 6 dB Q 0.7");
+        refused("Filter: ON HS Fc 5.5 Hz Gain 6 dB Q 0.7");
     }
 
     #[test]
@@ -448,7 +626,7 @@ Filter 5: ON PK Fc 1000 Hz Gain 3 dB Q 1
         // Close enough to real filters to reach the numbers and the conversion.
         #[test]
         fn every_band_is_in_range(
-            text in "(\u{feff})?(Filter ?[0-9]{0,2}: ON (PK|LS|HS|LSC|HSC) Fc [-0-9.,eé]{1,6} ?Hz Gain [-0-9.,e]{1,5} dB( Q [-0-9.,e]{1,5})?\r?\n){1,2}",
+            text in "(\u{feff})?(Filter ?[0-9]{0,2}: ON (PK|LS|HS|LSC|HSC) Fc [-0-9.,eé\u{a0}]{1,6} ?H ?z Gain [-0-9.,e]{1,5} dB( Q [-0-9.,e]{1,5})?\r?\n){1,2}",
         ) {
             if let Ok(bands) = parse_preset(&text) {
                 prop_assert!(!bands.is_empty());
