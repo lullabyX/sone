@@ -81,6 +81,8 @@ const USER_TEXT: &[(&str, &str)] = &[
     ("proxy.testNotConfigured", "No proxy configured — enable one before testing"),
     ("render.saveFailed", "Could not save the rendering mode"),
     ("render.trialRunning", "A rendering mode trial is still running"),
+    ("scrobble.invalidToken", "Invalid token"),
+    ("scrobble.notAuthorized", "SONE isn't authorized yet. Approve it in your browser, then try again."),
     ("scrobble.notConfigured", "{{detail}} not configured"),
     ("update.busy", "An update is already in progress"),
     ("update.noAppImage", "The latest release has no AppImage update"),

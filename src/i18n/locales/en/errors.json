@@ -33,6 +33,8 @@
       "trialRunning": "A rendering mode trial is still running"
     },
     "scrobble": {
+      "invalidToken": "Invalid token",
+      "notAuthorized": "SONE isn't authorized yet. Approve it in your browser, then try again.",
       "notConfigured": "{{detail}} not configured"
     },
     "update": {
