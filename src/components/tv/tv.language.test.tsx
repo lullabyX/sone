@@ -241,7 +241,7 @@ it("the menu of an artist without a name is headed in the app's language", async
   });
   expect(menu.title).toBe("Künstler");
   await act(async () => {
-    await menu.items.at(-1)!.onSelect!();
+    await menu.items[menu.items.length - 1].onSelect!();
   });
   expect(onNavigate.mock.lastCall![0]).toMatchObject({
     type: "artist",
