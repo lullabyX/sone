@@ -235,8 +235,7 @@
       "label": "Now playing lists",
       "upNext": "Up next",
       "upNextQueued": "Up next · {{total}}",
-      "suggested": "Suggested",
-      "history": "History"
+      "suggested": "Suggested"
     },
     "queueEmpty": "Nothing queued",
     "historyEmpty": "Nothing played yet"
@@ -259,9 +258,7 @@
     "dacInactiveHint": "Output may be routed elsewhere",
     "shared": "Shared",
     "lossyCount_one": "{{count}} lossy",
-    "lossyCount_other": "{{count}} lossy",
-    "modifiedCount_one": "{{count}} modified",
-    "modifiedCount_other": "{{count}} modified"
+    "lossyCount_other": "{{count}} lossy"
   },
   "volumeFixed": "Volume fixed · bit-perfect output",
   "screenMargin": {

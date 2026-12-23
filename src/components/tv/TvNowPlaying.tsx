@@ -698,7 +698,7 @@ const TRACK_ONLY_TABS: TvNowPlayingTab[] = ["suggested", "credits"];
  *  selected panel is mounted, and the last one used is kept for the
  *  session. */
 function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
-  const { t } = useTranslation(["tv", "common"]);
+  const { t } = useTranslation(["tv", "common", "player"]);
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
   const [stored, setTab] = useAtom(tvNowPlayingTabAtom);
@@ -713,7 +713,7 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
           : t("nowPlaying.tabs.upNext"),
     },
     { id: "suggested" as const, label: t("nowPlaying.tabs.suggested") },
-    { id: "history" as const, label: t("nowPlaying.tabs.history") },
+    { id: "history" as const, label: t("player:queue.history") },
     { id: "credits" as const, label: t("common:credits") },
   ].filter((tab) => !(isVideo && TRACK_ONLY_TABS.includes(tab.id)));
   const selected = tabs.some((tab) => tab.id === stored) ? stored : "queue";

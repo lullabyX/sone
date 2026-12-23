@@ -81,7 +81,9 @@ function verdictFor(
         : join([
             lossy ? i18n.t("tv:signalPath.lossyCount", { count: lossy }) : null,
             altered
-              ? i18n.t("tv:signalPath.modifiedCount", { count: altered })
+              ? i18n.t("player:signalPath.result.alsoModified", {
+                  count: altered,
+                })
               : null,
           ]) || undefined,
     headline: summary.headline,
