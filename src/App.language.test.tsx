@@ -75,6 +75,10 @@ const TITLES: Record<string, string> = {
   en: "Songs for you",
   de: "Songs für dich",
 };
+const EXPLORE_TITLES: Record<string, string> = {
+  en: "New songs",
+  de: "Neue Titel",
+};
 const homePage = () => ({
   home: {
     tabs: [],
@@ -88,6 +92,15 @@ const homePage = () => ({
     ],
   },
   isStale: false,
+});
+const explorePage = () => ({
+  sections: [
+    {
+      title: EXPLORE_TITLES[backend],
+      sectionType: "TRACK_LIST",
+      items: [mkTrack(7), mkTrack(8)],
+    },
+  ],
 });
 const calls = (command: string) =>
   invoke.mock.calls.filter(([cmd]) => cmd === command).map(([, args]) => args);
@@ -106,6 +119,8 @@ beforeEach(async () => {
         return;
       case "get_home_page":
         return homePage();
+      case "get_page_section":
+        return explorePage();
     }
   });
   setTestLanguages({
@@ -142,6 +157,13 @@ function start(tvMode = false) {
   return store;
 }
 
+const played = (store: ReturnType<typeof start>) => ({
+  track: store.get(currentTrackAtom),
+  queue: store.get(queueAtom),
+  source: store.get(playbackSourceAtom),
+  playing: store.get(isPlayingAtom),
+});
+
 it("loads the open page again in the new language and leaves playback and settings alone", async () => {
   const store = start();
   await screen.findByText("Songs for you");
@@ -149,13 +171,7 @@ it("loads the open page again in the new language and leaves playback and settin
     // Beside the title, which links to the album.
     fireEvent.click(screen.getByText("T2").closest("p")!);
   });
-  const played = () => ({
-    track: store.get(currentTrackAtom),
-    queue: store.get(queueAtom),
-    source: store.get(playbackSourceAtom),
-    playing: store.get(isPlayingAtom),
-  });
-  const before = played();
+  const before = played(store);
   expect(before.track?.id).toBe(2);
   expect(before.queue.length).toBeGreaterThan(0);
   expect(before.playing).toBe(true);
@@ -169,7 +185,7 @@ it("loads the open page again in the new language and leaves playback and settin
   expect(screen.queryByText("Songs for you")).toBeNull();
   expect(screen.getByText("Sprache")).toBeTruthy();
   expect(picker.isConnected).toBe(true);
-  expect(played()).toEqual(before);
+  expect(played(store)).toEqual(before);
   expect(calls("get_home_page")).toHaveLength(1);
   expect([...new Set(invoke.mock.calls.map(([cmd]) => cmd))].sort()).toEqual([
     "get_home_page",
@@ -234,3 +250,32 @@ it("TV mode: stays in Settings with the focus it had, and Back shows Home in the
     ),
   );
 });
+
+it.each([
+  ["Home", "Songs for you", "Songs für dich", 2, "T2"],
+  ["Explore", "New songs", "Neue Titel", 8, "T8"],
+])(
+  "TV mode: a switch leaves a song from a row on %s playing",
+  async (screenName, english, german, id, title) => {
+    onTestFinished(stubLayout());
+    const store = start(true);
+    fireEvent.click(screen.getByRole("button", { name: screenName }));
+    const row = (await screen.findByText(english)).closest("section")!;
+    await act(async () => {
+      fireEvent.click(within(row).getByText(title).closest("button")!);
+    });
+    const before = played(store);
+    expect(before.track?.id).toBe(id);
+    expect(before.queue.length).toBeGreaterThan(0);
+    expect(before.playing).toBe(true);
+    invoke.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await act(async () => fireEvent.click(await screen.findByText("Deutsch")));
+    expect(await screen.findByText(german)).toBeTruthy();
+    expect(screen.queryByText(english)).toBeNull();
+    expect(played(store)).toEqual(before);
+    const sent = invoke.mock.calls.map(([cmd]) => cmd);
+    expect(sent.filter((cmd) => /play|stop|pause|seek/.test(cmd))).toEqual([]);
+  },
+);
