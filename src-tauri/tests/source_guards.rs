@@ -915,6 +915,42 @@ fn the_worker_never_waits_unbounded_on_the_writer() {
     }
 }
 
+/// Bit-perfect output is never equalized, whatever the hub is told: its writer
+/// is built without an `EqSlot`, and nothing else in `audio.rs` makes one. A
+/// slot that reached it would change the samples without any error.
+#[test]
+fn a_bit_perfect_writer_never_gets_an_equalizer() {
+    let body = without_comments(&audio_rs_production_source());
+    let made = "let eq = (!bit_perfect).then(EqSlot::new);";
+    assert_eq!(
+        body.matches(made).count(),
+        1,
+        "a writer's equalizer slot must depend on the worker's own bit_perfect flag"
+    );
+    assert_eq!(
+        body.matches("EqSlot::new").count(),
+        1,
+        "audio.rs makes a slot in one place only, behind the bit_perfect check"
+    );
+    assert_eq!(
+        body.matches("spawn_alsa_writer(").count(),
+        2,
+        "one definition and one call: a second call needs its own check here"
+    );
+    // The very next statement, so nothing can swap the slot in between.
+    let after = &body[body.find(made).expect("slot present") + made.len()..];
+    let call = &after[..after.find(';').expect("statement ends")];
+    assert!(
+        call.contains("= spawn_alsa_writer("),
+        "the writer must be spawned right after its slot is decided"
+    );
+    let args: Vec<&str> = call.lines().map(str::trim).collect();
+    assert!(
+        args.contains(&"bit_perfect,") && args.contains(&"eq.clone(),"),
+        "pass the writer that flag and that slot, unchanged"
+    );
+}
+
 /// With no proxy, `souphttpsrc` must win HTTP source selection over
 /// `curlhttpsrc`, which is true only while soup outranks curl in the registry.
 ///
