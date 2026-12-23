@@ -627,7 +627,8 @@ export default function PlaylistView({
   const [showDescriptionModal, setShowDescriptionModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
 
-  const displayTitle = effectiveInfo?.title || t("common:media.playlist");
+  const playlistTitle = effectiveInfo?.title || undefined;
+  const displayTitle = playlistTitle ?? t("common:media.playlist");
   const displayDescription = effectiveInfo?.description;
   // Show "You" for user's own playlists, actual creator name for public ones
   const displayCreator = effectiveInfo?.isUserPlaylist
@@ -667,12 +668,12 @@ export default function PlaylistView({
   const selectionOptions = useMemo<SelectionScopeOptions>(
     () => ({
       playlistId,
-      playlistName: displayTitle,
+      playlistName: playlistTitle,
       isUserPlaylist,
       onRemoved: dropEntries,
       onRestored: reloadIfChanged,
     }),
-    [playlistId, displayTitle, isUserPlaylist, dropEntries, reloadIfChanged],
+    [playlistId, playlistTitle, isUserPlaylist, dropEntries, reloadIfChanged],
   );
 
   // Once every row is loaded, a selected entry missing from them was
@@ -686,9 +687,9 @@ export default function PlaylistView({
   const selectAllTotal = useMemo<SelectAllTotal | undefined>(
     () =>
       hasMore
-        ? { total: totalTracks, label: displayTitle, loadAll }
+        ? { total: totalTracks, label: playlistTitle, loadAll }
         : undefined,
-    [hasMore, totalTracks, displayTitle, loadAll],
+    [hasMore, totalTracks, playlistTitle, loadAll],
   );
 
   if (loading) {

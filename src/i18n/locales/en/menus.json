@@ -34,7 +34,6 @@
   "playlistPicker": {
     "find": "Find a playlist",
     "noMatches": "No playlists found",
-    "empty": "No playlists yet",
     "createNew": "Create new playlist",
     "showAll": "Show all playlists",
     "recent": "Recent",
@@ -120,11 +119,14 @@
     "allLoadedSelected_other": "All {{count, number}} loaded songs are selected.",
     "selectAll_one": "Select {{count, number}} song in {{list}}",
     "selectAll_other": "Select all {{count, number}} songs in {{list}}",
+    "selectAllUnnamed_one": "Select {{count, number}} song in the playlist",
+    "selectAllUnnamed_other": "Select all {{count, number}} songs in the playlist",
     "selectedSome_one": "Selected {{selected, number}} of {{count, number}} song; $t(menus:trackList.notAvailable, {\"count\": {{missing}} })",
     "selectedSome_other": "Selected {{selected, number}} of {{count, number}} songs; $t(menus:trackList.notAvailable, {\"count\": {{missing}} })",
     "notAvailable_one": "{{count, number}} isn't available",
     "notAvailable_other": "{{count, number}} aren't available",
-    "loadRestFailed": "Couldn't load the rest of {{list}}"
+    "loadRestFailed": "Couldn't load the rest of {{list}}",
+    "loadRestFailedUnnamed": "Couldn't load the rest of the playlist"
   },
   "selection": {
     "label": "Selected songs",

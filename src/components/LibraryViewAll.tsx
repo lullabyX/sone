@@ -58,7 +58,7 @@ const CONFIG = {
     title: "common:media.playlists",
     searchPlaceholder: "collection.filterPlaylists",
     count: "common:count.playlists",
-    empty: "collection.noPlaylists",
+    empty: "common:noPlaylists",
     noMatches: "collection.noPlaylistMatches",
   },
   albums: {

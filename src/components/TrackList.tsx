@@ -100,7 +100,8 @@ interface TrackListProps {
 
 export interface SelectAllTotal {
   total: number;
-  label: string;
+  /** The list's name, when it has one. */
+  label?: string;
   /** Resolves with every song of the list, in list order. */
   loadAll: () => Promise<Track[]>;
 }
@@ -865,7 +866,12 @@ function SelectAllBanner({
         );
       }
     } catch {
-      showToast(t("trackList.loadRestFailed", { list: offer.label }), "error");
+      showToast(
+        offer.label
+          ? t("trackList.loadRestFailed", { list: offer.label })
+          : t("trackList.loadRestFailedUnnamed"),
+        "error",
+      );
     } finally {
       setLoading(false);
     }
@@ -881,10 +887,12 @@ function SelectAllBanner({
         className="inline-flex items-center gap-1.5 font-semibold text-th-accent hover:underline disabled:opacity-60"
       >
         {loading && <Loader2 size={13} className="animate-spin" />}
-        {t("trackList.selectAll", {
-          count: offer.total,
-          list: offer.label,
-        })}
+        {offer.label
+          ? t("trackList.selectAll", {
+              count: offer.total,
+              list: offer.label,
+            })
+          : t("trackList.selectAllUnnamed", { count: offer.total })}
       </button>
     </div>
   );

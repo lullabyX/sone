@@ -324,7 +324,7 @@ export default function ArtistPage({
       title: `${storedName} Radio`,
       image: picture ? getTidalArtistImageUrl(picture, 320) : undefined,
       mixType: "ARTIST_MIX",
-      radioOf: { kind: "artist", name: storedName },
+      radioOf: artistName ? { kind: "artist", name: artistName } : undefined,
     });
   };
 

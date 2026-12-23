@@ -359,6 +359,23 @@ describe("PlaylistView selection", () => {
     expect(selectedCount()).toBe("100 selected");
   });
 
+  it("sentences about a playlist without a title still read well", async () => {
+    serve(range(150).map((i) => song(i + 1, `Song ${i}`)));
+    api.getPlaylistDetails.mockResolvedValue({
+      ...(await api.getPlaylistDetails()),
+      title: "",
+    });
+    renderPlaylist();
+    await ready("Song 0");
+
+    fireEvent.keyDown(document.body, { key: "a", code: "KeyA", ctrlKey: true });
+    expect(
+      screen.getByRole("button", {
+        name: "Select all 150 songs in the playlist",
+      }),
+    ).toBeTruthy();
+  });
+
   it("bulk remove after load-more keeps the next page offset right", async () => {
     serve(range(300).map((i) => song(i + 1, `Song ${i}`)));
     renderPlaylist();

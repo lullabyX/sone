@@ -66,6 +66,7 @@ beforeEach(() => {
   });
   i18n.addResourceBundle("de", "common", {
     play: "Abspielen",
+    shufflePlay: "Zufällig",
     radio: {
       trackRadio: "Titelradio",
       trackTitle: "Radio zu „{{track}}“",
@@ -94,6 +95,15 @@ it("translates the heading and saves the English title", async () => {
     type: "radio",
     name: "Song Radio",
     subtitle: "Based on Band",
+    radioOf: trackRadio,
+  });
+
+  store.set(playbackSourceAtom, null);
+  await act(async () => {
+    fireEvent.click(screen.getByText("Zufällig"));
+  });
+  expect(store.get(playbackSourceAtom)).toMatchObject({
+    name: "Song Radio",
     radioOf: trackRadio,
   });
 
