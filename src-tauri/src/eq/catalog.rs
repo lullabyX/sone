@@ -1057,6 +1057,9 @@ mod tests {
             ["stock pads", "b", "Brainwavz pads", "a"]
         );
 
+        let all = catalog(index(), &[], rows(&["Brainwavz pads", "stock pads"]));
+        assert_eq!(used(&all, "one"), "Harman Target • stock pads");
+
         // None: AutoEq's recommended one, or else as if they were its own.
         let details = ["Yaxi pads", "Dekoni pads"];
         let all = catalog(index(), &["b/y/Acme One"], rows(&details));
@@ -1109,7 +1112,8 @@ mod tests {
             // Not about pads, or only a part of a word.
             ("Samsung", "One", "Dekoni", false),
             ("Acme", "One", "Alphabet pads", false),
-            ("Acme", "One", "upgradoed pads", false),
+            ("Acme", "One", "Gradoed pads", false),
+            ("Acme", "One", "upgrado pads", false),
             ("Acme", "One", "foam eartips", false),
             ("Acme", "One", "pre 2020 earpad revision", false),
         ] {
