@@ -2,14 +2,36 @@ use futures_util::FutureExt;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{Emitter, Manager, State};
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::cache::{CacheResult, CacheTier};
+use crate::language::{read_locale, DEFAULT_LOCALE};
 use crate::tidal_api::{
     AlbumPageResponse, HomePageResponse, MixPageResult, PaginatedTracks, TidalAlbumDetail,
-    TidalArtistDetail, TidalTrack,
+    TidalArtistDetail, TidalClient, TidalTrack,
 };
 use crate::AppState;
 use crate::SoneError;
+
+/// English keeps the plain key, so pages saved by earlier versions stay valid.
+fn localized_key(base: String, locale: &str) -> String {
+    if locale == DEFAULT_LOCALE {
+        base
+    } else {
+        format!("{base}:{locale}")
+    }
+}
+
+/// The client, with the key to save a page it fetches under. The language can
+/// change between the cache lookup and the fetch, so the lookup key won't do.
+async fn lock_localized(
+    client: &Mutex<TidalClient>,
+    base_key: String,
+) -> (MutexGuard<'_, TidalClient>, String) {
+    let client = client.lock().await;
+    let save_key = localized_key(base_key, client.locale);
+    (client, save_key)
+}
 
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +102,8 @@ pub async fn get_album_page(
 ) -> Result<AlbumPageCached, SoneError> {
     log::debug!("[get_album_page]: album_id={}", album_id);
 
-    let cache_key = format!("album-page:{}", album_id);
+    let base_key = format!("album-page:{}", album_id);
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
         CacheResult::Fresh(bytes) => {
             if let Ok(page) = serde_json::from_slice(&bytes) {
@@ -96,18 +119,20 @@ pub async fn get_album_page(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let key = cache_key.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let result = {
-                                let mut client = st.tidal_client.lock().await;
-                                client.get_album_page(album_id).await
+                            let (result, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (client.get_album_page(album_id).await, save_key)
                             };
                             if let Ok(fresh) = result {
                                 if let Ok(json) = serde_json::to_vec(&fresh) {
                                     st.disk_cache
                                         .put(
-                                            &key,
+                                            &save_key,
                                             &json,
                                             CacheTier::Dynamic,
                                             &["album", &format!("album:{}", album_id)],
@@ -131,23 +156,24 @@ pub async fn get_album_page(
         CacheResult::Miss => {}
     }
 
-    let page = if parallel == Some(true) {
+    let (page, save_key) = if parallel == Some(true) {
         state
             .browse
-            .run(&state.tidal_client, move |c| {
+            .run_localized(&state.tidal_client, move |c| {
                 c.get_album_page(album_id).boxed()
             })
-            .await?
+            .await
+            .map(|(value, locale)| (value, localized_key(base_key, locale)))?
     } else {
-        let mut client = state.tidal_client.lock().await;
-        client.get_album_page(album_id).await?
+        let (mut client, save_key) = lock_localized(&state.tidal_client, base_key).await;
+        (client.get_album_page(album_id).await?, save_key)
     };
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state
             .disk_cache
             .put(
-                &cache_key,
+                &save_key,
                 &json,
                 CacheTier::Dynamic,
                 &["album", &format!("album:{}", album_id)],
@@ -237,7 +263,8 @@ pub async fn get_home_page(
     let slug = feed_type
         .unwrap_or_else(|| "static".to_string())
         .to_lowercase();
-    let cache_key = format!("home_feed_{}", slug);
+    let base_key = format!("home_feed_{}", slug);
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     log::debug!("[get_home_page] feed={}", slug);
 
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
@@ -257,20 +284,22 @@ pub async fn get_home_page(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let slug = slug.clone();
                         let cache_key = cache_key.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let result = {
-                                let mut client = st.tidal_client.lock().await;
-                                client.get_home_page(&slug).await
+                            let (result, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (client.get_home_page(&slug).await, save_key)
                             };
                             match result {
                                 Ok(fresh) => {
                                     if let Some(json) = encode_home_for_cache(&fresh) {
                                         st.disk_cache
                                             .put(
-                                                &cache_key,
+                                                &save_key,
                                                 &json,
                                                 CacheTier::Dynamic,
                                                 &["home-page"],
@@ -299,18 +328,19 @@ pub async fn get_home_page(
         CacheResult::Miss => {}
     }
 
-    let home = state
+    let (home, locale) = state
         .browse
-        .run(&state.tidal_client, move |c| {
+        .run_localized(&state.tidal_client, move |c| {
             let slug = slug.clone();
             async move { c.get_home_page(&slug).await }.boxed()
         })
         .await?;
+    let save_key = localized_key(base_key, locale);
 
     if let Some(json) = encode_home_for_cache(&home) {
         state
             .disk_cache
-            .put(&cache_key, &json, CacheTier::Dynamic, &["home-page"])
+            .put(&save_key, &json, CacheTier::Dynamic, &["home-page"])
             .await
             .ok();
     }
@@ -328,20 +358,21 @@ pub async fn refresh_home_page(
     let slug = feed_type
         .unwrap_or_else(|| "static".to_string())
         .to_lowercase();
-    let cache_key = format!("home_feed_{}", slug);
+    let base_key = format!("home_feed_{}", slug);
     log::debug!("[refresh_home_page] feed={}", slug);
-    let home = state
+    let (home, locale) = state
         .browse
-        .run(&state.tidal_client, move |c| {
+        .run_localized(&state.tidal_client, move |c| {
             let slug = slug.clone();
             async move { c.get_home_page(&slug).await }.boxed()
         })
         .await?;
+    let save_key = localized_key(base_key, locale);
 
     if let Some(json) = encode_home_for_cache(&home) {
         state
             .disk_cache
-            .put(&cache_key, &json, CacheTier::Dynamic, &["home-page"])
+            .put(&save_key, &json, CacheTier::Dynamic, &["home-page"])
             .await
             .ok();
     }
@@ -397,7 +428,8 @@ pub async fn get_page_section(
 ) -> Result<HomePageResponse, SoneError> {
     log::debug!("[get_page_section]: api_path={}", api_path);
 
-    let cache_key = format!("section:{}", api_path);
+    let base_key = format!("section:{}", api_path);
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
         CacheResult::Fresh(bytes) => {
             if let Ok(page) = serde_json::from_slice(&bytes) {
@@ -411,18 +443,20 @@ pub async fn get_page_section(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let path = api_path.clone();
                         let key = cache_key.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let result = {
-                                let mut client = st.tidal_client.lock().await;
-                                client.get_page(&path).await
+                            let (result, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (client.get_page(&path).await, save_key)
                             };
                             if let Ok(fresh) = result {
                                 if let Ok(json) = serde_json::to_vec(&fresh) {
                                     st.disk_cache
-                                        .put(&key, &json, CacheTier::Dynamic, &["section"])
+                                        .put(&save_key, &json, CacheTier::Dynamic, &["section"])
                                         .await
                                         .ok();
                                 }
@@ -439,18 +473,19 @@ pub async fn get_page_section(
         CacheResult::Miss => {}
     }
 
-    let page = state
+    let (page, locale) = state
         .browse
-        .run(&state.tidal_client, move |c| {
+        .run_localized(&state.tidal_client, move |c| {
             let path = api_path.clone();
             async move { c.get_page(&path).await }.boxed()
         })
         .await?;
+    let save_key = localized_key(base_key, locale);
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state
             .disk_cache
-            .put(&cache_key, &json, CacheTier::Dynamic, &["section"])
+            .put(&save_key, &json, CacheTier::Dynamic, &["section"])
             .await
             .ok();
     }
@@ -466,7 +501,8 @@ pub async fn get_mix_items(
 ) -> Result<MixPageResult, SoneError> {
     log::debug!("[get_mix_items]: mix_id={}", mix_id);
 
-    let cache_key = format!("mix-page:{}", mix_id);
+    let base_key = format!("mix-page:{}", mix_id);
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
         CacheResult::Fresh(bytes) => {
             if let Ok(result) = serde_json::from_slice(&bytes) {
@@ -479,19 +515,21 @@ pub async fn get_mix_items(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let key = cache_key.clone();
                         let id = mix_id.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let fetched = {
-                                let mut client = st.tidal_client.lock().await;
-                                client.get_mix_items(&id).await
+                            let (fetched, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (client.get_mix_items(&id).await, save_key)
                             };
                             if let Ok(fresh) = fetched {
                                 if let Ok(json) = serde_json::to_vec(&fresh) {
                                     if st
                                         .disk_cache
-                                        .put(&key, &json, CacheTier::Dynamic, &["mix-page"])
+                                        .put(&save_key, &json, CacheTier::Dynamic, &["mix-page"])
                                         .await
                                         .is_ok()
                                     {
@@ -511,23 +549,24 @@ pub async fn get_mix_items(
         CacheResult::Miss => {}
     }
 
-    let result = if parallel == Some(true) {
+    let (result, save_key) = if parallel == Some(true) {
         state
             .browse
-            .run(&state.tidal_client, move |c| {
+            .run_localized(&state.tidal_client, move |c| {
                 let id = mix_id.clone();
                 async move { c.get_mix_items(&id).await }.boxed()
             })
-            .await?
+            .await
+            .map(|(value, locale)| (value, localized_key(base_key, locale)))?
     } else {
-        let mut client = state.tidal_client.lock().await;
-        client.get_mix_items(&mix_id).await?
+        let (mut client, save_key) = lock_localized(&state.tidal_client, base_key).await;
+        (client.get_mix_items(&mix_id).await?, save_key)
     };
 
     if let Ok(json) = serde_json::to_vec(&result) {
         state
             .disk_cache
-            .put(&cache_key, &json, CacheTier::Dynamic, &["mix-page"])
+            .put(&save_key, &json, CacheTier::Dynamic, &["mix-page"])
             .await
             .ok();
     }
@@ -778,7 +817,8 @@ pub async fn get_artist_page(
 ) -> Result<Value, SoneError> {
     log::debug!("[get_artist_page]: artist_id={}", artist_id);
 
-    let cache_key = format!("artist-page:{}", artist_id);
+    let base_key = format!("artist-page:{}", artist_id);
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
         CacheResult::Fresh(bytes) => {
             if let Ok(page) = serde_json::from_slice(&bytes) {
@@ -791,18 +831,20 @@ pub async fn get_artist_page(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let key = cache_key.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let result = {
-                                let mut client = st.tidal_client.lock().await;
-                                client.get_artist_page(artist_id).await
+                            let (result, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (client.get_artist_page(artist_id).await, save_key)
                             };
                             if let Ok(fresh) = result {
                                 if let Ok(json) = serde_json::to_vec(&fresh) {
                                     st.disk_cache
                                         .put(
-                                            &key,
+                                            &save_key,
                                             &json,
                                             CacheTier::Dynamic,
                                             &["artist", &format!("artist:{}", artist_id)],
@@ -823,18 +865,19 @@ pub async fn get_artist_page(
         CacheResult::Miss => {}
     }
 
-    let page = state
+    let (page, locale) = state
         .browse
-        .run(&state.tidal_client, move |c| {
+        .run_localized(&state.tidal_client, move |c| {
             c.get_artist_page(artist_id).boxed()
         })
         .await?;
+    let save_key = localized_key(base_key, locale);
 
     if let Ok(json) = serde_json::to_vec(&page) {
         state
             .disk_cache
             .put(
-                &cache_key,
+                &save_key,
                 &json,
                 CacheTier::Dynamic,
                 &["artist", &format!("artist:{}", artist_id)],
@@ -945,10 +988,11 @@ pub async fn get_artist_view_all(
         limit
     );
 
-    let cache_key = format!(
+    let base_key = format!(
         "artist-view-all:{}:{}:{}:{}",
         artist_id, view_all_path, offset, limit
     );
+    let cache_key = localized_key(base_key.clone(), read_locale(&state.locale));
     match state.disk_cache.get(&cache_key, CacheTier::Dynamic).await {
         CacheResult::Fresh(bytes) => {
             if let Ok(data) = serde_json::from_slice(&bytes) {
@@ -961,21 +1005,26 @@ pub async fn get_artist_view_all(
                     if state.disk_cache.should_retry_refresh(&cache_key, 300).await {
                         state.disk_cache.mark_refresh_attempt(&cache_key).await;
                         let handle = app_handle.clone();
+                        let base_key = base_key.clone();
                         let key = cache_key.clone();
                         let path = view_all_path.clone();
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
-                            let result = {
-                                let mut client = st.tidal_client.lock().await;
-                                client
-                                    .get_artist_view_all(artist_id, &path, offset, limit)
-                                    .await
+                            let (result, save_key) = {
+                                let (mut client, save_key) =
+                                    lock_localized(&st.tidal_client, base_key).await;
+                                (
+                                    client
+                                        .get_artist_view_all(artist_id, &path, offset, limit)
+                                        .await,
+                                    save_key,
+                                )
                             };
                             if let Ok(fresh) = result {
                                 if let Ok(json) = serde_json::to_vec(&fresh) {
                                     st.disk_cache
                                         .put(
-                                            &key,
+                                            &save_key,
                                             &json,
                                             CacheTier::Dynamic,
                                             &["artist", &format!("artist:{}", artist_id)],
@@ -996,7 +1045,7 @@ pub async fn get_artist_view_all(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let (mut client, save_key) = lock_localized(&state.tidal_client, base_key).await;
     let data = client
         .get_artist_view_all(artist_id, &view_all_path, offset, limit)
         .await?;
@@ -1006,7 +1055,7 @@ pub async fn get_artist_view_all(
         state
             .disk_cache
             .put(
-                &cache_key,
+                &save_key,
                 &json,
                 CacheTier::Dynamic,
                 &["artist", &format!("artist:{}", artist_id)],
@@ -1173,7 +1222,63 @@ pub async fn debug_home_page_raw(state: State<'_, AppState>) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cache::DiskCache;
+    use crate::crypto::Crypto;
+    use crate::proxy::{HostCaps, ProxyPlan};
+    use crate::proxy_http::ProxiedHttp;
     use crate::tidal_api::HomePageSection;
+    use std::sync::Arc;
+
+    #[test]
+    fn only_english_pages_keep_the_plain_key() {
+        assert_eq!(
+            localized_key("home_feed_static".into(), "en_US"),
+            "home_feed_static"
+        );
+        assert_eq!(
+            localized_key("home_feed_static".into(), "pl_PL"),
+            "home_feed_static:pl_PL"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_page_is_saved_only_under_the_locale_it_was_fetched_with() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = DiskCache::new(dir.path(), Arc::new(Crypto::for_tests()));
+        let http = ProxiedHttp::from_plan(&ProxyPlan::Direct, &HostCaps::assume_all_present());
+        let client = Mutex::new(TidalClient::new(http));
+
+        for (looked_up, fetched) in [("en_US", "pl_PL"), ("pl_PL", "en_US"), ("de_DE", "sv_SE")] {
+            let base = format!("mix-page:{looked_up}");
+            let lookup_key = localized_key(base.clone(), looked_up);
+            let mut switch = client.lock().await;
+            switch.locale = looked_up;
+
+            // The page waits for the client while the language changes.
+            let ((guard, save_key), ()) =
+                tokio::join!(lock_localized(&client, base.clone()), async {
+                    switch.locale = fetched;
+                    drop(switch);
+                });
+            let page = guard.locale.as_bytes().to_vec();
+            drop(guard);
+            cache
+                .put(&save_key, &page, CacheTier::Dynamic, &["mix-page"])
+                .await
+                .unwrap();
+
+            assert!(matches!(
+                cache.get(&lookup_key, CacheTier::Dynamic).await,
+                CacheResult::Miss
+            ));
+            assert!(matches!(
+                cache
+                    .get(&localized_key(base, fetched), CacheTier::Dynamic)
+                    .await,
+                CacheResult::Fresh(bytes) if bytes == fetched.as_bytes()
+            ));
+        }
+    }
 
     fn section(title: &str) -> HomePageSection {
         HomePageSection {

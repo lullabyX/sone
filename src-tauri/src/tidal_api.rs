@@ -1807,6 +1807,7 @@ pub struct TidalClient {
     /// The user's country code from their Tidal session (e.g. "US", "GB", "DE").
     /// Populated after authentication via get_session_info().
     pub country_code: String,
+    pub locale: &'static str,
     token_persist: Option<TokenPersist>,
     gate: Arc<crate::rate_gate::RateGate>,
     browse: Arc<BrowseSlot>,
@@ -1823,6 +1824,7 @@ impl TidalClient {
             client_id: String::new(),
             client_secret: String::new(),
             country_code: "US".to_string(),
+            locale: crate::language::DEFAULT_LOCALE,
             token_persist: None,
             gate: Arc::new(crate::rate_gate::RateGate::new()),
             browse: Arc::default(),
@@ -4961,7 +4963,7 @@ impl TidalClient {
 
         let mut params: Vec<(&str, &str)> = vec![
             ("countryCode", &country_code),
-            ("locale", "en_US"),
+            ("locale", self.locale),
             ("deviceType", "BROWSER"),
             ("platform", "WEB"),
         ];
@@ -5030,7 +5032,7 @@ impl TidalClient {
                 &[
                     ("countryCode", &cc),
                     ("deviceType", "BROWSER"),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                 ],
             )
             .await
@@ -5853,7 +5855,7 @@ impl TidalClient {
                     ("mixId", mix_id),
                     ("countryCode", &cc),
                     ("deviceType", "BROWSER"),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                 ],
             )
             .await
@@ -5990,7 +5992,7 @@ impl TidalClient {
                 &v2_url,
                 &[
                     ("countryCode", &cc),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                     ("deviceType", "BROWSER"),
                     ("platform", "WEB"),
                 ],
@@ -6016,7 +6018,7 @@ impl TidalClient {
                 &[
                     ("countryCode", &cc),
                     ("deviceType", "BROWSER"),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                 ],
             )
             .await?;
@@ -6078,7 +6080,7 @@ impl TidalClient {
                 &url,
                 &[
                     ("artistId", &id_str),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                     ("countryCode", &cc),
                     ("deviceType", "BROWSER"),
                     ("platform", "WEB"),
@@ -6236,6 +6238,7 @@ impl TidalClient {
                 &[
                     ("albumId", &id_str),
                     ("countryCode", &cc),
+                    ("locale", self.locale),
                     ("deviceType", "BROWSER"),
                 ],
             )
@@ -6263,15 +6266,22 @@ impl TidalClient {
                 &path,
                 &[
                     ("countryCode", &cc),
-                    ("locale", "en_US"),
+                    ("locale", self.locale),
                     ("deviceType", "BROWSER"),
                     ("platform", "WEB"),
                 ],
             )
             .await?
         } else {
-            self.api_get_body(&path, &[("countryCode", &cc), ("deviceType", "BROWSER")])
-                .await?
+            self.api_get_body(
+                &path,
+                &[
+                    ("countryCode", &cc),
+                    ("locale", self.locale),
+                    ("deviceType", "BROWSER"),
+                ],
+            )
+            .await?
         };
         let mut json: Value =
             serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
@@ -6284,7 +6294,7 @@ impl TidalClient {
                     &path,
                     &[
                         ("countryCode", &cc),
-                        ("locale", "en_US"),
+                        ("locale", self.locale),
                         ("deviceType", "BROWSER"),
                         ("platform", "WEB"),
                         ("limit", VIEW_ALL_LIMIT),
