@@ -63,6 +63,10 @@ interface Burst {
   to: string[];
   moved: Set<string>;
   tracks: Track[];
+  /** Set when another selection's nudge takes over the screen before this
+   *  burst is sent: the rows-revision object they were shown at (null: not
+   *  shown). Shown at send time only if no reload replaced it since. */
+  shownAt?: object | null;
 }
 
 const idsOf = (rows: Track[]) =>
@@ -77,6 +81,9 @@ function arrange(rows: Track[], order: string[]): Track[] {
 
 const applySteps = (order: string[], steps: MoveStep[]) =>
   steps.reduce((o, s) => moveBlock(o, new Set(s.ids), s.before), order);
+
+const sameOrder = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 const sameSet = (a: Set<string>, b: Set<string>) =>
   a.size === b.size && [...a].every((id) => b.has(id));
@@ -215,9 +222,10 @@ function createReorder() {
       back = planMoves(to, from, b.moved);
     }
     // A reload since the nudges replaced the rows they were made on.
-    const rows = idsOf(a.rowsRef.current);
     const shown =
-      rows.length === to.length && rows.every((id, i) => id === to[i]);
+      b.shownAt === undefined
+        ? sameOrder(idsOf(a.rowsRef.current), to)
+        : b.shownAt === a.rowsRevisionRef.current;
     write(b.playlistId, b.moved.size, b.tracks, steps, back, shown);
   };
 
@@ -299,7 +307,14 @@ function createReorder() {
       const moved = new Set(idsOf(tracks).filter((id) => present.has(id)));
       if (moved.size === 0) return;
       if (burst && (burst.playlistId !== pid || !sameSet(burst.moved, moved))) {
-        const done = take();
+        const done = take()!;
+        const rows = a.rowsRevisionRef.current;
+        done.shownAt =
+          sameOrder(order, done.to) &&
+          rows.id === done.playlistId &&
+          rows.revision === playlistRevision(done.playlistId)
+            ? rows
+            : null;
         void run(() => sendBurst(done));
       }
       burst ??= { playlistId: pid, from: order, to: order, moved, tracks };
