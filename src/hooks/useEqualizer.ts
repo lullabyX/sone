@@ -37,6 +37,8 @@ interface Dots {
   output: string;
   taste: Taste;
   onError: (err: unknown) => void;
+  /** Goes without waiting for a frame. */
+  flushed?: boolean;
 }
 type Change = { dots: Dots } | { run: () => Promise<void> };
 
@@ -60,7 +62,8 @@ function createChanges(store: Store) {
     if (busy || waiting.length === 0) return;
     const [next] = waiting;
     if ("dots" in next) {
-      if (!dotsDue && waiting.every((c) => "dots" in c)) return awaitFrame();
+      const isLast = waiting.every((c) => "dots" in c);
+      if (isLast && !dotsDue && !next.dots.flushed) return awaitFrame();
       dotsDue = false;
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
@@ -110,10 +113,10 @@ function createChanges(store: Store) {
   return {
     setTaste(output: string, taste: Taste, onError: (err: unknown) => void) {
       // A copy, as `settle` tells by the object whether it is still the last.
-      const change = { dots: { output, taste: [...taste] as Taste, onError } };
+      const dots: Dots = { output, taste: [...taste], onError };
       store.set(pendingTasteAtom, (p) => ({
         ...p,
-        [output]: change.dots.taste,
+        [output]: dots.taste,
       }));
       // Dots don't overtake other changes, but those of two outputs are
       // independent.
@@ -121,14 +124,13 @@ function createChanges(store: Store) {
       const same = waiting.findIndex(
         (c, i) => i > lastOther && "dots" in c && c.dots.output === output,
       );
-      if (same >= 0) waiting[same] = change;
-      else waiting.push(change);
+      if (same >= 0) waiting[same] = { dots };
+      else waiting.push({ dots });
       if (!dotsDue) awaitFrame();
       pump();
     },
     flushTaste() {
-      if (!waiting.some((c) => "dots" in c)) return;
-      dotsDue = true;
+      for (const c of waiting) if ("dots" in c) c.dots.flushed = true;
       pump();
     },
     add<T>(call: () => Promise<T>): Promise<T> {
