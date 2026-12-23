@@ -1,8 +1,9 @@
 //! The device the exclusive writer plays to. It forwards to `alsa::PCM`; in
 //! tests a device named `sim:<key>` adds a simulated DAC on top.
 //!
-//! `&Dac` coerces to `&alsa::PCM`, whose own `io_bytes`, `delay` and `drop`
-//! know nothing of the simulated DAC: code that uses those takes `&Dac`.
+//! `&Dac` coerces to `&alsa::PCM`, whose own `io_bytes`, `delay`, `drop` and
+//! `prepare` know nothing of the simulated DAC: code that uses those takes
+//! `&Dac`.
 
 use super::PcmFormat;
 
@@ -64,6 +65,14 @@ impl Dac {
         self.pcm.drop()
     }
 
+    pub(super) fn prepare(&self) -> alsa::Result<()> {
+        #[cfg(test)]
+        if let Some(sim) = &self.sim {
+            sim.prepare();
+        }
+        self.pcm.prepare()
+    }
+
     /// What the device takes. A real device already answered through ALSA; a
     /// simulated one has limits ALSA's null device lacks.
     pub(super) fn limit_formats(&self, probed: Vec<&'static str>) -> Vec<&'static str> {
@@ -119,7 +128,7 @@ impl DacIo<'_> {
     pub(super) fn writei(&self, buf: &[u8]) -> alsa::Result<usize> {
         #[cfg(test)]
         if let Some(sim) = self.sim {
-            return Ok(sim.write(buf));
+            return sim.write(buf);
         }
         self.io.writei(buf)
     }

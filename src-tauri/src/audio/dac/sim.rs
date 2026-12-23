@@ -26,6 +26,9 @@ pub struct SimDac {
 
 #[derive(Default)]
 struct State {
+    open: bool,
+    /// False between a `drop()` and the next `prepare()`.
+    prepared: bool,
     /// None until the first open is configured.
     ring: Option<Ring>,
     log: Vec<Wrote>,
@@ -112,10 +115,14 @@ pub(super) struct Attached(Arc<SimDac>);
 
 impl Attached {
     pub(super) fn to(key: &str) -> alsa::Result<Self> {
-        lock(&DACS)
+        let dac = lock(&DACS)
             .get(key)
-            .map(|dac| Attached(Arc::clone(dac)))
-            .ok_or_else(|| alsa::Error::new("sim_open", libc::ENODEV))
+            .cloned()
+            .ok_or_else(|| alsa::Error::new("sim_open", libc::ENODEV))?;
+        if std::mem::replace(&mut lock(&dac.state).open, true) {
+            return Err(alsa::Error::new("sim_open", libc::EBUSY));
+        }
+        Ok(Attached(dac))
     }
 
     pub(super) fn limit_formats(&self, mut probed: Vec<&'static str>) -> Vec<&'static str> {
@@ -146,6 +153,7 @@ impl Attached {
             rate: fmt.sample_rate,
             channels: fmt.channels,
         });
+        state.prepared = true;
         state.ring = Some(Ring {
             frame_bytes,
             rate: fmt.sample_rate,
@@ -155,16 +163,29 @@ impl Attached {
         });
     }
 
+    pub(super) fn prepare(&self) {
+        lock(&self.0.state).prepared = true;
+    }
+
     /// Blocks until all whole frames of `buf` are in the ring, as a blocking
     /// `writei` does. Returns the frames written.
-    pub(super) fn write(&self, buf: &[u8]) -> usize {
+    pub(super) fn write(&self, buf: &[u8]) -> alsa::Result<usize> {
         let mut entry = None;
         let mut offset = 0;
         loop {
             {
                 let mut state = lock(&self.0.state);
-                let State { ring, log, written } = &mut *state;
+                let State {
+                    prepared,
+                    ring,
+                    log,
+                    written,
+                    ..
+                } = &mut *state;
                 let ring = ring.as_mut().expect("written to before it was configured");
+                if !*prepared {
+                    return Err(alsa::Error::new("sim_writei", libc::EBADFD));
+                }
                 let buf = &buf[..buf.len() - buf.len() % ring.frame_bytes];
                 let taken = &buf[offset..][..ring.accept(&buf[offset..])];
                 if !taken.is_empty() {
@@ -179,7 +200,7 @@ impl Attached {
                     offset += taken.len();
                 }
                 if offset == buf.len() {
-                    return offset / ring.frame_bytes;
+                    return Ok(offset / ring.frame_bytes);
                 }
             }
             std::thread::sleep(FULL_POLL);
@@ -194,9 +215,11 @@ impl Attached {
         })
     }
 
-    /// Throws away what has not been played yet.
+    /// Throws away what has not been played yet, and takes no more until it
+    /// is prepared again.
     pub(super) fn cut(&self) {
         let mut state = lock(&self.0.state);
+        state.prepared = false;
         let Some(ring) = state.ring.as_mut() else {
             return;
         };
@@ -212,5 +235,6 @@ impl Attached {
 impl Drop for Attached {
     fn drop(&mut self) {
         self.cut();
+        lock(&self.0.state).open = false;
     }
 }

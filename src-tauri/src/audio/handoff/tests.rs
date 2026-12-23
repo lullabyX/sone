@@ -190,6 +190,40 @@ fn the_simulated_dac_holds_a_writer_back_at_real_time() {
 }
 
 #[test]
+fn an_open_simulated_dac_is_busy_until_it_is_closed() {
+    let _turn = one_rig_at_a_time();
+    let (device, _sim) = sim_device(&["S16LE"], &[48_000]);
+    let pcm = Dac::open(&device).unwrap();
+    let refused = Dac::open(&device).err().expect("it is open already");
+    assert_eq!(refused.errno(), libc::EBUSY);
+    drop(pcm);
+    Dac::open(&device).unwrap();
+}
+
+#[test]
+fn a_dropped_simulated_dac_takes_nothing_until_it_is_prepared() {
+    let _turn = one_rig_at_a_time();
+    let (pcm, sim) = open_dac();
+    let noise = clip(16, 48_000, 50, 21).pcm;
+    pcm.drop().unwrap();
+    let refused = pcm.io_bytes().writei(&noise).unwrap_err();
+    assert_eq!(refused.errno(), libc::EBADFD);
+    assert_eq!(sim.written_len(), 0);
+    pcm.prepare().unwrap();
+    pcm.io_bytes().writei(&noise).unwrap();
+    assert_eq!(sim.written_len(), noise.len());
+}
+
+#[test]
+fn outside_bit_perfect_a_rate_the_simulated_dac_lacks_is_refused_in_plain_text() {
+    let _turn = one_rig_at_a_time();
+    let (device, _sim) = sim_device(&["S16LE"], &[44_100]);
+    let pcm = Dac::open(&device).unwrap();
+    let refused = configure_alsa_hwparams(&pcm, &pcm_format("S16LE", 48_000), false);
+    assert_eq!(refused.unwrap_err(), "set_rate(48000): not supported");
+}
+
+#[test]
 #[should_panic(expected = "not done within 50ms")]
 fn within_gives_up_on_a_call_that_hangs() {
     within(Duration::from_millis(50), || {

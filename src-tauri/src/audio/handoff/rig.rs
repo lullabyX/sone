@@ -19,7 +19,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 
 /// Held by every rig. The simulated DAC plays in real time, which tests running
 /// side by side would disturb, and every player start resets the process-wide
-/// rank of the curl source.
+/// rank of the curl source. One rig per thread at a time, a second one waits
+/// for the first forever; a test on a bare `Dac` takes this lock itself.
 pub fn one_rig_at_a_time() -> MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
