@@ -21,6 +21,18 @@ export function setFormatLocale(code: LanguageCode, system: string[]): void {
 
 export const formatNumber = (n: number): string => n.toLocaleString(locale);
 
+/** toFixed in the app language: 1234.5 → "1234,5". */
+export const formatFixed = (n: number, digits: number): string =>
+  n.toLocaleString(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    useGrouping: false,
+  });
+
+/** A sample rate in kHz, without the unit: "48", "44,1". */
+export const formatKhz = (hz: number): string =>
+  formatFixed(hz / 1000, hz % 1000 === 0 ? 0 : 1);
+
 /** For a text with a shortened number, like "{{formatted}} fans". `count` picks
  *  the plural form that goes with what is shown: "1,2 M" takes the one for exact
  *  millions ("1,2 M de fans"). */

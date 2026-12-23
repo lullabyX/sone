@@ -1,5 +1,6 @@
 import type { SignalPath } from "../../atoms/playback";
 import i18n from "../../i18n";
+import { formatFixed, formatKhz } from "../../lib/localeFormat";
 import type { StreamInfo, Track } from "../../types";
 
 export interface SignalPathViewProps {
@@ -65,16 +66,14 @@ export function formatsEquivalent(
 
 export function formatRate(hz: number | null | undefined): string | null {
   if (!hz) return null;
-  return hz >= 1000
-    ? `${(hz / 1000).toFixed(hz % 1000 === 0 ? 0 : 1)} kHz`
-    : `${hz} Hz`;
+  return hz >= 1000 ? `${formatKhz(hz)} kHz` : `${hz} Hz`;
 }
 
 export function gainFactorToDb(factor: number): string {
-  if (Math.abs(factor - 1.0) < EPS) return "0.0 dB";
+  if (Math.abs(factor - 1.0) < EPS) return `${formatFixed(0, 1)} dB`;
   if (factor <= 0) return "−∞ dB";
   const db = 20 * Math.log10(factor);
-  return `${db >= 0 ? "+" : ""}${db.toFixed(1)} dB`;
+  return `${db >= 0 ? "+" : ""}${formatFixed(db, 1)} dB`;
 }
 
 /**
@@ -258,9 +257,7 @@ export function signalSourceSummary(streamInfo: StreamInfo | null): string {
   const rate = streamInfo?.sampleRate;
   return [
     streamInfo?.codec?.toUpperCase(),
-    bits && rate
-      ? `${bits}/${(rate / 1000).toFixed(rate % 1000 === 0 ? 0 : 1)}`
-      : null,
+    bits && rate ? `${bits}/${formatKhz(rate)}` : null,
   ]
     .filter(Boolean)
     .join(" ");

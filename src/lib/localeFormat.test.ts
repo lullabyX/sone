@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   compactCount,
   formatDate,
+  formatFixed,
+  formatKhz,
   formatNumber,
   formatUpperCase,
   setFormatLocale,
@@ -58,6 +60,30 @@ describe("setFormatLocale", () => {
   it("falls back to the language code when a system tag is invalid", () => {
     setFormatLocale("de", ["de_!!", "de_", "C.UTF-8", ""]);
     expect(formatNumber(1234567)).toBe("1.234.567");
+  });
+});
+
+describe("formatFixed", () => {
+  it("writes English numbers like toFixed", () => {
+    for (const n of [0, 0.86, -0.04, -6.02, 1.25, 22.05, 1234.5]) {
+      expect(formatFixed(n, 1)).toBe(n.toFixed(1));
+      expect(formatFixed(n, 3)).toBe(n.toFixed(3));
+    }
+  });
+
+  it("uses the decimal sign of the app language", () => {
+    setFormatLocale("de", []);
+    expect(formatFixed(-6.02, 1)).toBe("-6,0");
+    expect(formatFixed(1234.5, 1)).toBe("1234,5");
+  });
+});
+
+describe("formatKhz", () => {
+  it("shows a decimal only where the rate has one", () => {
+    const rates = [48_000, 44_100, 22_050, 2_822_400];
+    expect(rates.map(formatKhz)).toEqual(["48", "44.1", "22.1", "2822.4"]);
+    setFormatLocale("de", []);
+    expect(rates.map(formatKhz)).toEqual(["48", "44,1", "22,1", "2822,4"]);
   });
 });
 

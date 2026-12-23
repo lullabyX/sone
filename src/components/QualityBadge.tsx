@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
+import { formatKhz } from "../lib/localeFormat";
 import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 interface QualityBadgeProps {
@@ -28,11 +29,7 @@ const QualityBadge = memo(function QualityBadge({
   if (streamInfo?.bitDepth) parts.push(`${streamInfo.bitDepth}-BIT`);
   if (streamInfo?.sampleRate) {
     const sr = streamInfo.sampleRate;
-    parts.push(
-      sr >= 1000
-        ? `${(sr / 1000).toFixed(sr % 1000 === 0 ? 0 : 1)}kHz`
-        : `${sr}Hz`,
-    );
+    parts.push(sr >= 1000 ? `${formatKhz(sr)}kHz` : `${sr}Hz`);
   }
   if (streamInfo?.codec) parts.push(streamInfo.codec);
   const detail = parts.join(" ");

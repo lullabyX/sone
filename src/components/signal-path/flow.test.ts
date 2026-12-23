@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { DacHwParams, SignalPath } from "../../atoms/playback";
 import i18n from "../../i18n";
+import { setFormatLocale } from "../../lib/localeFormat";
 import { signalSummary } from "./flow";
-import { outputModeFacts } from "./types";
+import { outputModeFacts, signalSourceSummary } from "./types";
 
 const dac: DacHwParams = {
   cardIndex: 1,
@@ -130,6 +131,7 @@ describe("signalSummary", () => {
 
 describe("in another language", () => {
   afterEach(async () => {
+    setFormatLocale("en", []);
     await i18n.changeLanguage("en");
     i18n.removeResourceBundle("de", "player");
   });
@@ -146,6 +148,44 @@ describe("in another language", () => {
     expect(s.verdict).toBe("lossy");
     expect(s.headline).toBe("PipeWire: 192 kHz wird zu 48 kHz");
     expect(s.allAlterations[0].label).toBe("MIXER-UMWANDLUNG");
+  });
+
+  it("writes rates and levels the way the language does", () => {
+    const stream = { codec: "flac", bitDepth: 24, sampleRate: 44100 } as never;
+    const sp = shared(48000, {
+      decodedRate: 44100,
+      resampledFrom: 88200,
+      resampledTo: 44100,
+      userVolume: 0.5,
+      volumeNormalization: true,
+      normGainFactor: 0.708,
+    });
+    const numbers = () => {
+      const s = signalSummary(sp, stream, null);
+      return [
+        signalSourceSummary(stream),
+        s.nodes[0].secondary,
+        s.nodes[1].secondary,
+        s.cables[1].caption,
+        ...s.allAlterations
+          .map((a) => a.detail)
+          .filter((detail) => /dB|88/.test(detail)),
+      ];
+    };
+    expect(numbers()).toEqual([
+      "FLAC 24/44.1",
+      "FLAC 24/44.1",
+      "44.1 kHz",
+      "resample 88.2k→44.1k",
+      "88.2 kHz → 44.1 kHz",
+      "79% (-6.0 dB)",
+      "-3.0 dB (×0.708)",
+    ]);
+    const english = numbers();
+    setFormatLocale("pl", []);
+    expect(numbers()).toEqual(
+      english.map((text) => text!.replace(/(\d)\.(\d)/g, "$1,$2")),
+    );
   });
 });
 

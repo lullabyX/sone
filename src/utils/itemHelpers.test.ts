@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect } from "vitest";
 import i18n from "../i18n";
+import { formatKhz, setFormatLocale } from "../lib/localeFormat";
 import type { DirectHitItem } from "../types";
 import {
   buildTrackFromHit,
@@ -8,6 +9,7 @@ import {
   getTrackPrimaryArtist,
   getTrackArtistDiscordDisplay,
   folderSubtitle,
+  formatStreamQuality,
   playlistCountLabel,
   getAudioQualityBadge,
   getMediaQualityBadge,
@@ -25,6 +27,22 @@ import {
   getRewindCoverUrl,
   getTaskUrl,
 } from "./itemHelpers";
+
+describe("formatStreamQuality", () => {
+  const stream = { bitDepth: 24, sampleRate: 44100, codec: "flac" } as never;
+  afterEach(() => setFormatLocale("en", []));
+
+  it("is the same in every language for other programs", () => {
+    setFormatLocale("de", []);
+    expect(formatStreamQuality(stream)).toBe("24-BIT 44.1KHZ FLAC");
+  });
+
+  it("follows the app language on its own screens", () => {
+    expect(formatStreamQuality(stream, formatKhz)).toBe("24-BIT 44.1KHZ FLAC");
+    setFormatLocale("de", []);
+    expect(formatStreamQuality(stream, formatKhz)).toBe("24-BIT 44,1KHZ FLAC");
+  });
+});
 
 describe("getTrackPrimaryArtist", () => {
   it("returns the first MAIN artist (runtime field is `type`)", () => {
