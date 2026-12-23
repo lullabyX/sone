@@ -665,7 +665,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider widthClass="w-[72px] grow max-w-[120px]" />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[min(25%,120px)]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -765,7 +765,7 @@ export default function PlayerBar() {
       className={`player-bar h-[90px] bg-th-elevated border-t border-th-border-subtle px-4 flex items-center justify-between relative z-50 select-none ${maximized ? "invisible" : ""}`}
     >
       {/* Left: Track Info */}
-      <div className="flex items-center gap-3 w-[30%] min-w-[180px]">
+      <div className="flex shrink-0 items-center gap-3 w-[30%] min-w-[180px]">
         <TrackInfoSection />
         <FavoriteButton />
         <ContextMenuButton />
@@ -775,10 +775,14 @@ export default function PlayerBar() {
       <TransportControls />
 
       {/* Right: Volume & Extras */}
-      {/* 276px: the longest format ("16-BIT 44.1kHz MP4A.40.2"), five icons and
-          a 72px volume slider. 408px: the least the other groups need. With less
-          room than that, the format and the badge wrap and the slider shrinks. */}
-      <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(100%-408px),320px)]">
+      {/* The left group keeps its 30%. This one takes what it needs from the
+          seek bar, down to the 228px of the transport buttons (70% - 228px).
+          - 276px: the longest format ("16-BIT 44.1kHz MP4A.40.2"), five icons
+            and a 72px volume slider. The rest goes to the six gaps, 4 to 16px.
+          - 324px: that with 8px gaps.
+          - 180px: as the left group. With less than 300px the format and the
+            badge wrap and the slider shrinks. */}
+      <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
         <QualityBadge onClick={() => setSignalPathOpen(true)} />
         <EqButton />
         <DrawerButtons />
