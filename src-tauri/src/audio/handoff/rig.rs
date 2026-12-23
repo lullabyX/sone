@@ -7,6 +7,8 @@ use crate::audio::{
     build_appsink_pipeline, shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand,
     AudioPlayer, EventSink, PcmFormat, WriterCommand,
 };
+use crate::eq::hub::Equalizer;
+use crate::eq::store::EqStore;
 use crate::signal_path::SignalPathTracker;
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -201,6 +203,7 @@ impl Events {
 /// A whole player in exclusive mode on its own simulated DAC, gapless on.
 pub struct Rig {
     pub player: AudioPlayer,
+    _equalizer: (Arc<Equalizer>, tempfile::TempDir),
     pub dac: Arc<SimDac>,
     pub path: Arc<SignalPathTracker>,
     events: Arc<Events>,
@@ -213,10 +216,18 @@ impl Rig {
         let (device, dac) = sim_device(formats, rates);
         let events = Arc::new(Events::default());
         let path = Arc::new(SignalPathTracker::detached());
+        let eq_dir = tempfile::tempdir().unwrap();
+        let equalizer = Equalizer::new(
+            EqStore::open(eq_dir.path().join("equalizer.json")),
+            eq_dir.path().join("sys"),
+            eq_dir.path().join("proc"),
+            Box::new(|_| {}),
+        );
         let player = AudioPlayer::with_events(
             events.sink(&dac),
             Arc::clone(&path),
             crate::ProxySettings::default(),
+            Arc::clone(&equalizer),
         );
         // First of all: outside exclusive mode a player uses the speakers.
         player.set_exclusive_mode(true, Some(device)).unwrap();
@@ -225,6 +236,7 @@ impl Rig {
         player.is_finished().unwrap();
         Rig {
             player,
+            _equalizer: (equalizer, eq_dir),
             dac,
             path,
             events,
