@@ -6,6 +6,7 @@ import { usePlaySource } from "../hooks/usePlaySource";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
 import i18n from "../i18n";
 import { getArtistTopTracksAll } from "../api/tidal";
+import { safeErrorMessage } from "../lib/errorUtils";
 import type { Track } from "../types";
 import TrackList from "./TrackList";
 import PageContainer from "./PageContainer";
@@ -48,33 +49,15 @@ export default function ArtistTracksPage({
           setTracks(data.items);
           setHasMore(data.hasMore);
         }
-      } catch (err: any) {
+      } catch (err) {
         if (!cancelled) {
           console.error("[ArtistTracksPage] load error:", err);
-          const parsed =
-            typeof err === "string"
-              ? (() => {
-                  try {
-                    return JSON.parse(err);
-                  } catch {
-                    return null;
-                  }
-                })()
-              : err;
-          const msg = parsed?.message;
-          if (typeof msg === "string") {
-            setError(msg);
-          } else if (msg && typeof msg === "object") {
-            setError(
-              `API ${msg.status}: ${typeof msg.body === "string" ? msg.body.slice(0, 200) : JSON.stringify(msg.body).slice(0, 200)}`,
-            );
-          } else {
-            setError(
-              typeof err === "string"
-                ? err
-                : i18n.t("library:artistTracks.loadFailedDetail"),
-            );
-          }
+          setError(
+            safeErrorMessage(
+              err,
+              i18n.t("library:artistTracks.loadFailedDetail"),
+            ),
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getTrackCredits } from "../api/tidal";
+import i18n from "../i18n";
+import { safeErrorMessage } from "../lib/errorUtils";
 import type { Credit } from "../types";
 
 /** A track's credits, reloaded when the track changes. */
@@ -25,7 +27,8 @@ export function useTrackCredits(trackId: number | undefined): {
         if (active) setCredits(result);
       })
       .catch((err) => {
-        if (active) setError(String(err));
+        if (active)
+          setError(safeErrorMessage(err, i18n.t("player:credits.empty")));
       })
       .finally(() => {
         if (active) setLoading(false);

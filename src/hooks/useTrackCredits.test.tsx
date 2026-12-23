@@ -31,6 +31,27 @@ describe("useTrackCredits", () => {
     expect(getTrackCredits).toHaveBeenCalledWith(1);
   });
 
+  it("says why the credits didn't load", async () => {
+    vi.mocked(getTrackCredits).mockRejectedValueOnce({
+      kind: "ProxyBlocked",
+      message: { reason: "Proxy host is empty" },
+    });
+    const { result, rerender } = renderHook(({ id }) => useTrackCredits(id), {
+      initialProps: { id: 1 },
+    });
+    await waitFor(() =>
+      expect(result.current.error).toBe("Proxy host is empty"),
+    );
+    vi.mocked(getTrackCredits).mockRejectedValueOnce({
+      kind: "Api",
+      message: { status: 500 },
+    });
+    rerender({ id: 2 });
+    await waitFor(() =>
+      expect(result.current.error).toBe("No credits available for this track"),
+    );
+  });
+
   it("drops a result that arrives after the track changed", async () => {
     const first = deferred<Credit[]>();
     vi.mocked(getTrackCredits).mockImplementation((id) =>
