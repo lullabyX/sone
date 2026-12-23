@@ -1,3 +1,5 @@
+import type { Track } from "../types";
+
 /** `ids` land as one block, in this order, directly before `before` (null = end). */
 export type MoveStep = { ids: string[]; before: string | null };
 
@@ -60,4 +62,14 @@ export function planMoves(
 
 export function needsEnd(steps: MoveStep[]): boolean {
   return steps.some((s) => s.before === null);
+}
+
+export const idsOf = (rows: Track[]) =>
+  rows.flatMap((t) => (t.itemUuid ? [t.itemUuid] : []));
+
+/** `rows` in `order`; rows without an entry id keep their place. */
+export function arrange(rows: Track[], order: string[]): Track[] {
+  const byId = new Map(rows.map((t) => [t.itemUuid, t]));
+  let k = 0;
+  return rows.map((t) => (t.itemUuid ? byId.get(order[k++])! : t));
 }

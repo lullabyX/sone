@@ -255,5 +255,24 @@ export function useTvPaged<T>(
     [commit],
   );
 
-  return { ...state, loadMore, loadAll, retry, remove, insert, shift };
+  /** The same items in another order; paging goes on as before. */
+  const reorder = useCallback(
+    (items: T[]) => commit({ ...stateRef.current, items }),
+    [commit],
+  );
+
+  /** The state as last changed, before React renders it. */
+  const latest = useCallback(() => stateRef.current, []);
+
+  return {
+    ...state,
+    loadMore,
+    loadAll,
+    retry,
+    remove,
+    insert,
+    shift,
+    reorder,
+    latest,
+  };
 }

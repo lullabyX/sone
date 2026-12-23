@@ -96,6 +96,7 @@ import {
   usePlaylistBusy,
   usePlaylistRevision,
 } from "../../lib/playlistEdits";
+import { useTvCarry } from "./useTvCarry";
 import { useTvGrowOnFocus } from "./useTvGrowOnFocus";
 import { useTvLoader } from "./useTvLoader";
 import { useTvPaged } from "./useTvPaged";
@@ -125,7 +126,7 @@ function isTextField(el: EventTarget): boolean {
   );
 }
 
-/** A remote key named on the selection banner. */
+/** A remote key named on the selection and move banners. */
 function KeyHint({ k, label }: { k: string; label: string }) {
   return (
     <span className="flex items-center gap-[0.35rem]">
@@ -648,6 +649,7 @@ function TrackListPage({
   // On the whole screen, so Back from the side panel ends selecting too.
   // Menus and prompts render outside it.
   const onScreenKeyDown = (e: React.KeyboardEvent) => {
+    if (carry.onKeyDown(e)) return;
     if (!selecting || e.ctrlKey || e.altKey || e.metaKey) return;
     if (!BACK_KEYS.has(e.key)) return;
     if (e.key === "Backspace" && isTextField(e.target)) return;
@@ -1008,10 +1010,35 @@ function TrackListPage({
       refocusRowAt(at - positions.filter((p) => p < at).length);
     }
   };
+  const carry = useTvCarry({
+    uuid,
+    enabled: ownPlaylist && !sort && !spec.sort && !filtering,
+    active,
+    rowsKey: spec,
+    latest: paged.latest,
+    reorder: paged.reorder,
+    loadMore: paged.loadMore,
+    loadAll: paged.loadAll,
+    rowsRevision,
+    stale: () => {
+      if (!outdated()) return false;
+      reloadChanged();
+      return true;
+    },
+    reload: () => reload(keepRows.current),
+    clearSelection: () => setSelection(clearSelection()),
+    focusRow: (i) => {
+      const next = listRef.current
+        ?.querySelector(`[data-tv-index="${i}"]`)
+        ?.querySelector<HTMLElement>("[data-tv-focusable]");
+      if (next) focusElement(next);
+    },
+  });
   const selectionMenu = () => {
     const extra: TvMenuItem[] = [];
     const n = picked.length;
     if (ownPlaylist) {
+      extra.push(carry.moveItem(picked));
       const entryIds = new Set(
         picked.flatMap((t) => (t.itemUuid ? [t.itemUuid] : [])),
       );
@@ -1107,7 +1134,7 @@ function TrackListPage({
       });
     }
     if (ownPlaylist) {
-      extra.push({
+      extra.push(carry.moveItem([track]), {
         label: t("trackList.removeFromThis"),
         icon: ListX,
         onSelect: () => removeFromPlaylist(track),
@@ -1125,6 +1152,7 @@ function TrackListPage({
         menuExtra={extra}
         menu={selecting ? selectionMenu : undefined}
         selected={selection.byKey.has(selKey)}
+        carried={!!track.itemUuid && !!carry.carried?.has(track.itemUuid)}
         showCover={view.type !== "album"}
         blockedNoMenu
         onSelect={() =>
@@ -1382,18 +1410,29 @@ function TrackListPage({
           aria-live="polite"
           className="pointer-events-none absolute top-0 left-[0.5rem] right-[2rem] z-10"
         >
-          {selecting && (
+          {carry.carried ? (
             <div className="flex h-[2.5rem] items-center gap-[1.2rem] bg-th-base px-[1rem] text-[0.75rem] text-th-text-secondary">
               <span className="text-[0.85rem] font-bold text-th-accent">
-                {t("menus:selection.selected", { count: picked.length })}
+                Moving {songs(carry.carried.size)}
               </span>
-              {hiddenByFilter > 0 && (
-                <span>{`· ${t("menus:selection.hiddenByFilter", { count: hiddenByFilter })}`}</span>
-              )}
-              <KeyHint k="A" label={t("selection.toggleKey")} />
-              <KeyHint k="X" label={t("selection.actionsKey")} />
-              <KeyHint k="B" label={t("selection.doneKey")} />
+              <KeyHint k="↑↓" label="move" />
+              <KeyHint k="A" label="drop here" />
+              <KeyHint k="B" label="cancel" />
             </div>
+          ) : (
+            selecting && (
+              <div className="flex h-[2.5rem] items-center gap-[1.2rem] bg-th-base px-[1rem] text-[0.75rem] text-th-text-secondary">
+                <span className="text-[0.85rem] font-bold text-th-accent">
+                  {t("menus:selection.selected", { count: picked.length })}
+                </span>
+                {hiddenByFilter > 0 && (
+                  <span>{`· ${t("menus:selection.hiddenByFilter", { count: hiddenByFilter })}`}</span>
+                )}
+                <KeyHint k="A" label={t("selection.toggleKey")} />
+                <KeyHint k="X" label={t("selection.actionsKey")} />
+                <KeyHint k="B" label={t("selection.doneKey")} />
+              </div>
+            )
           )}
         </div>
         <div
@@ -1403,7 +1442,11 @@ function TrackListPage({
           data-tv-scroll-root
           data-tv-loading={paged.loadingMore || loadingAll || undefined}
           className="tv-scroll h-full overflow-y-auto pl-[0.5rem] pr-[2rem] pt-[2.5rem] pb-[3rem]"
-          style={selecting ? { scrollPaddingTop: "2.5rem" } : undefined}
+          style={
+            selecting || carry.carried
+              ? { scrollPaddingTop: "2.5rem" }
+              : undefined
+          }
         >
           {listed.length === 0 && !paged.hasMore ? (
             <p className="px-[1rem] text-[0.85rem] text-th-text-muted">
