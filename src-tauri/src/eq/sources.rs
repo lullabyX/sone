@@ -1,5 +1,7 @@
 //! Headphone presets from AutoEq and OPRA: downloads the lists and keeps a copy.
 
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -15,8 +17,7 @@ use tokio::task::spawn_blocking;
 
 use super::filter::Band;
 use super::lists::{
-    decode, is_below_results, parse_index, parse_opra, parse_recommended, server, AutoEqRow, Lists,
-    OpraRow,
+    is_below_results, parse_index, parse_opra, parse_recommended, server, AutoEqRow, Lists, OpraRow,
 };
 use super::parse::parse_preset;
 use super::EqError;
@@ -39,6 +40,8 @@ const SILENCE: Duration = Duration::from_secs(10);
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// No file takes this long to write.
+const LEFTOVER_AGE: Duration = Duration::from_secs(60 * 60);
 /// Between two attempts to get a list while there is something to search.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
 
@@ -226,6 +229,8 @@ type Answer = Result<Arc<Lists>, EqError>;
 #[derive(Default)]
 struct State {
     lists: Arc<Lists>,
+    /// What a refresh took out of the index. Someone may still be looking at the old one.
+    former: Vec<AutoEqRow>,
     copies: [Held; 3],
     cache_read: bool,
     /// There is something to search, and the first download isn't still adding to it.
@@ -248,7 +253,12 @@ impl State {
         self.copies[kind as usize].from = Some(from);
         let lists = Arc::make_mut(&mut self.lists);
         match rows {
-            Rows::Index(rows) => lists.index = rows,
+            Rows::Index(rows) => {
+                let old = std::mem::replace(&mut lists.index, rows);
+                let paths: HashSet<_> = lists.index.iter().map(|r| &r.path).collect();
+                let gone = old.into_iter().filter(|r| !paths.contains(&r.path));
+                self.former.extend(gone);
+            }
             Rows::Recommended(rows) => lists.recommended = rows,
             Rows::Opra(rows) => lists.opra = rows,
         }
@@ -280,6 +290,12 @@ impl State {
 fn is_old(from: SystemTime) -> bool {
     // The clock may have been wrong, so a time far in the future counts too.
     from.elapsed().unwrap_or_else(|e| e.duration()) > MAX_AGE
+}
+
+/// By its age: in a sandbox the number in the name says nothing about other processes.
+fn is_abandoned(file: &fs::DirEntry) -> bool {
+    let changed = file.metadata().and_then(|about| about.modified());
+    changed.is_ok_and(|at| at.elapsed().unwrap_or_else(|e| e.duration()) > LEFTOVER_AGE)
 }
 
 struct Inner {
@@ -401,6 +417,7 @@ impl Inner {
         let path = self.dir.join(self.config.lists[kind as usize].file);
         let saved = fs::create_dir_all(&self.dir)
             .map_err(Into::into)
+            .inspect(|()| self.remove_leftovers())
             .and_then(|()| write_atomic(&path, text.as_bytes()))
             .and_then(|()| {
                 let file = fs::File::options().write(true).open(&path)?;
@@ -409,6 +426,32 @@ impl Inner {
         if let Err(e) = saved {
             log::warn!("[eq] couldn't keep a copy of a preset list: {e}");
         }
+    }
+
+    /// Files that `write_atomic` had begun when SONE or the computer crashed.
+    fn remove_leftovers(&self) {
+        let Ok(files) = fs::read_dir(&self.dir) else {
+            return;
+        };
+        for file in files.flatten() {
+            let is_file = file.file_type().is_ok_and(|kind| kind.is_file());
+            if is_file && self.is_leftover_name(&file.file_name()) && is_abandoned(&file) {
+                if let Err(e) = fs::remove_file(file.path()) {
+                    log::warn!("[eq] couldn't remove an unfinished preset list: {e}");
+                }
+            }
+        }
+    }
+
+    fn is_leftover_name(&self, name: &OsStr) -> bool {
+        let Some((list, process)) = name.to_str().and_then(|n| n.split_once(".tmp-")) else {
+            return false;
+        };
+        // One with our own number may be in use right now. If not, it is written over.
+        self.config.lists.iter().any(|l| l.file == list)
+            && process
+                .parse()
+                .is_ok_and(|n: u32| n.to_string() == process && n != std::process::id())
     }
 
     async fn download(
@@ -524,7 +567,8 @@ impl Inner {
             if !state.ready {
                 return None;
             }
-            state.lists.index.iter().find(|r| r.path == path)?.clone()
+            let mut known = state.lists.index.iter().chain(state.former.iter().rev());
+            known.find(|r| r.path == path)?.clone()
         };
         // On its own, so that it goes on if the caller leaves.
         let inner = self.clone();
@@ -627,12 +671,12 @@ impl Sources {
 
 #[cfg(test)]
 mod tests {
-    use super::super::lists::fixtures::*;
+    use super::super::lists::{decode, fixtures::*};
     use super::*;
     use crate::proxy::{HostCaps, ProxyPlan};
     use flate2::{write::GzEncoder, Compression};
     use proptest::prelude::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::Semaphore;
 
@@ -901,7 +945,20 @@ mod tests {
             assert_eq!((list.min_rows, list.max_bytes), (rows, bytes * MB));
             assert_eq!(list.timeout.as_secs(), seconds);
         }
-        assert_eq!(index.backup, "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/7ae0f56d53074872b028649617a22bbb4232feb7/results/INDEX.md");
+        let pinned = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/7ae0f56d53074872b028649617a22bbb4232feb7/results/";
+        for (list, backup, is_older) in [
+            (index, format!("{pinned}INDEX.md"), true),
+            (recommended, format!("{pinned}README.md"), true),
+            (
+                opra,
+                "https://raw.githubusercontent.com/opra-project/OPRA/main/dist/database_v1.jsonl"
+                    .into(),
+                false,
+            ),
+        ] {
+            assert_eq!((&list.backup, list.backup_is_older), (&backup, is_older));
+        }
+        assert_eq!(config.pinned_presets, pinned);
         assert_eq!(
             address(&config.presets, "a b/c/D (2)").unwrap(),
             "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/a%20b/c/D%20%282%29/D%20%282%29%20ParametricEQ.txt"
@@ -1344,6 +1401,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn leftovers_of_a_crash_are_removed() {
+        let (site, cache) = (Site::working().await, cache());
+        let folder = cache.path().join("equalizer");
+        fs::create_dir_all(folder.join("opra.jsonl.tmp-7")).unwrap();
+        let own = format!("opra.jsonl.tmp-{}", std::process::id());
+        let old = 2 * LEFTOVER_AGE;
+        let leftovers = [
+            "autoeq_index.md.tmp-5000001",
+            "autoeq_recommended.md.tmp-5000002",
+            "opra.jsonl.tmp-5000003",
+        ];
+        let others = [
+            &*own,
+            "opra.jsonl.tmp-",
+            "opra.jsonl.tmp-+5",
+            "opra.jsonl.tmp-5x",
+            "opra.jsonl.tmp-5.bak",
+            "opra.jsonl.bak",
+            "xopra.jsonl.tmp-5",
+            "notes.md.tmp-5",
+            "settings.json.tmp-5",
+        ];
+        for file in leftovers.iter().chain(&others) {
+            fs::write(cached(&cache, file), "half").unwrap();
+            set_age(&cache, file, old);
+        }
+        // Another SONE may be writing this one.
+        fs::write(cached(&cache, "opra.jsonl.tmp-5000004"), "half").unwrap();
+        fs::write(cache.path().join("opra.jsonl.tmp-5"), "x").unwrap();
+        fs::write(folder.join("opra.jsonl.tmp-7/opra.jsonl.tmp-5"), "x").unwrap();
+        fs::write(cached(&cache, "target"), "x").unwrap();
+        set_age(&cache, "target", old);
+        std::os::unix::fs::symlink(folder.join("target"), folder.join("opra.jsonl.tmp-8")).unwrap();
+
+        let sources = site.sources(&cache);
+        let save = |kind| sources.0.save(kind, "text", SystemTime::now());
+        save(Kind::Index);
+        for file in leftovers {
+            assert!(!cached(&cache, file).exists(), "{file}");
+        }
+        for file in others {
+            assert!(cached(&cache, file).exists(), "{file}");
+        }
+        for file in [
+            "equalizer/opra.jsonl.tmp-5000004",
+            "opra.jsonl.tmp-5",
+            "equalizer/opra.jsonl.tmp-7/opra.jsonl.tmp-5",
+            "equalizer/opra.jsonl.tmp-8",
+            "equalizer/target",
+        ] {
+            assert!(cache.path().join(file).exists(), "{file}");
+        }
+        // Its own is written over.
+        save(Kind::Opra);
+        assert!(!cached(&cache, &own).exists());
+        assert_eq!(fs::read(cached(&cache, "opra.jsonl")).unwrap(), b"text");
+    }
+
+    #[tokio::test]
     async fn callers_share_one_download() {
         let (site, cache) = (Site::working().await, cache());
         let gate = Arc::new(Semaphore::new(0));
@@ -1436,7 +1552,7 @@ mod tests {
 
         // Once: the list has just been refreshed.
         assert!(sources.autoeq_preset(HD_650).await.is_ok());
-        assert_eq!(site.asked(), sorted([&normal, &pinned]));
+        assert_eq!(site.asked(), sorted([&normal, moved_to, &pinned]));
 
         // Found through the new list.
         let (site, dir) = (Site::working().await, cache());
@@ -1447,6 +1563,45 @@ mod tests {
         sources.lists().await.unwrap();
         assert_eq!(sources.autoeq_preset(HD_650).await.unwrap().len(), 2);
         assert_eq!(site.asked(), sorted([INDEX, &normal, moved_to]));
+
+        // Picked from the list before a refresh, or before two of them.
+        for refreshes in [1, 2] {
+            let (site, dir) = (Site::working().await, cache());
+            fill(&dir, 8 * DAY);
+            let sources = site.sources(&dir);
+            site.set(INDEX, gzipped(&moved));
+            let picked_from = sources.lists().await.unwrap();
+            assert!(picked_from.index.iter().any(|r| r.path == HD_650));
+            settled(&sources).await;
+            if refreshes == 2 {
+                let newer = format!("{moved}\n- [New](./a/in-ear/New) by X");
+                site.set(INDEX, gzipped(newer));
+                sources.0.refresh(Kind::Index, Duration::ZERO).await;
+            }
+            let index = &sources.lists().await.unwrap().index;
+            assert!(index.iter().all(|r| r.path != HD_650));
+            site.set(moved_to, gzipped(PRESET));
+            site.asked();
+            assert_eq!(sources.autoeq_preset(HD_650).await.unwrap().len(), 2);
+            assert_eq!(site.asked(), sorted([&normal, moved_to]));
+        }
+
+        // The same headphones measured with something else are not the same preset.
+        let (site, dir) = (Site::working().await, cache());
+        fill(&dir, 8 * DAY);
+        let other = moved.replace(
+            "(2020)) by crinacle on GRAS 43AG-7",
+            "(2020)) by crinacle on 711",
+        );
+        assert_ne!(other, moved);
+        site.set(INDEX, gzipped(other));
+        site.set(moved_to, gzipped(PRESET));
+        let sources = site.sources(&dir);
+        sources.lists().await.unwrap();
+        settled(&sources).await;
+        site.asked();
+        assert!(sources.autoeq_preset(HD_650).await.is_err());
+        assert_eq!(site.asked(), sorted([&normal, &pinned]));
 
         // Nowhere at all.
         let (site, dir) = (Site::working().await, cache());
