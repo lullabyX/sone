@@ -1,8 +1,10 @@
 //! Reads the lists of headphone presets from AutoEq and OPRA.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 
-use serde::Deserialize;
+use serde::de::{Error, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 use super::filter::{Band, Shape};
 use super::parse::MAX_BANDS;
@@ -32,7 +34,8 @@ pub struct OpraRow {
     pub bands: Vec<Band>,
 }
 
-/// `recommended` holds paths of `index`. `incomplete` means that one of the lists is missing.
+/// `recommended` holds paths as in `index`, but the two can come from different days, so some
+/// may be missing there. `incomplete` means that one of the lists is missing.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Lists {
     pub index: Vec<AutoEqRow>,
@@ -157,7 +160,34 @@ struct OpraData {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct OpraParameters {
+    #[serde(deserialize_with = "few_bands")]
     bands: Vec<OpraBand>,
+}
+
+/// Stops at the first band that is too many.
+fn few_bands<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<OpraBand>, D::Error> {
+    struct Bands;
+
+    impl<'de> Visitor<'de> for Bands {
+        type Value = Vec<OpraBand>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            write!(f, "at most {MAX_BANDS} bands")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut bands = Vec::new();
+            while let Some(band) = seq.next_element()? {
+                if bands.len() == MAX_BANDS {
+                    return Err(A::Error::custom("too many bands"));
+                }
+                bands.push(band);
+            }
+            Ok(bands)
+        }
+    }
+
+    d.deserialize_seq(Bands)
 }
 
 #[derive(Deserialize)]
@@ -225,7 +255,6 @@ fn read_opra_preset(id: String, data: OpraData, vendor: &str, model: &str) -> Op
         || is_unknown && is_test_entry(&model)
         || data.kind != "parametric_eq"
         || bands.is_empty()
-        || bands.len() > MAX_BANDS
     {
         return None;
     }
@@ -488,6 +517,12 @@ mod tests {
         assert_eq!(opra(&[eq("a", "", "")]), []);
         let many = |n| opra(&[eq("a", "", &vec![GOOD_BAND; n].join(","))]).len();
         assert_eq!((many(32), many(33)), (1, 0));
+        // Refused while reading, so a long list is never held.
+        let entry = |n| {
+            let bands = vec![GOOD_BAND; n].join(",");
+            serde_json::from_str::<OpraEntry>(&eq("a", "", &bands)).is_ok()
+        };
+        assert_eq!((entry(32), entry(33)), (true, false));
     }
 
     #[test]
