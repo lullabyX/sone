@@ -62,6 +62,17 @@ function userErrorMessage(err: unknown, fallback: string): string | null {
   });
 }
 
+/** The text for a SoneError::Network: its technical detail in English after
+ *  words of our own, `fallback` without a detail, or null for any other error. */
+function networkErrorMessage(err: unknown, fallback: string): string | null {
+  const parsed = parseIfJson(err);
+  if (!isSoneError(parsed) || parsed.kind !== "Network") return null;
+  const detail = parsed.message;
+  return typeof detail === "string" && detail
+    ? i18n.t("errors:backend.proxy.testFailed", { detail })
+    : fallback;
+}
+
 /**
  * The reason a request was refused before it left the process, or null.
  *
@@ -146,8 +157,9 @@ function apiBodyDetail(status: unknown, body: string): string {
 export function safeErrorMessage(err: unknown, fallback: string): string {
   const blocked = getProxyBlockedReason(err);
   if (blocked) return blocked;
-  const userText = userErrorMessage(err, fallback);
-  if (userText !== null) return userText;
+  const ownText =
+    userErrorMessage(err, fallback) ?? networkErrorMessage(err, fallback);
+  if (ownText !== null) return ownText;
   if (typeof err === "string") return err;
   if (isSoneError(err)) {
     const msg = err.message as { status?: unknown; body?: unknown };
@@ -172,8 +184,10 @@ export function formatSoneError(err: unknown): string {
 
   const blocked = getProxyBlockedReason(parsed);
   if (blocked) return blocked;
-  const userText = userErrorMessage(parsed, unexpected);
-  if (userText !== null) return userText;
+  const ownText =
+    userErrorMessage(parsed, unexpected) ??
+    networkErrorMessage(parsed, unexpected);
+  if (ownText !== null) return ownText;
 
   const msg = (parsed as { message?: unknown })?.message;
 

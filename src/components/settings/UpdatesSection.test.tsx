@@ -157,7 +157,7 @@ describe("UpdatesSection", () => {
     };
     renderSection();
     fireEvent.click(await screen.findByText("Check now"));
-    await screen.findByText("offline");
+    await screen.findByText("Connection failed: offline");
     expect(screen.queryByText(/Last checked/)).toBeNull();
     check = async () => ({
       available: false,

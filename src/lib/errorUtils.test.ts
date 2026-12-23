@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import i18n from "../i18n";
+import i18n, { loadLanguage } from "../i18n";
 import {
   formatSoneError,
   getProxyBlockedReason,
@@ -92,6 +92,31 @@ describe("coded backend errors", () => {
   });
 });
 
+describe("network errors", () => {
+  const offline = { kind: "Network", message: "error sending request" };
+
+  it.each([
+    ["en", "Connection failed: error sending request"],
+    ["de", "Verbindung fehlgeschlagen: error sending request"],
+  ] as const)(
+    "say what the technical detail is about (%s)",
+    async (code, text) => {
+      await loadLanguage(code);
+      for (const err of [offline, JSON.stringify(offline)]) {
+        expect(safeErrorMessage(err, "x")).toBe(text);
+        expect(formatSoneError(err)).toBe(text);
+      }
+    },
+  );
+
+  it("fall back without a detail", () => {
+    for (const message of ["", null, { a: 1 }]) {
+      expect(safeErrorMessage({ kind: "Network", message }, "x")).toBe("x");
+      expect(formatSoneError({ kind: "Network", message })).toBe(UNEXPECTED);
+    }
+  });
+});
+
 describe("rate limiting", () => {
   it("keeps the backend's English wording", () => {
     const err = rateLimited({
@@ -131,7 +156,7 @@ it("never returns an object", () => {
     { code: "overlay.hostInvalid", detail: { a: 1 } },
     { code: { a: 1 }, detail: [] },
   ];
-  const kinds = ["Api", "User", "ProxyBlocked", "Io", "New"];
+  const kinds = ["Api", "Network", "User", "ProxyBlocked", "Io", "New"];
   const errs: unknown[] = [undefined, null, "", "text", 7, {}, new Error("e")];
   for (const kind of kinds) {
     errs.push({ kind });

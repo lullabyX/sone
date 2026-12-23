@@ -14,7 +14,10 @@ vi.mock("../hooks/useFavorites", () => ({ useFavorites: () => ({}) }));
 afterEach(cleanup);
 
 it.each([
-  [{ kind: "Network", message: "connection refused" }, "connection refused"],
+  [
+    { kind: "Network", message: "connection refused" },
+    "Connection failed: connection refused",
+  ],
   [
     { kind: "Api", message: { status: 500, body: "server down" } },
     "server down",

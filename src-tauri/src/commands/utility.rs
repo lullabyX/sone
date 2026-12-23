@@ -774,7 +774,7 @@ async fn test_proxy_connection_inner(
                 Ok(Some(status.to_string()))
             }
         }
-        Err(e) => Err(SoneError::user_with("proxy.testFailed", e)),
+        Err(e) => Err(SoneError::user_with("proxy.testFailed", e.without_url())),
     }
 }
 
@@ -1114,6 +1114,23 @@ mod tests {
                 "unplannable settings {bad:?} must yield no client"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_proxy_is_reported_without_the_probe_url() {
+        let port = {
+            let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            unused.local_addr().unwrap().port()
+        };
+        let err = test_proxy_connection_inner(
+            enabled(ProxyType::Http, "127.0.0.1", port),
+            crate::proxy::HostCaps::assume_all_present(),
+        )
+        .await
+        .expect_err("nothing listens there")
+        .to_string();
+        assert!(err.starts_with("Connection failed: error sending request"), "{err}");
+        assert!(!err.contains("http"), "{err}");
     }
 
     #[tokio::test]
