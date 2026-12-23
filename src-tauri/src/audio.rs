@@ -3610,6 +3610,9 @@ impl AudioPlayer {
                                     &paused,
                                     WRITER_SHUTDOWN_TIMEOUT,
                                 ));
+                                // The old writer's last report must not count for this track.
+                                track_generation += 1;
+                                writer_gen.store(track_generation, Ordering::Release);
                                 // The sound server can't take a DAC an old writer still holds.
                                 reap_lingering_writers(&mut lingering_writers, WRITER_REAP_TIMEOUT);
                                 #[cfg(target_os = "linux")]
