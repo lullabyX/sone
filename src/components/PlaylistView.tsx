@@ -123,15 +123,20 @@ export default function PlaylistView({
   // A quiet reload failed: the rows on screen are out of date.
   const rowsStaleRef = useRef(false);
 
-  // Fetch playlist metadata when the navigation hint doesn't already tell us
-  // whether this is the user's own playlist (e.g. deep link, or "Playing from"
-  // which omits isUserPlaylist). Deriving ownership here — creator vs. current
-  // user, the same rule the sidebar uses — keeps the header correct on every
-  // entry path, not just the sidebar.
+  // One details request for everything the header adds. The name, picture and
+  // ownership come from it only when the navigation hint doesn't say whether
+  // this is the user's own playlist (e.g. deep link, or "Playing from" which
+  // omits isUserPlaylist). Deriving ownership here — creator vs. current user,
+  // the same rule the sidebar uses — keeps the header correct on every entry
+  // path, not just the sidebar.
   useEffect(() => {
-    if (playlistInfo?.isUserPlaylist !== undefined) return;
+    let cancelled = false;
     getPlaylistDetails(playlistId)
       .then((p) => {
+        if (cancelled) return;
+        if (typeof p.duration === "number") setMetaDuration(p.duration);
+        if (p.accessType) setResolvedAccessType(p.accessType);
+        if (playlistInfo?.isUserPlaylist !== undefined) return;
         setFetchedInfo({
           title: p.title,
           image: p.squareImage || p.image,
@@ -141,36 +146,12 @@ export default function PlaylistView({
           numberOfVideos: p.numberOfVideos,
           isUserPlaylist: userId != null ? p.creator?.id === userId : undefined,
         });
-        setResolvedAccessType(p.accessType);
-      })
-      .catch(() => {});
-  }, [playlistId, playlistInfo, userId]);
-
-  // Resolve accessType for playlists not in the root userPlaylists atom (e.g. in folders)
-  useEffect(() => {
-    if (resolvedAccessType) return;
-    if (userPlaylists.find((p) => p.uuid === playlistId)?.accessType) return;
-    getPlaylistDetails(playlistId)
-      .then((p) => {
-        if (p.accessType) setResolvedAccessType(p.accessType);
-      })
-      .catch(() => {});
-  }, [playlistId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setMetaDuration(undefined);
-    getPlaylistDetails(playlistId)
-      .then((p) => {
-        if (!cancelled && typeof p.duration === "number") {
-          setMetaDuration(p.duration);
-        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [playlistId]);
+  }, [playlistId, playlistInfo, userId]);
 
   // fetchedInfo takes priority when set (e.g. after editing), otherwise use navigation prop
   const baseInfo = fetchedInfo
@@ -191,13 +172,19 @@ export default function PlaylistView({
   const loadMoreRef = useRef<Promise<void> | null>(null);
   const rawTracksRef = useRef<Track[]>([]);
 
+  // Suggestions show below a complete list, so they are requested then, and
+  // kept while it reloads.
+  const [wantsRecs, setWantsRecs] = useState(false);
+  if (!wantsRecs && !loading && !hasMore && allTracks.length > 0) {
+    setWantsRecs(true);
+  }
   const {
     visible: visibleRecs,
     loading: loadingRecs,
     refresh: handleRefreshRecs,
     removeLocal: removeRec,
     restore: restoreRec,
-  } = usePlaylistRecommendations(playlistId);
+  } = usePlaylistRecommendations(wantsRecs ? playlistId : "");
   const { userPlaylists, addTrackToPlaylist, updatePlaylist } = usePlaylists();
   const { showToast } = useToast();
 

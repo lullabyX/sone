@@ -1760,9 +1760,12 @@ pub async fn get_playlist_recommendations(
     offset: u32,
     limit: u32,
 ) -> Result<PaginatedTracks, SoneError> {
-    let mut client = state.tidal_client.lock().await;
-    client
-        .get_playlist_recommendations(&playlist_id, offset, limit)
+    state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            let id = playlist_id.clone();
+            async move { c.get_playlist_recommendations(&id, offset, limit).await }.boxed()
+        })
         .await
 }
 
