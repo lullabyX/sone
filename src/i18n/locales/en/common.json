@@ -125,5 +125,11 @@
     "bitPerfect": "Bit-perfect",
     "bitPerfectOn": "Bit-perfect on — takes effect next track",
     "bitPerfectOff": "Bit-perfect off — takes effect next track"
+  },
+  "radio": {
+    "trackRadio": "Track Radio",
+    "trackTitle": "{{track}} Radio",
+    "artistTitle": "{{artist}} Radio",
+    "basedOn": "Based on {{artist}}"
   }
 }

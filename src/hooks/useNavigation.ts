@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { currentViewAtom } from "../atoms/navigation";
 import { drawerOpenAtom, maximizedPlayerAtom } from "../atoms/ui";
 import { pushView } from "../lib/scrollMemory";
-import type { AppView, ProfilePlaylist } from "../types";
+import type { AppView, ProfilePlaylist, RadioOf } from "../types";
 
 export function useNavigation() {
   const setCurrentView = useSetAtom(currentViewAtom);
@@ -93,6 +93,7 @@ export function useNavigation() {
         image?: string;
         subtitle?: string;
         mixType?: string;
+        radioOf?: RadioOf;
         artistId?: number;
         artistName?: string;
         artistPicture?: string;
