@@ -1971,8 +1971,9 @@ fn spawn_alsa_writer(
                                     current_fmt = negotiated;
                                 }
                                 Err(e) => {
+                                    let e = worker_error(e);
                                     log::error!("[alsa-writer] reopen failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), true);
+                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
@@ -2018,8 +2019,9 @@ fn spawn_alsa_writer(
                                     current_fmt = negotiated;
                                 }
                                 Err(e) => {
+                                    let e = worker_error(e);
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), true);
+                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return;
                                 }
                             }
@@ -2117,8 +2119,9 @@ fn spawn_alsa_writer(
                                                 current_fmt = negotiated;
                                             }
                                             Err(e) => {
+                                                let e = worker_error(e);
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), false);
+                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -2181,8 +2184,9 @@ fn spawn_alsa_writer(
                                                 current_fmt = negotiated;
                                             }
                                             Err(e) => {
+                                                let e = worker_error(e);
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": worker_error(e) }), false);
+                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -2286,13 +2290,14 @@ fn requeue_track(
     let app_handle = app_handle.clone();
     std::thread::spawn(move || {
         if let Ok(Err(e)) = rebuilt_rx.recv() {
+            let e = worker_error(e);
             log::warn!("{context}: {e}");
             app_handle
                 .emit(
                     "audio-error",
                     serde_json::json!({
                         "kind": "playback_error",
-                        "message": worker_error(e),
+                        "message": e,
                         "position": position_secs,
                     }),
                 )
