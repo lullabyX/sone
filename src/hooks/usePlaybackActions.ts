@@ -242,6 +242,10 @@ async function invokePlayWithRetry(
   // Paused handoff (receiver only): start the cast and pause it once the
   // receiver confirms play. The renderer flips the play state itself.
   startPaused?: boolean,
+  // Cloud-queue cast (receiver only): repeat/shuffle the receiver applies to
+  // its own queue walk (local playback never consumes these).
+  queueRepeat?: "off" | "all" | "one",
+  queueShuffled?: boolean,
 ): Promise<StreamInfo> {
   for (let attempt = 0; attempt <= DEVICE_MAX_RETRIES; attempt++) {
     try {
@@ -251,11 +255,17 @@ async function invokePlayWithRetry(
           ? { startPositionSecs }
           : {};
       const pausedArg = startPaused ? { startPaused: true } : {};
+      const repeatArg =
+        queueRepeat && queueRepeat !== "off"
+          ? { queueRepeat }
+          : {};
+      const shuffleArg = queueShuffled ? { queueShuffled: true } : {};
       const info = await withInvokeTimeout<StreamInfo>({
         cmd: "play_tidal_track",
         // `queueTrackIds`/`queueTrackTitles` ride only a cast push: the backend
         // turns the list into ONE native `.m3u8` playlist on the receiver, which
         // then plays track to track with no push (and no ~10 s gap) between them.
+        // The cloud-queue transport additionally carries queueRepeat/queueShuffled.
         payload: {
           ...(queueTrackIds && queueTrackIds.length > 0
             ? { queueTrackIds, queueTrackTitles }
@@ -265,6 +275,8 @@ async function invokePlayWithRetry(
           startSecs: startSecs ?? null,
           ...positionArg,
           ...pausedArg,
+          ...repeatArg,
+          ...shuffleArg,
         },
         timeoutMs: PLAY_ATTEMPT_TIMEOUT_MS,
       });
@@ -287,10 +299,14 @@ async function invokePlayWithRetry(
 /** Upcoming track ids and titles for a native cast playlist, in play order (manual queue
  *  first, then the context queue - the same order playNext drains them).
  *  Video items and filtered tracks are skipped so the receiver never receives
- *  an entry the app would refuse to play. */
+ *  an entry the app would refuse to play. Repeat/shuffle ride the cloud-queue
+ *  transport: the receiver walks the queue itself, so it needs the same
+ *  repeat/shuffle state the local player would apply. */
 function castQueueLookahead(store: ReturnType<typeof createStore>): {
   ids: number[];
   titles: string[];
+  repeat: "off" | "all" | "one";
+  shuffled: boolean;
 } {
   const prefs = readContentPrefs(store);
   const ids: number[] = [];
@@ -305,7 +321,13 @@ function castQueueLookahead(store: ReturnType<typeof createStore>): {
     titles.push(title);
     if (ids.length >= CAST_QUEUE_LOOKAHEAD) break;
   }
-  return { ids, titles };
+  const repeatValue = store.get(repeatAtom);
+  return {
+    ids,
+    titles,
+    repeat: repeatValue === 2 ? "one" : repeatValue === 1 ? "all" : "off",
+    shuffled: store.get(shuffleAtom),
+  };
 }
 
 export function usePlaybackActions() {
@@ -518,6 +540,8 @@ export function usePlaybackActions() {
           lookahead?.titles,
           opts?.startPositionSecs,
           opts?.startPaused,
+          lookahead?.repeat,
+          lookahead?.shuffled,
         );
 
         if (generation !== playGenerationRef.current) {

@@ -189,11 +189,12 @@ export const TidalConnectModal = memo(function TidalConnectModal() {
           })}
         </div>
 
-        {/* Receiver-state adoption probe: the selected receiver was already
-            playing its own content when selected. Sone cannot adopt the
-            receiver's own queue on the LinkPlay path; start playback from
-            Sone to take over. Hidden once a Sone track is loaded because
-            playback then routes through the normal cast path. */}
+        {/* Receiver-state adoption: the selected receiver was already playing
+            its own content when selected. Sone surfaces it from the session's
+            WS notifications (any TIDAL Connect receiver), but its own queue
+            is the receiver's - start playback from Sone to take over. Hidden
+            once a Sone track is loaded because playback then routes through
+            the normal cast path. */}
         {receiverNowPlaying && !currentTrack && !activeDevice.isLocal && (
           <div className="mt-3 px-3 py-2 rounded-lg bg-th-surface border border-th-border-subtle text-[11px] text-th-text-faint leading-relaxed">
             <span className="text-th-text-primary font-medium">

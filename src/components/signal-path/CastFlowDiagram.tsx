@@ -1,9 +1,10 @@
 /**
  * CastFlowDiagram — the expanded signal-path view while playback is routed
- * to a TIDAL Connect receiver (LinkPlay push-URL cast). Sone's LOCAL pipeline
- * is idle in this mode: the receiver pulls the stream from TIDAL's CDN with
- * Sone-supplied tokens and plays it on its own hardware DAC, so the visual
- * language mirrors FlowDiagramBody but with cast-appropriate stages.
+ * to a TIDAL Connect receiver (cloud-queue cast). Sone's LOCAL pipeline is
+ * idle in this mode: the receiver pulls the stream from TIDAL's CDN with
+ * tokens Sone hands it via the `loadCloudQueue` control session, advances
+ * its own cloud queue, and plays on its own hardware DAC. No local manifest
+ * server, no LinkPlay httpapi.
  */
 
 import { useMemo } from "react";
@@ -72,9 +73,9 @@ export default function CastFlowDiagram({
       },
       {
         title: "CAST",
-        primary: "LinkPlay push",
+        primary: "cloud queue",
         secondary: activeDevice.host,
-        tertiary: "manifest + tokens",
+        tertiary: "loadCloudQueue + tokens",
       },
       {
         title: "RECEIVER",
@@ -92,7 +93,7 @@ export default function CastFlowDiagram({
     [activeDevice, srcLine, quality, volumePercent],
   );
 
-  const cableCaptions = ["DASH manifest", "push-URL cast", "hardware volume"];
+  const cableCaptions = ["cloud queue", "receiver ↔ TIDAL CDN", "hardware volume"];
 
   return (
     <>
@@ -210,9 +211,9 @@ export default function CastFlowDiagram({
             stream not routed locally
           </div>
           <div className="text-th-text-muted flex-1">
-            Sone ships the manifest URL and OAuth tokens; the receiver fetches
-            the audio straight from TIDAL's CDN. No sample ever runs through
-            this machine's DAC.
+            Sone creates the cloud queue and hands it over with loadCloudQueue;
+            the receiver fetches the audio straight from TIDAL's CDN and walks
+            its own queue. No sample ever runs through this machine's DAC.
           </div>
         </div>
         <div className="flex items-start gap-3 text-[11px]">

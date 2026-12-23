@@ -313,6 +313,19 @@ In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfe
 
 The signal path panel shows what is in effect for the playing track. More in the [FAQ](#faq).
 
+### TIDAL Connect casting
+
+SONE can cast to any receiver that announces `_tidalconnect._tcp` on your network (WiiM, and other TIDAL Connect hardware). Pick it in the cast menu; the receiver then fetches the audio straight from TIDAL's CDN and walks its own queue — nothing is streamed from your PC, and local playback (including exclusive/bit-perfect output) is untouched when no receiver is selected.
+
+The transport is the standard TIDAL Connect cloud queue: SONE creates a queue on TIDAL's `connectqueue.tidal.com` service and hands it to the receiver with the desktop client's `loadCloudQueue` control command (the same protocol the official desktop app uses, as decoded by [Tideway](https://github.com/J-M-PUNK/tideway)). That makes the receiver, not SONE, own gapless advancement, native seeking, and repeat/shuffle of the cast queue — and it works in principle on every TIDAL Connect receiver, not only one hardware family.
+
+- **Repeat** maps SONE's repeat mode onto the receiver's queue (`OFF`/`ALL`/`ONE`); **shuffle** is applied through the receiver's `setShuffle` command.
+- **Mid-song handoff** transfers the wall position to the receiver natively (milliseconds), and a paused handoff pauses right after the receiver confirms play.
+- Selecting a receiver that is already playing its own content surfaces that state in the cast menu instead of pretending the receiver is idle.
+- Receiver volume is hardware volume; the test-environment `SONE_MAX_VOLUME` cap clamps it on every transport.
+
+**Verified hardware:** WiiM Amp (A98) — cold start, mid-track and paused handoff, native seek, album-length queue advancement, repeat (including `ONE`), shuffle, and paused queue behavior were all exercised against the real device. **Caveats:** the cloud-queue endpoint and `loadCloudQueue` command are an observed protocol, not a published SDK contract — TIDAL could change them. Non-LinkPlay receivers (e.g. the Samsung HW-Q990H soundbar) have not been physically verified by us; community testing and reports are welcome, and receivers that reject the cloud queue fail with a clear message instead of a raw connection error.
+
 ### Private session
 
 **Settings → Scrobbling → Private session** sends no scrobbles (Last.fm, ListenBrainz, Libre.fm) and reports no plays to TIDAL. It lasts until SONE closes; the next launch starts with it off.
