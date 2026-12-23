@@ -34,10 +34,10 @@ import MenuPortal from "./MenuPortal";
 
 export type PillMode = "full" | "icons" | "compact";
 
-export function pillMode(width: number): PillMode {
-  if (width >= 820) return "full";
-  if (width >= 480) return "icons";
-  return "compact";
+/** `withLabels` is the width the bar needs to show every label. */
+export function pillMode(available: number, withLabels: number): PillMode {
+  if (available < 480) return "compact";
+  return Math.ceil(withLabels) <= available ? "full" : "icons";
 }
 
 /** The scope's floating action bar, in the page's overlay slot (a sticky
@@ -51,10 +51,12 @@ export default function SelectionPill() {
   return createPortal(<Pill />, slot);
 }
 
+const bar = "flex items-center gap-0.5 h-11 pl-4 pr-1.5 rounded-full border";
 const btn =
   "flex items-center justify-center gap-2 h-8 rounded-full shrink-0 text-[13px] font-medium transition-colors hover:bg-th-hl-faint";
 const plain = "text-th-text-secondary hover:text-th-text-primary";
 const danger = "text-th-error";
+const summary = "mr-2 text-[13px] font-semibold whitespace-nowrap";
 
 function Pill() {
   const { t } = useTranslation(["menus", "common"]);
@@ -75,21 +77,24 @@ function Pill() {
   const filtered = selection.isFiltered();
 
   const stripRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
+  const labelledRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<PillMode>("full");
+  const measure = useCallback(() => {
+    if (!stripRef.current || !labelledRef.current) return;
+    const zoom = parseFloat(document.documentElement.style.zoom || "1");
+    const widthOf = (el: HTMLElement) =>
+      el.getBoundingClientRect().width / zoom;
+    setMode(pillMode(widthOf(stripRef.current), widthOf(labelledRef.current)));
+  }, []);
+  // After every render, so new texts never show in a bar too narrow for them.
+  useLayoutEffect(measure);
   useLayoutEffect(() => {
-    const el = stripRef.current;
-    if (!el) return;
-    const measure = () => {
-      const zoom = parseFloat(document.documentElement.style.zoom || "1");
-      setWidth(el.getBoundingClientRect().width / zoom);
-    };
-    measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(stripRef.current!);
+    ro.observe(labelledRef.current!);
     return () => ro.disconnect();
-  }, []);
-  const mode = width === null ? "full" : pillMode(width);
+  }, [measure]);
 
   useEffect(() => {
     store.set(selectionPillsAtom, store.get(selectionPillsAtom) + 1);
@@ -117,22 +122,58 @@ function Pill() {
     />
   );
   const compact = mode === "compact";
+  const selectedText = t("selection.selected", { count: selection.count });
+  const hint =
+    hidden === 0
+      ? null
+      : filtered
+        ? t("selection.hiddenByFilter", { count: hidden })
+        : t("selection.notShown", { count: hidden });
 
   return (
     <div
       ref={stripRef}
-      className="flex justify-center px-4 pb-4 pointer-events-none"
+      className="relative flex justify-center px-4 pb-4 pointer-events-none"
     >
+      {/* Never seen: the bar with its labels, whatever mode is showing, to
+          measure whether they fit. Keep its parts as wide as the real ones. */}
+      <div aria-hidden className="absolute w-0 h-0 overflow-hidden invisible">
+        <div ref={labelledRef} className="w-max px-4">
+          <div className={bar}>
+            <span className={summary}>
+              {selectedText}
+              {hint && <span className="font-normal">{` · ${hint}`}</span>}
+            </span>
+            {[
+              t("common:playNext"),
+              t("common:addToQueue"),
+              t("common:addToPlaylist"),
+              loveLabel,
+            ].map((label) => (
+              <LabelWidth key={label} label={label} />
+            ))}
+            {canRemove && (
+              <>
+                {divider}
+                <LabelWidth label={t("common:remove")} />
+              </>
+            )}
+            {divider}
+            <span className={`${btn} w-8`} />
+          </div>
+        </div>
+      </div>
+
       <div
         data-selection-pill
         role="toolbar"
         aria-label={t("selection.label")}
-        className="pointer-events-auto flex items-center gap-0.5 h-11 pl-4 pr-1.5 max-w-full rounded-full bg-th-elevated border border-th-border-popover"
+        className={`${bar} pointer-events-auto max-w-full bg-th-elevated border-th-border-popover`}
       >
         {compact ? (
           <span
             className="flex items-center gap-1.5 mr-1 text-[13px] font-semibold text-th-text-primary tabular-nums shrink-0"
-            title={t("selection.selected", { count: selection.count })}
+            title={selectedText}
           >
             <span className="flex items-center justify-center w-4 h-4 rounded-[4px] bg-th-accent text-black">
               <Check size={11} strokeWidth={3} />
@@ -140,14 +181,11 @@ function Pill() {
             {selection.count}
           </span>
         ) : (
-          <span className="mr-2 text-[13px] font-semibold text-th-text-primary whitespace-nowrap truncate min-w-0">
-            {t("selection.selected", { count: selection.count })}
-            {hidden > 0 && (
+          <span className={`${summary} text-th-text-primary truncate min-w-0`}>
+            {selectedText}
+            {hint && (
               <span className="font-normal text-th-text-muted">
-                {" · "}
-                {filtered
-                  ? t("selection.hiddenByFilter", { count: hidden })
-                  : t("selection.notShown", { count: hidden })}
+                {` · ${hint}`}
               </span>
             )}
           </span>
@@ -247,6 +285,16 @@ function Pill() {
   );
 }
 
+/** As wide as a PillButton with its label. */
+function LabelWidth({ label }: { label: string }) {
+  return (
+    <span className={`${btn} px-3`}>
+      <span className="w-4 shrink-0" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
 function PillButton({
   label,
   icon,
@@ -297,7 +345,7 @@ function MoreMenu({
       <div
         ref={menuRef}
         role="menu"
-        className="z-[9999] w-[200px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
+        className="z-[9999] w-max min-w-[200px] bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 overflow-hidden flex flex-col py-1"
         style={style}
       >
         {items.map((item) => (

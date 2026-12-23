@@ -19,6 +19,7 @@ import {
 import { manualQueueAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
+import { loadLanguage } from "../i18n";
 import type { Track } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
@@ -45,16 +46,35 @@ import TrackList from "./TrackList";
 import { pillMode } from "./SelectionPill";
 
 let pillWidth = 1000;
+let zoom = 1;
+const observers = new Set<StubResizeObserver>();
 class StubResizeObserver {
-  constructor(private cb: (entries: unknown[], obs: unknown) => void) {}
+  constructor(private cb: (entries: unknown[], obs: unknown) => void) {
+    observers.add(this);
+  }
   observe(el: HTMLElement) {
+    // The hidden copy with every label: 4 px a letter plus 300 px around them.
+    const width = () =>
+      el.closest("[aria-hidden]")
+        ? 300 + 4 * el.textContent!.length
+        : pillWidth;
     el.getBoundingClientRect = () =>
-      ({ top: 0, left: 0, width: pillWidth, height: 0 }) as DOMRect;
+      ({ top: 0, left: 0, width: width() * zoom, height: 0 }) as DOMRect;
+    this.notify();
+  }
+  notify() {
     this.cb([], this);
   }
-  disconnect() {}
+  disconnect() {
+    observers.delete(this);
+  }
   unobserve() {}
 }
+const resizeTo = (width: number) =>
+  act(() => {
+    pillWidth = width;
+    observers.forEach((o) => o.notify());
+  });
 
 let slot: HTMLElement;
 let scroller: HTMLElement;
@@ -108,6 +128,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   addMenu.trackIds = null;
   pillWidth = 1000;
+  zoom = 1;
   __resetPlaylistEditsForTests();
   scroller = document.createElement("div");
   slot = document.createElement("div");
@@ -115,20 +136,123 @@ beforeEach(() => {
   document.body.appendChild(scroller);
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   scroller.remove();
+  observers.clear();
+  document.documentElement.style.zoom = "";
   vi.unstubAllGlobals();
+  await loadLanguage("en");
 });
 
 describe("pillMode", () => {
-  it("pillMode thresholds", () => {
-    expect(pillMode(1200)).toBe("full");
-    expect(pillMode(820)).toBe("full");
-    expect(pillMode(819)).toBe("icons");
-    expect(pillMode(480)).toBe("icons");
-    expect(pillMode(479)).toBe("compact");
-    expect(pillMode(0)).toBe("compact");
+  it("shows labels only while the bar with all of them fits", () => {
+    expect(pillMode(1200, 640)).toBe("full");
+    expect(pillMode(640, 640)).toBe("full");
+    expect(pillMode(639, 640)).toBe("icons");
+    expect(pillMode(1200, 1201)).toBe("icons");
+  });
+
+  it("doesn't squeeze the labels by part of a pixel", () => {
+    expect(pillMode(640.2, 640.4)).toBe("icons");
+    expect(pillMode(641, 640.4)).toBe("full");
+  });
+
+  it("is compact below 480 px, whatever the labels need", () => {
+    expect(pillMode(480, 640)).toBe("icons");
+    expect(pillMode(479, 640)).toBe("compact");
+    expect(pillMode(479, 300)).toBe("compact");
+    expect(pillMode(0, 0)).toBe("compact");
+  });
+});
+
+describe("SelectionPill labels", () => {
+  const ownPlaylist = { playlistId: "p", isUserPlaylist: true };
+  const labelled = () => pill()!.textContent!.includes("Add to playlist");
+  /** The width at which the labels just fit, found by resizing. */
+  const labelsNeed = () => {
+    let width = 480;
+    for (resizeTo(width); !pill()!.querySelector("button span"); )
+      resizeTo(++width);
+    return width;
+  };
+
+  it("follow the window's width in both directions", () => {
+    const { pick } = setup([mkTrack(1)]);
+    pick("entry-1");
+    const fits = labelsNeed();
+    for (const [width, shown] of [
+      [fits, true],
+      [fits - 1, false],
+      [fits, true],
+      [fits + 1, true],
+      [fits - 1, false],
+    ] as const) {
+      resizeTo(width);
+      expect(labelled()).toBe(shown);
+    }
+  });
+
+  it("make room for the remove button, the count and the hint", () => {
+    const tracks = Array.from({ length: 11 }, (_, i) => mkTrack(i + 1));
+    const other = setup(tracks);
+    other.pick("entry-1");
+    const withoutRemove = labelsNeed();
+    cleanup();
+
+    const { pick, showList } = setup(tracks, ownPlaylist);
+    pick("entry-1");
+    const fits = labelsNeed();
+    expect(fits).toBeGreaterThan(withoutRemove);
+    pick(...tracks.slice(1, 10).map((t) => `entry-${t.id}`));
+    expect(pill()!.textContent).toContain("10 selected");
+    expect(labelled()).toBe(false);
+
+    const forTen = labelsNeed();
+    act(() => showList(tracks.slice(1), true));
+    expect(pill()!.textContent).toContain("1 hidden by filter");
+    expect(labelled()).toBe(false);
+    act(() => showList(tracks, true));
+    expect(pillWidth).toBe(forTen);
+    expect(labelled()).toBe(true);
+  });
+
+  it("are measured again when the language changes", async () => {
+    const { pick } = setup([mkTrack(1)]);
+    pick("entry-1");
+    labelsNeed();
+    await act(async () => void (await loadLanguage("fr")));
+    expect(button("Ajouter à une playlist").textContent).toBe("");
+    labelsNeed();
+    expect(button("Ajouter à une playlist").textContent).toBe(
+      "Ajouter à une playlist",
+    );
+    await act(async () => void (await loadLanguage("en")));
+    expect(labelled()).toBe(true);
+  });
+
+  it("don't depend on the page zoom by itself", () => {
+    const { pick } = setup([mkTrack(1)]);
+    pick("entry-1");
+    const fits = labelsNeed();
+    zoom = 1.5;
+    document.documentElement.style.zoom = "1.5";
+    resizeTo(fits);
+    expect(labelled()).toBe(true);
+    resizeTo(fits - 1);
+    expect(labelled()).toBe(false);
+    resizeTo(480);
+    expect(noButton("Add to queue")).toBe(false);
+    resizeTo(479);
+    expect(noButton("Add to queue")).toBe(true);
+  });
+
+  it("are read out once", () => {
+    const { pick } = setup([mkTrack(1)], ownPlaylist);
+    pick("entry-1");
+    expect(within(slot).getAllByRole("button")).toHaveLength(6);
+    const hidden = slot.querySelectorAll("[aria-hidden] button");
+    expect(hidden).toHaveLength(0);
   });
 });
 
@@ -449,7 +573,7 @@ describe("SelectionPill", () => {
   });
 
   it("icons mode keeps tooltips and compact moves queue and remove under more", () => {
-    pillWidth = 600;
+    pillWidth = 500;
     const first = setup([mkTrack(1)], {
       playlistId: "p",
       isUserPlaylist: true,
