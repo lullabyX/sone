@@ -47,6 +47,7 @@ export const TrackArtists = memo(function TrackArtists({
       {list.map((a, i) => (
         <span key={`${a.id}-${i}`}>
           <span
+            data-row-link
             className={className}
             onClick={(e) => {
               e.stopPropagation();

@@ -24,7 +24,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useAtomValue, useStore } from "jotai";
-import { selectionPillsAtom } from "../atoms/ui";
+import { rowDragActiveAtom, selectionPillsAtom } from "../atoms/ui";
 import { usePageOverlaySlot } from "../contexts/PageScrollContext";
 import {
   useSelectionScopeOptions,
@@ -51,7 +51,8 @@ export default function SelectionPill() {
   const actions = useTrackSelectionActions();
   const slot = usePageOverlaySlot();
   const count = useAtomValue(actions!.selectionAtom).order.length;
-  if (!slot || count === 0) return null;
+  const dragging = useAtomValue(rowDragActiveAtom);
+  if (!slot || count === 0 || dragging) return null;
   return createPortal(<Pill />, slot);
 }
 
@@ -186,6 +187,8 @@ function Pill() {
       : filtered
         ? t("selection.hiddenByFilter", { count: hidden })
         : t("selection.notShown", { count: hidden });
+  const canMove = !compact && !!reorder?.enabled;
+  if (moveOpen && !canMove) setMoveOpen(false);
   const moveItems: MenuEntry[] = reorder
     ? [
         {
@@ -295,7 +298,7 @@ function Pill() {
           onClose={() => setAddIds(null)}
         />
       )}
-      {moveOpen && reorder?.enabled && !compact && (
+      {moveOpen && canMove && (
         <PillMenu
           anchorRef={moveBtnRef}
           onClose={closeMove}

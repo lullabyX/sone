@@ -17,6 +17,7 @@ import {
   type SelectionScopeOptions,
 } from "../contexts/TrackSelectionContext";
 import { manualQueueAtom } from "../atoms/playback";
+import { rowDragActiveAtom } from "../atoms/ui";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
 import { loadLanguage } from "../i18n";
@@ -628,6 +629,16 @@ describe("SelectionPill", () => {
     expect(screen.queryByRole("menuitem", { name: "Remove" })).toBeNull();
   });
 
+  it("hides while rows are being dragged", () => {
+    const { pick, store } = setup([mkTrack(1), mkTrack(2)]);
+    pick("entry-2");
+    expect(pill()).not.toBeNull();
+    act(() => store.set(rowDragActiveAtom, true));
+    expect(pill()).toBeNull();
+    act(() => store.set(rowDragActiveAtom, false));
+    expect(pill()).not.toBeNull();
+  });
+
   it("icons mode keeps tooltips and compact moves queue and remove under more", () => {
     pillWidth = 500;
     const first = setup([mkTrack(1)], {
@@ -741,6 +752,18 @@ describe("SelectionPill", () => {
       expect(reorder.moveToBottom).toHaveBeenCalledWith([
         expect.objectContaining({ id: 2 }),
       ]);
+    });
+
+    it("an open move menu closes for good when the pill gets compact", () => {
+      const { pick } = setup([mkTrack(1), mkTrack(2)], own(fakeReorder()));
+      pick("entry-2");
+      fireEvent.click(button("Move"));
+      expect(screen.queryByRole("menu")).not.toBeNull();
+      resizeTo(400);
+      expect(screen.queryByRole("menu")).toBeNull();
+      resizeTo(1000);
+      expect(button("Move")).toBeTruthy();
+      expect(screen.queryByRole("menu")).toBeNull();
     });
 
     it("compact mode disables the move items outside custom order", () => {
