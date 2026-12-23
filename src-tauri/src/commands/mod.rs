@@ -1,5 +1,6 @@
 pub mod appimage_update;
 pub mod auth;
+pub mod equalizer;
 pub mod feed;
 pub mod library;
 pub mod mcp;

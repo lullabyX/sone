@@ -1,4 +1,5 @@
 use super::filter::{Band, Shape};
+use super::EqError;
 
 const MAX_BYTES: usize = 64 * 1024;
 pub(super) const MAX_BANDS: usize = 32;
@@ -16,6 +17,17 @@ pub enum ParseError {
         number: usize,
         text: String,
     },
+}
+
+impl From<ParseError> for EqError {
+    fn from(e: ParseError) -> Self {
+        match e {
+            ParseError::Empty => Self::NothingToRead,
+            ParseError::TooLong => Self::TextTooLong,
+            ParseError::TooMany => Self::TooManyBands { max: MAX_BANDS },
+            ParseError::Line { number, text } => Self::UnreadableLine { line: number, text },
+        }
+    }
 }
 
 pub fn parse_preset(text: &str) -> Result<Vec<Band>, ParseError> {

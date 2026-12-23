@@ -52,6 +52,16 @@ pub enum Status {
     AfterTrack,
 }
 
+/// What the shortcut did.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Toggled {
+    On,
+    Off,
+    /// Nothing, as there is no equalizer in this mode.
+    BitPerfect,
+}
+
 #[derive(Clone, Default, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputView {
@@ -284,6 +294,24 @@ impl Equalizer {
                 f.hold = Some(output.into());
             }
         });
+    }
+
+    /// Switches the current output on or off. `None` if it isn't known.
+    pub fn toggle(&self) -> Option<Toggled> {
+        self.change(|f| {
+            let Place {
+                status, current, ..
+            } = f.place();
+            if status == Status::BitPerfect {
+                return Some(Toggled::BitPerfect);
+            }
+            if current.key == UNKNOWN {
+                return None;
+            }
+            let on = !f.store.profile(&current.key).on;
+            f.store.set_on(&current.key, on);
+            Some(if on { Toggled::On } else { Toggled::Off })
+        })
     }
 
     /// Changes the store, then updates every audio path and the interface. `f` must not call the
@@ -1015,7 +1043,8 @@ mod tests {
         let stop = || rig.hub.set_playing(Playing::Nothing);
         let play = || rig.hub.set_playing(Playing::Normal);
         let switch = |on| rig.hub.edit(|s| s.set_on(SPEAKER, on));
-        let there_and_back: [(&dyn Fn(), &dyn Fn()); 3] = [
+        type Act<'a> = &'a dyn Fn();
+        let there_and_back: [(Act, Act); 3] = [
             (&stop, &play),
             (&|| switch(false), &|| switch(true)),
             (&|| rig.dots(SPEAKER, [0.0; 5]), &|| rig.dots(SPEAKER, X)),

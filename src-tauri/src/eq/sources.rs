@@ -670,7 +670,7 @@ impl Sources {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::lists::{decode, fixtures::*};
     use super::*;
     use crate::proxy::{HostCaps, ProxyPlan};
@@ -702,13 +702,22 @@ mod tests {
     }
 
     #[derive(Clone)]
-    struct Reply {
+    pub(crate) struct Reply {
         status: u16,
         headers: String,
         body: Vec<u8>,
         after: After,
         /// Waits for a permit before answering.
         gate: Option<Arc<Semaphore>>,
+    }
+
+    impl Reply {
+        pub(crate) fn behind(self, gate: &Arc<Semaphore>) -> Self {
+            Self {
+                gate: Some(Arc::clone(gate)),
+                ..self
+            }
+        }
     }
 
     fn reply(body: impl Into<Vec<u8>>) -> Reply {
@@ -721,7 +730,7 @@ mod tests {
         }
     }
 
-    fn gzipped(body: impl AsRef<[u8]>) -> Reply {
+    pub(crate) fn gzipped(body: impl AsRef<[u8]>) -> Reply {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(body.as_ref()).unwrap();
         Reply {
@@ -730,7 +739,7 @@ mod tests {
         }
     }
 
-    fn status(status: u16) -> Reply {
+    pub(crate) fn status(status: u16) -> Reply {
         Reply {
             status,
             ..reply("404: Not Found")
@@ -739,14 +748,14 @@ mod tests {
 
     /// Answers 404 to everything that has no reply.
     #[derive(Clone)]
-    struct Site {
+    pub(crate) struct Site {
         address: String,
         replies: Arc<Mutex<HashMap<String, Reply>>>,
         requests: Arc<Mutex<Vec<String>>>,
     }
 
     impl Site {
-        async fn new() -> Self {
+        pub(crate) async fn new() -> Self {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let site = Self {
                 address: format!("http://{}", listener.local_addr().unwrap()),
@@ -764,7 +773,7 @@ mod tests {
         }
 
         /// The normal addresses work, the backups don't.
-        async fn working() -> Self {
+        pub(crate) async fn working() -> Self {
             let site = Self::new().await;
             site.set(INDEX, gzipped(INDEX_MD));
             site.set(RECOMMENDED, gzipped(RECOMMENDED_MD));
@@ -811,12 +820,12 @@ mod tests {
             }
         }
 
-        fn set(&self, path: &str, reply: Reply) {
+        pub(crate) fn set(&self, path: &str, reply: Reply) {
             self.replies.lock().unwrap().insert(path.into(), reply);
         }
 
         /// The paths asked for since the last call, sorted.
-        fn asked(&self) -> Vec<String> {
+        pub(crate) fn asked(&self) -> Vec<String> {
             let requests = std::mem::take(&mut *self.requests.lock().unwrap());
             let mut paths: Vec<_> = requests
                 .iter()
@@ -848,8 +857,15 @@ mod tests {
             }
         }
 
-        fn sources(&self, cache: &tempfile::TempDir) -> Sources {
+        pub(crate) fn sources(&self, cache: &tempfile::TempDir) -> Sources {
             Sources::with(self.config(), direct(), cache.path().into())
+        }
+    }
+
+    impl Sources {
+        /// As when it has got too old.
+        pub(crate) async fn refresh_index(&self) {
+            self.0.refresh(Kind::Index, Duration::ZERO).await;
         }
     }
 

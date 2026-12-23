@@ -297,12 +297,29 @@ struct Step {
     outputs: Vec<(String, Profile)>,
 }
 
+/// For a preset that was picked and isn't here yet.
+#[derive(Debug)]
+pub struct Ticket {
+    output: String,
+    number: u64,
+}
+
+struct Pick {
+    number: u64,
+    /// Switched off since.
+    stays_off: bool,
+    /// The trial has ended, so this is a choice.
+    trial_ended: bool,
+}
+
 /// Every output's setting and the list of presets. Memory is the truth; the
 /// file follows shortly after.
 pub struct EqStore {
     data: Data,
     newest: Option<Step>,
     tokens: u64,
+    /// What each output waits for. Any other choice of a preset ends that.
+    picks: BTreeMap<String, Pick>,
     /// `None` when the file must be left alone.
     saver: Option<Saver>,
 }
@@ -318,6 +335,7 @@ impl EqStore {
             data,
             newest: None,
             tokens: 0,
+            picks: BTreeMap::new(),
             saver: writable.then(|| Saver::start(path, delay)),
         }
     }
@@ -373,6 +391,10 @@ impl EqStore {
         self.data.presets.clone()
     }
 
+    pub fn preset(&self, id: &str) -> Option<&Preset> {
+        self.data.preset(id)
+    }
+
     pub fn outputs_using(&self, preset: &str) -> Vec<OutputId> {
         let id = |(key, p): (&String, &Profile)| OutputId {
             key: key.clone(),
@@ -393,6 +415,9 @@ impl EqStore {
     }
 
     pub fn set_on(&mut self, output: &str, on: bool) {
+        if let Some(pick) = self.picks.get_mut(output) {
+            pick.stays_off = !on;
+        }
         let profile = self.profile(output);
         self.set_profile(output, Profile { on, ..profile });
     }
@@ -454,7 +479,53 @@ impl EqStore {
         Ok(())
     }
 
+    /// From now on only the newest choice for the output counts, which is this one.
+    pub fn begin_pick(&mut self, output: &str) -> Ticket {
+        self.tokens += 1;
+        let number = self.tokens;
+        let pick = Pick {
+            number,
+            stays_off: false,
+            trial_ended: false,
+        };
+        self.picks.insert(output.into(), pick);
+        Ticket {
+            output: output.into(),
+            number,
+        }
+    }
+
+    /// Uses the preset and switches the output on. False if something newer was chosen, whether
+    /// or not the preset could be had.
+    pub fn finish_pick(
+        &mut self,
+        ticket: Ticket,
+        preset: Result<Preset, EqError>,
+    ) -> Result<bool, EqError> {
+        let output = ticket.output.as_str();
+        let is_newest = |p: &Pick| p.number == ticket.number;
+        if !self.picks.get(output).is_some_and(is_newest) {
+            return Ok(false);
+        }
+        let pick = self.picks.remove(output);
+        let mut preset = preset?;
+        check_bands(&preset.bands)?;
+        check_bands(&preset.original)?;
+        if let Some(pick) = pick {
+            preset.trial &= !pick.trial_ended;
+            if !pick.stays_off {
+                self.set_on(output, true);
+            }
+        }
+        self.add_and_use(output, preset)?;
+        Ok(true)
+    }
+
+    /// Of the presets being tried, only those in use stay.
     pub fn end_trial(&mut self) {
+        for pick in self.picks.values_mut() {
+            pick.trial_ended = true;
+        }
         if !self.data.presets.iter().any(|p| p.trial) {
             return;
         }
@@ -501,6 +572,7 @@ impl EqStore {
         if bands == self.correction(&profile) {
             return Ok(());
         }
+        self.picks.remove(output);
         match profile.preset {
             Some(id) => {
                 self.change_preset(&id, |p| {
@@ -617,6 +689,7 @@ impl EqStore {
     /// Dots are taste and stay put, except that an own preset brings its own
     /// and takes them along when nothing replaces it.
     fn switch(&mut self, output: &str, id: Option<&str>) {
+        self.picks.remove(output);
         let own = |p: Option<&Preset>| p.is_some_and(|p| p.kind == PresetKind::Own);
         let before = self.profile(output);
         let from_own = own(self.data.preset_of(&before));
@@ -676,7 +749,11 @@ impl EqStore {
 
     fn set_profile(&mut self, output: &str, profile: Profile) {
         let profile = self.data.normal(profile);
-        if profile != self.profile(output) {
+        let before = self.profile(output);
+        if profile.preset != before.preset {
+            self.picks.remove(output);
+        }
+        if profile != before {
             self.data.outputs.insert(output.into(), profile);
             self.output_changed(output);
         }
