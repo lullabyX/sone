@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { SortOrder } from "../../atoms/favorites";
 import { SORT_OPTIONS } from "../../constants/sortOptions";
+import i18n from "../../i18n";
 import { nextSortOrder, type LibraryType } from "../../lib/libraryPages";
 import type { TvMenuSpec } from "./tvMenu";
 
@@ -90,7 +91,7 @@ export function librarySortMenu(
     items: SORT_OPTIONS[type].map((o) => {
       const checked = current.order === o.value;
       return {
-        label: o.label,
+        label: i18n.t(o.labelKey),
         checked,
         icon: checked
           ? current.direction === "ASC"

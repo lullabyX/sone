@@ -1,25 +1,58 @@
+import type { ParseKeys } from "i18next";
+
+interface SortOption {
+  value: string;
+  labelKey: ParseKeys<["common", "menus"]>;
+  tooltipKey: ParseKeys<["common", "menus"]>;
+}
+
+const DATE_ADDED: SortOption = {
+  value: "DATE",
+  labelKey: "menus:sort.dateAdded",
+  tooltipKey: "menus:sortedBy.dateAdded",
+};
+const NAME: SortOption = {
+  value: "NAME",
+  labelKey: "menus:sort.name",
+  tooltipKey: "menus:sortedBy.name",
+};
+
+/** The first option of each list is its default. */
 export const SORT_OPTIONS: Record<
   "playlists" | "albums" | "artists" | "mixes",
-  { value: string; label: string }[]
+  SortOption[]
 > = {
   playlists: [
-    { value: "DATE", label: "Date added" },
-    { value: "DATE_UPDATED", label: "Last updated" },
-    { value: "NAME", label: "Name" },
+    DATE_ADDED,
+    {
+      value: "DATE_UPDATED",
+      labelKey: "menus:sort.lastUpdated",
+      tooltipKey: "menus:sortedBy.lastUpdated",
+    },
+    NAME,
   ],
   albums: [
-    { value: "DATE", label: "Date added" },
-    { value: "NAME", label: "Name" },
-    { value: "ARTIST", label: "Artist" },
-    { value: "RELEASE_DATE", label: "Release date" },
+    DATE_ADDED,
+    NAME,
+    {
+      value: "ARTIST",
+      labelKey: "menus:sort.artist",
+      tooltipKey: "menus:sortedBy.artist",
+    },
+    {
+      value: "RELEASE_DATE",
+      labelKey: "menus:sort.releaseDate",
+      tooltipKey: "menus:sortedBy.releaseDate",
+    },
   ],
-  artists: [
-    { value: "DATE", label: "Date added" },
-    { value: "NAME", label: "Name" },
-  ],
+  artists: [DATE_ADDED, NAME],
   mixes: [
-    { value: "DATE", label: "Date added" },
-    { value: "NAME", label: "Name" },
-    { value: "MIX_TYPE", label: "Type" },
+    DATE_ADDED,
+    NAME,
+    {
+      value: "MIX_TYPE",
+      labelKey: "menus:sort.mixType",
+      tooltipKey: "menus:sortedBy.mixType",
+    },
   ],
 };

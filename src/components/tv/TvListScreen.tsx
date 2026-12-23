@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { atom, useAtom, useAtomValue, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, ListFilter, X } from "lucide-react";
 import {
   getArtistViewAll,
@@ -85,6 +86,7 @@ export default function TvListScreen({
   title: string;
   source: TvListSource;
 }) {
+  const { t } = useTranslation(["common", "menus"]);
   const nav = useTvNav();
   const store = useStore();
   const userId = useAtomValue(authTokensAtom)?.user_id;
@@ -245,9 +247,12 @@ export default function TvListScreen({
 
   useTvInitialFocus(!paged.loading);
 
-  const sortLabel = libraryType
-    ? (SORT_OPTIONS[libraryType].find((o) => o.value === sort.order)?.label ??
-      "Date added")
+  const sortOptions = libraryType && SORT_OPTIONS[libraryType];
+  const sortLabel = sortOptions
+    ? t(
+        (sortOptions.find((o) => o.value === sort.order) ?? sortOptions[0])
+          .labelKey,
+      )
     : "";
   const SortIcon = sort.direction === "ASC" ? ArrowUp : ArrowDown;
   const openSort = () => {

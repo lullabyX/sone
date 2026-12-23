@@ -1,13 +1,25 @@
+import type { ParseKeys } from "i18next";
 import type { MediaItemType, Track } from "../types";
 
-export type SaveForLaterType = "tracks" | "albums" | "artists" | "playlists" | "videos";
+export type SaveForLaterType =
+  | "tracks"
+  | "albums"
+  | "artists"
+  | "playlists"
+  | "videos";
 
 export interface SaveForLaterRef {
   type: SaveForLaterType;
   id: string;
 }
 
-export type SavedKind = "track" | "album" | "artist" | "playlist" | "mix" | "video";
+export type SavedKind =
+  | "track"
+  | "album"
+  | "artist"
+  | "playlist"
+  | "mix"
+  | "video";
 
 /** `raw` is a v1-shaped card item, so MediaCard and buildMediaItem take it as is. */
 export interface SavedItem {
@@ -23,23 +35,26 @@ export interface RawSaveForLaterPage {
   nextCursor: string | null;
 }
 
-export const SAVE_FOR_LATER_FILTERS: { id: "all" | SavedKind; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "album", label: "Albums" },
-  { id: "track", label: "Tracks" },
-  { id: "artist", label: "Artists" },
-  { id: "playlist", label: "Playlists" },
-  { id: "mix", label: "Mixes & Radio" },
-  { id: "video", label: "Videos" },
+export const SAVE_FOR_LATER_FILTERS: {
+  id: "all" | SavedKind;
+  labelKey: ParseKeys;
+}[] = [
+  { id: "all", labelKey: "saveForLater.filterAll" },
+  { id: "album", labelKey: "media.albums" },
+  { id: "track", labelKey: "media.tracks" },
+  { id: "artist", labelKey: "media.artists" },
+  { id: "playlist", labelKey: "media.playlists" },
+  { id: "mix", labelKey: "mixesAndRadio" },
+  { id: "video", labelKey: "media.videos" },
 ];
 
-export const KIND_LABEL: Record<SavedKind, string> = {
-  album: "Album",
-  track: "Track",
-  artist: "Artist",
-  playlist: "Playlist",
-  mix: "Mix",
-  video: "Video",
+export const KIND_LABEL_KEYS: Record<SavedKind, ParseKeys> = {
+  album: "media.album",
+  track: "media.track",
+  artist: "media.artist",
+  playlist: "media.playlist",
+  mix: "media.mix",
+  video: "media.video",
 };
 
 export function saveForLaterKey(ref: SaveForLaterRef): string {
@@ -77,13 +92,17 @@ export function refForTrack(track: Track): SaveForLaterRef {
 
 /** The v1 image UUID inside an artwork file href (path segments joined by `-`). */
 export function artworkUuid(href: string): string | undefined {
-  const m = /\/images\/([^/]+(?:\/[^/]+){4})\/\d+x\d+\.\w+(?:[?#].*)?$/.exec(href);
+  const m = /\/images\/([^/]+(?:\/[^/]+){4})\/\d+x\d+\.\w+(?:[?#].*)?$/.exec(
+    href,
+  );
   return m ? m[1].replace(/\//g, "-") : undefined;
 }
 
 export function isoDurationSeconds(iso: string | undefined): number {
   const m = iso
-    ? /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(iso)
+    ? /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(
+        iso,
+      )
     : null;
   if (!m) return 0;
   const [d, h, min, s] = m.slice(1).map((v) => Number(v ?? 0));
@@ -101,7 +120,11 @@ function related(index: Index, res: any, rel: string): any[] {
     .filter((r) => r != null);
 }
 
-function artworkFiles(index: Index, res: any, rel: string): { href: string; width: number }[] {
+function artworkFiles(
+  index: Index,
+  res: any,
+  rel: string,
+): { href: string; width: number }[] {
   const artworks = related(index, res, rel);
   const artwork =
     artworks.find((a) => a.attributes?.mediaType === "IMAGE") ?? artworks[0];
@@ -139,7 +162,11 @@ function artistsOf(index: Index, res: any): { id: number; name: string }[] {
   }));
 }
 
-function toSaved(index: Index, ref: any, res: any): Omit<SavedItem, "key" | "addedAt"> | null {
+function toSaved(
+  index: Index,
+  ref: any,
+  res: any,
+): Omit<SavedItem, "key" | "addedAt"> | null {
   const attrs = res.attributes ?? {};
   if (ref.type !== "playlists" && !Number.isFinite(Number(res.id))) return null;
   switch (ref.type) {
@@ -216,7 +243,9 @@ function toSaved(index: Index, ref: any, res: any): Omit<SavedItem, "key" | "add
           numberOfTracks: attrs.numberOfTrackItems,
           numberOfVideos: attrs.numberOfVideoItems,
           creator:
-            attrs.playlistType === "EDITORIAL" ? { id: 0, name: "TIDAL" } : undefined,
+            attrs.playlistType === "EDITORIAL"
+              ? { id: 0, name: "TIDAL" }
+              : undefined,
         },
       };
     case "videos": {
@@ -246,7 +275,8 @@ export function parseSaveForLaterPage(raw: RawSaveForLaterPage): {
 } {
   const index: Index = new Map();
   for (const res of raw.included ?? []) {
-    if (res?.type && res?.id != null) index.set(resourceKey(res.type, String(res.id)), res);
+    if (res?.type && res?.id != null)
+      index.set(resourceKey(res.type, String(res.id)), res);
   }
   const items: SavedItem[] = [];
   for (const ref of raw.data ?? []) {

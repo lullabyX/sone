@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import SortDropdown from "./SortDropdown";
 import type { SortOrder } from "../atoms/favorites";
+import i18n from "../i18n";
 
 afterEach(cleanup);
 
@@ -53,5 +54,23 @@ describe("SortDropdown", () => {
     expect(screen.queryByText("Last updated", { selector: "button" })).toBe(
       null,
     );
+  });
+
+  it("stores the order's id in every language", async () => {
+    i18n.addResourceBundle("de", "menus", {
+      sort: { name: "Name (de)" },
+      sortedBy: { dateAdded: "Sort by: (de)" },
+    });
+    await i18n.changeLanguage("de");
+    const onSortChange = pick(
+      { order: "DATE", direction: "DESC" },
+      "Name (de)",
+    );
+    await i18n.changeLanguage("en");
+    i18n.removeResourceBundle("de", "menus");
+    expect(onSortChange).toHaveBeenCalledWith({
+      order: "NAME",
+      direction: "ASC",
+    });
   });
 });

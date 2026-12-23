@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { ArrowUpDown } from "lucide-react";
 import { SORT_OPTIONS } from "../constants/sortOptions";
 import type { SortOrder } from "../atoms/favorites";
@@ -17,6 +18,7 @@ export default function SortDropdown({
   onSortChange,
   compact = false,
 }: SortDropdownProps) {
+  const { t } = useTranslation(["common", "menus"]);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -30,8 +32,8 @@ export default function SortDropdown({
   }, [open]);
 
   const options = SORT_OPTIONS[libraryType];
-  const currentLabel =
-    options.find((o) => o.value === currentSort.order)?.label ?? "Date added";
+  const current =
+    options.find((o) => o.value === currentSort.order) ?? options[0];
 
   const handleSelect = (order: string) => {
     onSortChange(nextSortOrder(currentSort, order));
@@ -47,12 +49,12 @@ export default function SortDropdown({
             ? "text-th-text-muted hover:text-th-text-primary transition-colors p-1"
             : "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-th-text-muted hover:text-th-text-primary hover:bg-th-border-subtle transition-colors"
         }
-        title={`Sort by: ${currentLabel}`}
+        title={t(current.tooltipKey)}
       >
         <ArrowUpDown size={compact ? 14 : 13} />
         {!compact && (
           <>
-            <span>{currentLabel}</span>
+            <span>{t(current.labelKey)}</span>
             <span className="text-[10px]">
               {currentSort.direction === "ASC" ? "\u2191" : "\u2193"}
             </span>
@@ -71,7 +73,7 @@ export default function SortDropdown({
                   : "text-th-text-secondary"
               }`}
             >
-              {opt.label}
+              {t(opt.labelKey)}
               {currentSort.order === opt.value && (
                 <span className="ml-1 text-[10px]">
                   {currentSort.direction === "ASC" ? "\u2191" : "\u2193"}
