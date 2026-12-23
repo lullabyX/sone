@@ -11,7 +11,7 @@ use super::engine::{EqSlot, EqTarget};
 use super::filter::{design, level, Band, Taste};
 use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading, DEFAULT_OUTPUT};
 use super::store::{EqStore, Preset};
-use super::watch::{watch, SystemPactl};
+use super::watch::{watch, Pactl, SystemPactl};
 use super::OutputId;
 
 /// What the sound server plays into when there is no device.
@@ -109,7 +109,8 @@ struct Facts {
     normal_fed: Fed,
     exclusive_fed: Vec<Fed>,
     hold: Option<String>,
-    /// Learned since launch. Saved only for people who use the equalizer.
+    /// Learned since launch. Saved only for people who use the equalizer. The names are those of
+    /// the sound server.
     names: BTreeMap<String, String>,
     pcms: BTreeMap<String, OutputId>,
     moved_to: Option<Option<String>>,
@@ -124,7 +125,8 @@ pub struct Equalizer {
     proc: PathBuf,
     on_change: Box<dyn Fn(EqState) + Send + Sync>,
     write: Box<dyn Fn() + Send + Sync>,
-    pactl: OnceLock<SystemPactl>,
+    /// Ends the watcher's processes. Set once it runs, or once it no longer may.
+    stop: OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// Makes the watcher read the output again.
     wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
     facts: Mutex<Facts>,
@@ -174,7 +176,7 @@ impl Equalizer {
             proc,
             on_change,
             write,
-            pactl: OnceLock::new(),
+            stop: OnceLock::new(),
             wake: OnceLock::new(),
             facts: Mutex::new(facts),
         })
@@ -212,12 +214,15 @@ impl Equalizer {
     /// Follows changes of output from now on. Later calls only read the output again: PipeWire
     /// doesn't report that a paused stream was moved.
     pub fn ensure_watching(self: &Arc<Self>) {
+        self.ensure_watching_with(SystemPactl::default());
+    }
+
+    pub(super) fn ensure_watching_with(self: &Arc<Self>, pactl: impl Pactl + Clone + Sync) {
         let mut started = false;
-        self.pactl.get_or_init(|| {
+        self.stop.get_or_init(|| {
             started = true;
-            let pactl = SystemPactl::default();
             watch(pactl.clone(), Arc::downgrade(self));
-            pactl
+            Box::new(move || pactl.stop())
         });
         if !started {
             self.wake_watcher();
@@ -227,7 +232,7 @@ impl Equalizer {
     /// Ends the watcher's processes for good. SONE's own end does that too, but a restart that
     /// keeps the process would inherit them.
     pub fn stop_watching(&self) {
-        self.pactl.get_or_init(SystemPactl::default).stop();
+        self.stop.get_or_init(|| Box::new(|| {}))();
     }
 
     pub(super) fn wake_with(&self, wake: Box<dyn Fn() + Send + Sync>) {
@@ -271,7 +276,8 @@ impl Equalizer {
         });
     }
 
-    /// Plays the current output's original. Any change of output ends it.
+    /// Plays the current output's original. Ends by itself when the output changes or there is
+    /// nothing to compare any more.
     pub fn hold(&self, output: &str, on: bool) {
         self.change(|f| {
             if !on {
@@ -378,8 +384,11 @@ impl Facts {
     }
 
     fn opened(&mut self, slot: &Arc<EqSlot>, device: &str, found: Option<OutputId>) {
-        let output = match found.map(|o| self.named(o)) {
+        let last = self.last_output(device);
+        let output = match found {
             Some(o) => {
+                // Last time's may have a better name.
+                let o = last.filter(|l| l.key == o.key).unwrap_or(o);
                 self.pcms.insert(device.into(), o.clone());
                 if self.modes.device.as_deref() == Some(device) {
                     self.chosen = o.clone();
@@ -405,43 +414,43 @@ impl Facts {
     /// what the device was last time counts unless another card has its place now.
     fn choose(&mut self, found: Option<OutputId>) {
         let device = self.modes.device.clone().unwrap_or_default();
-        let last = self.pcms.get(&device).cloned();
-        let last = last.or_else(|| self.store.pcm_of(&device));
-        let output = match (found, last) {
+        let output = match (found, self.last_output(&device)) {
             (Some(found), Some(last)) if same_card(&found, &last) => Some(last),
             (Some(found), _) => Some(found),
             (None, last) => last,
         };
         self.chosen = match output {
-            Some(o) if self.modes.is_exclusive() => self.named(o),
+            Some(o) if self.modes.is_exclusive() => o,
             _ => unknown(&device),
         };
     }
 
-    /// An exclusive output comes with ALSA's name; prefer the one people know.
-    fn named(&mut self, o: OutputId) -> OutputId {
-        let name = self.known_name(&o.key).unwrap_or(o.name);
-        self.names.insert(o.key.clone(), name.clone());
-        OutputId { key: o.key, name }
+    fn last_output(&self, device: &str) -> Option<OutputId> {
+        let last = self.pcms.get(device).cloned();
+        last.or_else(|| self.store.pcm_of(device))
     }
 
-    fn known_name(&self, key: &str) -> Option<String> {
-        if let Some(name) = self.names.get(key) {
-            return Some(name.clone());
+    /// An exclusive output comes with ALSA's name; prefer the one people know.
+    fn name_of(&self, o: &OutputId) -> String {
+        if let Some(name) = self.names.get(&o.key) {
+            return name.clone();
         }
-        let known = || self.known_outputs().filter(|(_, name)| !name.is_empty());
-        if let Some((_, name)) = known().find(|(k, _)| *k == key) {
-            return Some(name.into());
+        let saved = self.store.profile(&o.key).name;
+        if !saved.is_empty() && saved != o.name {
+            return saved;
         }
-        // With names of several ports, none of them is right for all.
-        let ports: BTreeSet<&str> = known()
-            .filter(|(k, _)| device_part(k) == key)
+        self.only_port(&o.key).unwrap_or(&o.name).into()
+    }
+
+    /// With names of several ports, none of them is right for all. That can change at any time,
+    /// so this name is only for showing.
+    fn only_port(&self, key: &str) -> Option<&str> {
+        let ports: BTreeSet<&str> = self
+            .known_outputs()
+            .filter(|(k, name)| *k != key && device_part(k) == key && !name.is_empty())
             .map(|(_, name)| name)
             .collect();
-        ports
-            .first()
-            .filter(|_| ports.len() == 1)
-            .map(|n| (*n).into())
+        ports.first().copied().filter(|_| ports.len() == 1)
     }
 
     fn known_outputs(&self) -> impl Iterator<Item = (&str, &str)> {
@@ -493,7 +502,7 @@ impl Facts {
     fn refresh(&mut self) -> Option<EqState> {
         self.save_learned();
         let place = self.place();
-        if place.status != Status::Ready || self.hold.as_ref() != Some(&place.current.key) {
+        if !self.is_changing(&place) || self.hold.as_ref() != Some(&place.current.key) {
             self.hold = None;
         }
         self.normal_fed.output = self.normal_output().key;
@@ -532,24 +541,42 @@ impl Facts {
         for key in saved {
             if let Some(name) = self.names.get(&key) {
                 self.store.name_output(&key, name);
+            } else if self.store.profile(&key).name.is_empty() {
+                let mut exclusive = self.pcms.values().chain([&self.chosen]);
+                if let Some(o) = exclusive.find(|o| o.key == key) {
+                    self.store.name_output(&key, &o.name);
+                }
             }
         }
         for (device, output) in &self.pcms {
-            self.store.remember_pcm(device, output.clone());
+            let mut output = output.clone();
+            if let Some(name) = self.names.get(&output.key) {
+                output.name = name.clone();
+            }
+            self.store.remember_pcm(device, output);
         }
         if let Some(sink) = &self.moved_to {
             self.store.set_moved_to(sink.clone());
         }
     }
 
-    fn view(&self, place: Place) -> EqState {
-        let bands = if place.status == Status::Ready && place.current.key != UNKNOWN {
+    fn bands_at(&self, place: &Place) -> Vec<Band> {
+        if place.status == Status::Ready && place.current.key != UNKNOWN {
             self.store.bands_for(&place.current.key)
         } else {
             Vec::new()
-        };
-        let changing =
-            is_active(&bands) && matches!(self.playing, Playing::Normal | Playing::Exclusive);
+        }
+    }
+
+    /// The equalizer changes what plays now.
+    fn is_changing(&self, place: &Place) -> bool {
+        matches!(self.playing, Playing::Normal | Playing::Exclusive)
+            && is_active(&self.bands_at(place))
+    }
+
+    fn view(&self, place: Place) -> EqState {
+        let bands = self.bands_at(&place);
+        let changing = self.is_changing(&place);
         let key = &place.current.key;
         let is_port_of_current = |k: &str| k != key && device_part(k) == key;
         EqState {
@@ -588,7 +615,7 @@ impl Facts {
         also_used_on.retain(|name| !name.is_empty());
         OutputView {
             key: o.key.clone(),
-            name: self.names.get(&o.key).unwrap_or(&o.name).clone(),
+            name: self.name_of(o),
             on: profile.on,
             taste: self.store.effective_taste(&o.key),
             taste_moved: profile.taste.is_some(),
@@ -984,6 +1011,34 @@ mod tests {
     }
 
     #[test]
+    fn hold_ends_when_there_is_nothing_to_compare() {
+        let rig = Rig::playing_normal();
+        let slot = rig.hub.normal_slot();
+        let stop = || rig.hub.set_playing(Playing::Nothing);
+        let play = || rig.hub.set_playing(Playing::Normal);
+        let switch = |on| rig.hub.edit(|s| s.set_on(SPEAKER, on));
+        let there_and_back: [(&dyn Fn(), &dyn Fn()); 3] = [
+            (&stop, &play),
+            (&|| switch(false), &|| switch(true)),
+            (&|| rig.dots(SPEAKER, [0.0; 5]), &|| rig.dots(SPEAKER, X)),
+        ];
+        for (i, (there, back)) in there_and_back.into_iter().enumerate() {
+            rig.hub.hold(SPEAKER, true);
+            assert!(slot.newest().1.hold, "{i}");
+            there();
+            assert!(!slot.newest().1.hold, "{i}");
+            back();
+            assert!(rig.hub.state().can_hold, "{i}");
+            assert!(!slot.newest().1.hold, "{i}");
+        }
+
+        // Moving a dot isn't an end.
+        rig.hub.hold(SPEAKER, true);
+        rig.dots(SPEAKER, Y);
+        assert!(slot.newest().1.hold);
+    }
+
+    #[test]
     fn a_change_for_another_output_leaves_this_one_alone() {
         let rig = Rig::playing_normal();
         let before = rig.hub.normal_slot().newest().0;
@@ -1149,6 +1204,39 @@ mod tests {
         assert_eq!(both.hub.state().current.name, "HDA Intel PCH");
         both.hub.set_modes(exclusive("hw:4,0"));
         assert!(!both.hub.state().shared_ports);
+    }
+
+    /// Which port plays isn't known, so its name is only right as long as there is one.
+    #[test]
+    fn the_name_of_a_port_is_only_borrowed() {
+        const CARD: &str = "HDA Intel PCH";
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        rig.opens("hw:0,0", 0, 0);
+        rig.dots(LAPTOP, X);
+        assert_eq!(rig.hub.state().current.name, "Laptop, Headphones");
+        assert_eq!(rig.hub.edit(|s| s.profile(LAPTOP).name), CARD);
+        assert_eq!(rig.hub.edit(|s| s.pcm_of("hw:0,0")).unwrap().name, CARD);
+
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        assert_eq!(rig.hub.state().current.name, CARD);
+        assert_eq!(rig.hub.edit(|s| s.profile(LAPTOP).name), CARD);
+    }
+
+    /// Nobody chose a sound for this DAC, so only its device id leads to the name.
+    #[test]
+    fn a_device_without_a_profile_keeps_its_name() {
+        let rig = Rig::new();
+        rig.sees(DAC, "My DAC");
+        rig.dots(TV, X);
+        rig.hub.set_modes(exclusive("hw:4,0"));
+        rig.opens("hw:4,0", 4, 0);
+
+        let rig = rig.restart();
+        rig.hub.set_modes(exclusive("hw:4,0"));
+        rig.opens("hw:4,0", 4, 0);
+        assert_eq!(rig.hub.state().current.name, "My DAC");
     }
 
     #[test]

@@ -24,6 +24,8 @@ pub trait Pactl: Send + 'static {
     /// The lines of `pactl subscribe`. They end when there is no sound server; `None` is no
     /// `pactl`.
     fn subscribe(&self) -> Option<Box<dyn BufRead + Send>>;
+    /// Ends every process and starts no more. Returns when they are gone, or after half a second.
+    fn stop(&self);
 }
 
 /// `Event 'change' on sink #51`
@@ -158,20 +160,22 @@ impl<P: Pactl> Watcher<P> {
         hub.output_seen(reading, true);
     }
 
-    /// Waits for the sound server to come back. False if the hub is gone.
+    /// Waits for the sound server to come back, or for someone who wants to know now. False if
+    /// the hub is gone.
     fn pause(&mut self) -> bool {
         let end = Instant::now() + self.retry;
         self.retry = longer(self.retry);
         while self.hub_lives() {
-            if self.wakes.recv_timeout(until(end)).is_err() {
-                return true;
-            }
-            if self.hub.upgrade().is_some_and(|h| h.expects_stream()) {
-                self.retry = RETRY;
-                return true;
+            match self.wakes.recv_timeout(until(end)) {
+                Ok(Wake::Ended) => {}
+                Ok(Wake::Read) => {
+                    self.retry = RETRY;
+                    break;
+                }
+                Err(_) => break,
             }
         }
-        false
+        self.hub_lives()
     }
 
     /// To be checked before each wait: the hub wakes the watcher once when it goes.
@@ -226,19 +230,6 @@ impl Default for SystemPactl {
 }
 
 impl SystemPactl {
-    /// Ends every process and starts no more. Returns when they are gone, or after half a second.
-    pub fn stop(&self) {
-        let mut processes = self.running.lock();
-        processes.stopped = true;
-        for pid in &processes.pids {
-            unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
-        }
-        let _ = self
-            .running
-            .ended
-            .wait_timeout_while(processes, STOP_LIMIT, |p| !p.pids.is_empty());
-    }
-
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(self.program);
         command
@@ -315,6 +306,18 @@ impl Pactl for SystemPactl {
             Err(_) => Some(Box::new(io::empty())),
         }
     }
+
+    fn stop(&self) {
+        let mut processes = self.running.lock();
+        processes.stopped = true;
+        for pid in &processes.pids {
+            unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
+        }
+        let _ = self
+            .running
+            .ended
+            .wait_timeout_while(processes, STOP_LIMIT, |p| !p.pids.is_empty());
+    }
 }
 
 /// A running `pactl`. Dropping it ends it.
@@ -389,6 +392,7 @@ mod tests {
         reads: Vec<Instant>,
         last_volume: u32,
         subscriptions: Vec<Instant>,
+        stops: u32,
         feeds: VecDeque<mpsc::Receiver<String>>,
     }
 
@@ -444,6 +448,10 @@ mod tests {
                 Some(feed) => Box::new(std::io::BufReader::new(Feed(feed))),
                 None => Box::new(std::io::empty()),
             })
+        }
+
+        fn stop(&self) {
+            self.0.lock().unwrap().stops += 1;
         }
     }
 
@@ -704,6 +712,58 @@ mod tests {
         eventually("subscribing", Duration::from_millis(500), || {
             rig.output() == "sink:two"
         });
+    }
+
+    #[test]
+    fn asking_ends_the_wait_for_a_server() {
+        let rig = Rig::new(&[]);
+        rig.server().silent = true;
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        rig.settle();
+        let _events = rig.feed();
+        rig.server().silent = false;
+        assert_eq!(rig.server().subscriptions.len(), 1);
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        eventually("subscribing", Duration::from_millis(500), || {
+            rig.output() == "sink:one"
+        });
+        assert_eq!(rig.server().subscriptions.len(), 2);
+    }
+
+    #[test]
+    fn watching_starts_once_and_later_calls_read_again() {
+        let rig = Rig::new(&[]);
+        let events = rig.feed();
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        say(&events, "Event 'new' on client #9");
+        rig.settle();
+        assert_eq!(rig.output(), "sink:one");
+        let before = rig.server().reads.len();
+
+        // Without an event, as when PipeWire moves a paused stream.
+        rig.server().default = "two";
+        rig.settle();
+        assert_eq!(rig.server().reads.len(), before);
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        rig.settle();
+        assert_eq!(rig.output(), "sink:two");
+        assert_eq!(rig.server().reads.len(), before + 1);
+        assert_eq!(rig.server().subscriptions.len(), 1);
+
+        assert_eq!(rig.server().stops, 0);
+        rig.hub.stop_watching();
+        assert_eq!(rig.server().stops, 1);
+    }
+
+    #[test]
+    fn after_stopping_nothing_starts() {
+        let rig = Rig::new(&[]);
+        let _events = rig.feed();
+        rig.hub.stop_watching();
+        rig.hub.ensure_watching_with(rig.fake.clone());
+        rig.settle();
+        assert_eq!(rig.server().subscriptions.len(), 0);
+        assert_eq!(rig.server().reads.len(), 0);
     }
 
     #[test]
