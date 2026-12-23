@@ -3,3 +3,35 @@
 pub mod engine;
 pub mod filter;
 pub mod parse;
+pub mod store;
+
+use serde::{Deserialize, Serialize};
+
+/// `key` identifies the hardware, `name` is what people see.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct OutputId {
+    pub key: String,
+    pub name: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct UndoToken(u64);
+
+#[derive(Clone, PartialEq, Debug, thiserror::Error, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EqError {
+    #[error("no such preset")]
+    UnknownPreset,
+    #[error("only your own presets can be changed this way")]
+    NotOwn,
+    #[error("this preset has nothing to go back to")]
+    NoOriginal,
+    #[error("a preset can have at most {max} filters")]
+    TooManyBands { max: usize },
+    #[error("a filter is outside the supported range")]
+    BandOutOfRange,
+}

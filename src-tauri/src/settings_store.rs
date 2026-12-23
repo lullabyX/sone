@@ -111,17 +111,7 @@ impl SettingsStore {
     }
 
     fn set_aside_locked(&self) -> Result<PathBuf, SoneError> {
-        let name = self
-            .path
-            .file_name()
-            .ok_or_else(|| SoneError::Io(format!("bad settings path {:?}", self.path)))?
-            .to_string_lossy()
-            .into_owned();
-        let backup = self
-            .path
-            .with_file_name(format!("{name}.broken-{}", crate::now_secs()));
-        fs::rename(&self.path, &backup)
-            .map_err(|e| SoneError::Io(format!("cannot set aside the settings file: {e}")))?;
+        let backup = set_aside(&self.path)?;
         log::warn!("Kept the unreadable settings file as {backup:?}");
         Ok(backup)
     }
@@ -133,9 +123,22 @@ impl SettingsStore {
     }
 }
 
+/// Rename the file to `<name>.broken-<seconds>` and return the new path.
+pub(crate) fn set_aside(path: &Path) -> Result<PathBuf, SoneError> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| SoneError::Io(format!("bad settings path {path:?}")))?
+        .to_string_lossy()
+        .into_owned();
+    let backup = path.with_file_name(format!("{name}.broken-{}", crate::now_secs()));
+    fs::rename(path, &backup)
+        .map_err(|e| SoneError::Io(format!("cannot set aside the settings file: {e}")))?;
+    Ok(backup)
+}
+
 /// Write to a temp file and rename it over `path`, so a reader sees the old
 /// file or the new one, never a half-written one.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SoneError> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SoneError> {
     let name = path
         .file_name()
         .ok_or_else(|| SoneError::Io(format!("bad settings path {path:?}")))?

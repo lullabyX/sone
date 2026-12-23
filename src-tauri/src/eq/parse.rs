@@ -1,7 +1,7 @@
 use super::filter::{Band, Shape};
 
 const MAX_BYTES: usize = 64 * 1024;
-const MAX_BANDS: usize = 32;
+pub(super) const MAX_BANDS: usize = 32;
 const MAX_ERROR_CHARS: usize = 80;
 const DEFAULT_SLOPE: f64 = 0.9;
 const NON_BREAKING_SPACES: [char; 2] = ['\u{a0}', '\u{202f}'];

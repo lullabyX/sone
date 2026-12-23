@@ -1,0 +1,1625 @@
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Deserializer, Serialize};
+
+use super::filter::{taste_bands, Band, Taste};
+use super::parse::MAX_BANDS;
+use super::{EqError, OutputId, UndoToken};
+use crate::settings_store::{set_aside, write_atomic};
+use crate::SoneError;
+
+const VERSION: u64 = 1;
+const SAVE_DELAY: Duration = Duration::from_millis(300);
+const FLAT: Taste = [0.0; 5];
+const DEFAULT_NAME: &str = "My preset";
+const CUSTOM_NAME: &str = "Custom correction";
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Credit {
+    pub maker: String,
+    pub measured_by: Option<String>,
+    pub link: Option<String>,
+    #[serde(default)]
+    pub via_opra: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PresetKind {
+    Headphones,
+    Own,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    /// `autoeq:<path>`, `opra:<id>` or `own:<n>`.
+    pub id: String,
+    pub kind: PresetKind,
+    pub name: String,
+    pub version: Option<String>,
+    pub credit: Option<Credit>,
+    /// The name of the headphone preset an own one was built on.
+    pub based_on: Option<String>,
+    #[serde(default, deserialize_with = "usable_bands")]
+    pub bands: Vec<Band>,
+    /// What "Undo all edits" returns to; empty when it was started from nothing.
+    #[serde(default, deserialize_with = "usable_bands")]
+    pub original: Vec<Band>,
+    /// Always set for own presets, never for headphones.
+    pub taste: Option<Taste>,
+    /// Only being tried in "Other versions".
+    #[serde(default)]
+    pub trial: bool,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    #[serde(default)]
+    pub name: String,
+    pub on: bool,
+    pub preset: Option<String>,
+    /// `None` follows the own preset's dots, or flat.
+    pub taste: Option<Taste>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            on: true,
+            preset: None,
+            taste: None,
+        }
+    }
+}
+
+fn usable_bands<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Band>, D::Error> {
+    Ok(Vec::<serde_json::Value>::deserialize(d)?
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .filter(Band::in_range)
+        .take(MAX_BANDS)
+        .collect())
+}
+
+fn check_bands(bands: &[Band]) -> Result<(), EqError> {
+    if bands.len() > MAX_BANDS {
+        return Err(EqError::TooManyBands { max: MAX_BANDS });
+    }
+    if !bands.iter().all(Band::in_range) {
+        return Err(EqError::BandOutOfRange);
+    }
+    Ok(())
+}
+
+fn snap(t: Taste) -> Taste {
+    t.map(|gain| {
+        if gain.is_finite() {
+            // Adding zero turns -0.0 into 0.0.
+            (gain.clamp(-10.0, 10.0) * 2.0).round() / 2.0 + 0.0
+        } else {
+            0.0
+        }
+    })
+}
+
+fn clean_name(name: &str) -> String {
+    match name.trim() {
+        "" => DEFAULT_NAME.into(),
+        name => name.into(),
+    }
+}
+
+/// What the file holds.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Data {
+    version: u64,
+    outputs: BTreeMap<String, Profile>,
+    presets: Vec<Preset>,
+    /// The number of the newest own preset; removed ones are never reused.
+    last_own: u64,
+    moved_to: Option<String>,
+    pcms: BTreeMap<String, OutputId>,
+}
+
+impl Default for Data {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            outputs: BTreeMap::new(),
+            presets: Vec::new(),
+            last_own: 0,
+            moved_to: None,
+            pcms: BTreeMap::new(),
+        }
+    }
+}
+
+impl Data {
+    fn preset(&self, id: &str) -> Option<&Preset> {
+        self.presets.iter().find(|p| p.id == id)
+    }
+
+    fn preset_of(&self, profile: &Profile) -> Option<&Preset> {
+        self.preset(profile.preset.as_deref()?)
+    }
+
+    /// The dots an output has as long as nobody moves them there.
+    fn followed(&self, profile: &Profile) -> Taste {
+        self.preset_of(profile)
+            .and_then(|p| p.taste)
+            .unwrap_or(FLAT)
+    }
+
+    fn effective(&self, profile: &Profile) -> Taste {
+        profile.taste.unwrap_or_else(|| self.followed(profile))
+    }
+
+    /// Dots that equal the followed ones count as not moved.
+    fn normal(&self, mut profile: Profile) -> Profile {
+        profile.taste = profile.taste.filter(|t| *t != self.followed(&profile));
+        profile
+    }
+
+    /// Drop tried presets nobody uses; the others become ordinary.
+    fn settle_trials(&mut self) {
+        let used: HashSet<&str> = self
+            .outputs
+            .values()
+            .filter_map(|p| p.preset.as_deref())
+            .collect();
+        self.presets
+            .retain(|p| !p.trial || used.contains(p.id.as_str()));
+        for p in &mut self.presets {
+            p.trial = false;
+        }
+    }
+
+    fn count_own_id(&mut self, id: &str) {
+        if let Some(n) = id.strip_prefix("own:").and_then(|n| n.parse().ok()) {
+            self.last_own = self.last_own.max(n);
+        }
+    }
+
+    fn new_own_id(&mut self) -> String {
+        loop {
+            self.last_own = self.last_own.wrapping_add(1);
+            let id = format!("own:{}", self.last_own);
+            if self.preset(&id).is_none() {
+                return id;
+            }
+        }
+    }
+
+    /// Make values from a file safe to use; bands were checked while reading.
+    fn check(mut self) -> Self {
+        let mut seen = HashSet::new();
+        self.presets.retain(|p| seen.insert(p.id.clone()));
+        for i in 0..self.presets.len() {
+            let p = &mut self.presets[i];
+            p.taste = match p.kind {
+                PresetKind::Own => Some(snap(p.taste.unwrap_or(FLAT))),
+                PresetKind::Headphones => None,
+            };
+            let id = p.id.clone();
+            self.count_own_id(&id);
+        }
+        let mut outputs = std::mem::take(&mut self.outputs);
+        for p in outputs.values_mut() {
+            p.preset = p.preset.take().filter(|id| seen.contains(id));
+            p.taste = p.taste.map(snap);
+            *p = self.normal(p.clone());
+        }
+        self.outputs = outputs;
+        self.settle_trials();
+        self
+    }
+}
+
+enum Unusable {
+    Newer,
+    Corrupt(serde_json::error::Category),
+}
+
+fn parse(bytes: &[u8]) -> Result<Data, Unusable> {
+    let corrupt = |e: serde_json::Error| Unusable::Corrupt(e.classify());
+    let json: serde_json::Value = serde_json::from_slice(bytes).map_err(corrupt)?;
+    match json.get("version").and_then(|v| v.as_u64()) {
+        Some(VERSION) => serde_json::from_value(json)
+            .map(Data::check)
+            .map_err(corrupt),
+        Some(v) if v > VERSION => Err(Unusable::Newer),
+        _ => Err(Unusable::Corrupt(serde_json::error::Category::Data)),
+    }
+}
+
+/// The saved data, and whether the file may be written.
+fn load(path: &Path) -> (Data, bool) {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => return (Data::default(), true),
+        Err(e) => {
+            log::error!("Cannot read the equalizer file ({e}); changes won't be saved");
+            return (Data::default(), false);
+        }
+    };
+    match parse(&bytes) {
+        Ok(data) => (data, true),
+        Err(Unusable::Newer) => {
+            log::warn!("The equalizer file is from a newer version; changes won't be saved");
+            (Data::default(), false)
+        }
+        // serde's own message can quote names from the file.
+        Err(Unusable::Corrupt(why)) => match set_aside(path) {
+            Ok(backup) => {
+                log::error!("The equalizer file is corrupt ({why:?}); kept as {backup:?}");
+                (Data::default(), true)
+            }
+            Err(e) => {
+                log::error!("The equalizer file is corrupt ({why:?}), {e}; changes won't be saved");
+                (Data::default(), false)
+            }
+        },
+    }
+}
+
+/// How things were before the step that `token` undoes.
+struct Step {
+    token: UndoToken,
+    preset: Option<(usize, Preset)>,
+    outputs: Vec<(String, Profile)>,
+}
+
+/// Every output's setting and the list of presets. Memory is the truth; the
+/// file follows shortly after.
+pub struct EqStore {
+    data: Data,
+    newest: Option<Step>,
+    tokens: u64,
+    /// `None` when the file must be left alone.
+    saver: Option<Saver>,
+}
+
+impl EqStore {
+    pub fn open(path: PathBuf) -> Self {
+        Self::open_with(path, SAVE_DELAY)
+    }
+
+    fn open_with(path: PathBuf, delay: Duration) -> Self {
+        let (data, writable) = load(&path);
+        Self {
+            data,
+            newest: None,
+            tokens: 0,
+            saver: writable.then(|| Saver::start(path, delay)),
+        }
+    }
+
+    /// Write what isn't saved yet and wait for it.
+    pub fn flush(&self) {
+        if let Some(saver) = &self.saver {
+            saver.shared.write();
+        }
+    }
+
+    pub fn profile(&self, output: &str) -> Profile {
+        self.data.outputs.get(output).cloned().unwrap_or_default()
+    }
+
+    pub fn effective_taste(&self, output: &str) -> Taste {
+        self.data.effective(&self.profile(output))
+    }
+
+    pub fn bands_for(&self, output: &str) -> Vec<Band> {
+        let profile = self.profile(output);
+        if !profile.on {
+            return Vec::new();
+        }
+        let mut bands = self.correction(&profile);
+        bands.extend(taste_bands(&self.data.effective(&profile)));
+        bands
+    }
+
+    pub fn presets(&self) -> Vec<Preset> {
+        self.data.presets.clone()
+    }
+
+    pub fn outputs_using(&self, preset: &str) -> Vec<String> {
+        self.users(preset).map(|(_, p)| p.name.clone()).collect()
+    }
+
+    pub fn name_output(&mut self, output: &str, name: &str) {
+        let profile = self.profile(output);
+        if profile.name != name {
+            let name = name.into();
+            self.data
+                .outputs
+                .insert(output.into(), Profile { name, ..profile });
+            self.save();
+        }
+    }
+
+    pub fn set_on(&mut self, output: &str, on: bool) {
+        let profile = self.profile(output);
+        self.set_profile(output, Profile { on, ..profile });
+    }
+
+    pub fn set_taste(&mut self, output: &str, t: Taste) {
+        let taste = Some(snap(t));
+        let profile = self.profile(output);
+        self.set_profile(output, Profile { taste, ..profile });
+    }
+
+    pub fn reset_taste(&mut self, output: &str) -> UndoToken {
+        let before = self.profile(output);
+        self.set_profile(
+            output,
+            Profile {
+                taste: None,
+                ..before.clone()
+            },
+        );
+        self.undoable(None, vec![(output.into(), before)])
+    }
+
+    pub fn use_preset(&mut self, output: &str, id: Option<&str>) -> Result<UndoToken, EqError> {
+        if id.is_some_and(|id| self.data.preset(id).is_none()) {
+            return Err(EqError::UnknownPreset);
+        }
+        let before = self.profile(output);
+        self.switch(output, id);
+        Ok(self.undoable(None, vec![(output.into(), before)]))
+    }
+
+    /// An own preset without an id gets the next one. One without dots takes
+    /// the output's current ones.
+    pub fn add_and_use(&mut self, output: &str, mut p: Preset) -> Result<(), EqError> {
+        check_bands(&p.bands)?;
+        check_bands(&p.original)?;
+        let own = p.kind == PresetKind::Own;
+        if own && p.id.is_empty() {
+            p.id = self.data.new_own_id();
+        }
+        let id = p.id.clone();
+        match self.data.presets.iter_mut().find(|saved| saved.id == id) {
+            Some(saved) if saved.trial && !p.trial => {
+                saved.trial = false;
+                self.preset_changed(&id);
+            }
+            Some(_) => {}
+            None => {
+                p.taste = own.then(|| p.taste.map_or_else(|| self.effective_taste(output), snap));
+                if own {
+                    p.name = clean_name(&p.name);
+                }
+                self.data.count_own_id(&id);
+                self.data.presets.push(p);
+                self.preset_changed(&id);
+            }
+        }
+        self.switch(output, Some(&id));
+        Ok(())
+    }
+
+    pub fn end_trial(&mut self) {
+        if !self.data.presets.iter().any(|p| p.trial) {
+            return;
+        }
+        self.data.settle_trials();
+        let data = &self.data;
+        let gone = |(_, p): &(String, Profile)| p.preset.is_some() && data.preset_of(p).is_none();
+        // A removal brings its preset back itself.
+        let returns_to_gone = |s: &Step| s.preset.is_none() && s.outputs.iter().any(gone);
+        if self.newest.as_ref().is_some_and(returns_to_gone) {
+            self.newest = None;
+        }
+        self.save();
+    }
+
+    pub fn save_own(&mut self, output: &str, name: &str) -> String {
+        let profile = self.profile(output);
+        let bands = self.correction(&profile);
+        self.add_own(output, name, bands.clone(), bands)
+    }
+
+    pub fn update_own(&mut self, output: &str) -> Result<(), EqError> {
+        let profile = self.profile(output);
+        let id = match self.data.preset_of(&profile) {
+            Some(p) if p.kind == PresetKind::Own => p.id.clone(),
+            _ => return Err(EqError::NotOwn),
+        };
+        let Some(taste) = profile.taste else {
+            return Ok(());
+        };
+        self.change_preset(&id, |p| p.taste = Some(taste));
+        let users: Vec<_> = self
+            .users(&id)
+            .map(|(output, p)| (output.clone(), p.clone()))
+            .collect();
+        for (output, profile) in users {
+            self.set_profile(&output, profile);
+        }
+        Ok(())
+    }
+
+    pub fn edit_bands(&mut self, output: &str, bands: Vec<Band>) -> Result<(), EqError> {
+        check_bands(&bands)?;
+        let profile = self.profile(output);
+        if bands == self.correction(&profile) {
+            return Ok(());
+        }
+        match profile.preset {
+            Some(id) => {
+                self.change_preset(&id, |p| {
+                    p.bands = bands;
+                    p.trial = false;
+                });
+                self.output_changed(output);
+            }
+            None => {
+                self.add_own(output, CUSTOM_NAME, bands, Vec::new());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn undo_edits(&mut self, id: &str) -> Result<UndoToken, EqError> {
+        let (index, before) = self.find(id)?;
+        if before.original.is_empty() {
+            return Err(EqError::NoOriginal);
+        }
+        self.change_preset(id, |p| p.bands = p.original.clone());
+        Ok(self.undoable(Some((index, before)), Vec::new()))
+    }
+
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EqError> {
+        if self.find(id)?.1.kind != PresetKind::Own {
+            return Err(EqError::NotOwn);
+        }
+        self.change_preset(id, |p| p.name = clean_name(name));
+        Ok(())
+    }
+
+    pub fn remove(&mut self, id: &str) -> Result<UndoToken, EqError> {
+        let (index, before) = self.find(id)?;
+        let users: Vec<_> = self
+            .users(id)
+            .map(|(output, p)| (output.clone(), p.clone()))
+            .collect();
+        for (output, _) in &users {
+            self.switch(output, None);
+        }
+        self.data.presets.remove(index);
+        self.save();
+        Ok(self.undoable(Some((index, before)), users))
+    }
+
+    /// Only the newest step can be undone, and only while nothing has changed
+    /// the same output or preset since.
+    pub fn undo(&mut self, t: UndoToken) -> bool {
+        let Some(step) = self.newest.take_if(|step| step.token == t) else {
+            return false;
+        };
+        if let Some((index, mut preset)) = step.preset {
+            preset.trial = false;
+            let presets = &mut self.data.presets;
+            match presets.iter_mut().find(|p| p.id == preset.id) {
+                Some(p) => *p = preset,
+                None => presets.insert(index.min(presets.len()), preset),
+            }
+            self.save();
+        }
+        for (output, before) in step.outputs {
+            let name = self.profile(&output).name;
+            self.set_profile(&output, Profile { name, ..before });
+        }
+        true
+    }
+
+    pub fn moved_to(&self) -> Option<String> {
+        self.data.moved_to.clone()
+    }
+
+    pub fn set_moved_to(&mut self, sink: Option<String>) {
+        if self.data.moved_to != sink {
+            self.data.moved_to = sink;
+            self.save();
+        }
+    }
+
+    pub fn pcm_of(&self, device_id: &str) -> Option<OutputId> {
+        self.data.pcms.get(device_id).cloned()
+    }
+
+    pub fn remember_pcm(&mut self, device_id: &str, o: OutputId) {
+        if self.data.pcms.get(device_id) != Some(&o) {
+            self.data.pcms.insert(device_id.into(), o);
+            self.save();
+        }
+    }
+
+    fn find(&self, id: &str) -> Result<(usize, Preset), EqError> {
+        let index = self
+            .data
+            .presets
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or(EqError::UnknownPreset)?;
+        Ok((index, self.data.presets[index].clone()))
+    }
+
+    fn users<'a>(&'a self, preset: &'a str) -> impl Iterator<Item = (&'a String, &'a Profile)> {
+        self.data
+            .outputs
+            .iter()
+            .filter(move |(_, p)| p.preset.as_deref() == Some(preset))
+    }
+
+    fn correction(&self, profile: &Profile) -> Vec<Band> {
+        self.data
+            .preset_of(profile)
+            .map_or_else(Vec::new, |p| p.bands.clone())
+    }
+
+    /// Dots are taste and stay put, except that an own preset brings its own
+    /// and takes them along when nothing replaces it.
+    fn switch(&mut self, output: &str, id: Option<&str>) {
+        let own = |p: Option<&Preset>| p.is_some_and(|p| p.kind == PresetKind::Own);
+        let before = self.profile(output);
+        let from_own = own(self.data.preset_of(&before));
+        let to_own = own(id.and_then(|id| self.data.preset(id)));
+        let taste = if to_own || (from_own && id.is_none()) {
+            None
+        } else {
+            Some(self.data.effective(&before))
+        };
+        let preset = id.map(Into::into);
+        self.set_profile(
+            output,
+            Profile {
+                preset,
+                taste,
+                ..before
+            },
+        );
+    }
+
+    /// Make an own preset out of what the output plays now, with these bands.
+    fn add_own(
+        &mut self,
+        output: &str,
+        name: &str,
+        bands: Vec<Band>,
+        original: Vec<Band>,
+    ) -> String {
+        let profile = self.profile(output);
+        let source = self.data.preset_of(&profile);
+        let preset = Preset {
+            id: String::new(),
+            kind: PresetKind::Own,
+            name: clean_name(name),
+            version: None,
+            credit: source.and_then(|p| p.credit.clone()),
+            based_on: source.and_then(|p| match p.kind {
+                PresetKind::Headphones => Some(p.name.clone()),
+                PresetKind::Own => p.based_on.clone(),
+            }),
+            bands,
+            original,
+            taste: Some(self.data.effective(&profile)),
+            trial: false,
+        };
+        let id = self.data.new_own_id();
+        self.data.presets.push(Preset {
+            id: id.clone(),
+            ..preset
+        });
+        self.switch(output, Some(&id));
+        id
+    }
+
+    fn set_profile(&mut self, output: &str, profile: Profile) {
+        let profile = self.data.normal(profile);
+        if profile != self.profile(output) {
+            self.data.outputs.insert(output.into(), profile);
+            self.output_changed(output);
+        }
+    }
+
+    fn change_preset(&mut self, id: &str, change: impl FnOnce(&mut Preset)) {
+        if let Some(p) = self.data.presets.iter_mut().find(|p| p.id == id) {
+            change(p);
+            self.preset_changed(id);
+        }
+    }
+
+    fn output_changed(&mut self, output: &str) {
+        self.newest
+            .take_if(|step| step.outputs.iter().any(|(o, _)| o == output));
+        self.save();
+    }
+
+    fn preset_changed(&mut self, id: &str) {
+        self.newest
+            .take_if(|step| step.preset.as_ref().is_some_and(|(_, p)| p.id == id));
+        self.save();
+    }
+
+    fn undoable(
+        &mut self,
+        preset: Option<(usize, Preset)>,
+        outputs: Vec<(String, Profile)>,
+    ) -> UndoToken {
+        self.tokens += 1;
+        let token = UndoToken(self.tokens);
+        self.newest = Some(Step {
+            token,
+            preset,
+            outputs,
+        });
+        token
+    }
+
+    fn save(&self) {
+        if let Some(saver) = &self.saver {
+            saver.shared.queue(self.data.clone());
+        }
+    }
+}
+
+#[derive(Default)]
+struct Queue {
+    /// Not in the file yet. Stays here when a write fails.
+    unsaved: Option<Data>,
+    due: Option<Instant>,
+    closed: bool,
+}
+
+struct Shared {
+    path: PathBuf,
+    delay: Duration,
+    queue: Mutex<Queue>,
+    wake: Condvar,
+    /// Held from taking the data to the end of the write, so an older state
+    /// can't land last.
+    writing: Mutex<()>,
+}
+
+impl Shared {
+    fn queue_guard(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn queue(&self, data: Data) {
+        let mut q = self.queue_guard();
+        q.unsaved = Some(data);
+        q.due = Some(Instant::now() + self.delay);
+        self.wake.notify_one();
+    }
+
+    fn write(&self) {
+        let _writing = self.writing.lock().unwrap_or_else(|p| p.into_inner());
+        let data = {
+            let mut q = self.queue_guard();
+            q.due = None;
+            q.unsaved.take()
+        };
+        let Some(data) = data else { return };
+        let saved = serde_json::to_vec_pretty(&data)
+            .map_err(SoneError::from)
+            .and_then(|json| write_atomic(&self.path, &json));
+        if let Err(e) = saved {
+            log::error!("Cannot save the equalizer file: {e}");
+            self.queue_guard().unsaved.get_or_insert(data);
+        }
+    }
+
+    fn run(&self) {
+        let mut q = self.queue_guard();
+        while !q.closed {
+            let left = q
+                .due
+                .map(|due| due.saturating_duration_since(Instant::now()));
+            q = match left {
+                None => self.wake.wait(q).unwrap_or_else(|p| p.into_inner()),
+                Some(Duration::ZERO) => {
+                    drop(q);
+                    self.write();
+                    self.queue_guard()
+                }
+                Some(left) => {
+                    let woken = self.wake.wait_timeout(q, left);
+                    woken.unwrap_or_else(|p| p.into_inner()).0
+                }
+            };
+        }
+    }
+}
+
+/// Writes in the background once changes stop for a moment.
+struct Saver {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Saver {
+    fn start(path: PathBuf, delay: Duration) -> Self {
+        let shared = Arc::new(Shared {
+            path,
+            delay,
+            queue: Mutex::default(),
+            wake: Condvar::new(),
+            writing: Mutex::new(()),
+        });
+        let thread = std::thread::Builder::new()
+            .name("eq-saver".into())
+            .spawn({
+                let shared = Arc::clone(&shared);
+                move || shared.run()
+            })
+            .map_err(|e| log::error!("Cannot start the equalizer saver: {e}"))
+            .ok();
+        Self { shared, thread }
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.shared.queue_guard().closed = true;
+        self.shared.wake.notify_one();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        self.shared.write();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eq::filter::Shape;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+    use tempfile::TempDir;
+
+    const A: &str = "usb:1/0";
+    const B: &str = "pci:2/0";
+    const X: Taste = [3.0, 0.0, -1.5, 0.0, 2.0];
+    const Y: Taste = [0.0, 4.0, 0.0, 0.5, 0.0];
+    const FLAT: Taste = [0.0; 5];
+
+    fn file(dir: &TempDir) -> PathBuf {
+        dir.path().join("equalizer.json")
+    }
+
+    fn fresh() -> (TempDir, EqStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = EqStore::open(file(&dir));
+        (dir, store)
+    }
+
+    fn reopen(dir: &TempDir, store: EqStore) -> EqStore {
+        drop(store);
+        EqStore::open(file(dir))
+    }
+
+    fn broken_files(dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.to_string_lossy().contains("equalizer.json.broken-"))
+            .collect()
+    }
+
+    fn peak(freq: f64, gain: f64) -> Band {
+        Band {
+            shape: Shape::Peak,
+            freq,
+            gain,
+            q: 1.0,
+        }
+    }
+
+    fn hd650() -> Preset {
+        let bands = vec![peak(100.0, 3.0), peak(3000.0, -2.0)];
+        Preset {
+            id: "opra:hd650".into(),
+            kind: PresetKind::Headphones,
+            name: "HD 650".into(),
+            version: Some("2020".into()),
+            credit: Some(Credit {
+                maker: "oratory1990".into(),
+                measured_by: None,
+                link: Some("https://example.org/hd650.pdf".into()),
+                via_opra: true,
+            }),
+            based_on: None,
+            original: bands.clone(),
+            bands,
+            taste: None,
+            trial: false,
+        }
+    }
+
+    fn headphones(id: &str) -> Preset {
+        Preset {
+            id: id.into(),
+            ..hd650()
+        }
+    }
+
+    fn trial(id: &str) -> Preset {
+        Preset {
+            trial: true,
+            ..headphones(id)
+        }
+    }
+
+    fn preset(store: &EqStore, id: &str) -> Preset {
+        find(store, id).expect("preset is in the list")
+    }
+
+    fn find(store: &EqStore, id: &str) -> Option<Preset> {
+        store.presets().into_iter().find(|p| p.id == id)
+    }
+
+    fn ids(store: &EqStore) -> Vec<String> {
+        store.presets().into_iter().map(|p| p.id).collect()
+    }
+
+    fn with_dots(bands: &[Band], dots: &Taste) -> Vec<Band> {
+        [bands, &taste_bands(dots)].concat()
+    }
+
+    #[test]
+    fn a_new_output_changes_nothing() {
+        let (_dir, store) = fresh();
+        let p = store.profile(A);
+        assert!(p.on);
+        assert_eq!((p.preset, p.taste), (None, None));
+        assert_eq!(store.effective_taste(A), FLAT);
+        assert!(store.bands_for(A).is_empty());
+    }
+
+    #[test]
+    fn bands_are_the_correction_then_the_dots() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.add_and_use(A, hd650()).unwrap();
+        assert_eq!(store.bands_for(A), with_dots(&hd650().bands, &X));
+        assert!(store.bands_for(B).is_empty());
+
+        store.set_on(A, false);
+        assert!(store.bands_for(A).is_empty());
+        assert_eq!(store.effective_taste(A), X);
+        store.set_on(A, true);
+        assert_eq!(store.bands_for(A), with_dots(&hd650().bands, &X));
+    }
+
+    #[test]
+    fn dots_are_clamped_and_rounded() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, [12.0, -99.0, 1.3, 1.2, -0.1]);
+        assert_eq!(store.effective_taste(A), [10.0, -10.0, 1.5, 1.0, 0.0]);
+        store.set_taste(A, [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1.0, 0.0]);
+        assert_eq!(store.effective_taste(A), [0.0, 0.0, 0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn picking_headphones_keeps_the_dots() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.add_and_use(A, hd650()).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+        store.add_and_use(A, headphones("opra:other")).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+        store.use_preset(A, Some("opra:hd650")).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+        store.use_preset(A, None).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+    }
+
+    #[test]
+    fn the_same_headphones_come_back_with_edits() {
+        let (_dir, mut store) = fresh();
+        let edited = vec![peak(200.0, 1.0)];
+        store.add_and_use(A, hd650()).unwrap();
+        store.edit_bands(A, edited.clone()).unwrap();
+        store.use_preset(A, None).unwrap();
+        store.add_and_use(B, hd650()).unwrap();
+        assert_eq!(store.bands_for(B), edited);
+        assert_eq!(preset(&store, "opra:hd650").original, hd650().bands);
+        assert_eq!(store.presets().len(), 1);
+    }
+
+    #[test]
+    fn an_unknown_preset_changes_nothing() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let undo = store.reset_taste(A);
+        assert_eq!(
+            store.use_preset(A, Some("opra:gone")),
+            Err(EqError::UnknownPreset)
+        );
+        assert_eq!(store.profile(A).preset, None);
+        assert!(store.undo(undo));
+    }
+
+    #[test]
+    fn own_presets_sound_the_same_everywhere() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let id = store.save_own(A, "Evening");
+        store.set_taste(B, Y);
+        let undo = store.use_preset(B, Some(&id)).unwrap();
+        assert_eq!(store.effective_taste(B), X);
+        assert_eq!(store.profile(B).taste, None);
+        assert!(store.undo(undo));
+        assert_eq!(store.effective_taste(B), Y);
+        assert_eq!(store.profile(B).preset, None);
+    }
+
+    #[test]
+    fn picking_the_own_preset_in_use_resets_its_dots() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let id = store.save_own(A, "Evening");
+        store.set_taste(A, Y);
+        let undo = store.use_preset(A, Some(&id)).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+        assert!(store.undo(undo));
+        assert_eq!(store.effective_taste(A), Y);
+    }
+
+    #[test]
+    fn leaving_an_own_preset_centres_the_dots() {
+        for moved in [false, true] {
+            let (_dir, mut store) = fresh();
+            store.set_taste(A, X);
+            store.save_own(A, "Evening");
+            if moved {
+                store.set_taste(A, Y);
+            }
+            let before = store.effective_taste(A);
+            let undo = store.use_preset(A, None).unwrap();
+            assert_eq!(store.effective_taste(A), FLAT);
+            assert!(store.undo(undo));
+            assert_eq!(store.effective_taste(A), before);
+        }
+    }
+
+    #[test]
+    fn picking_headphones_after_an_own_preset_keeps_its_dots() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let id = store.save_own(A, "Evening");
+        store.add_and_use(A, hd650()).unwrap();
+        assert_eq!(store.effective_taste(A), X);
+        assert_eq!(store.profile(A).taste, Some(X));
+
+        store.use_preset(A, Some(&id)).unwrap();
+        store.set_taste(A, Y);
+        store.use_preset(A, Some("opra:hd650")).unwrap();
+        assert_eq!(store.effective_taste(A), Y);
+    }
+
+    #[test]
+    fn updating_reaches_other_outputs_unless_moved_there() {
+        const C: &str = "bt:3";
+        let (_dir, mut store) = fresh();
+        let id = store.save_own(A, "Evening");
+        for output in [B, C] {
+            store.use_preset(output, Some(&id)).unwrap();
+        }
+        store.set_taste(C, Y);
+        store.set_taste(A, X);
+        store.update_own(A).unwrap();
+        assert_eq!(preset(&store, &id).taste, Some(X));
+        assert_eq!(store.profile(A).taste, None);
+        assert_eq!(store.effective_taste(B), X);
+        assert_eq!(store.effective_taste(C), Y);
+    }
+
+    #[test]
+    fn only_own_presets_can_be_updated() {
+        let (_dir, mut store) = fresh();
+        assert_eq!(store.update_own(A), Err(EqError::NotOwn));
+        store.add_and_use(A, hd650()).unwrap();
+        store.set_taste(A, X);
+        assert_eq!(store.update_own(A), Err(EqError::NotOwn));
+        assert_eq!(preset(&store, "opra:hd650").taste, None);
+        assert_eq!(store.effective_taste(A), X);
+    }
+
+    #[test]
+    fn dots_moved_back_count_as_not_moved() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let id = store.save_own(A, "Evening");
+        store.use_preset(B, Some(&id)).unwrap();
+        store.set_taste(B, Y);
+        assert_eq!(store.profile(B).taste, Some(Y));
+        store.set_taste(B, X);
+        assert_eq!(store.profile(B).taste, None);
+
+        // An update that lands on B's moved dots makes B follow again.
+        store.set_taste(B, Y);
+        store.set_taste(A, Y);
+        store.update_own(A).unwrap();
+        assert_eq!(store.profile(B).taste, None);
+
+        store.use_preset(A, None).unwrap();
+        store.set_taste(A, X);
+        store.set_taste(A, FLAT);
+        assert_eq!(store.profile(A).taste, None);
+    }
+
+    #[test]
+    fn resetting_goes_back_to_what_the_output_follows() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let undo = store.reset_taste(A);
+        assert_eq!(store.effective_taste(A), FLAT);
+        assert!(store.undo(undo));
+        assert_eq!(store.effective_taste(A), X);
+
+        store.save_own(A, "Evening");
+        store.set_taste(A, Y);
+        store.reset_taste(A);
+        assert_eq!(store.effective_taste(A), X);
+    }
+
+    #[test]
+    fn saving_does_not_change_the_sound() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let before = store.bands_for(A);
+        let plain = store.save_own(A, "Dots only");
+        assert_eq!(store.bands_for(A), before);
+        assert!(preset(&store, &plain).bands.is_empty());
+
+        store.add_and_use(A, hd650()).unwrap();
+        let before = store.bands_for(A);
+        let first = store.save_own(A, "  Mine ");
+        assert_eq!(store.bands_for(A), before);
+        let own = preset(&store, &first);
+        assert_eq!(own.kind, PresetKind::Own);
+        assert_eq!(own.name, "Mine");
+        assert_eq!(own.based_on.as_deref(), Some("HD 650"));
+        assert_eq!(own.credit, hd650().credit);
+        assert_eq!(own.original, own.bands);
+
+        store.set_taste(A, Y);
+        let before = store.bands_for(A);
+        let second = store.save_own(A, "Copy");
+        assert_eq!(store.bands_for(A), before);
+        let copy = preset(&store, &second);
+        assert_eq!(copy.based_on.as_deref(), Some("HD 650"));
+        assert_eq!(copy.credit, hd650().credit);
+        assert_eq!(preset(&store, &first).taste, Some(X));
+    }
+
+    #[test]
+    fn trying_versions_does_not_fill_the_list() {
+        let (dir, mut store) = fresh();
+        store.add_and_use(B, headphones("opra:before")).unwrap();
+        store.use_preset(B, None).unwrap();
+
+        store.add_and_use(A, trial("opra:before")).unwrap();
+        store.add_and_use(A, trial("opra:edited")).unwrap();
+        store.edit_bands(A, vec![peak(50.0, 1.0)]).unwrap();
+        for id in ["opra:1", "opra:2", "opra:3"] {
+            store.add_and_use(A, trial(id)).unwrap();
+        }
+        assert!(preset(&store, "opra:3").trial);
+        store.end_trial();
+        assert_eq!(ids(&store), ["opra:before", "opra:edited", "opra:3"]);
+        assert!(store.presets().iter().all(|p| !p.trial));
+
+        store.add_and_use(A, trial("opra:4")).unwrap();
+        store.add_and_use(A, trial("opra:5")).unwrap();
+        let store = reopen(&dir, store);
+        assert_eq!(
+            ids(&store),
+            ["opra:before", "opra:edited", "opra:3", "opra:5"]
+        );
+        assert!(!preset(&store, "opra:5").trial);
+        assert_eq!(store.profile(A).preset.as_deref(), Some("opra:5"));
+    }
+
+    #[test]
+    fn choosing_a_tried_preset_for_good_keeps_it() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, trial("opra:1")).unwrap();
+        store.add_and_use(A, headphones("opra:1")).unwrap();
+        store.use_preset(A, None).unwrap();
+        store.end_trial();
+        assert_eq!(ids(&store), ["opra:1"]);
+    }
+
+    #[test]
+    fn undo_never_returns_to_a_dropped_trial() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, trial("opra:1")).unwrap();
+        let undo = store.use_preset(A, None).unwrap();
+        store.end_trial();
+        assert!(!store.undo(undo));
+        assert_eq!(store.profile(A).preset, None);
+    }
+
+    #[test]
+    fn edits_reach_every_output_and_can_be_undone() {
+        let (_dir, mut store) = fresh();
+        let edited = vec![peak(200.0, 1.0)];
+        store.add_and_use(A, hd650()).unwrap();
+        store.add_and_use(B, hd650()).unwrap();
+        store.edit_bands(A, edited.clone()).unwrap();
+        assert_eq!(store.bands_for(A), edited);
+        assert_eq!(store.bands_for(B), edited);
+
+        let undo = store.undo_edits("opra:hd650").unwrap();
+        assert_eq!(store.bands_for(A), hd650().bands);
+        assert_eq!(store.bands_for(B), hd650().bands);
+        assert!(store.undo(undo));
+        assert_eq!(store.bands_for(B), edited);
+
+        assert_eq!(store.undo_edits("gone"), Err(EqError::UnknownPreset));
+    }
+
+    #[test]
+    fn a_correction_from_nothing_becomes_an_own_preset() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.edit_bands(A, vec![]).unwrap();
+        assert!(store.presets().is_empty());
+
+        store.edit_bands(A, vec![peak(200.0, 1.0)]).unwrap();
+        let id = store.profile(A).preset.unwrap();
+        let own = preset(&store, &id);
+        assert_eq!(own.kind, PresetKind::Own);
+        assert_eq!(own.name, "Custom correction");
+        assert!(own.original.is_empty());
+        assert_eq!(own.taste, Some(X));
+        assert_eq!(store.bands_for(A), with_dots(&[peak(200.0, 1.0)], &X));
+        assert_eq!(store.undo_edits(&id), Err(EqError::NoOriginal));
+
+        store.edit_bands(A, vec![peak(300.0, 1.0)]).unwrap();
+        assert_eq!(ids(&store), [id]);
+    }
+
+    #[test]
+    fn unusable_bands_are_refused() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        let undo = store.use_preset(A, Some("opra:hd650")).unwrap();
+        let too_many = EqError::TooManyBands { max: 32 };
+        for (bands, error) in [
+            (vec![peak(100.0, 1.0); 33], too_many),
+            (vec![peak(100.0, 31.0)], EqError::BandOutOfRange),
+            (vec![peak(f64::NAN, 1.0)], EqError::BandOutOfRange),
+        ] {
+            assert_eq!(store.edit_bands(A, bands.clone()), Err(error.clone()));
+            let bad = Preset {
+                bands: bands.clone(),
+                ..headphones("opra:bad")
+            };
+            assert_eq!(store.add_and_use(A, bad), Err(error.clone()));
+            let bad = Preset {
+                original: bands,
+                ..headphones("opra:bad")
+            };
+            assert_eq!(store.add_and_use(A, bad), Err(error));
+        }
+        assert_eq!(store.presets(), [hd650()]);
+        assert_eq!(store.profile(A).preset.as_deref(), Some("opra:hd650"));
+        assert!(store.undo(undo));
+        store.edit_bands(A, vec![peak(100.0, 1.0); 32]).unwrap();
+    }
+
+    #[test]
+    fn pasted_presets_get_an_id_and_the_current_dots() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let pasted = Preset {
+            id: String::new(),
+            kind: PresetKind::Own,
+            name: " ".into(),
+            ..hd650()
+        };
+        store.add_and_use(A, pasted.clone()).unwrap();
+        store.add_and_use(A, pasted).unwrap();
+        assert_eq!(ids(&store), ["own:1", "own:2"]);
+        let own = preset(&store, "own:2");
+        assert_eq!(own.name, "My preset");
+        assert_eq!(own.taste, Some(X));
+        assert_eq!(store.bands_for(A), with_dots(&hd650().bands, &X));
+    }
+
+    #[test]
+    fn removing_sets_no_preset_and_undo_restores_both() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let own = store.save_own(A, "Evening");
+        store.use_preset(B, Some(&own)).unwrap();
+        store.set_taste(B, Y);
+        store.add_and_use("c", hd650()).unwrap();
+        store.set_taste("c", Y);
+        let (presets, a, b) = (store.presets(), store.profile(A), store.profile(B));
+
+        let undo = store.remove(&own).unwrap();
+        assert_eq!(ids(&store), ["opra:hd650"]);
+        for output in [A, B] {
+            assert_eq!(store.profile(output).preset, None);
+            assert!(store.bands_for(output).is_empty());
+        }
+        // Another output's change doesn't get in the way, and its new preset gets a new id.
+        let newer = store.save_own("d", "Other");
+        assert_ne!(newer, own);
+        assert!(store.undo(undo));
+        assert_eq!(store.presets()[..2], presets[..]);
+        assert_eq!((store.profile(A), store.profile(B)), (a, b));
+
+        store.remove("opra:hd650").unwrap();
+        assert_eq!(store.profile("c").preset, None);
+        assert_eq!(store.effective_taste("c"), Y);
+        assert_eq!(store.remove("opra:hd650"), Err(EqError::UnknownPreset));
+    }
+
+    #[test]
+    fn removed_ids_are_not_used_again() {
+        let (dir, mut store) = fresh();
+        let first = store.save_own(A, "One");
+        store.remove(&first).unwrap();
+        let mut store = reopen(&dir, store);
+        assert_ne!(store.save_own(A, "Two"), first);
+    }
+
+    #[test]
+    fn only_the_newest_undo_works() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.set_taste(B, Y);
+        let older = store.reset_taste(A);
+        let newer = store.reset_taste(B);
+        assert!(!store.undo(older));
+        assert!(store.undo(newer));
+        assert!(!store.undo(newer));
+        assert_eq!(store.effective_taste(A), FLAT);
+        assert_eq!(store.effective_taste(B), Y);
+    }
+
+    #[test]
+    fn a_later_change_ends_the_undo() {
+        type Change = fn(&mut EqStore);
+        let on_the_output: [Change; 5] = [
+            |s| s.set_taste(A, Y),
+            |s| s.set_on(A, false),
+            |s| s.edit_bands(A, vec![peak(60.0, 1.0)]).unwrap(),
+            |s| s.add_and_use(A, hd650()).unwrap(),
+            |s| drop(s.save_own(A, "New")),
+        ];
+        for change in on_the_output {
+            let (_dir, mut store) = fresh();
+            store.save_own(A, "Evening");
+            store.set_taste(A, X);
+            let undo = store.reset_taste(A);
+            change(&mut store);
+            let after = (store.presets(), store.profile(A));
+            assert!(!store.undo(undo));
+            assert_eq!((store.presets(), store.profile(A)), after);
+        }
+
+        let on_the_preset: [Change; 3] = [
+            |s| s.edit_bands(B, vec![peak(60.0, 1.0)]).unwrap(),
+            |s| s.rename("own:1", "Night").unwrap(),
+            |s| {
+                s.set_taste(B, Y);
+                s.update_own(B).unwrap()
+            },
+        ];
+        for change in on_the_preset {
+            let (_dir, mut store) = fresh();
+            store.add_and_use(A, hd650()).unwrap();
+            let own = store.save_own(A, "Evening");
+            store.use_preset(B, Some(&own)).unwrap();
+            store.edit_bands(A, vec![peak(50.0, 2.0)]).unwrap();
+            let undo = store.undo_edits(&own).unwrap();
+            change(&mut store);
+            let after = store.presets();
+            assert!(!store.undo(undo));
+            assert_eq!(store.presets(), after);
+        }
+    }
+
+    #[test]
+    fn unrelated_changes_keep_the_undo() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let undo = store.reset_taste(A);
+        store.set_taste(B, Y);
+        store.add_and_use(B, hd650()).unwrap();
+        store.name_output(A, "iFi");
+        store.set_on(A, true);
+        assert!(store.undo(undo));
+        assert_eq!(store.effective_taste(A), X);
+        assert_eq!(store.profile(A).name, "iFi");
+    }
+
+    #[test]
+    fn only_own_presets_can_be_renamed() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        assert_eq!(store.rename("opra:hd650", "Mine"), Err(EqError::NotOwn));
+        assert_eq!(store.rename("gone", "Mine"), Err(EqError::UnknownPreset));
+        assert_eq!(preset(&store, "opra:hd650").name, "HD 650");
+
+        let own = store.save_own(A, " \t");
+        assert_eq!(preset(&store, &own).name, "My preset");
+        store.rename(&own, " Evening ").unwrap();
+        assert_eq!(preset(&store, &own).name, "Evening");
+        store.rename(&own, "").unwrap();
+        assert_eq!(preset(&store, &own).name, "My preset");
+    }
+
+    #[test]
+    fn remembers_names_routes_and_devices() {
+        let (dir, mut store) = fresh();
+        let own = store.save_own(A, "Evening");
+        store.use_preset(B, Some(&own)).unwrap();
+        store.name_output(A, "iFi");
+        store.name_output(B, "Laptop, Speakers");
+        store.set_moved_to(Some("sink".into()));
+        let pcm = OutputId {
+            key: A.into(),
+            name: "iFi".into(),
+        };
+        store.remember_pcm("front:4", pcm.clone());
+
+        let mut store = reopen(&dir, store);
+        let mut names = store.outputs_using(&own);
+        names.sort();
+        assert_eq!(names, ["Laptop, Speakers", "iFi"]);
+        assert_eq!(store.moved_to().as_deref(), Some("sink"));
+        assert_eq!(store.pcm_of("front:4"), Some(pcm));
+        assert_eq!(store.pcm_of("front:5"), None);
+        store.set_moved_to(None);
+        assert_eq!(reopen(&dir, store).moved_to(), None);
+    }
+
+    #[test]
+    fn everything_survives_a_restart() {
+        let (dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        store.edit_bands(A, vec![peak(200.0, 1.0)]).unwrap();
+        store.set_taste(A, X);
+        store.save_own(A, "Evening");
+        store.set_taste(A, Y);
+        store.set_on(B, false);
+        let before = (store.presets(), store.profile(A), store.profile(B));
+        let store = reopen(&dir, store);
+        assert_eq!(
+            (store.presets(), store.profile(A), store.profile(B)),
+            before
+        );
+    }
+
+    #[test]
+    fn flush_writes_the_last_change() {
+        let (dir, mut store) = fresh();
+        for i in 0..50 {
+            store.set_taste(A, [f64::from(i % 20) / 2.0, 0.0, 0.0, 0.0, 0.5]);
+        }
+        store.flush();
+        let again = EqStore::open(file(&dir));
+        assert_eq!(again.effective_taste(A), [4.5, 0.0, 0.0, 0.0, 0.5]);
+        let mode = fs::metadata(file(&dir)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(file(&dir)).unwrap()).unwrap();
+        assert_eq!(json["version"], 1);
+    }
+
+    #[test]
+    fn saves_by_itself() {
+        let (dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !file(&dir).exists() {
+            assert!(Instant::now() < deadline, "nothing was saved");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(EqStore::open(file(&dir)).effective_taste(A), X);
+    }
+
+    #[test]
+    fn an_older_state_never_lands_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = EqStore::open_with(file(&dir), Duration::ZERO);
+        for i in 0..20 {
+            let dots = [f64::from(i) / 2.0, 1.0, 0.0, 0.0, 0.0];
+            store.set_taste(A, dots);
+            store.flush();
+            assert_eq!(EqStore::open(file(&dir)).effective_taste(A), dots);
+        }
+    }
+
+    #[test]
+    fn dropping_the_store_saves_and_ends_the_thread() {
+        let (dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let shared = Arc::downgrade(&store.saver.as_ref().unwrap().shared);
+        drop(store);
+        assert!(shared.upgrade().is_none());
+        assert_eq!(EqStore::open(file(&dir)).effective_taste(A), X);
+    }
+
+    #[test]
+    fn a_failed_save_is_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("later").join("equalizer.json");
+        let mut store = EqStore::open(path.clone());
+        store.set_taste(A, X);
+        store.flush();
+        assert_eq!(store.effective_taste(A), X);
+        assert!(!path.exists());
+
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        store.set_on(B, false);
+        store.flush();
+        let again = EqStore::open(path);
+        assert_eq!(again.effective_taste(A), X);
+        assert!(!again.profile(B).on);
+    }
+
+    #[test]
+    fn nothing_is_written_without_a_change() {
+        let (dir, mut store) = fresh();
+        store.set_on(A, true);
+        store.set_taste(A, FLAT);
+        store.set_moved_to(None);
+        store.end_trial();
+        drop(store);
+        assert!(!file(&dir).exists());
+    }
+
+    #[test]
+    fn a_corrupt_file_is_set_aside() {
+        let contents: [&[u8]; 5] = [
+            b"\xff\x00garbage",
+            b"",
+            b"[]",
+            b"{}",
+            br#"{"version":1,"presets":7}"#,
+        ];
+        for bytes in contents {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(file(&dir), bytes).unwrap();
+            let mut store = EqStore::open(file(&dir));
+            assert!(store.bands_for(A).is_empty());
+            let kept = broken_files(dir.path());
+            assert_eq!(kept.len(), 1);
+            assert_eq!(fs::read(&kept[0]).unwrap(), bytes);
+
+            store.set_taste(A, X);
+            assert_eq!(reopen(&dir, store).effective_taste(A), X);
+        }
+    }
+
+    fn assert_left_alone(dir: &TempDir, bytes: &[u8], readable: impl Fn()) {
+        let mut store = EqStore::open(file(dir));
+        store.set_taste(A, X);
+        store.flush();
+        assert_eq!(store.effective_taste(A), X);
+        drop(store);
+        readable();
+        assert_eq!(fs::read(file(dir)).unwrap(), bytes);
+        assert!(broken_files(dir.path()).is_empty());
+    }
+
+    fn set_mode(path: &Path, mode: u32) {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_file_is_never_overwritten() {
+        // Root can read everything.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = br#"{"version":1}"#;
+        fs::write(file(&dir), bytes).unwrap();
+        set_mode(&file(&dir), 0o000);
+        assert_left_alone(&dir, bytes, || set_mode(&file(&dir), 0o600));
+    }
+
+    #[test]
+    fn a_corrupt_file_that_cannot_be_moved_is_never_overwritten() {
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(file(&dir), b"garbage").unwrap();
+        set_mode(dir.path(), 0o500);
+        let mut store = EqStore::open(file(&dir));
+        // Writing would work again from here on.
+        set_mode(dir.path(), 0o700);
+        store.set_taste(A, X);
+        store.flush();
+        assert_eq!(store.effective_taste(A), X);
+        drop(store);
+        assert_eq!(fs::read(file(&dir)).unwrap(), b"garbage");
+    }
+
+    #[test]
+    fn a_newer_version_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = br#"{"version":2,"presets":{"shape":"unknown"}}"#;
+        fs::write(file(&dir), bytes).unwrap();
+        assert_left_alone(&dir, bytes, || ());
+    }
+
+    #[test]
+    fn hand_edited_values_are_checked() {
+        let good = r#"{"shape":"peak","freq":100,"gain":3,"q":1}"#;
+        let many = vec![good; 40].join(",");
+        let json = format!(
+            r#"{{"version":1,
+            "outputs":{{
+                "a":{{"name":"A","on":true,"preset":"own:7","taste":[99,0.26,0,0,0]}},
+                "b":{{"name":"B","on":true,"preset":"opra:gone","taste":null}}}},
+            "presets":[
+                {{"id":"own:7","kind":"own","name":"Mine","bands":[{good},
+                    {{"shape":"peak","freq":4,"gain":3,"q":1}},
+                    {{"shape":"peak","freq":100,"gain":31,"q":1}},
+                    {{"shape":"peak","freq":100,"gain":3,"q":0}},
+                    {{"shape":"peak","freq":null,"gain":3,"q":1}},
+                    {{"shape":"triangle","freq":100,"gain":3,"q":1}}],"original":[]}},
+                {{"id":"own:7","kind":"own","name":"Twice","bands":[],"original":[]}},
+                {{"id":"opra:many","kind":"headphones","name":"Many","bands":[{many}],"original":[{many}]}}]}}"#
+        );
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(file(&dir), json).unwrap();
+        let mut store = EqStore::open(file(&dir));
+        assert!(broken_files(dir.path()).is_empty());
+        assert_eq!(ids(&store), ["own:7", "opra:many"]);
+        let own = preset(&store, "own:7");
+        assert_eq!(own.bands, [peak(100.0, 3.0)]);
+        assert_eq!(own.taste, Some(FLAT));
+        assert_eq!(store.effective_taste("a"), [10.0, 0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(store.profile("b").preset, None);
+        let many = preset(&store, "opra:many");
+        assert_eq!((many.bands.len(), many.original.len()), (32, 32));
+        assert_eq!(store.save_own("b", "New"), "own:8");
+    }
+
+    #[test]
+    fn errors_and_tokens_travel_as_json() {
+        let json = |v| serde_json::to_value(v).unwrap();
+        assert_eq!(
+            json(EqError::UnknownPreset),
+            serde_json::json!({ "kind": "unknownPreset" })
+        );
+        assert_eq!(
+            json(EqError::TooManyBands { max: 32 }),
+            serde_json::json!({ "kind": "tooManyBands", "max": 32 })
+        );
+
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let sent = serde_json::to_string(&store.reset_taste(A)).unwrap();
+        assert!(store.undo(serde_json::from_str(&sent).unwrap()));
+        assert_eq!(store.effective_taste(A), X);
+    }
+}
