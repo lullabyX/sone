@@ -191,6 +191,8 @@ export default function TrackContextMenu({
 
   const handleRemoveFromPlaylist = useCallback(async () => {
     if (!playlistId) return;
+    // A pending move goes out before the removal, in the order made.
+    await reorder?.flush();
     // Optimistic: a failed write makes the page reload its rows. An entry
     // without an id is never sent, so it stays.
     if (track.itemUuid) {
@@ -214,6 +216,7 @@ export default function TrackContextMenu({
     onTrackRemoved,
     rowKey,
     selection,
+    reorder,
     showToast,
     onClose,
     t,
