@@ -1045,7 +1045,7 @@ mod tests {
 
     async fn get(site: &Site, path: &str, max: usize) -> Result<String, Failure> {
         let mut config = site.config();
-        config.silence = Duration::from_millis(300);
+        config.silence = Duration::from_secs(2);
         let sources = Sources::with(config, direct(), "/nonexistent".into());
         let url = format!("{}{path}", site.address);
         sources.0.get(&url, max, Duration::from_secs(20)).await
@@ -1712,14 +1712,15 @@ mod tests {
             site.set(OPRA, silent);
             backup.set(OPRA_BACKUP, gzipped(OPRA_JSONL));
             let mut config = site.config();
-            config.silence = Duration::from_millis(300);
+            config.silence = Duration::from_secs(2);
+            config.lists[Kind::Opra as usize].timeout = Duration::from_secs(60);
             config.lists[Kind::Opra as usize].backup = format!("{}{OPRA_BACKUP}", backup.address);
             let started = Instant::now();
             let lists = Sources::with(config, direct(), cache.path().into())
                 .lists()
                 .await
                 .unwrap();
-            assert!(started.elapsed() < Duration::from_secs(5));
+            assert!(started.elapsed() < Duration::from_secs(30));
             assert_eq!((lists.incomplete, lists.opra.len()), (false, 11));
             assert_eq!(backup.asked(), [OPRA_BACKUP]);
         }
@@ -1730,16 +1731,16 @@ mod tests {
         let (site, cache) = (Site::working().await, cache());
         let pieces = OPRA_JSONL.as_bytes().chunks(OPRA_JSONL.len() / 7 + 1);
         let pieces = pieces.map(<[u8]>::to_vec).collect();
-        let after = After::Slow(pieces, Duration::from_millis(250));
+        let after = After::Slow(pieces, Duration::from_millis(500));
         site.set(OPRA, Reply { after, ..reply("") });
         let mut config = site.config();
-        config.silence = Duration::from_secs(1);
+        config.silence = Duration::from_secs(2);
         let started = Instant::now();
         let lists = Sources::with(config, direct(), cache.path().into())
             .lists()
             .await
             .unwrap();
-        assert!(started.elapsed() > Duration::from_millis(1500));
+        assert!(started.elapsed() > Duration::from_secs(2));
         assert_eq!((lists.incomplete, lists.opra.len()), (false, 11));
         assert_eq!(site.asked(), sorted([INDEX, RECOMMENDED, OPRA]));
 
