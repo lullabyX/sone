@@ -253,8 +253,8 @@ pub(super) struct NextTrack {
 pub(super) struct Output<'a> {
     pub exclusive: bool,
     pub bit_perfect: bool,
-    /// Whether the equalizer changes the sound now.
-    pub eq_active: bool,
+    /// The equalizer's format, if it changes the sound now.
+    pub eq_format: Option<String>,
     pub fmt: &'a PcmFormat,
     pub formats: &'a [&'static str],
     pub rates: &'a [u32],
@@ -328,7 +328,7 @@ impl NextDeck {
             route,
             output.exclusive,
             output.bit_perfect,
-            output.eq_active,
+            output.eq_format,
             tx.clone(),
             Arc::clone(&gen),
             Arc::clone(&sink_closing),

@@ -521,7 +521,7 @@ impl NextPipeline<'_> {
             crate::proxy::Route::NoProxy,
             true,
             self.bit_perfect,
-            false,
+            None,
             tx,
             Arc::new(AtomicU64::new(0)),
             closing,
