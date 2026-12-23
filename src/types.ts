@@ -136,6 +136,14 @@ export function getTrackDisplayTitle(track: {
   return track.title;
 }
 
+/** What a radio was started from, so its heading can be shown in any language.
+ *  The title and subtitle saved with it stay English. */
+export interface RadioOf {
+  kind: "track" | "artist";
+  name: string;
+  artistName?: string;
+}
+
 export interface ManualTrackSource {
   type: string;
   id: string | number;
@@ -143,6 +151,7 @@ export interface ManualTrackSource {
   image?: string;
   subtitle?: string;
   mixType?: string;
+  radioOf?: RadioOf;
 }
 
 export interface QueuedTrack extends Track {
@@ -256,6 +265,7 @@ type ViewTarget =
         image?: string;
         subtitle?: string;
         mixType?: string;
+        radioOf?: RadioOf;
         artistId?: number;
         artistName?: string;
         artistPicture?: string;
@@ -682,6 +692,7 @@ export interface PlaybackSource {
   image?: string;
   subtitle?: string;
   mixType?: string;
+  radioOf?: RadioOf;
   tracks: QueuedTrack[];
 }
 
@@ -698,6 +709,7 @@ export interface PlaybackSnapshot {
     image?: string;
     subtitle?: string;
     mixType?: string;
+    radioOf?: RadioOf;
     tracks: Track[];
   } | null;
   contextSource?: {
@@ -707,6 +719,7 @@ export interface PlaybackSnapshot {
     image?: string;
     subtitle?: string;
     mixType?: string;
+    radioOf?: RadioOf;
     tracks: Track[];
   } | null;
 }

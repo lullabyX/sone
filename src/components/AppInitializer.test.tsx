@@ -42,7 +42,9 @@ import { updateInfoAtom } from "../atoms/updates";
 import {
   bitPerfectAtom,
   currentTrackAtom,
+  contextSourceAtom,
   isPlayingAtom,
+  playbackSourceAtom,
   preMuteVolumeAtom,
   queueAtom,
   volumeAtom,
@@ -332,7 +334,12 @@ describe("an audio error's message", () => {
 
 describe("a stream that ended early", () => {
   const track = (id: number) =>
-    ({ id, title: `t${id}`, duration: 660, artist: { id: 1, name: "a" } }) as never;
+    ({
+      id,
+      title: `t${id}`,
+      duration: 660,
+      artist: { id: 1, name: "a" },
+    }) as never;
 
   const endEarly = async (proxy: boolean) => {
     const store = createStore();
@@ -381,4 +388,43 @@ describe("a stream that ended early", () => {
     await endEarly(true);
     expect(screen.getByText(/check your proxy settings/)).toBeTruthy();
   });
+});
+
+it("keeps what a radio is based on when the queue is saved and restored", async () => {
+  const radio = {
+    type: "radio",
+    id: "mix-1",
+    name: "Song Radio",
+    radioOf: { kind: "track" as const, name: "Song", artistName: "Band" },
+    tracks: [],
+  };
+  const start = async () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    return store;
+  };
+
+  const before = await start();
+  await act(async () => {
+    before.set(playbackSourceAtom, radio);
+    before.set(contextSourceAtom, radio);
+  });
+  const saved = localStorage.getItem("sone.playback-state.v1");
+  cleanup();
+  localStorage.clear();
+
+  // The backend hands the same text back on the next start.
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    Promise.resolve(cmd === "load_playback_queue" ? saved : undefined),
+  );
+  const after = await start();
+  expect(after.get(playbackSourceAtom)).toEqual(radio);
+  expect(after.get(contextSourceAtom)).toEqual(radio);
 });

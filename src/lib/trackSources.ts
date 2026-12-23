@@ -7,7 +7,7 @@ import {
   getPlaylistTracksPage,
 } from "../api/tidal";
 import { videoToTrack } from "../utils/itemHelpers";
-import type { MediaItemType, Track } from "../types";
+import type { MediaItemType, RadioOf, Track } from "../types";
 
 export interface TrackPage {
   items: Track[];
@@ -28,6 +28,7 @@ export interface PlayableSource {
     image?: string;
     subtitle?: string;
     mixType?: string;
+    radioOf?: RadioOf;
   };
   /** Raw items already fetched, in server order. */
   loaded: Track[];

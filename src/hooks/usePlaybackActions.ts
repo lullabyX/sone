@@ -83,6 +83,7 @@ import type {
   ManualTrackSource,
   QueuedTrack,
   PlaybackSource,
+  RadioOf,
 } from "../types";
 import { getTidalImageUrl } from "../types";
 import { preloadImage } from "../components/TidalImage";
@@ -864,6 +865,7 @@ export function usePlaybackActions() {
           image?: string;
           subtitle?: string;
           mixType?: string;
+          radioOf?: RadioOf;
           allTracks: Track[];
         };
       },
@@ -893,6 +895,7 @@ export function usePlaybackActions() {
               image: options.source.image,
               subtitle: options.source.subtitle,
               mixType: options.source.mixType,
+              radioOf: options.source.radioOf,
               tracks: stampQids(options.source.allTracks.map(normalizeTrack)),
             }
           : null,
@@ -1169,6 +1172,7 @@ export function usePlaybackActions() {
               image: manualSource.image,
               subtitle: manualSource.subtitle,
               mixType: manualSource.mixType,
+              radioOf: manualSource.radioOf,
               tracks: [],
             });
           }
@@ -1463,6 +1467,7 @@ export function usePlaybackActions() {
                 image: src.image,
                 subtitle: src.subtitle,
                 mixType: src.mixType,
+                radioOf: src.radioOf,
               }
             : undefined;
           const tagged = sourceTag
@@ -1591,6 +1596,7 @@ export function usePlaybackActions() {
                     image: src.image,
                     subtitle: src.subtitle,
                     mixType: src.mixType,
+                    radioOf: src.radioOf,
                   }
                 : undefined;
               const tagged = sourceTag
@@ -1738,6 +1744,7 @@ export function usePlaybackActions() {
           image?: string;
           subtitle?: string;
           mixType?: string;
+          radioOf?: RadioOf;
           allTracks: Track[];
         };
         albumMode?: boolean;
@@ -1764,6 +1771,7 @@ export function usePlaybackActions() {
               image: options.source.image,
               subtitle: options.source.subtitle,
               mixType: options.source.mixType,
+              radioOf: options.source.radioOf,
               tracks: stampQids(options.source.allTracks.map(normalizeTrack)),
             }
           : null,
@@ -1831,6 +1839,7 @@ export function usePlaybackActions() {
           image?: string;
           subtitle?: string;
           mixType?: string;
+          radioOf?: RadioOf;
           allTracks: Track[];
         };
         albumMode?: boolean;
@@ -1877,6 +1886,7 @@ export function usePlaybackActions() {
           image?: string;
           subtitle?: string;
           mixType?: string;
+          radioOf?: RadioOf;
           allTracks: Track[];
         };
         albumMode?: boolean;

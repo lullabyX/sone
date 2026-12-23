@@ -170,6 +170,11 @@ export default function TrackContextMenu({
         : undefined,
       subtitle: `Based on ${track.artist?.name ?? ""}`,
       mixType: "TRACK_MIX",
+      radioOf: {
+        kind: "track",
+        name: track.title,
+        artistName: track.artist?.name,
+      },
       artistId: track.artist?.id,
       artistName: track.artist?.name,
       artistPicture: track.artist?.picture,

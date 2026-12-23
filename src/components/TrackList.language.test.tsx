@@ -80,6 +80,7 @@ it("keeps the radio's name, saved with the queue, in English", async () => {
     expect.objectContaining({
       title: "Song Radio",
       subtitle: "Based on Band",
+      radioOf: { kind: "track", name: "Song", artistName: "Band" },
     }),
   );
 });
