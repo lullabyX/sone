@@ -4,6 +4,7 @@
   "rateLimited": "Too many requests — retrying in {{seconds}}s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it",
       "formatUnsupported": "Audio device does not support any compatible sample format",
       "rateUnsupported": "DAC doesn't support {{detail}}kHz — turn off bit-perfect mode for compatibility"
     },

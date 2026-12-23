@@ -4,6 +4,7 @@
   "rateLimited": "Demasiadas solicitudes: se reintenta en {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "Esta canción es de 24 bits, pero el DAC solo admite 16 bits: hay que desactivar el modo bit-perfect para reproducirla",
       "formatUnsupported": "El dispositivo de audio no admite ningún formato de muestra compatible",
       "rateUnsupported": "El DAC no admite {{detail}} kHz: hay que desactivar el modo bit-perfect"
     },

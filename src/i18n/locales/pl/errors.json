@@ -4,6 +4,7 @@
   "rateLimited": "Zbyt wiele żądań – kolejna próba za {{seconds}} s",
   "backend": {
     "audio": {
+      "bitDepthUnsupported": "Ten utwór jest 24-bitowy, a DAC obsługuje tylko 16 bitów – wyłącz tryb bit-perfect, aby go odtworzyć",
       "formatUnsupported": "Urządzenie audio nie obsługuje żadnego zgodnego formatu próbek",
       "rateUnsupported": "DAC nie obsługuje {{detail}} kHz – wyłącz tryb bit-perfect, aby odtworzyć"
     },
