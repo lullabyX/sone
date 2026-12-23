@@ -48,7 +48,6 @@
     "artistCount_other": "{{count}} artists",
     "mixCount_one": "{{count}} mix",
     "mixCount_other": "{{count}} mixes",
-    "noPlaylists": "No playlists yet",
     "noAlbums": "No albums yet",
     "noArtists": "No artists yet",
     "noMixes": "No mixes yet",
@@ -118,6 +117,7 @@
     "noPublicPlaylists": "No public playlists"
   },
   "profileEdit": {
+    "heading": "Edit profile",
     "visibility": "Information you add to your profile will be visible to everyone on and off TIDAL.",
     "picture": "Profile picture",
     "choosePicture": "Choose profile picture",

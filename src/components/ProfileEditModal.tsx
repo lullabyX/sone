@@ -182,7 +182,7 @@ export default function ProfileEditModal({
         >
           <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
             <h2 className="text-[16px] font-bold text-th-text-primary">
-              {t("profile.edit")}
+              {t("profileEdit.heading")}
             </h2>
             <button
               onClick={onClose}

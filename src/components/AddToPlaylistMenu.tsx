@@ -681,7 +681,7 @@ export default function AddToPlaylistMenu({
                 <div className="px-5 py-8 text-center text-[13px] text-th-text-disabled">
                   {searchQuery
                     ? t("playlistPicker.noMatches")
-                    : t("playlistPicker.empty")}
+                    : t("common:noPlaylists")}
                 </div>
               ) : (
                 filteredPlaylists.map((p) => (
