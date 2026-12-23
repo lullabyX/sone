@@ -91,6 +91,12 @@
     "network": "Network",
     "utilities": "Utilities"
   },
+  "language": {
+    "title": "Language",
+    "appLanguage": "App language",
+    "systemDefault": "System default",
+    "changeFailed": "Couldn't change the language"
+  },
   "titleBar": {
     "title": "Title bar",
     "system": {
