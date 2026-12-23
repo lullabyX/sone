@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::catalog::is_invisible;
 use super::filter::{taste_bands, Band, Taste};
 use super::parse::MAX_BANDS;
 use super::{EqError, OutputId, UndoToken};
@@ -122,14 +123,34 @@ fn snap(t: Taste) -> Taste {
     })
 }
 
+/// Without what nobody can see. Empty if that leaves nothing.
+fn clean_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .map(|c| match c {
+            '\n' | '\t' | '\u{2028}' | '\u{2029}' => ' ',
+            c => c,
+        })
+        // Some scripts and emoji need joiners and variation selectors.
+        .filter(|c| {
+            !is_invisible(*c)
+                || matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+        })
+        .collect();
+    let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
+    match name.contains(|c: char| !c.is_whitespace() && !is_invisible(c)) {
+        true => name.trim_end().into(),
+        false => String::new(),
+    }
+}
+
 impl Preset {
     fn set_own_name(&mut self, name: &str) {
-        let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
-        self.unnamed = match name.as_str() {
+        self.name = clean_name(name);
+        self.unnamed = match self.name.as_str() {
             "" => self.unnamed.or(Some(Unnamed::MyPreset)),
             _ => None,
         };
-        self.name = name.trim_end().into();
     }
 }
 
@@ -304,12 +325,16 @@ pub struct Ticket {
     number: u64,
 }
 
+#[derive(Clone, Default)]
 struct Pick {
     number: u64,
     /// Switched off since.
     stays_off: bool,
     /// The trial has ended, so this is a choice.
     trial_ended: bool,
+    /// What the output used when the trial ended, if that was only being tried. This pick
+    /// replaces it.
+    tried: Option<String>,
 }
 
 /// Every output's setting and the list of presets. Memory is the truth; the
@@ -415,9 +440,6 @@ impl EqStore {
     }
 
     pub fn set_on(&mut self, output: &str, on: bool) {
-        if let Some(pick) = self.picks.get_mut(output) {
-            pick.stays_off = !on;
-        }
         let profile = self.profile(output);
         self.set_profile(output, Profile { on, ..profile });
     }
@@ -440,11 +462,15 @@ impl EqStore {
         self.undoable(None, vec![(output.into(), before)])
     }
 
+    /// A preset also switches the output on, "No preset" doesn't.
     pub fn use_preset(&mut self, output: &str, id: Option<&str>) -> Result<UndoToken, EqError> {
         if id.is_some_and(|id| self.data.preset(id).is_none()) {
             return Err(EqError::UnknownPreset);
         }
         let before = self.profile(output);
+        if id.is_some() {
+            self.set_on(output, true);
+        }
         self.switch(output, id);
         Ok(self.undoable(None, vec![(output.into(), before)]))
     }
@@ -485,8 +511,8 @@ impl EqStore {
         let number = self.tokens;
         let pick = Pick {
             number,
-            stays_off: false,
-            trial_ended: false,
+            tried: self.picks.remove(output).and_then(|p| p.tried),
+            ..Pick::default()
         };
         self.picks.insert(output.into(), pick);
         Ticket {
@@ -504,32 +530,48 @@ impl EqStore {
     ) -> Result<bool, EqError> {
         let output = ticket.output.as_str();
         let is_newest = |p: &Pick| p.number == ticket.number;
-        if !self.picks.get(output).is_some_and(is_newest) {
+        let Some(pick) = self.picks.get(output).filter(|p| is_newest(p)).cloned() else {
             return Ok(false);
-        }
-        let pick = self.picks.remove(output);
+        };
+        self.picks.remove(output);
         let mut preset = preset?;
         check_bands(&preset.bands)?;
         check_bands(&preset.original)?;
-        if let Some(pick) = pick {
-            preset.trial &= !pick.trial_ended;
-            if !pick.stays_off {
-                self.set_on(output, true);
-            }
+        preset.trial &= !pick.trial_ended;
+        if !pick.stays_off {
+            self.set_on(output, true);
         }
         self.add_and_use(output, preset)?;
+        if let Some(tried) = pick.tried {
+            if self.users(&tried).next().is_none() {
+                self.data.presets.retain(|p| p.id != tried);
+                self.end_undo_to_nothing();
+                self.save();
+            }
+        }
         Ok(true)
     }
 
     /// Of the presets being tried, only those in use stay.
     pub fn end_trial(&mut self) {
-        for pick in self.picks.values_mut() {
+        for (output, pick) in &mut self.picks {
             pick.trial_ended = true;
+            let profile = self.data.outputs.get(output);
+            let used = profile.and_then(|p| self.data.preset_of(p));
+            if let Some(p) = used.filter(|p| p.trial) {
+                pick.tried = Some(p.id.clone());
+            }
         }
         if !self.data.presets.iter().any(|p| p.trial) {
             return;
         }
         self.data.settle_trials();
+        self.end_undo_to_nothing();
+        self.save();
+    }
+
+    /// To be called after dropping presets.
+    fn end_undo_to_nothing(&mut self) {
         let data = &self.data;
         let gone = |(_, p): &(String, Profile)| p.preset.is_some() && data.preset_of(p).is_none();
         // A removal brings its preset back itself.
@@ -537,7 +579,6 @@ impl EqStore {
         if self.newest.as_ref().is_some_and(returns_to_gone) {
             self.newest = None;
         }
-        self.save();
     }
 
     pub fn save_own(&mut self, output: &str, name: &str) -> String {
@@ -555,6 +596,7 @@ impl EqStore {
         let Some(taste) = profile.taste else {
             return Ok(());
         };
+        self.picks.remove(output);
         self.change_preset(&id, |p| p.taste = Some(taste));
         let users: Vec<_> = self
             .users(&id)
@@ -593,6 +635,7 @@ impl EqStore {
         if before.original.is_empty() {
             return Err(EqError::NoOriginal);
         }
+        self.end_picks_of_users(id);
         self.change_preset(id, |p| p.bands = p.original.clone());
         Ok(self.undoable(Some((index, before)), Vec::new()))
     }
@@ -627,6 +670,7 @@ impl EqStore {
         };
         if let Some((index, mut preset)) = step.preset {
             preset.trial = false;
+            self.end_picks_of_users(&preset.id);
             let presets = &mut self.data.presets;
             match presets.iter_mut().find(|p| p.id == preset.id) {
                 Some(p) => *p = preset,
@@ -680,6 +724,23 @@ impl EqStore {
             .filter(move |(_, p)| p.preset.as_deref() == Some(preset))
     }
 
+    /// Someone goes on with this preset, which is newer than what these outputs wait for.
+    fn end_picks_of_users(&mut self, preset: &str) {
+        let outputs = &self.data.outputs;
+        let uses = |output: &str| {
+            let profile = outputs.get(output);
+            profile.is_some_and(|p| p.preset.as_deref() == Some(preset))
+        };
+        self.picks.retain(|output, _| !uses(output));
+    }
+
+    /// Someone chose or changed it, so it stays.
+    fn no_longer_tried(&mut self, preset: &str) {
+        for pick in self.picks.values_mut() {
+            pick.tried.take_if(|tried| tried == preset);
+        }
+    }
+
     fn correction(&self, profile: &Profile) -> Vec<Band> {
         self.data
             .preset_of(profile)
@@ -690,6 +751,9 @@ impl EqStore {
     /// and takes them along when nothing replaces it.
     fn switch(&mut self, output: &str, id: Option<&str>) {
         self.picks.remove(output);
+        if let Some(id) = id {
+            self.no_longer_tried(id);
+        }
         let own = |p: Option<&Preset>| p.is_some_and(|p| p.kind == PresetKind::Own);
         let before = self.profile(output);
         let from_own = own(self.data.preset_of(&before));
@@ -753,6 +817,13 @@ impl EqStore {
         if profile.preset != before.preset {
             self.picks.remove(output);
         }
+        if let Some(pick) = self
+            .picks
+            .get_mut(output)
+            .filter(|_| profile.on != before.on)
+        {
+            pick.stays_off = !profile.on;
+        }
         if profile != before {
             self.data.outputs.insert(output.into(), profile);
             self.output_changed(output);
@@ -773,6 +844,7 @@ impl EqStore {
     }
 
     fn preset_changed(&mut self, id: &str) {
+        self.no_longer_tried(id);
         self.newest
             .take_if(|step| step.preset.as_ref().is_some_and(|(_, p)| p.id == id));
         self.save();
@@ -1532,6 +1604,52 @@ mod tests {
         assert_eq!((renamed.name.as_str(), renamed.unnamed), ("Evening", None));
         store.rename(&own, "").unwrap();
         assert_eq!(unnamed(&preset(&store, &own)), Some(Unnamed::MyPreset));
+    }
+
+    #[test]
+    fn names_have_something_to_see_and_nothing_hidden() {
+        let (_dir, mut store) = fresh();
+        let id = store.save_own(A, "Mine");
+        let mut named = |name: &str| {
+            store.rename(&id, name).unwrap();
+            let p = preset(&store, &id);
+            assert_eq!(p.unnamed.is_some(), p.name.is_empty());
+            p.name
+        };
+        for nothing in [
+            "\u{200b}",
+            "\u{feff}",
+            " \u{200b} \u{202e}",
+            "\u{0}\r\n",
+            "\u{200d}",
+            "\u{200c}\u{200d} \u{200c}",
+            "\u{fe0f}",
+        ] {
+            assert_eq!(named(nothing), "", "{nothing:?}");
+        }
+        for (name, clean) in [
+            ("a\u{0}b\u{7f}\u{9b}", "ab"),
+            ("a\nb\r\nc\td\u{2028}e", "a b c d e"),
+            ("\u{202e}abc\u{202c}", "abc"),
+            ("\u{200b} a\u{ad}\u{2066}b \u{feff}", "ab"),
+        ] {
+            assert_eq!(named(name), clean, "{name:?}");
+        }
+        for same in [
+            "می\u{200c}خواهم",
+            "क्\u{200d}ष",
+            "👩\u{200d}🎤",
+            "❤\u{fe0f}",
+            "葛\u{e0100}",
+            "Zoë + 日本  (2)",
+        ] {
+            assert_eq!(named(same), same);
+        }
+        // The first ones that count, not the first ones typed.
+        let hidden = "\u{200b}".repeat(100);
+        assert_eq!(named(&format!("{hidden}a")), "a");
+        let joiners = "\u{200d}".repeat(100);
+        assert_eq!(named(&format!("{joiners}a")), "");
     }
 
     #[test]

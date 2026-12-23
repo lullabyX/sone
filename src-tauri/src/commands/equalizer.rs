@@ -167,14 +167,7 @@ fn hold(eq: &Equalizer, output: &str, on: bool) -> Result<(), EqError> {
 }
 
 fn use_preset(eq: &Equalizer, output: &str, id: Option<&str>) -> Result<UndoToken, EqError> {
-    change(eq, output, |s| {
-        if let Some(id) = id {
-            s.preset(id).ok_or(EqError::UnknownPreset)?;
-            // Before the choice, as it would end its undo.
-            s.set_on(output, true);
-        }
-        s.use_preset(output, id)
-    })
+    change(eq, output, |s| s.use_preset(output, id))
 }
 
 fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqError> {
@@ -543,6 +536,47 @@ mod tests {
             }
         }
 
+        // What changes the current preset is newer, too.
+        type Act = fn(&mut EqStore);
+        let prepare: Act = |s| {
+            s.edit_bands(HERE, vec![band(100.0, 1.0)]).unwrap();
+            s.set_taste(HERE, X);
+        };
+        let undo_edits: Act = |s| {
+            s.undo_edits(SUNDARA).unwrap();
+        };
+        let update: Act = |s| s.update_own(HERE).unwrap();
+        let rename: Act = |s| s.rename("own:1", "New").unwrap();
+        let dots: Act = |s| {
+            let undo = s.reset_taste(HERE);
+            assert!(s.undo(undo));
+        };
+        for (what, is_own, act, arrives) in [
+            ("undo edits", false, undo_edits, false),
+            ("update", true, update, false),
+            ("rename", true, rename, true),
+            ("dots", true, dots, true),
+        ] {
+            let rig = Rig::ready().await;
+            rig.pick(HERE, SUNDARA).await.unwrap();
+            if is_own {
+                rig.eq.edit(|s| s.save_own(HERE, "Mine"));
+            }
+            rig.eq.edit(prepare);
+            let (first, gate) = rig.slow_pick(gzipped(PRESET), false).await;
+            rig.eq.edit(act);
+            gate.add_permits(1);
+            assert_eq!(first.await, Ok(arrives), "{what}");
+        }
+        let rig = Rig::ready().await;
+        rig.pick(HERE, SUNDARA).await.unwrap();
+        rig.eq.edit(prepare);
+        let edits_back = rig.eq.edit(|s| s.undo_edits(SUNDARA)).unwrap();
+        let (first, gate) = rig.slow_pick(gzipped(PRESET), false).await;
+        assert!(rig.eq.edit(|s| s.undo(edits_back)));
+        gate.add_permits(1);
+        assert_eq!(first.await, Ok(false), "undo the undoing");
+
         // Undoing something else that was chosen before.
         let rig = Rig::ready().await;
         rig.pick(HERE, SUNDARA).await.unwrap();
@@ -653,6 +687,62 @@ mod tests {
         rig.switch(HERE, false);
         paste(&rig.eq, HERE, "", PRESET).unwrap();
         assert!(rig.is_on(HERE));
+    }
+
+    #[tokio::test]
+    async fn undo_brings_back_the_switch_too() {
+        let rig = Rig::ready().await;
+        rig.pick(HERE, HD_650).await.unwrap();
+        rig.eq.edit(|s| s.set_taste(HERE, X));
+        let own = rig.eq.edit(|s| s.save_own(THERE, "Mine"));
+        rig.pick(THERE, OPRA).await.unwrap();
+        let now = || rig.eq.edit(|s| (s.profile(HERE), s.bands_for(HERE)));
+        for on in [false, true] {
+            rig.switch(HERE, on);
+            let before = now();
+            assert_eq!(before.1.is_empty(), !on);
+            for id in [Some(OPRA), Some(own.as_str()), Some(HD_650), None] {
+                let undo = use_preset(&rig.eq, HERE, id).unwrap();
+                assert_eq!(rig.is_on(HERE), on || id.is_some());
+                assert!(rig.eq.edit(|s| s.undo(undo)));
+                assert_eq!(now(), before, "{on} {id:?}");
+            }
+
+            let undo = rig.eq.edit(|s| s.remove(HD_650)).unwrap();
+            assert_eq!((rig.preset(HERE), rig.is_on(HERE)), (None, on));
+            assert!(rig.eq.edit(|s| s.undo(undo)));
+            assert_eq!(now(), before);
+        }
+
+        // Picking and pasting have no undo, and end the one before them.
+        for paste_it in [false, true] {
+            rig.pick(HERE, HD_650).await.unwrap();
+            let undo = use_preset(&rig.eq, HERE, Some(OPRA)).unwrap();
+            rig.switch(HERE, false);
+            if paste_it {
+                paste(&rig.eq, HERE, "", PRESET).unwrap();
+            } else {
+                rig.pick(HERE, OPRA).await.unwrap();
+            }
+            let after = now();
+            assert!(after.0.on && !after.1.is_empty());
+            assert!(!rig.eq.edit(|s| s.undo(undo)));
+            assert_eq!(now(), after);
+        }
+    }
+
+    /// Undoing can switch off as well.
+    #[tokio::test]
+    async fn undoing_to_off_during_a_download_counts() {
+        let rig = Rig::ready().await;
+        rig.pick(HERE, SUNDARA).await.unwrap();
+        rig.switch(HERE, false);
+        let undo = use_preset(&rig.eq, HERE, Some(SUNDARA)).unwrap();
+        let (picked, gate) = rig.slow_pick(gzipped(PRESET), false).await;
+        assert!(rig.eq.edit(|s| s.undo(undo)));
+        gate.add_permits(1);
+        assert_eq!(picked.await, Ok(true));
+        assert!(!rig.is_on(HERE));
     }
 
     #[tokio::test]
@@ -961,6 +1051,110 @@ mod tests {
         gate.add_permits(1);
         assert_eq!(picked.await, Ok(true));
         assert!(!rig.saved(HD_650).trial);
+    }
+
+    /// Leaving "Other versions" while the last one clicked is on its way.
+    #[tokio::test]
+    async fn a_late_version_replaces_the_one_tried_before() {
+        type Act = fn(&mut EqStore);
+        let nothing: Act = |_| {};
+        let there: Act = |s| {
+            s.use_preset(THERE, Some(SUNDARA)).unwrap();
+        };
+        let there_for_a_moment: Act = |s| {
+            s.use_preset(THERE, Some(SUNDARA)).unwrap();
+            s.use_preset(THERE, None).unwrap();
+        };
+        let edited_there: Act = |s| {
+            s.edit_bands(THERE, vec![band(100.0, 1.0)]).unwrap();
+            s.use_preset(THERE, None).unwrap();
+        };
+        for (what, was_trial, before, meanwhile, arrives, left) in [
+            ("tried", true, nothing, nothing, true, vec![HD_650]),
+            (
+                "left twice",
+                true,
+                nothing,
+                |s| s.end_trial(),
+                true,
+                vec![HD_650],
+            ),
+            ("failed", true, nothing, nothing, false, vec![SUNDARA]),
+            (
+                "ordinary",
+                false,
+                nothing,
+                nothing,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+            (
+                "used there",
+                true,
+                there,
+                nothing,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+            (
+                "chosen there",
+                true,
+                nothing,
+                there,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+            (
+                "chosen there and left",
+                true,
+                nothing,
+                there_for_a_moment,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+            (
+                "edited there",
+                true,
+                there,
+                edited_there,
+                true,
+                vec![SUNDARA, HD_650],
+            ),
+        ]
+            as [(&str, bool, Act, Act, bool, Vec<&str>); 8]
+        {
+            let rig = Rig::ready().await;
+            pick(&rig.eq, &rig.headphones, HERE, SUNDARA, was_trial)
+                .await
+                .unwrap();
+            rig.eq.edit(before);
+            let answer = if arrives { gzipped(PRESET) } else { missing() };
+            let (picked, gate) = rig.slow_pick(answer, true).await;
+            rig.eq.edit(|s| s.end_trial());
+            rig.eq.edit(meanwhile);
+            gate.add_permits(1);
+            assert_eq!(picked.await.is_ok(), arrives, "{what}");
+            let presets = rig.eq.state().presets;
+            let ids: Vec<_> = presets.iter().map(|p| p.id.as_str()).collect();
+            assert_eq!(ids, left, "{what}");
+            assert!(presets.iter().all(|p| !p.trial), "{what}");
+            let used = if arrives { HD_650 } else { SUNDARA };
+            assert_eq!(rig.preset(HERE).as_deref(), Some(used), "{what}");
+        }
+
+        // Another one is picked before that one arrives.
+        let rig = Rig::ready().await;
+        pick(&rig.eq, &rig.headphones, HERE, SUNDARA, true)
+            .await
+            .unwrap();
+        let (picked, gate) = rig.slow_pick(gzipped(PRESET), true).await;
+        rig.eq.edit(|s| s.end_trial());
+        rig.pick(HERE, OPRA).await.unwrap();
+        gate.add_permits(1);
+        assert_eq!(picked.await, Ok(false));
+        let presets = rig.eq.state().presets;
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].id, OPRA);
     }
 
     /// Commands can overtake each other, but not unnoticed.
