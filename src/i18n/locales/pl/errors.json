@@ -1,0 +1,48 @@
+{
+  "unexpected": "Wystąpił nieoczekiwany błąd",
+  "proxyRefused": "Serwer proxy odrzucił to żądanie",
+  "rateLimited": "Zbyt wiele żądań – kolejna próba za {{seconds}} s",
+  "backend": {
+    "audio": {
+      "formatUnsupported": "Urządzenie audio nie obsługuje żadnego zgodnego formatu próbek",
+      "rateUnsupported": "DAC nie obsługuje {{detail}} kHz – wyłącz tryb bit-perfect, aby odtworzyć"
+    },
+    "auth": {
+      "clientIdAndTokenRequired": "Client ID i token odświeżania są wymagane",
+      "clientIdRequired": "Client ID jest wymagany",
+      "codeMissing": "Przekierowanie TIDAL nie zawierało kodu autoryzacji",
+      "loginWindow": "Nie udało się utworzyć okna logowania: {{detail}}",
+      "loginWindowSetup": "Nie udało się przygotować okna logowania: {{detail}}",
+      "noCredentialsFound": "We wklejonym tekście nie znaleziono danych dostępowych ani tokenów.",
+      "pkceMissing": "Ta wersja SONE nie ma wbudowanych danych dostępowych PKCE"
+    },
+    "overlay": {
+      "hostEmpty": "Host nie może być pusty",
+      "hostInvalid": "Nieprawidłowy adres hosta: {{detail}}",
+      "portRange": "Port musi mieścić się w zakresie od 1024 do 65535"
+    },
+    "profile": {
+      "pictureTimedOut": "przetwarzanie zdjęcia trwało zbyt długo"
+    },
+    "proxy": {
+      "testFailed": "Brak połączenia: {{detail}}",
+      "testNotConfigured": "Nie skonfigurowano serwera proxy – włącz go przed sprawdzeniem"
+    },
+    "render": {
+      "saveFailed": "Nie udało się zapisać trybu renderowania",
+      "trialRunning": "Test trybu renderowania jeszcze trwa"
+    },
+    "scrobble": {
+      "invalidToken": "Nieprawidłowy token",
+      "notAuthorized": "SONE nie ma jeszcze dostępu. Zezwól na niego w przeglądarce i spróbuj ponownie.",
+      "notConfigured": "Nie skonfigurowano: {{detail}}"
+    },
+    "update": {
+      "busy": "Aktualizacja już trwa",
+      "noAppImage": "Najnowsze wydanie nie zawiera aktualizacji AppImage",
+      "notAppImage": "SONE nie działa z pliku AppImage",
+      "notWritable": "Nie można tu zaktualizować: brak uprawnień do zapisu w lokalizacji {{detail}}. Pobierz nową wersję ze strony wydania.",
+      "unverifiable": "Ta wersja SONE nie potrafi zweryfikować aktualizacji. Pobierz nową wersję ze strony wydania."
+    }
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "playingFrom": "Spelas från: <name>{{name}}</name>",
+  "nextUpFrom": "Härnäst från: <name>{{name}}</name>",
+  "nothingPlaying": "Ingen låt spelas",
+  "source": {
+    "search": "Sökning: {{query}}",
+    "recommended": "{{playlist}}: Rekommenderat"
+  },
+  "queue": {
+    "title": "Kö",
+    "history": "Historik",
+    "nowPlaying": "Spelas nu",
+    "nextInQueue": "Härnäst i kön",
+    "nextUp": "Härnäst",
+    "clear": "Rensa",
+    "empty": "Kön är tom"
+  },
+  "suggested": {
+    "title": "Låtförslag",
+    "empty": "Det finns inga låtförslag för den här låten"
+  },
+  "lyrics": {
+    "empty": "Det finns ingen låttext för den här låten",
+    "notSynced": "Det finns ingen synkroniserad låttext",
+    "providedBy": "Låttext från {{provider}}",
+    "sync": "Synka låttexten"
+  },
+  "credits": {
+    "empty": "Det finns inga medverkande angivna för den här låten",
+    "title": "Titel",
+    "released": "Utgiven",
+    "label": "Skivbolag",
+    "bio": "Biografi"
+  },
+  "fullscreen": {
+    "openPlayer": "Spelaren i helskärm",
+    "openVideo": "Videon i helskärm",
+    "enter": "Helskärm",
+    "exit": "Avsluta helskärm"
+  },
+  "miniplayer": {
+    "open": "Öppna minispelaren",
+    "close": "Stäng minispelaren"
+  },
+  "volume": {
+    "mute": "Stäng av ljudet",
+    "unmute": "Slå på ljudet",
+    "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge"
+  },
+  "video": {
+    "play": "Spela videon",
+    "expand": "Förstora videon",
+    "minimize": "Förminska videon",
+    "failed": "Videon går inte att spela",
+    "quality": "Kvalitet",
+    "qualityHigh": "Hög",
+    "qualityMedium": "Medel",
+    "qualityLow": "Låg"
+  },
+  "preview": {
+    "note": "30 sekunders smakprov · Ingen aktiv prenumeration",
+    "notice": "Din TIDAL-prenumeration är inte aktiv, så bara smakprov på 30 sekunder spelas.",
+    "activate": "Aktivera"
+  },
+  "signalPath": {
+    "showAll": "Visa hela vägen",
+    "backToVerdict": "Till omdömet",
+    "noTrack": "Ingen låt",
+    "verdict": {
+      "pristine": "Orörd",
+      "lossy": "Med förlust",
+      "modified": "Ändrad"
+    },
+    "alteredLossless": "Ändrad utan förlust",
+    "result": {
+      "pristine": "Orörd – inga ändringar upptäckta",
+      "promoted": "Orörd · bittransparent – utökad utan förlust",
+      "lossy_one": "Inte orörd – {{count}} steg med förlust",
+      "lossy_other": "Inte orörd – {{count}} steg med förlust",
+      "lossyAndModified_one": "Inte orörd – {{count}} steg med förlust · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_other": "Inte orörd – {{count}} steg med förlust · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "alsoModified_one": "{{count}} ändrat",
+      "alsoModified_other": "{{count}} ändrade",
+      "modified_one": "Ändrad – {{count}} steg",
+      "modified_other": "Ändrad – {{count}} steg"
+    },
+    "mode": {
+      "exclusive": "Exklusiv",
+      "normal": "Normal",
+      "alsaDirect": "ALSA direkt"
+    },
+    "node": {
+      "decode": "Avkodning",
+      "mix": "Mixer",
+      "stream": "ström",
+      "channels": "{{channels}} kan.",
+      "gainStage": "+nivåändring",
+      "passThrough": "oförändrat",
+      "softwareMixer": "mjukvarumixer",
+      "notDetected": "hittades inte"
+    },
+    "headline": {
+      "idle": "Vilande – ingen låt spelas",
+      "starting": "Signalkedjan startar…",
+      "dacInactive": "DAC inaktiv – ljudet kan gå någon annanstans",
+      "promoted": "{{from}} → {{to}} – utökat utan förlust, alla källans bitar bevarade",
+      "untouched": "{{source}} når din DAC oförändrat",
+      "untouchedUnknown": "Källans PCM når din DAC oförändrat",
+      "resampled": "Omsamplad {{from}} → {{to}}",
+      "resampledBy": "Omsamplad {{from}} → {{to}} av {{server}}",
+      "fallback": "DAC:en nekade {{from}} – {{to}} används i stället",
+      "bitDepthReduced": "Sänkt bitdjup {{from}} → {{to}}",
+      "bitDepthReducedBy": "Sänkt bitdjup {{from}} → {{to}} av {{server}}",
+      "volumeAndGain": "Volymreglaget och ReplayGain ändrar nivån",
+      "gain": "ReplayGain används · {{gain}}",
+      "volume": "Volymreglaget ändrar nivån · {{percent}} %",
+      "routed": "Går via {{server}}",
+      "notGuaranteed": "Bitperfekt läge är av – oskalat, men utan garanti",
+      "passThrough": "Ljudet passerar oförändrat",
+      "muted": "{{server}} har stängt av ljudet på utgången"
+    },
+    "change": {
+      "resampled": "Omsamplad",
+      "promoted": "Utökat bitdjup",
+      "containerRepack": "Ompackat format",
+      "mixConversion": "Konverterad i mixern",
+      "formatFallback": "Reservformat",
+      "volume": "Volym",
+      "replayGain": "ReplayGain",
+      "osMuted": "Systemljud avstängt",
+      "osVolume": "Systemvolym",
+      "virtualRouting": "Virtuell routing",
+      "routeResample": "Omsamplad på vägen",
+      "osLayerConversion": "Konverterad av OS"
+    },
+    "detail": {
+      "pipelineToMixer": "kedja {{from}} → mixer {{to}}",
+      "pipelineToDac": "kedja {{from}} → DAC {{to}}",
+      "mixerToDac": "mixer {{from}} → DAC {{to}}",
+      "mixerToDevice": "mixer {{from}} → enhet {{to}}",
+      "sinkMuted": "{{server}}: ljudet är av",
+      "virtualSinks_one": "{{count}} virtuell utgång",
+      "virtualSinks_other": "{{count}} virtuella utgångar"
+    },
+    "reason": {
+      "resampled": "DAC:en accepterar inte källans samplingsfrekvens i det valda exklusiva läget",
+      "promoted": "Förlustfri utfyllnad med nollor – samplingsvärdena är bevarade",
+      "containerRepack": "audioconvert har packat om samplingarna – ljudbitarna är bevarade men ligger i en annan byteordning",
+      "mixRepacked": "{{server}} har utökat eller packat om strömmen till sitt interna mixerformat – ljudbitarna är bevarade",
+      "mixResampled": "{{server}} har samplat om strömmen till sin interna samplingsfrekvens",
+      "mixReduced": "{{server}} har sänkt bitdjupet vid konverteringen till sitt interna mixerformat",
+      "formatFallback": "DAC:en nekade det begärda formatet – närmaste format som den accepterar används",
+      "volume": "Programvaruvolymen skalar samplingarna i skrivtråden",
+      "replayGain": "Volymnormaliseringen skalar samplingarna före utgången",
+      "osMuted": "Ljudet är avstängt i systemets mixer – samplingarna nollställs innan de når DAC:en",
+      "osVolume": "{{server}} skalar samplingarna med den här faktorn innan de skrivs till kerneln",
+      "virtualRouting": "Ljudet går genom virtuella utgångar före DAC:en – SONE kan inte se om de bearbetar det",
+      "routeResample": "De virtuella utgångarna har olika samplingsfrekvens – ljudet samplas om mellan dem",
+      "osRepacked": "{{server}} utökade eller packade om strömmen innan den nådde ALSA – ljudbitarna är bevarade",
+      "osRepackedUnnamed": "Systemets mixer utökade eller packade om strömmen innan den nådde ALSA – ljudbitarna är bevarade",
+      "osResampled": "{{server}} samplade om strömmen innan den nådde ALSA",
+      "osResampledUnnamed": "Systemets mixer samplade om strömmen innan den nådde ALSA",
+      "osReduced": "{{server}} sänkte bitdjupet innan strömmen nådde ALSA",
+      "osReducedUnnamed": "Systemets mixer sänkte bitdjupet innan strömmen nådde ALSA",
+      "deviceResampled": "{{server}} samplade om strömmen innan den nådde enheten"
+    },
+    "caption": {
+      "decompression": "förlustfri avkodning",
+      "resample": "omsampla {{from}}→{{to}}",
+      "promote": "utöka {{from}}→{{to}}",
+      "fallback": "reserv {{from}}→{{to}}",
+      "containerRepack": "ompackat",
+      "mixConversion": "mixerformat",
+      "osMuted": "ljud av",
+      "osVolume": "OS-vol {{gain}}",
+      "virtualRouting": "virt. routing",
+      "routeResample": "omsampling",
+      "osLayerConversion": "OS-konvertering",
+      "gainApplied": "ändrad nivå",
+      "passThrough": "orört"
+    }
+  }
+}

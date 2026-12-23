@@ -1,0 +1,48 @@
+{
+  "unexpected": "Si è verificato un errore imprevisto",
+  "proxyRefused": "Il proxy ha rifiutato la richiesta",
+  "rateLimited": "Troppe richieste: nuovo tentativo tra {{seconds}} s",
+  "backend": {
+    "audio": {
+      "formatUnsupported": "Il dispositivo audio non supporta nessun formato di campionamento compatibile",
+      "rateUnsupported": "Il DAC non supporta {{detail}} kHz: disattiva la modalità bit-perfect per la compatibilità"
+    },
+    "auth": {
+      "clientIdAndTokenRequired": "Client ID e token di rinnovo sono obbligatori",
+      "clientIdRequired": "Il Client ID è obbligatorio",
+      "codeMissing": "Il reindirizzamento di TIDAL non conteneva un codice di autorizzazione",
+      "loginWindow": "Impossibile creare la finestra di accesso: {{detail}}",
+      "loginWindowSetup": "Impossibile preparare la finestra di accesso: {{detail}}",
+      "noCredentialsFound": "Nessuna credenziale e nessun token nel testo incollato.",
+      "pkceMissing": "Questa versione di SONE non include le credenziali PKCE"
+    },
+    "overlay": {
+      "hostEmpty": "L’host non può essere vuoto",
+      "hostInvalid": "Indirizzo host non valido: {{detail}}",
+      "portRange": "La porta deve essere compresa tra 1024 e 65535"
+    },
+    "profile": {
+      "pictureTimedOut": "l’elaborazione dell’immagine ha richiesto troppo tempo"
+    },
+    "proxy": {
+      "testFailed": "Connessione non riuscita: {{detail}}",
+      "testNotConfigured": "Nessun proxy configurato: attivane uno prima della verifica"
+    },
+    "render": {
+      "saveFailed": "Impossibile salvare la modalità di rendering",
+      "trialRunning": "È ancora in corso la prova di una modalità di rendering"
+    },
+    "scrobble": {
+      "invalidToken": "Token non valido",
+      "notAuthorized": "SONE non è ancora autorizzato. Consenti l’accesso nel browser, poi riprova.",
+      "notConfigured": "Servizio non configurato: {{detail}}"
+    },
+    "update": {
+      "busy": "È già in corso un aggiornamento",
+      "noAppImage": "L’ultima versione non ha un aggiornamento AppImage",
+      "notAppImage": "SONE non è in esecuzione da un’AppImage",
+      "notWritable": "Impossibile aggiornare qui: {{detail}} non è scrivibile. Scarica la nuova versione dalla pagina delle versioni.",
+      "unverifiable": "Questa versione non può verificare gli aggiornamenti. Scarica la più recente dalla pagina delle versioni."
+    }
+  }
+}

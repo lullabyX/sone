@@ -1,0 +1,145 @@
+{
+  "goForward": "Avançar",
+  "playItem": "Tocar {{title}}",
+  "moreOptionsFor": "Mais opções para {{title}}",
+  "showSignalPath": "Mostrar caminho do sinal",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "Não foi possível carregar o Início",
+    "loadFailed": "Erro ao carregar o Início",
+    "empty": "Nada para mostrar aqui ainda",
+    "retry": "Tentar de novo"
+  },
+  "explore": {
+    "loadFailed": "Não foi possível carregar a página Explorar",
+    "empty": "Nenhuma categoria encontrada"
+  },
+  "page": {
+    "loadFailed": "Não foi possível carregar a página",
+    "empty": "Nenhum conteúdo encontrado"
+  },
+  "feed": {
+    "loadFailed": "Não foi possível carregar o feed",
+    "empty": "Nada por aqui ainda",
+    "albumBy": "Álbum de {{artists}}",
+    "singleBy": "Single de {{artists}}",
+    "epBy": "EP de {{artists}}",
+    "otherBy": "Novo lançamento de {{artists}}",
+    "thisMonth": "Este mês",
+    "lastMonth": "Mês passado",
+    "older": "Mais antigos"
+  },
+  "search": {
+    "resultsFor": "Resultados para “{{query}}”",
+    "allResults": "Todos os resultados",
+    "topHits": "Principais resultados",
+    "viewAllResults": "Ver todos os resultados",
+    "noResults": "Nenhum resultado encontrado",
+    "noResultsHint": "Tente buscar com outras palavras",
+    "noTopHits": "Nenhum resultado principal",
+    "noTopHitsHint": "Veja mais resultados nas outras abas"
+  },
+  "library": {
+    "title": "Sua biblioteca",
+    "showAll": "Ver tudo",
+    "mixes": "Mixes",
+    "noPlaylists": "Crie sua primeira playlist",
+    "noAlbums": "Nenhum álbum favorito ainda",
+    "noArtists": "Você ainda não segue artistas",
+    "noMixes": "Nenhum mix favorito ainda"
+  },
+  "grid": {
+    "empty": "Nenhum item encontrado",
+    "loadFailed": "Não foi possível carregar o conteúdo"
+  },
+  "crash": {
+    "title": "Algo deu errado",
+    "message": "Um erro inesperado fez esta página parar de funcionar.",
+    "goHome": "Ir para o Início",
+    "reload": "Recarregar app"
+  },
+  "notFound": {
+    "title": "Página não encontrada",
+    "message": "Algo deu errado. A página que você procura não existe.",
+    "goHome": "Ir para o Início"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "exitFullScreen": "Sair da tela cheia"
+  },
+  "userMenu": {
+    "selectDevice": "Selecionar dispositivo",
+    "shortcuts": "Atalhos"
+  },
+  "shortcuts": {
+    "title": "Atalhos de teclado",
+    "fixed": "Não pode ser alterado",
+    "reserved": "Reservado — escolha outro",
+    "pressKey": "Pressione uma tecla…",
+    "editHint": "Clique duas vezes para editar · Esc para cancelar",
+    "restoreDefaults": "Restaurar padrões",
+    "dismissOverlay": "Fechar o que estiver por cima",
+    "actions": {
+      "playPause": "Tocar / Pausar",
+      "nextTrack": "Próxima música",
+      "prevTrack": "Música anterior",
+      "volumeUp": "Aumentar volume",
+      "volumeDown": "Diminuir volume",
+      "muteToggle": "Silenciar / Reativar som",
+      "likeToggle": "Favoritar / Desfavoritar música",
+      "toggleShuffle": "Alternar ordem aleatória",
+      "toggleRepeat": "Repetir: não / todas / uma",
+      "focusSearch": "Ir para a barra de busca",
+      "refreshData": "Recarregar dados do app",
+      "zoomIn": "Aumentar zoom",
+      "zoomOut": "Diminuir zoom",
+      "zoomReset": "Voltar o zoom para 100%",
+      "toggleExclusive": "Alternar saída exclusiva",
+      "toggleBitPerfect": "Alternar modo bit-perfect",
+      "toggleShortcuts": "Mostrar atalhos de teclado",
+      "closeWindow": "Fechar janela",
+      "quitApp": "Encerrar o SONE"
+    }
+  },
+  "about": {
+    "viewReleases": "Ver versões",
+    "viewLicense": "Ver licença",
+    "tagline": "Cliente nativo do TIDAL para Linux",
+    "author": "por Hassan Rabbi",
+    "support": "Apoie o desenvolvimento no Patreon",
+    "issues": "Problemas",
+    "disclaimer": "Cliente de streaming não oficial. Requer uma assinatura válida do TIDAL.",
+    "trademarks": "Todas as marcas registradas pertencem aos seus respectivos donos."
+  },
+  "contentOff": {
+    "ai": "O conteúdo de IA está desativado nas Configurações",
+    "explicit": "O conteúdo explícito está desativado nas Configurações"
+  },
+  "proxy": {
+    "blocked": "Proxy bloqueado — nada consegue se conectar.",
+    "unusable": "Não é possível usar as configurações do proxy",
+    "noReply": "O SONE não está recebendo resposta pelo proxy.",
+    "noReplyAt": "O SONE não está recebendo resposta pelo proxy em {{endpoint}}.",
+    "noReplyDetail": "As solicitações são enviadas, mas nenhuma resposta chega. O proxy pode estar fora do ar ou recusando a conexão (senha rejeitada e destino bloqueado têm o mesmo sintoma), ou este computador pode estar sem internet.",
+    "turnOffFailed": "Não foi possível desativar o proxy",
+    "openSettings": "Abrir configurações de rede",
+    "turnOff": "Desativar proxy",
+    "turningOff": "Desativando…",
+    "dismissBlocked": "Dispensar — volta a aparecer se o motivo mudar",
+    "dismissUnreachable": "Dispensar — volta a aparecer se acontecer de novo"
+  },
+  "toast": {
+    "oldSignIn": "Seu login é de uma versão antiga. Saia e entre de novo com PKCE para ter qualidade sem perdas",
+    "networkError": "Erro de rede — verifique sua conexão com a internet",
+    "networkErrorProxy": "Erro de rede — verifique as configurações do proxy",
+    "deviceBusy": "O dispositivo de áudio está ocupado — feche outros apps que o estejam usando",
+    "stoppedStream": "Reprodução interrompida — a transmissão caiu",
+    "stoppedProxy": "Reprodução interrompida — verifique as configurações do proxy",
+    "stoppedTrack": "Reprodução interrompida — não foi possível tocar esta música",
+    "resampling": "O DAC não aceita {{from}} — reamostrando para {{to}}",
+    "formatChanged": "O DAC não aceita {{from}} — tocando em {{to}} (sem perdas)",
+    "scrobbleExpired": "Sessão expirada: {{service}} — reconecte em Configurações › Scrobbling"
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "playingFrom": "Reproduciendo desde <name>{{name}}</name>",
+  "nextUpFrom": "A continuación: <name>{{name}}</name>",
+  "nothingPlaying": "No se está reproduciendo nada",
+  "source": {
+    "search": "Búsqueda: {{query}}",
+    "recommended": "{{playlist}}: recomendadas"
+  },
+  "queue": {
+    "title": "Fila",
+    "history": "Historial",
+    "nowPlaying": "Reproduciendo",
+    "nextInQueue": "Siguiente en la fila",
+    "nextUp": "A continuación",
+    "clear": "Vaciar",
+    "empty": "La fila está vacía"
+  },
+  "suggested": {
+    "title": "Sugerencias",
+    "empty": "No hay sugerencias para esta canción"
+  },
+  "lyrics": {
+    "empty": "No hay letra disponible para esta canción",
+    "notSynced": "No hay letra sincronizada disponible",
+    "providedBy": "Letra proporcionada por {{provider}}",
+    "sync": "Sincronizar letra"
+  },
+  "credits": {
+    "empty": "No hay créditos disponibles para esta canción",
+    "title": "Título",
+    "released": "Lanzamiento",
+    "label": "Sello",
+    "bio": "Biografía"
+  },
+  "fullscreen": {
+    "openPlayer": "Reproductor en pantalla completa",
+    "openVideo": "Video en pantalla completa",
+    "enter": "Pantalla completa",
+    "exit": "Salir de pantalla completa"
+  },
+  "miniplayer": {
+    "open": "Abrir minirreproductor",
+    "close": "Cerrar minirreproductor"
+  },
+  "volume": {
+    "mute": "Silenciar",
+    "unmute": "Activar sonido",
+    "disabledBitPerfect": "Volumen desactivado en modo bit-perfect"
+  },
+  "video": {
+    "play": "Reproducir video",
+    "expand": "Ampliar video",
+    "minimize": "Minimizar video",
+    "failed": "No se pudo reproducir este video",
+    "quality": "Calidad",
+    "qualityHigh": "Alta",
+    "qualityMedium": "Media",
+    "qualityLow": "Baja"
+  },
+  "preview": {
+    "note": "Fragmento de 30 segundos · Suscripción inactiva",
+    "notice": "Tu suscripción a TIDAL no está activa: solo se reproducen fragmentos de 30 segundos.",
+    "activate": "Activar"
+  },
+  "signalPath": {
+    "showAll": "Ver la ruta completa",
+    "backToVerdict": "Volver al resumen",
+    "noTrack": "Ninguna canción",
+    "verdict": {
+      "pristine": "Intacta",
+      "lossy": "Con pérdida",
+      "modified": "Modificada"
+    },
+    "alteredLossless": "Cambio sin pérdida",
+    "result": {
+      "pristine": "Intacta: no se detectaron alteraciones",
+      "promoted": "Intacta · ampliación de bits sin pérdida",
+      "lossy_one": "No intacta: {{count}} etapa con pérdida",
+      "lossy_many": "No intacta: {{count}} de etapas con pérdida",
+      "lossy_other": "No intacta: {{count}} etapas con pérdida",
+      "lossyAndModified_one": "No intacta: {{count}} etapa con pérdida · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_many": "No intacta: {{count}} de etapas con pérdida · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_other": "No intacta: {{count}} etapas con pérdida · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "alsoModified_one": "{{count}} modificada",
+      "alsoModified_many": "{{count}} modificadas",
+      "alsoModified_other": "{{count}} modificadas",
+      "modified_one": "Modificada: {{count}} etapa",
+      "modified_many": "Modificada: {{count}} de etapas",
+      "modified_other": "Modificada: {{count}} etapas"
+    },
+    "mode": {
+      "exclusive": "Exclusiva",
+      "normal": "Normal",
+      "alsaDirect": "ALSA directa"
+    },
+    "node": {
+      "decode": "Decodificador",
+      "mix": "Mezclador",
+      "stream": "flujo",
+      "channels": "{{channels}} can.",
+      "gainStage": "+ganancia",
+      "passThrough": "sin cambios",
+      "softwareMixer": "mezclador sw",
+      "notDetected": "no detectado"
+    },
+    "headline": {
+      "idle": "En espera: no se está reproduciendo nada",
+      "starting": "Iniciando la cadena de audio…",
+      "dacInactive": "DAC inactivo: quizás el audio salga por otro lado",
+      "promoted": "{{from}} → {{to}}: ampliación de bits sin pérdida",
+      "untouched": "{{source}} llega al DAC sin cambios",
+      "untouchedUnknown": "El PCM original llega al DAC sin cambios",
+      "resampled": "Remuestreo {{from}} → {{to}}",
+      "resampledBy": "{{server}} remuestrea {{from}} → {{to}}",
+      "fallback": "El DAC rechazó {{from}}: se usa {{to}}",
+      "bitDepthReduced": "Profundidad de bits reducida {{from}} → {{to}}",
+      "bitDepthReducedBy": "{{server}} redujo los bits {{from}} → {{to}}",
+      "volumeAndGain": "El volumen y ReplayGain escalan las muestras",
+      "gain": "ReplayGain aplicado · {{gain}}",
+      "volume": "El volumen escala las muestras · {{percent}} %",
+      "routed": "El audio pasa por {{server}}",
+      "notGuaranteed": "Sin bit-perfect: volumen al 100 %, sin garantía",
+      "passThrough": "La cadena de audio no cambia nada",
+      "muted": "La salida está silenciada en {{server}}"
+    },
+    "change": {
+      "resampled": "Remuestreo",
+      "promoted": "Ampliación de bits",
+      "containerRepack": "Reempaquetado",
+      "mixConversion": "Conversión de mezcla",
+      "formatFallback": "Formato alternativo",
+      "volume": "Volumen",
+      "replayGain": "ReplayGain",
+      "osMuted": "Sistema silenciado",
+      "osVolume": "Volumen del sistema",
+      "virtualRouting": "Ruta virtual",
+      "routeResample": "Remuestreo en la ruta",
+      "osLayerConversion": "Conversión del sistema"
+    },
+    "detail": {
+      "pipelineToMixer": "cadena {{from}} → mezcla {{to}}",
+      "pipelineToDac": "cadena {{from}} → DAC {{to}}",
+      "mixerToDac": "mezcla {{from}} → DAC {{to}}",
+      "mixerToDevice": "mezcla {{from}} → disp. {{to}}",
+      "sinkMuted": "salida de {{server}} silenciada",
+      "virtualSinks_one": "{{count}} salida virtual",
+      "virtualSinks_many": "{{count}} de salidas virtuales",
+      "virtualSinks_other": "{{count}} salidas virtuales"
+    },
+    "reason": {
+      "resampled": "El DAC no acepta la frecuencia de muestreo original en el modo de salida exclusiva elegido",
+      "promoted": "Relleno con ceros, sin pérdida: los valores de las muestras no cambian",
+      "containerRepack": "audioconvert reempaquetó las muestras: los bits de audio se conservan, solo cambia el orden de los bytes",
+      "mixRepacked": "{{server}} amplió o reempaquetó el flujo a su formato de mezcla interno: los bits de audio se conservan",
+      "mixResampled": "{{server}} remuestreó el flujo a su frecuencia de mezcla interna",
+      "mixReduced": "{{server}} redujo la profundidad de bits al convertir a su formato de mezcla interno",
+      "formatFallback": "El DAC rechazó el formato pedido: se usa el más parecido que acepta",
+      "volume": "El volumen por software escala las muestras en el hilo de escritura",
+      "replayGain": "La normalización del volumen escala las muestras antes de la salida",
+      "osMuted": "El mezclador del sistema está silenciado: las muestras se ponen en cero antes de llegar al DAC",
+      "osVolume": "{{server}} multiplica las muestras por este factor antes de escribirlas en el kernel",
+      "virtualRouting": "El audio pasa por salidas virtuales antes del DAC: SONE no puede ver si lo procesan de alguna forma",
+      "routeResample": "Las salidas virtuales usan frecuencias distintas: el audio se remuestrea entre una y otra",
+      "osRepacked": "{{server}} amplió o reempaquetó el flujo antes de que llegara a ALSA: los bits de audio se conservan",
+      "osRepackedUnnamed": "El mezclador del sistema amplió o reempaquetó el flujo antes de que llegara a ALSA: los bits de audio se conservan",
+      "osResampled": "{{server}} remuestreó el flujo antes de que llegara a ALSA",
+      "osResampledUnnamed": "El mezclador del sistema remuestreó el flujo antes de que llegara a ALSA",
+      "osReduced": "{{server}} redujo la profundidad de bits antes de que el flujo llegara a ALSA",
+      "osReducedUnnamed": "El mezclador del sistema redujo la profundidad de bits antes de que el flujo llegara a ALSA",
+      "deviceResampled": "{{server}} remuestreó el flujo antes de que llegara al dispositivo"
+    },
+    "caption": {
+      "decompression": "descompr. sin pérdida",
+      "resample": "remues. {{from}}→{{to}}",
+      "promote": "amplía {{from}}→{{to}}",
+      "fallback": "cambio {{from}}→{{to}}",
+      "containerRepack": "reempaquetado",
+      "mixConversion": "conv. mezcla",
+      "osMuted": "silencio",
+      "osVolume": "vol SO {{gain}}",
+      "virtualRouting": "ruta virtual",
+      "routeResample": "remues. ruta",
+      "osLayerConversion": "conv. del sistema",
+      "gainApplied": "con ganancia",
+      "passThrough": "directo"
+    }
+  }
+}
