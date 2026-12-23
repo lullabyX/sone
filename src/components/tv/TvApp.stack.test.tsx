@@ -70,6 +70,7 @@ vi.mock(
 );
 
 import { invoke } from "@tauri-apps/api/core";
+import i18n from "../../i18n";
 import { refreshApp } from "../../lib/refreshApp";
 import { allPlaylistsAtom } from "../../atoms/playlists";
 import { currentTrackAtom, volumeAtom } from "../../atoms/playback";
@@ -674,4 +675,25 @@ describe("the full-screen video's controls, in any language", () => {
       style.remove();
     }
   });
+});
+
+it("a field's prompt uses the language chosen while TV mode is open", async () => {
+  i18n.addResourceBundle("de", "tv", { prompt: { done: "Fertig" } });
+  const probeScreen = probe.render;
+  probe.render = () => (
+    <div data-tv-native>
+      <input placeholder="Port" />
+    </div>
+  );
+  try {
+    renderTv(<TvApp />, { store: signedIn(42) });
+    await act(() => i18n.changeLanguage("de"));
+    pressKey(screen.getByPlaceholderText("Port"), { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Port" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fertig" })).toBeTruthy();
+  } finally {
+    probe.render = probeScreen;
+    await act(() => i18n.changeLanguage("en"));
+    i18n.removeResourceBundle("de", "tv");
+  }
 });
