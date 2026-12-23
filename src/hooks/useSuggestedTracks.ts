@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getMixItems } from "../api/tidal";
+import i18n from "../i18n";
+import { safeErrorMessage } from "../lib/errorUtils";
 import type { Track } from "../types";
 
 /** The current track's track mix, reloaded when the track changes. */
@@ -26,7 +28,8 @@ export function useSuggestedTracks(track: Track | null): {
           if (active) setTracks(tracks);
         })
         .catch((err) => {
-          if (active) setError(String(err));
+          if (active)
+            setError(safeErrorMessage(err, i18n.t("common:tracksLoadFailed")));
         })
         .finally(() => {
           if (active) setLoading(false);

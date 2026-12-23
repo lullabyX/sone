@@ -32,6 +32,19 @@ describe("useSuggestedTracks", () => {
     expect(getMixItems).toHaveBeenCalledWith("m1");
   });
 
+  it("says why the tracks didn't load", async () => {
+    vi.mocked(getMixItems).mockRejectedValue({
+      kind: "Api",
+      message: { status: 500 },
+    });
+    const { result } = renderHook(() =>
+      useSuggestedTracks(mk(1, { mixes: { TRACK_MIX: "m1" } })),
+    );
+    await waitFor(() =>
+      expect(result.current.error).toBe("Couldn't load tracks"),
+    );
+  });
+
   it("is empty and not loading for a track without a mix", () => {
     const { result } = renderHook(() => useSuggestedTracks(mk(1)));
     expect(result.current).toMatchObject({ tracks: [], loading: false });
