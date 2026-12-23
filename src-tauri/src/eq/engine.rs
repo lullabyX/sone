@@ -149,6 +149,18 @@ impl Voice {
         self.chain.is_empty() && self.gain == 1.0
     }
 
+    /// Takes over the memory of the leading filters that are the same. Narrow bass filters need
+    /// longer than a fade to settle, so they must not start over when another band changes.
+    fn continue_from(&mut self, old: &Voice) {
+        let same = self
+            .chain
+            .iter()
+            .zip(&old.chain)
+            .take_while(|(a, b)| a == b)
+            .count();
+        self.memory[..same].copy_from_slice(&old.memory[..same]);
+    }
+
     /// Transposed direct form II.
     #[inline]
     fn render(&mut self, mut x: [f64; 2]) -> [f64; 2] {
@@ -238,6 +250,15 @@ impl EqProcessor {
         self.fresh = true;
     }
 
+    /// True: `process` would leave the next block untouched and has nothing to catch up on.
+    pub fn is_idle(&self) -> bool {
+        self.format.is_none()
+            || !self.fresh
+                && self.fade.is_none()
+                && self.voice.is_dry()
+                && self.slot.rev.load(Ordering::Acquire) == self.seen
+    }
+
     /// False: nothing was touched, and the volume is still to be applied.
     pub fn process(&mut self, data: &mut [u8], volume: f64) -> bool {
         let Some(format) = self.format else {
@@ -279,7 +300,8 @@ impl EqProcessor {
             self.voice = Voice::new(&self.target, rate);
             self.fade = None;
         } else if self.fade.is_none() && self.copy_target() {
-            let to = Voice::new(&self.target, rate);
+            let mut to = Voice::new(&self.target, rate);
+            to.continue_from(&self.voice);
             if !(self.voice.is_dry() && to.is_dry()) {
                 self.fade = Some(Fade { to, at: 0 });
             }
@@ -324,7 +346,7 @@ impl EqProcessor {
                 fade.at += 1;
             }
             for (b, y) in front.chunks_exact_mut(bytes).zip(y) {
-                let dither = if sample == SampleFormat::S16 {
+                let dither = if sample == SampleFormat::S16 && volume != 0.0 {
                     self.next_dither()
                 } else {
                     0.0
@@ -363,7 +385,7 @@ mod tests {
 
     use super::SampleFormat::*;
     use super::*;
-    use crate::eq::filter::{taste_bands, Shape, Taste};
+    use crate::eq::filter::{response_db, taste_bands, Shape, Taste};
 
     const ALL: [SampleFormat; 6] = [S16, S24, S24In32, S32, F32, F64];
 
@@ -498,8 +520,16 @@ mod tests {
 
     #[test]
     fn off_or_flat_touches_nothing() {
-        let bytes: Vec<u8> = noise(1.0, 4800).iter().map(|v| (v * 127.0) as u8).collect();
+        let random: Vec<u8> = noise(1.0, 4800)
+            .iter()
+            .map(|v| ((v + 1.0) * 128.0) as u8)
+            .collect();
         for format in ALL {
+            let mut bytes = random.clone();
+            if matches!(format, F32 | F64) {
+                let special = encode(format, &[f64::NAN, f64::INFINITY, f64::NEG_INFINITY]);
+                bytes[..special.len()].copy_from_slice(&special);
+            }
             for bands in [vec![], vec![peak(1000.0, 0.0, 1.0); 3]] {
                 for hold in [false, true] {
                     let target = EqTarget {
@@ -668,6 +698,16 @@ mod tests {
     }
 
     #[test]
+    fn volume_zero_is_silent() {
+        for input in [sine(1000.0, 0.5, 48_000, 2, 4800), vec![0.0; 9600]] {
+            let (_, mut eq) = start(taste([6.0; 5]), S16, 48_000, 2);
+            let mut data = encode(S16, &input);
+            assert!(eq.process(&mut data, 0.0));
+            assert!(data.iter().all(|b| *b == 0));
+        }
+    }
+
+    #[test]
     fn clamping() {
         let square: Vec<f64> = (0..19_200)
             .map(|i| if i / 1600 % 2 == 0 { 1.0 } else { -1.0 })
@@ -799,6 +839,64 @@ mod tests {
     }
 
     #[test]
+    fn dragging_a_dot_keeps_the_bass_steady() {
+        const PERIOD: usize = 1600;
+        const STEP: usize = 2400;
+        const FADE: usize = 1440;
+        let rate = 48_000.0;
+        let bands = |i: usize| {
+            let mut bands = vec![peak(30.0, 8.0, 6.0)];
+            bands.extend(taste_bands(&[0.0, 0.0, 0.0, 0.0, i as f64 / 2.0]));
+            bands
+        };
+        // What the target itself does to the tone.
+        let gain = |i: usize| {
+            let chain = design(&bands(i), rate);
+            let db = response_db(&chain, 30.0, rate) + level(&chain, rate).headroom_db;
+            10f64.powf(db / 20.0)
+        };
+        let settling = 60 * PERIOD;
+        let input = sine(30.0, 0.25, 48_000, 2, settling + 21 * STEP);
+        let (slot, mut eq) = start(on(&bands(0)), F64, 48_000, 2);
+        run(&mut eq, &input[..2 * settling]);
+
+        let mut level_only = Vec::new();
+        for (i, block) in input[2 * settling..].chunks(2 * STEP).enumerate() {
+            if i > 0 {
+                slot.set(on(&bands(i)));
+            }
+            let (from, to) = (gain(i.saturating_sub(1)), gain(i));
+            for (n, y) in run(&mut eq, block).chunks(2).enumerate() {
+                assert_eq!(y[0], y[1]);
+                level_only.push(y[0] / (from + (to - from) * (n as f64 / FADE as f64).min(1.0)));
+            }
+        }
+        for (n, period) in level_only.chunks_exact(PERIOD).enumerate() {
+            let power = period.iter().map(|v| v * v).sum::<f64>() / PERIOD as f64;
+            let off = 10.0 * (2.0 * power).log10() - 20.0 * 0.25f64.log10();
+            assert!(off.abs() < 0.1, "period {n}: {off} dB off");
+        }
+    }
+
+    #[test]
+    fn only_unchanged_leading_filters_keep_their_memory() {
+        let voice = |gain| {
+            let bands = [
+                peak(30.0, 8.0, 6.0),
+                peak(1000.0, gain, 1.0),
+                peak(5000.0, 3.0, 1.0),
+            ];
+            Voice::new(&on(&bands), 48_000)
+        };
+        let mut old = voice(3.0);
+        old.render([0.5, -0.25]);
+        let mut new = voice(4.0);
+        new.continue_from(&old);
+        assert_ne!(old.memory[0], [[0.0; 2]; 2]);
+        assert_eq!(new.memory, [old.memory[0], [[0.0; 2]; 2], [[0.0; 2]; 2]]);
+    }
+
+    #[test]
     fn rapid_changes_settle_on_the_last() {
         let input = noise(0.5, 2 * 48 * 700);
         let (slot, mut eq) = start(on(&[]), F64, 48_000, 2);
@@ -907,6 +1005,82 @@ mod tests {
         run(&mut eq, &input);
         eq.set_format(Some(F64), 96_000, 2);
         assert_eq!(run(&mut eq, &input), expected);
+    }
+
+    #[test]
+    fn idle_only_with_nothing_to_do() {
+        let block = || encode(S16, &[0.1; 200]);
+        let fade = || encode(S16, &[0.1; 2 * 1440]);
+        let (slot, mut eq) = start(on(&[]), S16, 48_000, 2);
+        assert!(!eq.is_idle(), "new format");
+        eq.process(&mut block(), 1.0);
+        assert!(eq.is_idle());
+
+        eq.reset();
+        assert!(!eq.is_idle(), "reset");
+        eq.process(&mut block(), 1.0);
+        assert!(eq.is_idle());
+        eq.set_format(Some(S16), 48_000, 2);
+        assert!(eq.is_idle(), "same format");
+        eq.set_format(Some(S16), 44_100, 2);
+        assert!(!eq.is_idle(), "other rate");
+        eq.set_format(Some(S16), 48_000, 2);
+        eq.process(&mut block(), 1.0);
+
+        slot.set(on(&[peak(1000.0, 0.0, 1.0)]));
+        assert!(!eq.is_idle(), "unseen revision");
+        {
+            let _guard = slot.target.lock().unwrap();
+            assert!(!eq.is_idle());
+            eq.process(&mut block(), 1.0);
+            assert!(!eq.is_idle(), "still unseen");
+        }
+        eq.process(&mut block(), 1.0);
+        assert!(eq.is_idle(), "flat");
+
+        slot.set(taste([6.0; 5]));
+        eq.process(&mut fade(), 1.0);
+        assert!(eq.fade.is_none() && !eq.is_idle(), "playing");
+        slot.set(on(&[]));
+        eq.process(&mut block(), 1.0);
+        assert!(!eq.is_idle(), "fading to off");
+        eq.process(&mut fade(), 1.0);
+        assert!(eq.is_idle(), "off again");
+
+        slot.set(taste([6.0; 5]));
+        eq.set_format(None, 48_000, 2);
+        assert!(eq.is_idle(), "a format that is never processed");
+    }
+
+    #[test]
+    fn skipping_idle_blocks_changes_nothing() {
+        let (a, b) = (taste([6.0; 5]), taste([-3.0, 0.0, 2.0, 0.0, 0.0]));
+        for format in [S16, F64] {
+            let input = encode(format, &noise(0.5, 96_000));
+            let play = |skip: bool| {
+                let (slot, mut eq) = start(on(&[]), format, 48_000, 2);
+                let (mut data, mut skipped) = (input.clone(), 0);
+                for (i, block) in data.chunks_mut(2 * 500 * format.bytes()).enumerate() {
+                    match i {
+                        10 | 70 => slot.set(a.clone()),
+                        30 => slot.set(b.clone()),
+                        50 => slot.set(on(&[])),
+                        _ => {}
+                    }
+                    if skip && eq.is_idle() {
+                        skipped += 1;
+                    } else {
+                        eq.process(block, 1.0);
+                    }
+                }
+                (data, skipped)
+            };
+            let (always, _) = play(false);
+            let (skipping, skipped) = play(true);
+            assert!(always == skipping, "{format:?}");
+            // 9 before the first change and 17 between the 3 of the fade to off and the last one.
+            assert_eq!(skipped, 26);
+        }
     }
 
     #[test]
