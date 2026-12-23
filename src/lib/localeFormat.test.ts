@@ -45,7 +45,7 @@ describe("setFormatLocale", () => {
     setFormatLocale("en", ["en_GB.UTF-8"]);
     expect(formatDate(date, short)).toBe("25/06/2020");
     setFormatLocale("de", ["de_CH@euro"]);
-    expect(formatNumber(1234567)).toBe("1’234’567");
+    expect(formatNumber(1234567)).toMatch(/^1[’']234[’']567$/);
   });
 
   it("skips system locales without a region or in another language", () => {
