@@ -3,6 +3,7 @@
 pub mod engine;
 pub mod filter;
 pub mod hub;
+pub mod lists;
 pub mod output;
 pub mod parse;
 pub mod sources;
