@@ -100,11 +100,9 @@ export default function ExplorePage() {
     (s) => hasItems(s) && s.title && s.sectionType === "PAGE_LINKS_CLOUD",
   );
 
-  // console.log("pillSections", pillSections);
   const iconSection = sections.find(
     (s) => hasItems(s) && s.sectionType === "PAGE_LINKS",
   );
-  console.log("iconSection", iconSection);
 
   return (
     <div className="flex-1 page-gradient min-h-full">
