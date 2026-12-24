@@ -184,6 +184,10 @@ fn use_preset(eq: &Equalizer, output: &str, id: Option<&str>) -> Result<UndoToke
     change(eq, output, |s| s.use_preset(output, id))
 }
 
+fn resume_preset(eq: &Equalizer, output: &str, id: Option<&str>) -> Result<(), EqError> {
+    change(eq, output, |s| s.resume_preset(output, id))
+}
+
 /// Changes the correction of `preset`, or makes a preset from nothing without one. Gives the
 /// preset's id, or `None` if the output uses another one by now; nothing changes then.
 fn edit_bands(
@@ -330,6 +334,16 @@ pub fn eq_use_preset(
     id: Option<String>,
 ) -> Result<UndoToken, EqError> {
     use_preset(&state.equalizer, &output, id.as_deref())
+}
+
+/// For choosing the preset in use: only the dots stay.
+#[tauri::command]
+pub fn eq_resume_preset(
+    state: State<'_, AppState>,
+    output: String,
+    id: Option<String>,
+) -> Result<(), EqError> {
+    resume_preset(&state.equalizer, &output, id.as_deref())
 }
 
 /// The only command that downloads the lists.
@@ -570,7 +584,7 @@ mod tests {
     async fn a_slow_download_never_replaces_a_newer_pick() {
         type Newer = fn(&Equalizer) -> Option<String>;
         let own = |eq: &Equalizer| eq.edit(|s| s.profile(HERE).preset);
-        let newer: [(&str, Newer); 7] = [
+        let newer: [(&str, Newer); 9] = [
             ("use a preset", |eq| {
                 use_preset(eq, HERE, Some(OPRA)).unwrap();
                 Some(OPRA.into())
@@ -578,6 +592,14 @@ mod tests {
             ("use the current one again", |eq| {
                 use_preset(eq, HERE, Some(SUNDARA)).unwrap();
                 Some(SUNDARA.into())
+            }),
+            ("go on with the current one", |eq| {
+                resume_preset(eq, HERE, Some(SUNDARA)).unwrap();
+                Some(SUNDARA.into())
+            }),
+            ("go on with one that isn't in use any more", |eq| {
+                resume_preset(eq, HERE, Some(OPRA)).unwrap();
+                Some(OPRA.into())
             }),
             ("no preset", |eq| {
                 use_preset(eq, HERE, None).unwrap();
@@ -615,6 +637,22 @@ mod tests {
                 assert!(!rig.eq.state().presets.iter().any(|p| p.id == HD_650));
             }
         }
+
+        // Also for someone who has none or their own, with its dots moved.
+        let rig = Rig::ready().await;
+        let (first, gate) = rig.slow_pick(gzipped(PRESET), false).await;
+        resume_preset(&rig.eq, HERE, None).unwrap();
+        gate.add_permits(1);
+        assert_eq!(first.await, Ok(false));
+        assert_eq!(rig.preset(HERE), None);
+        let own = rig.eq.edit(|s| s.save_own(HERE, "Mine"));
+        rig.eq.edit(|s| s.set_taste(HERE, X));
+        let (first, gate) = rig.slow_pick(gzipped(PRESET), false).await;
+        resume_preset(&rig.eq, HERE, Some(&own)).unwrap();
+        gate.add_permits(1);
+        assert_eq!(first.await, Ok(false));
+        assert_eq!(rig.preset(HERE), Some(own));
+        assert_eq!(rig.eq.edit(|s| s.effective_taste(HERE)), X);
 
         // What changes the current preset is newer, too.
         type Act = fn(&mut EqStore);

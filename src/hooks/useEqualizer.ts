@@ -12,6 +12,7 @@ import {
   eqRemove,
   eqRename,
   eqResetTaste,
+  eqResumePreset,
   eqSaveOwn,
   eqSetOn,
   eqSetTaste,
@@ -330,6 +331,14 @@ function createActions(
     },
     usePreset: choice((output: string, id: string | null) =>
       forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
+    ),
+    /** The one in use keeps its dots. False if it failed. */
+    resumePreset: choice((output: string, id: string | null) =>
+      forOutput(
+        output,
+        () => succeeds(() => eqResumePreset(output, id)),
+        false,
+      ),
     ),
     /** False if something newer was chosen meanwhile, null if it failed, which
      *  is only shown if it `isWanted` by then. It can take a download, so the

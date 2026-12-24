@@ -55,6 +55,7 @@ export function TvEqualizerRows() {
     state,
     setOn,
     usePreset: applyPreset,
+    resumePreset,
     resetTaste,
     findOutput,
   } = useEqualizer();
@@ -151,11 +152,18 @@ export function TvEqualizerRows() {
       );
     /** The one in use, which keeps its dots. Someone who switched the equalizer
      *  off wants to hear it. */
-    const resume = (preset: Preset | null) => {
+    const resume = async (preset: Preset | null) => {
+      const id = preset?.id ?? null;
       const now = store.get(shownEqStateAtom);
       const live = [now?.current, now?.next].find((o) => o?.key === of.key);
-      if (preset && !(live ?? of).on)
-        return choose(preset, async (key) => (await setOn(key, true)) || null);
+      const { on, preset: used } = live ?? of;
+      if (used !== id || (preset && !on))
+        return choose(
+          preset,
+          async (key) => (await resumePreset(key, id)) || null,
+        );
+      // Nothing changes, but a download that waits must not replace it.
+      if (now?.status !== "bitPerfect") await resumePreset(of.key, id);
     };
     // The messages have no Undo on a TV, so what is lost is asked about.
     const pick = (
