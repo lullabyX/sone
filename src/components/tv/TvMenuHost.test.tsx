@@ -143,6 +143,23 @@ describe("focus and late submenus", () => {
     await act(async () => resolve({ title: "Credits list", items: [] }));
     expect(screen.queryByRole("menu")).toBeNull();
   });
+  it("counts headings neither way when leaving a submenu", async () => {
+    act(() =>
+      ref.current!.open({
+        title: "M",
+        items: [
+          { label: "One", onSelect: () => {} },
+          { label: "Title", heading: true },
+          { label: "Two", submenu: () => ({ title: "S", items: [] }) },
+          { label: "Three", onSelect: () => {} },
+        ],
+      }),
+    );
+    const two = () => screen.getByRole("menuitem", { name: "Two" });
+    await act(async () => void fireEvent.click(two()));
+    act(() => ref.current!.back());
+    expect(document.activeElement).toBe(two());
+  });
   it("leaving a submenu focuses the entry that opened it", async () => {
     const sub = { title: "Sub", items: [{ label: "Deep", onSelect() {} }] };
     act(() =>
