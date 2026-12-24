@@ -424,6 +424,18 @@ describe("a model", () => {
     expect(panel()).toBeNull();
   });
 
+  it("doesn't pull anyone out of another view when it arrives", async () => {
+    const model = later<object>();
+    answers.eq_model = model.promise;
+    await openChange();
+    await type(searchBox(), "sundara");
+    await click(option("HIFIMAN Sundara"));
+    await click(button("Paste a preset"));
+    model.resolve(SUNDARA);
+    await settle();
+    expect(inPanel().queryByLabelText("Preset text")).not.toBeNull();
+  });
+
   it("asks which version it is, in plain words", async () => {
     await search();
     await click(option("HIFIMAN Sundara"));
@@ -560,6 +572,20 @@ describe("the keyboard", () => {
     expect(active()).toBe("Sennheiser HD 650");
     await key("Enter");
     expect(sentBy("eq_pick")[0].versionId).toBe("opra:hd650");
+  });
+
+  it("picks nothing with Enter while the results are of an older text", async () => {
+    await openChange();
+    await type(searchBox(), "h");
+    const newer = later<ModelHit[]>();
+    answers.eq_search = newer.promise;
+    await type(searchBox(), "sundara");
+    await key("Enter");
+    expect(sentBy("eq_model")).toEqual([]);
+    newer.resolve([hit(SUNDARA)]);
+    await settle();
+    await key("Enter");
+    expect(sentBy("eq_model")).toEqual([{ modelId: "hifimansundara" }]);
   });
 
   it("walks through the results with the arrows", async () => {
