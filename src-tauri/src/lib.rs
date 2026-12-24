@@ -685,10 +685,11 @@ pub fn run() {
             // event loop turns, so ahead of the page's first style pass.
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
-                let gpu = render_mode::launch_info()
-                    .is_some_and(|i| i.resolution.path == render_mode::EffectivePath::Gpu);
+                let full_frame_rate = updater::active_appimage().is_some()
+                    && render_mode::launch_info()
+                        .is_some_and(|i| i.resolution.path == render_mode::EffectivePath::Gpu);
                 let _ = window.with_webview(move |webview| {
-                    webkit_features::apply(&webview.inner(), gpu);
+                    webkit_features::apply(&webview.inner(), full_frame_rate);
                 });
             }
             // Single-instance: focus existing window if launched again

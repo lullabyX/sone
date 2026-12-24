@@ -67,8 +67,9 @@ fn set_feature_enabled(settings: &webkit2gtk::Settings, identifier: &str, enable
         .is_some()
 }
 
-/// `full_frame_rate` is for GPU rendering only: painting on the CPU costs about
-/// twice as much at 120 fps as at 60.
+/// `full_frame_rate` is for GPU rendering in the AppImage only: painting on the
+/// CPU costs about twice as much at 120 fps as at 60, and stock GTK 3 mostly
+/// shows 60 whatever the page does.
 pub fn apply(webview: &webkit2gtk::WebView, full_frame_rate: bool) {
     use webkit2gtk::WebViewExt;
     let Some(settings) = webview.settings() else {
