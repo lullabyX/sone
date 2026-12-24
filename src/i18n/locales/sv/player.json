@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Dra i en punkt eller skriv exakta värden.",
-      "dotsApply": "Dina fem ljudpunkter gäller fortfarande utöver det här.",
+      "dotsApply": "Dina fem punkter i equalizern gäller fortfarande utöver det här.",
       "graph": "Korrigeringskurva",
       "shape": "Form",
       "shapeOf": "Form {{number}}",

@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Ziehe an einem Punkt oder gib genaue Werte ein.",
-      "dotsApply": "Deine fünf Klangpunkte wirken zusätzlich.",
+      "dotsApply": "Deine fünf Punkte im Equalizer wirken zusätzlich.",
       "graph": "Korrekturkurve",
       "shape": "Form",
       "shapeOf": "Form {{number}}",

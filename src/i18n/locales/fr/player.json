@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Déplacez un point ou saisissez des valeurs exactes.",
-      "dotsApply": "Vos cinq points de réglage du son s’ajoutent toujours.",
+      "dotsApply": "Vos cinq points de l’égaliseur s’ajoutent toujours.",
       "graph": "Courbe de correction",
       "shape": "Forme",
       "shapeOf": "Forme {{number}}",

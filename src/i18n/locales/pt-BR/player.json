@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Arraste um ponto ou digite valores exatos.",
-      "dotsApply": "Seus cinco pontos do som continuam somando.",
+      "dotsApply": "Seus cinco pontos do equalizador continuam somando.",
       "graph": "Curva de correção",
       "shape": "Forma",
       "shapeOf": "Forma {{number}}",
