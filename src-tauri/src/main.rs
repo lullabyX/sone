@@ -71,6 +71,9 @@ fn main() {
         let shm_preset = launch_env
             .iter()
             .any(|(k, _)| k == render_mode::FORCE_SHM_VAR);
+        let atlas_preset = launch_env
+            .iter()
+            .any(|(k, _)| k == render_mode::DISABLE_ATLAS_VAR);
         let sandboxed = launch_env
             .iter()
             .any(|(k, _)| k == "SNAP" || k == "FLATPAK_ID");
@@ -165,6 +168,15 @@ fn main() {
         }
         if render_mode::force_shm(resolution, shm_preset) {
             std::env::set_var(render_mode::FORCE_SHM_VAR, "1");
+        }
+        if render_mode::disable_image_atlas(resolution, atlas_preset) {
+            eprintln!(
+                "[sone] render mode {} sets {}=1 so images draw when the window \
+                 is on another GPU.",
+                plan.apply.as_str(),
+                render_mode::DISABLE_ATLAS_VAR
+            );
+            std::env::set_var(render_mode::DISABLE_ATLAS_VAR, "1");
         }
         if let RenderDevice::Offload(node) = resolution.device {
             std::env::set_var(render_mode::RENDER_DEVICE_VAR, node.path());

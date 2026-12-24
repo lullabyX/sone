@@ -351,6 +351,19 @@ pub fn force_shm(resolution: Resolution, shm_preset: bool) -> bool {
         && !shm_preset
 }
 
+pub const DISABLE_ATLAS_VAR: &str = "WEBKIT_DISABLE_DMABUF_ATLAS";
+
+/// With shared-memory transport the page process draws on a surfaceless EGL
+/// display, which is NVIDIA's, but allocates its image atlas on the window's
+/// GPU. On a laptop whose window is on the other GPU, NVIDIA can't sample the
+/// atlas and images paint black. On NVIDIA alone WebKit already has it off.
+pub fn disable_image_atlas(resolution: Resolution, atlas_preset: bool) -> bool {
+    resolution.nvidia
+        && resolution.path == EffectivePath::Gpu
+        && resolution.device == RenderDevice::Default
+        && !atlas_preset
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Trial {
     pub mode: RenderMode,
@@ -691,6 +704,36 @@ mod tests {
             resolve(RenderMode::Cpu, none, true, None),
             false
         ));
+    }
+
+    #[test]
+    fn gpu_on_nvidia_turns_the_image_atlas_off_unless_preset() {
+        let none = EnvPreset::default();
+        let device = EnvPreset {
+            render_device: true,
+            ..none
+        };
+        let amd = RenderNode {
+            minor: 129,
+            vendor: GpuVendor::Amd,
+        };
+        let gpu = resolve(RenderMode::Gpu, none, true, None);
+        assert!(disable_image_atlas(gpu, false));
+        assert!(!disable_image_atlas(gpu, true));
+        for (mode, env, nvidia, offload) in [
+            (RenderMode::Gpu, none, true, Some(amd)),
+            (RenderMode::Gpu, device, true, None),
+            (RenderMode::Gpu, none, false, None),
+            (RenderMode::Auto, none, true, None),
+            (RenderMode::Auto, none, true, Some(amd)),
+            (RenderMode::Auto, none, false, None),
+            (RenderMode::Cpu, none, true, None),
+        ] {
+            assert!(
+                !disable_image_atlas(resolve(mode, env, nvidia, offload), false),
+                "{mode:?} {env:?} nvidia={nvidia} offload={offload:?}"
+            );
+        }
     }
 
     #[test]
