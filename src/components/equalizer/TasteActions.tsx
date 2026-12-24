@@ -45,7 +45,7 @@ function NameForm({ onSave, onClose }: NameFormProps) {
         maxLength={MAX_NAME}
         onChange={(e) => setName(e.target.value)}
         aria-label={t("equalizer.presetName")}
-        className="min-w-0 flex-1 h-7 px-2 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-primary outline-none focus:border-th-accent"
+        className="min-w-0 flex-1 h-6 px-2 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-primary outline-none focus:border-th-accent"
       />
       <button type="submit" className={`shrink-0 ${mainClass}`}>
         {t("common:save")}

@@ -27,6 +27,7 @@ interface MainViewProps {
 
 const NO_BANDS: Band[] = [];
 const CURVE_PX = 200;
+const lineClass = "truncate text-[12px] leading-[18px] text-th-text-muted";
 
 /** The curve gives way first when the window is short. */
 function useCurveHeight(): [RefObject<HTMLDivElement | null>, number] {
@@ -118,26 +119,18 @@ export default function MainView({ state, opener }: MainViewProps) {
           heightPx={curvePx}
         />
       </div>
-      {/* Always as high, so the curve stays under the pointer. */}
-      <div
-        className={`shrink-0 h-[46px] flex flex-col items-center justify-center ${dimmed}`}
-      >
-        {statusText && (
-          <p className="max-w-full truncate text-[12px] leading-[18px] text-th-text-muted">
-            {statusText}
-          </p>
-        )}
-        <div className="flex w-full h-7 items-center justify-center">
+      {/* Both lines keep their place, so nothing jumps during a drag. */}
+      <div className={`shrink-0 -mt-1 text-center ${dimmed}`}>
+        <div className="flex h-7 items-center justify-center">
           {on && current.tasteMoved ? (
             <TasteActions key={key} output={current} preset={preset} />
           ) : (
-            <p className="truncate text-[12px] text-th-text-muted">
-              {t("equalizer.shapeHint")}
-            </p>
+            on && <p className={lineClass}>{t("equalizer.shapeHint")}</p>
           )}
         </div>
+        <p className={`h-[18px] ${lineClass}`}>{statusText}</p>
       </div>
-      <div className={`shrink-0 flex items-center gap-4 ${dimmed}`}>
+      <div className="shrink-0 flex items-center gap-4">
         <HoldButton
           output={key}
           delayMs={state.delayMs}
@@ -160,14 +153,10 @@ export default function MainView({ state, opener }: MainViewProps) {
   );
 }
 
-/** "Equalizer" and the output it is for. */
-export function Heading({
-  output,
-}: {
-  output: Pick<OutputView, "key" | "name">;
-}) {
+/** "Equalizer" and the output it is for, if known. */
+export function Heading({ output }: { output?: OutputView }) {
   const { t } = useTranslation("player");
-  const name = outputName(output);
+  const name = output && outputName(output);
   return (
     <div className="min-w-0">
       <h2 className="text-[15px] leading-5 font-semibold text-th-text-primary">
