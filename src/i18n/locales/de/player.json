@@ -169,7 +169,7 @@
       "empty": "Noch nichts da. Füge deine erste Anpassung hinzu.",
       "add": "Hinzufügen",
       "undoAll": "Alles rückgängig",
-      "undone": "Alle Bearbeitungen rückgängig gemacht",
+      "undone": "Alles rückgängig gemacht",
       "alsoUsedOn": "Auch verwendet für {{outputs}}",
       "done": "Fertig",
       "notNumber": "Gib eine Zahl ein",
