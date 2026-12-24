@@ -98,6 +98,8 @@ export default function PlaylistView({
   const [resolvedAccessType, setResolvedAccessType] = useState<
     string | undefined
   >();
+  // Visibility changes being saved: details loading meanwhile are older.
+  const accessWritesRef = useRef(0);
   const [metaDuration, setMetaDuration] = useState<number | undefined>(
     undefined,
   );
@@ -136,7 +138,9 @@ export default function PlaylistView({
       .then((p) => {
         if (cancelled) return;
         if (typeof p.duration === "number") setMetaDuration(p.duration);
-        if (p.accessType) setResolvedAccessType(p.accessType);
+        if (p.accessType && !accessWritesRef.current) {
+          setResolvedAccessType(p.accessType);
+        }
         if (playlistInfo?.isUserPlaylist !== undefined) return;
         setFetchedInfo({
           title: p.title,
@@ -587,12 +591,17 @@ export default function PlaylistView({
     }
   };
 
-  const isPublic = resolvedAccessType === "PUBLIC";
+  // Undefined until known: guessing would let a save change it.
+  const accessType =
+    resolvedAccessType ??
+    userPlaylists.find((p) => p.uuid === playlistId)?.accessType;
+  const isPublic = accessType === "PUBLIC";
 
   const handleToggleAccess = async () => {
     const newAccessType = isPublic ? "UNLISTED" : "PUBLIC";
-    const prevAccessType = resolvedAccessType;
+    const prevAccessType = accessType;
     setResolvedAccessType(newAccessType);
+    accessWritesRef.current += 1;
     try {
       await updatePlaylist(
         playlistId,
@@ -607,6 +616,8 @@ export default function PlaylistView({
       );
     } catch {
       setResolvedAccessType(prevAccessType);
+    } finally {
+      accessWritesRef.current -= 1;
     }
   };
 
@@ -846,7 +857,8 @@ export default function PlaylistView({
                 <>
                   <button
                     onClick={() => setShowEditModal(true)}
-                    className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
+                    disabled={!accessType}
+                    className="flex flex-col items-center gap-1.5 text-th-text-muted enabled:hover:text-th-text-primary disabled:opacity-50 transition-colors"
                     title={t("common:editPlaylist")}
                     aria-label={t("common:editPlaylist")}
                   >
@@ -855,29 +867,33 @@ export default function PlaylistView({
                       {t("action.edit")}
                     </span>
                   </button>
-                  <button
-                    onClick={handleToggleAccess}
-                    className={`flex flex-col items-center gap-1.5 transition-colors ${
-                      isPublic
-                        ? "text-th-accent hover:brightness-110"
-                        : "text-th-text-muted hover:text-th-text-primary"
-                    }`}
-                    title={
-                      isPublic
-                        ? t("playlist.makePrivate")
-                        : t("playlist.makePublic")
-                    }
-                    aria-label={
-                      isPublic
-                        ? t("playlist.makePlaylistPrivate")
-                        : t("playlist.makePlaylistPublic")
-                    }
-                  >
-                    {isPublic ? <Unlock size={22} /> : <Lock size={22} />}
-                    <span className="text-[11px] font-medium">
-                      {isPublic ? t("playlist.public") : t("playlist.private")}
-                    </span>
-                  </button>
+                  {accessType && (
+                    <button
+                      onClick={handleToggleAccess}
+                      className={`flex flex-col items-center gap-1.5 transition-colors ${
+                        isPublic
+                          ? "text-th-accent hover:brightness-110"
+                          : "text-th-text-muted hover:text-th-text-primary"
+                      }`}
+                      title={
+                        isPublic
+                          ? t("playlist.makePrivate")
+                          : t("playlist.makePublic")
+                      }
+                      aria-label={
+                        isPublic
+                          ? t("playlist.makePlaylistPrivate")
+                          : t("playlist.makePlaylistPublic")
+                      }
+                    >
+                      {isPublic ? <Unlock size={22} /> : <Lock size={22} />}
+                      <span className="text-[11px] font-medium">
+                        {isPublic
+                          ? t("playlist.public")
+                          : t("playlist.private")}
+                      </span>
+                    </button>
+                  )}
                 </>
               )}
 
@@ -1079,9 +1095,7 @@ export default function PlaylistView({
             title: storedName,
             description: effectiveInfo.description,
             image: effectiveInfo.image,
-            accessType:
-              resolvedAccessType ??
-              userPlaylists.find((p) => p.uuid === playlistId)?.accessType,
+            accessType,
           }}
           onClose={() => setShowEditModal(false)}
           onUpdated={(updated) => {
