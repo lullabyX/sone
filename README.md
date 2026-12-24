@@ -266,6 +266,8 @@ sone
 > sudo snap connect sone:alsa
 > ```
 >
+> The Snap has no `pactl`, so in normal mode all outputs share one equalizer setting.
+>
 > For gamepads in TV mode, connect `sudo snap connect sone:joystick`. Discord Rich Presence requires a `socat` relay (see the [FAQ](#faq)).
 
 ### Nix
