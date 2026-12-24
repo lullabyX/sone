@@ -207,3 +207,63 @@ describe("beside other windows", () => {
     expect(isAtTheTop()).toBe(false);
   });
 });
+
+describe("the time a message stays", () => {
+  const setup = () => {
+    vi.useFakeTimers();
+    return render(
+      <Provider store={createStore()}>
+        <ToastProvider>
+          <Fire />
+        </ToastProvider>
+      </Provider>,
+    );
+  };
+  const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  it("is counted for each one alone", () => {
+    setup();
+    act(() => void fire("Short", "info", 1000));
+    act(() => void fire("Long", "info", 5000));
+    later(999);
+    expect(screen.queryByText("Short")).toBeTruthy();
+    later(1);
+    expect(screen.queryByText("Short")).toBeNull();
+    later(3999);
+    expect(screen.queryByText("Long")).toBeTruthy();
+    later(1);
+    expect(screen.queryByText("Long")).toBeNull();
+  });
+
+  it("has no end while something loads, also behind a newer one", () => {
+    vi.useFakeTimers();
+    const store = createStore();
+    store.set(eqWindowAtom, "editor");
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <Fire />
+        </ToastProvider>
+      </Provider>,
+    );
+    let dismiss!: () => void;
+    act(() => void (dismiss = fire("Loading", "loading")));
+    act(() => void fire("Newer", "info", 1000));
+    // The editor leaves room for one.
+    expect(screen.queryByText("Loading")).toBeNull();
+    later(1000);
+    expect(screen.queryByText("Newer")).toBeNull();
+    later(60000);
+    expect(screen.queryByText("Loading")).toBeTruthy();
+    act(() => dismiss());
+    expect(screen.queryByText("Loading")).toBeNull();
+  });
+
+  it("ends with the provider", () => {
+    const { unmount } = setup();
+    act(() => void fire("Short", "info", 1000));
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
