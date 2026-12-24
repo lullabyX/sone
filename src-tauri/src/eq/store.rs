@@ -709,8 +709,17 @@ impl EqStore {
         Ok(self.undoable(Some((index, before)), Vec::new()))
     }
 
+    /// English ones stand in for those with nothing to see.
     pub fn set_default_names(&mut self, names: DefaultNames) {
-        self.default_names = names;
+        let english = DefaultNames::default();
+        let usable = |name: &str, english| match clean_name(name) {
+            name if name.is_empty() => english,
+            name => name,
+        };
+        self.default_names = DefaultNames {
+            my_preset: usable(&names.my_preset, english.my_preset),
+            custom_correction: usable(&names.custom_correction, english.custom_correction),
+        };
     }
 
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EqError> {
@@ -1964,6 +1973,26 @@ mod tests {
             store.edit_bands(output, vec![peak(200.0, 1.0)]).unwrap();
         }
         assert_eq!(names(&store)[3..], ["", "Eigene Korrektur 2"]);
+    }
+
+    #[test]
+    fn default_names_are_cleaned_too() {
+        let (_dir, mut store) = fresh();
+        store.save_own(A, "");
+        store.edit_bands("c", vec![peak(200.0, 1.0)]).unwrap();
+        store.set_default_names(DefaultNames {
+            my_preset: format!("\u{202e}Mein\nPreset\u{200b}{}", "ü".repeat(5000)),
+            custom_correction: " \u{200b}\n".into(),
+        });
+        store.save_own(A, "");
+        store.edit_bands("d", vec![peak(200.0, 1.0)]).unwrap();
+        assert_eq!(
+            names(&store)[2..],
+            [
+                format!("Mein Preset{} 2", "ü".repeat(87)),
+                "Custom correction 2".into()
+            ]
+        );
     }
 
     #[test]
