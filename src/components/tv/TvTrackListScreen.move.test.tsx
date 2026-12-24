@@ -191,7 +191,7 @@ it("a sorted playlist shows Move greyed out", async () => {
   for (const extra of [single, selectionMenu(nav)]) {
     const move = item(extra, "Move")!;
     expect(move.disabled).toBe(true);
-    expect(move.detail).toBe("Only in custom order");
+    expect(move.detail).toBe("Only in playlist order");
     expect(move.submenu).toBeUndefined();
     expect(move.onSelect).toBeUndefined();
   }

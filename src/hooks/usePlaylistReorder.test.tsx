@@ -454,15 +454,15 @@ describe("usePlaylistReorder", () => {
     expect(rowsRevisionRef.current).toEqual({ id: "p", revision: 1 });
   });
 
-  it("is blocked outside the custom order, and absent on someone else's playlist", () => {
+  it("is blocked outside the playlist order, and absent on someone else's playlist", () => {
     const sorted = setup(five(), { sortColumn: "ARTIST" });
     expect(sorted.reorder().enabled).toBe(false);
-    expect(sorted.reorder().blockedReason).toBe("Only in custom order");
+    expect(sorted.reorder().blockedReason).toBe("Only in playlist order");
     expect(sorted.reorder().sortLabel).toBe("Artist");
 
     const filtering = setup(five(), { isFiltering: true });
     expect(filtering.reorder().enabled).toBe(false);
-    expect(filtering.reorder().blockedReason).toBe("Only in custom order");
+    expect(filtering.reorder().blockedReason).toBe("Only in playlist order");
     expect(filtering.reorder().sortLabel).toBeNull();
 
     const custom = setup(five());

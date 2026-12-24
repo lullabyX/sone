@@ -700,7 +700,7 @@ describe("SelectionPill", () => {
   describe("move", () => {
     const fakeReorder = (enabled = true) => ({
       enabled,
-      blockedReason: enabled ? null : "Only in custom order",
+      blockedReason: enabled ? null : "Only in playlist order",
       sortLabel: null,
       moveBefore: vi.fn(() => Promise.resolve()),
       moveToTop: vi.fn(() => Promise.resolve()),
@@ -745,13 +745,13 @@ describe("SelectionPill", () => {
       expect(reorder.moveToBottom).toHaveBeenCalledWith([tracks[0], tracks[2]]);
     });
 
-    it("is disabled outside custom order", () => {
+    it("is disabled outside playlist order", () => {
       const reorder = fakeReorder(false);
       const { pick } = setup([mkTrack(1)], own(reorder));
       pick("entry-1");
       const move = button("Move") as HTMLButtonElement;
       expect(move.disabled).toBe(true);
-      expect(move.title).toBe("Only in custom order");
+      expect(move.title).toBe("Only in playlist order");
       fireEvent.click(move);
       expect(screen.queryByRole("menu")).toBeNull();
     });
@@ -797,7 +797,7 @@ describe("SelectionPill", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     });
 
-    it("compact mode disables the move items outside custom order", () => {
+    it("compact mode disables the move items outside playlist order", () => {
       pillWidth = 400;
       const reorder = fakeReorder(false);
       const { pick } = setup([mkTrack(1)], own(reorder));
@@ -807,7 +807,7 @@ describe("SelectionPill", () => {
         name: "Move to top",
       }) as HTMLButtonElement;
       expect(top.disabled).toBe(true);
-      expect(top.title).toBe("Only in custom order");
+      expect(top.title).toBe("Only in playlist order");
     });
   });
 });
