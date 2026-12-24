@@ -89,6 +89,13 @@ describe("the equalizer's shortcut", () => {
     expect(says("Equalizer off")).toBe(1);
   });
 
+  it("is about the output playing now, also with another one waiting", async () => {
+    const { press } = setup({ next: outputView({ key: "pci", name: "K7" }) });
+    answers = ["off"];
+    await press();
+    expect(says("Equalizer off")).toBe(1);
+  });
+
   it("waits for the output on the first press, and switches once", async () => {
     const { press, receives } = setup({ current: unknown });
     answers = [NO_OUTPUT, "off", "on"];

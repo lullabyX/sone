@@ -67,7 +67,8 @@ function createChanges(store: Store) {
   let frame: number | null = null;
   let complainedAt = -Infinity;
   let choices = 0;
-  let isFindingOutput = false;
+  let isToggling = false;
+  let search: Promise<boolean> | null = null;
 
   function pump() {
     if (busy || waiting.length === 0) return;
@@ -146,8 +147,7 @@ function createChanges(store: Store) {
 
   const hasOutput = () => !!store.get(eqStateAtom)?.current.key;
 
-  /** False if there is none after a moment. */
-  function findOutput(): Promise<boolean> {
+  function waitForOutput(): Promise<boolean> {
     return new Promise((resolve) => {
       const end = () => {
         clearTimeout(timer);
@@ -163,24 +163,34 @@ function createChanges(store: Store) {
     });
   }
 
-  /** The same, for someone who hasn't used the equalizer yet. */
-  async function startFinding(): Promise<boolean> {
-    store.set(receiveEqStateAtom, await eqGetState(true));
-    return findOutput();
+  /** False if there is none after a moment. Whoever asks meanwhile shares the
+   *  same search. */
+  function findOutput(find = waitForOutput): Promise<boolean> {
+    search ??= find().finally(() => {
+      search = null;
+    });
+    return search;
   }
+
+  /** The same, for someone who hasn't used the equalizer yet. */
+  const startFinding = () =>
+    findOutput(async () => {
+      store.set(receiveEqStateAtom, await eqGetState(true));
+      return waitForOutput();
+    });
 
   /** The first use has to find the output. Null if that is still going on. */
   async function toggle(): Promise<Toggled | null> {
-    if (isFindingOutput) return null;
+    if (isToggling) return null;
     if (hasOutput()) return add(eqToggle);
-    isFindingOutput = true;
+    isToggling = true;
     try {
       return await add(eqToggle).catch(async (err) => {
         if (err?.kind !== "noOutput" || !(await findOutput())) throw err;
         return add(eqToggle);
       });
     } finally {
-      isFindingOutput = false;
+      isToggling = false;
     }
   }
 
@@ -365,15 +375,15 @@ function createActions(
     /** False if it can't be undone any more. */
     undo: choice((token: UndoToken) => change(() => eqUndo(token), false)),
     /** Follows the output from now on. False if there is none after a moment,
-     *  which is shown. */
-    async findOutput() {
+     *  which is only shown if it `isWanted` by then. */
+    async findOutput(isWanted: () => boolean) {
       try {
         if (await changes.startFinding()) return true;
-        onError({ kind: "noOutput" });
+        throw { kind: "noOutput" };
       } catch (err) {
-        onError(err);
+        if (isWanted()) onError(err);
+        return false;
       }
-      return false;
     },
     /** For the output playing now. Null if it failed, or if an earlier one
      *  still waits for the output. */
