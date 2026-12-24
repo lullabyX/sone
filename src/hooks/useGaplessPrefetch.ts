@@ -60,6 +60,7 @@ export function useGaplessPrefetch(
     // device-busy retries and on every pause; gating on it would churn the slot (network round-trips,
     // gap-on-resume-near-end). A paused track's armed slot is harmless (concat can't switch its
     // active pad while paused — no EOS propagates), so leave it armed across pause/resume.
+    // In exclusive modes the writer also holds the switch while paused.
     const enabled =
       store.get(gaplessAtom) &&
       !store.get(currentVideoAtom) && // a video is the current item → not audio-gapless
@@ -145,6 +146,7 @@ export function useGaplessPrefetch(
       failedRef.current = null;
     } catch {
       if (gen !== genRef.current) {
+        // With a next track wanted, the newer refresh has already queued itself.
         if (!wantedNext()) await clearSlot();
         return;
       }
