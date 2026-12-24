@@ -10,7 +10,7 @@ import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
 import EqCurve from "./EqCurve";
-import { outputName } from "./eqText";
+import { hasCorrection, outputName } from "./eqText";
 import HoldButton from "./HoldButton";
 import PresetCard from "./PresetCard";
 import TasteActions from "./TasteActions";
@@ -133,7 +133,7 @@ export default function MainView({ state, opener }: MainViewProps) {
             onClick={openEditor}
             className="shrink-0 text-[12px] font-semibold text-th-accent hover:underline"
           >
-            {preset
+            {hasCorrection(preset)
               ? t("equalizer.editCorrection")
               : t("equalizer.advancedEditor")}
           </button>

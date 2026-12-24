@@ -29,7 +29,7 @@ import BitPerfectNotice from "./BitPerfectNotice";
 import CorrectionGraph from "./CorrectionGraph";
 import EditorActions from "./EditorActions";
 import EditorHeader from "./EditorHeader";
-import { outputName } from "./eqText";
+import { hasCorrection, outputName } from "./eqText";
 import {
   clickWithoutFocus,
   isFocusByKeyboard,
@@ -243,7 +243,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   useClosedByLayers(onClose);
   const keptFocus = useKeptFocus(windowRef, undefined, true);
 
-  const title = preset
+  const title = hasCorrection(preset)
     ? t("equalizer.editCorrection")
     : t("equalizer.advancedEditor");
   const windowProps = {
@@ -383,7 +383,14 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
             onNaming={setIsNaming}
           />
           {others && (
-            <p title={others} className={`shrink-0 mt-1.5 ${lineClass}`}>
+            <p
+              // Only if it is cut off, as the tip covers the buttons above.
+              onPointerEnter={({ currentTarget: line }) => {
+                const isCut = line.scrollWidth > line.clientWidth;
+                line.title = isCut ? others : "";
+              }}
+              className={`shrink-0 mt-1.5 ${lineClass}`}
+            >
               {t("equalizer.editor.alsoUsedOn", { outputs: others })}
             </p>
           )}
