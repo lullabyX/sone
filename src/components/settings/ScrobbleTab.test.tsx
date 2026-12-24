@@ -23,9 +23,11 @@ import { Provider, createStore } from "jotai";
 let queueSize = 3;
 let statuses: { name: string; connected: boolean; username: string | null }[] =
   [];
+let failures: Record<string, unknown> = {};
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn((cmd: string) => {
+    if (cmd in failures) return Promise.reject(failures[cmd]);
     if (cmd === "get_scrobble_status") return Promise.resolve(statuses);
     if (cmd === "get_scrobble_queue_size") return Promise.resolve(queueSize);
     if (cmd === "connect_lastfm")
@@ -44,6 +46,7 @@ import ScrobbleTab from "./ScrobbleTab";
 
 beforeEach(() => {
   queueSize = 3;
+  failures = {};
   statuses = [
     { name: "lastfm", connected: true, username: "rabbi" },
     { name: "librefm", connected: false, username: null },
@@ -167,6 +170,72 @@ describe("ScrobbleTab sign-in", () => {
       ),
     );
     expect(screen.queryByRole("img", { name: /sign-in/i })).toBeNull();
+  });
+});
+
+describe("ScrobbleTab connection failures", () => {
+  beforeEach(() => {
+    statuses = [];
+  });
+
+  it("says why a sign-in could not start", async () => {
+    failures.connect_lastfm = {
+      kind: "User",
+      message: { code: "scrobble.notConfigured", detail: "Last.fm" },
+    };
+    render(<ScrobbleTab />);
+    await screen.findByText("Last.fm");
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[0]);
+    expect(await screen.findByText("Last.fm not configured")).toBeTruthy();
+  });
+
+  it.each([
+    [
+      {
+        kind: "User",
+        message: { code: "scrobble.notAuthorized", detail: null },
+      },
+      "SONE isn't authorized yet. Approve it in your browser, then try again.",
+    ],
+    [
+      {
+        kind: "Scrobble",
+        message: "auth.getSession error 11: Service Offline",
+      },
+      "auth.getSession error 11: Service Offline",
+    ],
+  ])("says why a sign-in was refused (%#)", async (error, text) => {
+    failures.complete_audioscrobbler_auth = error;
+    render(<ScrobbleTab />);
+    await screen.findByText("Last.fm");
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[0]);
+    fireEvent.click(await screen.findByText("I've authorized"));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it.each([
+    [
+      {
+        kind: "User",
+        message: { code: "scrobble.invalidToken", detail: null },
+      },
+      "Invalid token",
+    ],
+    [
+      {
+        kind: "ProxyBlocked",
+        message: { reason: "proxy port must not be 0" },
+      },
+      "proxy port must not be 0",
+    ],
+  ])("says why a ListenBrainz token was refused (%#)", async (error, text) => {
+    failures.connect_listenbrainz = error;
+    render(<ScrobbleTab />);
+    fireEvent.change(await screen.findByPlaceholderText("User token"), {
+      target: { value: "abc" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[2]);
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 

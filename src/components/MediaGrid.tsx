@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { mediaGridRef } from "../lib/containerColumns";
 
 interface MediaGridProps {
@@ -46,15 +47,16 @@ export function MediaGridSkeleton({ count = 18 }: { count?: number }) {
 
 /** Empty state for the media grid. */
 export function MediaGridEmpty({
-  message = "No items found",
+  message,
   hint,
 }: {
   message?: string;
   hint?: string;
 }) {
+  const { t } = useTranslation("browse");
   return (
     <div className="text-center py-12">
-      <p className="text-th-text-muted text-sm">{message}</p>
+      <p className="text-th-text-muted text-sm">{message ?? t("grid.empty")}</p>
       {hint && <p className="text-th-text-faint text-xs mt-1">{hint}</p>}
     </div>
   );
@@ -62,9 +64,10 @@ export function MediaGridEmpty({
 
 /** Error state for the media grid. */
 export function MediaGridError({ error }: { error: string }) {
+  const { t } = useTranslation("browse");
   return (
     <div className="text-center py-12">
-      <p className="text-th-text-muted text-sm">Failed to load content</p>
+      <p className="text-th-text-muted text-sm">{t("grid.loadFailed")}</p>
       <p className="text-th-text-faint text-xs mt-1">{error}</p>
     </div>
   );

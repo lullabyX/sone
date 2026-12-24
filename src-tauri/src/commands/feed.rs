@@ -65,6 +65,7 @@ pub async fn get_feed(state: State<'_, AppState>, user_id: u64) -> Result<FeedRe
 /// `get_feed` refetches instead of replaying a body with a nonzero count.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn mark_feed_seen(state: State<'_, AppState>, user_id: u64) -> Result<(), SoneError> {
+    let _edit = state.browse.begin_edit();
     let client = state.tidal_client.lock().await;
     let result = client.mark_feed_seen(user_id).await;
     drop(client);

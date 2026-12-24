@@ -5,6 +5,7 @@ import {
   getHomePageMore,
   invalidateCache,
 } from "../api/tidal";
+import i18n from "../i18n";
 import type { HomeSection, HomeTab } from "../types";
 import { safeErrorMessage } from "../lib/errorUtils";
 
@@ -144,7 +145,7 @@ export function useHomeFeed(
         // Only the tab on screen gets to set the error — background prefetches
         // of the other tabs must not paint over a feed that loaded fine.
         if (slugOf(activeTypeRef.current) === slug) {
-          setError(safeErrorMessage(e, "Failed to load home"));
+          setError(safeErrorMessage(e, i18n.t("browse:home.loadFailed")));
         }
       } finally {
         if (isRevalidation) revalidatingRef.current = false;

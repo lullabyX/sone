@@ -1,15 +1,20 @@
+import i18n from "../i18n";
+import { formatNumber } from "./localeFormat";
+
 // Helpers for safely working with SoneError values that arrive over Tauri IPC.
 //
 // SoneError is serialized as { kind: "Api" | "Parse" | ..., message: string | object }.
-// For SoneError::Api `message` is { status, body }, and for SoneError::ProxyBlocked it is
-// { reason } — passing either to setError(string) and rendering it crashes React with
-// "Objects are not valid as a React child" and unmounts the tree. Always go through one of
-// the accessors below; never read `err.message` directly.
+// For SoneError::Api `message` is { status, body }, for SoneError::ProxyBlocked it is
+// { reason } and for SoneError::User it is { code, detail } — passing any of them to
+// setError(string) and rendering it crashes React with "Objects are not valid as a React
+// child" and unmounts the tree. Always go through one of the accessors below; never read
+// `err.message` directly.
 
 // `message` is deliberately `unknown`: its shape depends on the variant
-// (`{ status, body }` for Api, `{ reason }` for ProxyBlocked, a bare string for
-// most others), and typing it as a union only invites reading the wrong field
-// off the wrong variant. Every accessor below narrows before it reads.
+// (`{ status, body }` for Api, `{ reason }` for ProxyBlocked, `{ code, detail }`
+// for User, a bare string for most others), and typing it as a union only
+// invites reading the wrong field off the wrong variant. Every accessor below
+// narrows before it reads.
 interface SoneErrorShape {
   kind: string;
   message: unknown;
@@ -23,6 +28,55 @@ function isSoneError(err: unknown): err is SoneErrorShape {
     "message" in err &&
     typeof (err as { kind: unknown }).kind === "string"
   );
+}
+
+function parseIfJson(err: unknown): unknown {
+  if (typeof err !== "string") return err;
+  try {
+    return JSON.parse(err) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** True for SoneError::User: our own sentence, sent as a code to translate. */
+export function isUserError(err: unknown): boolean {
+  const parsed = parseIfJson(err);
+  return isSoneError(parsed) && parsed.kind === "User";
+}
+
+/** The text for a SoneError::User, `fallback` if its code is unknown, or null
+ *  for any other error. */
+function userErrorMessage(err: unknown, fallback: string): string | null {
+  const parsed = parseIfJson(err);
+  if (!isSoneError(parsed) || parsed.kind !== "User") return null;
+  const { code, detail } = (parsed.message ?? {}) as {
+    code?: unknown;
+    detail?: unknown;
+  };
+  if (typeof code !== "string") return fallback;
+  const key = `errors:backend.${code}`;
+  // Without `returnObjects: false` a group such as "overlay" counts as a key.
+  if (!i18n.exists(key, { returnObjects: false })) return fallback;
+  const text = typeof detail === "string" ? detail : "";
+  return i18n.t(key as "errors:unexpected", {
+    // In kHz, with a decimal point.
+    detail:
+      code === "audio.rateUnsupported" && text
+        ? formatNumber(Number(text))
+        : text,
+  });
+}
+
+/** The text for a SoneError::Network: its technical detail in English after
+ *  words of our own, `fallback` without a detail, or null for any other error. */
+function networkErrorMessage(err: unknown, fallback: string): string | null {
+  const parsed = parseIfJson(err);
+  if (!isSoneError(parsed) || parsed.kind !== "Network") return null;
+  const detail = parsed.message;
+  return typeof detail === "string" && detail
+    ? i18n.t("errors:backend.proxy.testFailed", { detail })
+    : fallback;
 }
 
 /**
@@ -40,16 +94,7 @@ function isSoneError(err: unknown): err is SoneErrorShape {
  * refusal applies to every request, so callers must stop rather than advance.
  */
 export function getProxyBlockedReason(err: unknown): string | null {
-  const parsed =
-    typeof err === "string"
-      ? (() => {
-          try {
-            return JSON.parse(err) as unknown;
-          } catch {
-            return null;
-          }
-        })()
-      : err;
+  const parsed = parseIfJson(err);
   if (!isSoneError(parsed)) return null;
   if (parsed.kind !== "ProxyBlocked") return null;
   const msg = parsed.message as { reason?: unknown };
@@ -63,7 +108,7 @@ export function getProxyBlockedReason(err: unknown): string | null {
   }
   // The kind is right but the payload is not what the backend promises. Still a
   // block — saying so with a generic reason beats reporting no block at all.
-  return "The proxy refused this request";
+  return i18n.t("errors:proxyRefused");
 }
 
 /** Check if an error is a network error (SoneError::Network). */
@@ -92,11 +137,15 @@ export function getApiStatus(err: unknown): number | null {
 
 // JSON:API error bodies look like { errors: [{ detail, title, ... }] }. Surface
 // the human-readable detail(s) instead of the raw JSON envelope.
-function apiBodyDetail(body: string): string {
+function apiBodyDetail(status: unknown, body: string): string {
   try {
     const parsed = JSON.parse(body) as {
       errors?: Array<{ detail?: string; title?: string }>;
     };
+    const wait = (parsed as { retryAfterSecs?: unknown })?.retryAfterSecs;
+    if (status === 429 && typeof wait === "number") {
+      return i18n.t("errors:rateLimited", { seconds: wait });
+    }
     const direct = (parsed as { userMessage?: unknown })?.userMessage;
     if (typeof direct === "string" && direct.length > 0) return direct;
     if (parsed && Array.isArray(parsed.errors)) {
@@ -114,16 +163,19 @@ function apiBodyDetail(body: string): string {
 export function safeErrorMessage(err: unknown, fallback: string): string {
   const blocked = getProxyBlockedReason(err);
   if (blocked) return blocked;
+  const ownText =
+    userErrorMessage(err, fallback) ?? networkErrorMessage(err, fallback);
+  if (ownText !== null) return ownText;
   if (typeof err === "string") return err;
   if (isSoneError(err)) {
-    const msg = err.message as { body?: unknown };
+    const msg = err.message as { status?: unknown; body?: unknown };
     if (typeof msg === "string") return msg;
     if (
       typeof msg === "object" &&
       msg !== null &&
       typeof msg.body === "string"
     ) {
-      return apiBodyDetail(msg.body) || fallback;
+      return apiBodyDetail(msg.status, msg.body) || fallback;
     }
     return fallback;
   }
@@ -133,28 +185,24 @@ export function safeErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function formatSoneError(err: unknown): string {
-  const parsed =
-    typeof err === "string"
-      ? (() => {
-          try {
-            return JSON.parse(err);
-          } catch {
-            return null;
-          }
-        })()
-      : err;
+  const parsed = parseIfJson(err);
+  const unexpected = i18n.t("errors:unexpected");
 
   const blocked = getProxyBlockedReason(parsed);
   if (blocked) return blocked;
+  const ownText =
+    userErrorMessage(parsed, unexpected) ??
+    networkErrorMessage(parsed, unexpected);
+  if (ownText !== null) return ownText;
 
   const msg = (parsed as { message?: unknown })?.message;
 
   if (typeof msg === "string") return msg;
   if (msg && typeof msg === "object") {
-    const body = (msg as { body?: unknown }).body;
+    const { status, body } = msg as { status?: unknown; body?: unknown };
     return typeof body === "string"
-      ? apiBodyDetail(body)
-      : JSON.stringify(body);
+      ? apiBodyDetail(status, body)
+      : (JSON.stringify(body) ?? unexpected);
   }
-  return typeof err === "string" ? err : "An unexpected error occurred";
+  return typeof err === "string" ? err : unexpected;
 }

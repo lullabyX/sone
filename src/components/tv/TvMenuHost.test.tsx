@@ -821,8 +821,6 @@ describe("new playlists and playlist details", () => {
     expect(invoke).toHaveBeenCalledWith("update_playlist", {
       playlistId: "p",
       title: "New name",
-      description: "d0",
-      accessType: "PUBLIC",
     });
     expect(await screen.findByText('Renamed to "New name"')).toBeTruthy();
 
@@ -841,9 +839,7 @@ describe("new playlists and playlist details", () => {
     });
     expect(invoke).toHaveBeenLastCalledWith("update_playlist", {
       playlistId: "p",
-      title: "Old",
       description: "For the car",
-      accessType: "PUBLIC",
     });
     expect(store.get(allPlaylistsAtom)[0]).toMatchObject({
       title: "New name",
@@ -884,9 +880,7 @@ describe("new playlists and playlist details", () => {
         "update_playlist",
         {
           playlistId: "p",
-          title: "Old",
           description: "",
-          accessType: "PUBLIC",
         },
       ],
     ]);
@@ -929,9 +923,7 @@ describe("new playlists and playlist details", () => {
         "update_playlist",
         {
           playlistId: "p",
-          title: "Old",
           description: `${text}\nLine three`,
-          accessType: "UNLISTED",
         },
       ],
     ]);
@@ -1148,7 +1140,7 @@ describe("new playlists and playlist details", () => {
     expect(playlistRevision("p")).toBe(before);
   });
 
-  it("Description… asks at once from the stored description, loading the details only to save", async () => {
+  it("Description… asks at once from the stored description, without loading the details", async () => {
     const store = signedIn(42);
     store.set(allPlaylistsAtom, [
       {
@@ -1181,30 +1173,37 @@ describe("new playlists and playlist details", () => {
     });
     expect(api.getPlaylistDetails).not.toHaveBeenCalled();
     await act(async () => answer.resolve("For the car"));
-    expect(api.getPlaylistDetails).toHaveBeenCalledWith("p");
-    await act(async () =>
-      details.resolve({
-        uuid: "p",
-        title: "Server name",
-        description: "d0",
-        accessType: "PUBLIC",
-      } as Playlist),
-    );
+    expect(api.getPlaylistDetails).not.toHaveBeenCalled();
     expect(updated()).toEqual([
       [
         "update_playlist",
         {
           playlistId: "p",
-          title: "Server name",
           description: "For the car",
-          accessType: "PUBLIC",
         },
       ],
     ]);
     expect(store.get(allPlaylistsAtom)[0].description).toBe("For the car");
   });
 
-  it("a description whose details can't be loaded on save is reported", async () => {
+  it("saving a missing description untouched changes nothing", async () => {
+    const store = signedIn(42);
+    // Rust sends a missing description as null.
+    store.set(allPlaylistsAtom, [
+      { uuid: "p", title: "Old", description: null, creator: { id: 42 } },
+    ] as unknown as Playlist[]);
+    const { ref, onPrompt } = renderMenuHost({ store });
+    const sub = await editDetails(
+      ref.current!.mediaMenu({ type: "playlist", uuid: "p", title: "Old" }),
+    );
+    onPrompt.mockResolvedValueOnce("");
+    await act(async () => {
+      await sub.items[1].onSelect!();
+    });
+    expect(onPrompt.mock.lastCall![0]).toMatchObject({ initial: "" });
+    expect(updated()).toEqual([]);
+  });
+  it("a description that can't be saved is reported", async () => {
     const store = signedIn(42);
     store.set(allPlaylistsAtom, [
       {
@@ -1215,7 +1214,11 @@ describe("new playlists and playlist details", () => {
       } as Playlist,
     ]);
     const { ref, onPrompt } = renderMenuHost({ store });
-    api.getPlaylistDetails.mockRejectedValue(new Error("offline"));
+    mockInvoke({
+      update_playlist: () => {
+        throw new Error("offline");
+      },
+    });
     const sub = await editDetails(
       ref.current!.mediaMenu({ type: "playlist", uuid: "p", title: "Old" }),
     );
@@ -1224,7 +1227,8 @@ describe("new playlists and playlist details", () => {
       await sub.items[1].onSelect!();
     });
     expect(onPrompt.mock.lastCall![0]).toMatchObject({ initial: "" });
-    expect(updated()).toEqual([]);
+    expect(updated()).toHaveLength(1);
+    expect(store.get(allPlaylistsAtom)[0].description).toBe("");
     expect(
       await screen.findByText("Couldn't save the description"),
     ).toBeTruthy();
@@ -1510,4 +1514,32 @@ describe("several songs", () => {
       await screen.findByText('Added 3 songs to new playlist "Mix"'),
     ).toBeTruthy();
   });
+});
+
+it("a disabled entry is greyed out with its reason and does nothing", () => {
+  const { ref } = renderMenuHost();
+  const onSelect = vi.fn();
+  const submenu = vi.fn(() => ({ title: "Sub", items: [] }));
+  act(() =>
+    ref.current!.open({
+      title: "Song",
+      items: [
+        {
+          label: "Move",
+          detail: "Only in playlist order",
+          disabled: true,
+          onSelect,
+          submenu,
+        },
+      ],
+    }),
+  );
+  const move = screen.getByRole("menuitem", { name: /Move/ });
+  expect(move.getAttribute("aria-disabled")).toBe("true");
+  expect(move.hasAttribute("data-tv-focusable")).toBe(true);
+  expect(move.textContent).toContain("Only in playlist order");
+  fireEvent.click(move);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(submenu).not.toHaveBeenCalled();
+  expect(screen.getByRole("menu", { name: "Song" })).toBeTruthy();
 });

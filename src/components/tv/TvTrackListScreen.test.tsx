@@ -29,6 +29,7 @@ import {
   mkTrack,
   mockInvoke,
   range,
+  relabelControls,
   renderTv,
   setupTvTest,
   signedIn,
@@ -1697,7 +1698,7 @@ describe("sorting", () => {
     fireEvent.click(rowMore("T1"));
     expect(
       vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-    ).toEqual(["Select", "Remove from this playlist"]);
+    ).toEqual(["Select", "Move", "Remove from this playlist"]);
     fireEvent.click(screen.getByRole("button", { name: /Sort/ }));
     const spec = vi.mocked(nav.openMenu).mock.lastCall![0];
     expect(spec.items.map((i) => i.label)).toContain("Date added");
@@ -1770,9 +1771,15 @@ describe("sorting", () => {
     expect(store.get(trackSortPrefsAtom)).toEqual({});
     await waitFor(() => {
       fireEvent.click(rowMore("T1"));
-      expect(
-        vi.mocked(nav.trackMenu).mock.lastCall![1]!.map((i) => i.label),
-      ).toEqual(["Select", "Remove from this playlist"]);
+      const extra = vi.mocked(nav.trackMenu).mock.lastCall![1]!;
+      expect(extra.map((i) => i.label)).toEqual([
+        "Select",
+        "Move",
+        "Remove from this playlist",
+      ]);
+      // Playlist order again: Move works.
+      expect(extra[1].disabled).toBeUndefined();
+      expect(extra[1].submenu).toBeDefined();
     });
   });
 
@@ -1924,6 +1931,48 @@ describe("filtering Loved Tracks", () => {
     await screen.findByText("T3");
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(rowButton("T3")));
+  });
+
+  it("clearing the filter focuses the filter button in any language", async () => {
+    api.getFavoriteTracks.mockResolvedValue({
+      items: [mkTrack(1)],
+      totalNumberOfItems: 1,
+    });
+    const store = signedIn(42);
+    store.set(favoriteTrackIdsAtom, new Set([1]));
+    renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, {
+      store,
+      nav: { prompt: vi.fn(async () => "T1") },
+    });
+    await screen.findByText("T1");
+    const filter = screen.getByRole("button", { name: "Filter" });
+    fireEvent.click(filter);
+    const clear = await screen.findByRole("button", { name: "Clear" });
+    relabelControls();
+    act(() => clear.focus());
+    fireEvent.click(clear);
+    await waitFor(() => expect(document.activeElement).toBe(filter));
+  });
+
+  it("Load more keeps focus when the page it loads shows no rows", async () => {
+    api.getFavoriteTracks
+      .mockResolvedValueOnce({ items: [mkTrack(1)], totalNumberOfItems: 400 })
+      .mockResolvedValueOnce({ items: [mkTrack(2)], totalNumberOfItems: 400 })
+      .mockResolvedValueOnce({ items: [mkTrack(3)], totalNumberOfItems: 400 });
+    const store = signedIn(42);
+    store.set(favoriteTrackIdsAtom, new Set([1]));
+    renderTv(<TvTrackListScreen view={{ type: "favorites" }} />, { store });
+    await screen.findByText("T1");
+    act(() => rowButton("T1").focus());
+    const more = await screen.findByRole("button", { name: "Load more" });
+    act(() => more.focus());
+    fireEvent.click(more);
+    await waitFor(() => expect(api.getFavoriteTracks).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Load more" }),
+      ),
+    );
   });
 
   it("an empty first page with more to come offers Load more, not the empty text", async () => {

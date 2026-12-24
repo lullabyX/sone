@@ -1,0 +1,325 @@
+{
+  "offline": "Kan inte nå TIDAL. Kontrollera nätverksanslutningen och försök igen.",
+  "tryAgain": "Försök igen",
+  "tryingAgain": "Försöker igen",
+  "loadMore": "Visa fler",
+  "loadingMore": "Läser in fler",
+  "loadMoreFailed": "Kunde inte läsa in fler",
+  "lovedTracksHint": "Låtar du har favoritmarkerat",
+  "lovedTracksFailed": "Kunde inte uppdatera favoritlåtarna",
+  "collection": {
+    "add": "Lägg till i samlingen",
+    "remove": "Ta bort från samlingen",
+    "updateFailed": "Kunde inte uppdatera samlingen",
+    "loadFailed": "Kunde inte läsa in samlingen"
+  },
+  "playback": {
+    "explicitOff": "Explicit innehåll är avstängt – slå på det i Inställningar › Innehåll",
+    "aiOff": "AI-genererat innehåll är avstängt – slå på det i Inställningar › Innehåll",
+    "unavailable": "Den här låten är inte tillgänglig"
+  },
+  "prompt": {
+    "name": "Namn",
+    "done": "Klar",
+    "edit": "Redigera"
+  },
+  "keyboard": {
+    "shift": "Skift",
+    "letters": "Bokstäver",
+    "symbols": "Symboler",
+    "space": "Blanksteg",
+    "deleteLetter": "Radera tecken",
+    "clearText": "Rensa texten"
+  },
+  "list": {
+    "loadFailed": "Kunde inte läsa in listan",
+    "empty": "Inget här än.",
+    "noMatches": "Inget matchar ”{{query}}”."
+  },
+  "filter": {
+    "open": "Filtrera",
+    "title": "Filter",
+    "titleLovedTracks": "Filtrera favoritlåtar",
+    "apply": "Filtrera",
+    "clear": "Rensa",
+    "current": "Filter: ”{{query}}”",
+    "hint": {
+      "playlists": "Titel eller skapare",
+      "albums": "Titel eller artist",
+      "artists": "Namn",
+      "mixes": "Titel",
+      "tracks": "Titel, artist eller album"
+    }
+  },
+  "sort": {
+    "open": "Sortera",
+    "menuTitle": "Sortera efter",
+    "playlistOrder": "Spellistans ordning",
+    "trackTitle": "Titel",
+    "album": "Album",
+    "duration": "Längd"
+  },
+  "sortedBy": {
+    "playlistOrder": "Ordning: Spellistans",
+    "trackTitle": "Ordning: Titel",
+    "artist": "Ordning: Artist",
+    "album": "Ordning: Album",
+    "dateAdded": "Ordning: Datum tillagd",
+    "duration": "Ordning: Längd",
+    "lastUpdated": "Ordning: Senast uppdaterad",
+    "name": "Ordning: Namn",
+    "releaseDate": "Ordning: Utgivningsdatum",
+    "mixType": "Ordning: Typ"
+  },
+  "trackList": {
+    "topTracksOf": "{{artist}}: Populära låtar",
+    "about": "Om spellistan",
+    "goToArtist": "Gå till {{artist}}",
+    "empty": "Inga låtar här än.",
+    "noMatches": "Inga låtar matchar ”{{query}}”.",
+    "recommended": "Rekommenderade låtar",
+    "changed": "Spellistan har ändrats – läser in den igen",
+    "removalsPending": "Vänta tills låtarna har tagits bort",
+    "removeFromThis": "Ta bort från spellistan",
+    "removeSongsTitle_one": "Ta bort låten?",
+    "removeSongsTitle_other": "Ta bort {{count}} låtar?",
+    "removedSongs_one": "{{count}} låt har tagits bort",
+    "removedSongs_other": "{{count}} låtar har tagits bort",
+    "removedSomeSongs_one": "{{done}} av {{count}} låt har tagits bort",
+    "removedSomeSongs_other": "{{done}} av {{count}} låtar har tagits bort",
+    "removeSongsFailed_one": "Kunde inte ta bort låten",
+    "removeSongsFailed_other": "Kunde inte ta bort {{count}} låtar"
+  },
+  "selection": {
+    "stop": "Sluta markera",
+    "toggleKey": "markera/avmarkera",
+    "actionsKey": "åtgärder",
+    "doneKey": "klar"
+  },
+  "carry": {
+    "moveToSpot": "Flytta till en annan plats…",
+    "moving_one": "Flyttar {{count}} låt",
+    "moving_other": "Flyttar {{count}} låtar",
+    "moveKey": "flytta",
+    "dropKey": "släpp här",
+    "cancelKey": "avbryt"
+  },
+  "link": {
+    "title": "Länk",
+    "scanToOpen": "Skanna med telefonen för att öppna länken",
+    "shareTitle": "Dela",
+    "scanToShare": "Skanna med telefonen för att dela",
+    "code": "QR-kod till länken"
+  },
+  "menu": {
+    "loadFailed": "Kunde inte läsa in",
+    "tracksLoadFailed": "Kunde inte läsa in låtarna",
+    "trackRadio": "Låtradio",
+    "goToAlbum": "Gå till albumet",
+    "goToArtist": "Gå till artisten",
+    "openAlbum": "Öppna albumet",
+    "openPlaylist": "Öppna spellistan",
+    "openMix": "Öppna mixen",
+    "unfollow": "Sluta följa"
+  },
+  "folderPicker": {
+    "topLevel": "Spellistor (ingen mapp)",
+    "new": "Ny mapp…",
+    "newTitle": "Ny mapp",
+    "createAndMove": "Skapa och flytta"
+  },
+  "playlistPicker": {
+    "search": "Sök…",
+    "searchTitle": "Sök bland spellistor",
+    "searchHint": "Spellistans namn",
+    "matching": "Spellistor som matchar ”{{query}}”",
+    "noMatches": "Inga spellistor matchar ”{{query}}”",
+    "empty": "Du har inga spellistor än",
+    "new": "Ny spellista…",
+    "newTitle": "Ny spellista",
+    "continue": "Nästa",
+    "private": "Privat spellista",
+    "public": "Offentlig spellista",
+    "createFailed": "Kunde inte skapa spellistan",
+    "addFailed": "Kunde inte lägga till i spellistan",
+    "addedToNew": "Har lagts till i den nya spellistan ”{{playlist}}”",
+    "createdWithoutTrack": "”{{playlist}}” har skapats, men låten kunde inte läggas till",
+    "addedSongs_one": "{{count}} låt har lagts till i ”{{playlist}}”",
+    "addedSongs_other": "{{count}} låtar har lagts till i ”{{playlist}}”",
+    "addedSomeSongs_one": "{{count}} låt har lagts till i ”{{playlist}}” · {{alreadyThere}}",
+    "addedSomeSongs_other": "{{count}} låtar har lagts till i ”{{playlist}}” · {{alreadyThere}}",
+    "alreadyThere_one": "{{count}} fanns redan där",
+    "alreadyThere_other": "{{count}} fanns redan där",
+    "addedSongsToNew_one": "{{count}} låt har lagts till i den nya spellistan ”{{playlist}}”",
+    "addedSongsToNew_other": "{{count}} låtar har lagts till i den nya spellistan ”{{playlist}}”",
+    "createdWithoutSongs": "”{{playlist}}” har skapats, men låtarna kunde inte läggas till"
+  },
+  "playlistEdit": {
+    "title": "Redigera uppgifter",
+    "name": "Namn…",
+    "nameTitle": "Namn",
+    "renamed": "Nytt namn: ”{{name}}”",
+    "renameFailed": "Kunde inte byta namn på spellistan",
+    "description": "Beskrivning…",
+    "descriptionTitle": "Beskrivning",
+    "descriptionSaved": "Beskrivningen har sparats",
+    "descriptionFailed": "Kunde inte spara beskrivningen",
+    "loadFailed": "Kunde inte läsa in spellistan",
+    "deleteTitle": "Radera ”{{name}}”?",
+    "deleteMessage": "Det går inte att ångra.",
+    "deleteFailed": "Kunde inte radera spellistan"
+  },
+  "exitTvMode": "Avsluta TV-läget",
+  "nothingPlaying": "Inget spelas",
+  "rail": {
+    "label": "Huvudmeny",
+    "search": "Sök",
+    "collection": "Min samling",
+    "nowPlaying": "Spelas nu",
+    "refreshApp": "Ladda om appen"
+  },
+  "artist": {
+    "followers_one": "{{count, number}} följare",
+    "followers_other": "{{count, number}} följare"
+  },
+  "crash": {
+    "reload": "Ladda om"
+  },
+  "feed": {
+    "loadFailed": "Kunde inte läsa in flödet",
+    "empty": "Här visas ny musik från artister du följer."
+  },
+  "page": {
+    "loadFailed": "Kunde inte läsa in sidan"
+  },
+  "profile": {
+    "label": "Profil",
+    "loadFailed": "Kunde inte läsa in din profil"
+  },
+  "proxy": {
+    "openSettings": "Nätverksinställningar"
+  },
+  "search": {
+    "placeholder": "Sök i TIDAL",
+    "hint": "Hitta artister, album, låtar och spellistor.",
+    "topHits": "Toppträffar",
+    "noResults": "Inget hittades för ”{{query}}”.",
+    "removeRecent": "Ta bort från senaste sökningar",
+    "clearRecent": "Rensa senaste sökningar",
+    "clearRecentTitle": "Rensa senaste sökningar?",
+    "clearRecentConfirm": "Rensa"
+  },
+  "login": {
+    "onTv": "Logga in på den här TV:n",
+    "onTvHint": "Full kvalitet, upp till Hi-Res. Öppnar TIDALs inloggningssida. Du behöver ett tangentbord för e-post och lösenord.",
+    "withPhone": "Logga in med telefonen",
+    "withPhoneHint": "Skanna en QR-kod – du behöver inte skriva något. TIDAL begränsar den här typen av inloggning till kvaliteten High (AAC, 320 kbps).",
+    "otherOptions": "Andra sätt att logga in",
+    "otherOptionsHint": "Lämna TV-läget och logga in i skrivbordsläget",
+    "gettingCode": "Hämtar en inloggningskod…",
+    "enterCode": "Skanna koden med telefonen och logga in där. Eller öppna <address/> och ange den här koden:",
+    "qualityLimit": "TIDAL begränsar den här typen av inloggning till kvaliteten High (AAC, 320 kbps).",
+    "qrCode": "QR-kod för inloggning med telefonen",
+    "newCode": "Ny kod",
+    "tryingAgain": "Försöker igen…",
+    "codeExpired": "Koden har gått ut. Hämta en ny och försök igen.",
+    "signedIn": "Inloggad – läser in ditt bibliotek…",
+    "noCredentials": "Den här versionen har ingen inbyggd inloggningskod. Logga in en gång i skrivbordsläget, så fungerar TV-läget sedan.",
+    "failed": "Inloggningen misslyckades."
+  },
+  "nowPlaying": {
+    "open": "Öppna Spelas nu",
+    "pickSomething": "Välj något från Hem, Sök eller Min samling.",
+    "goHome": "Gå till Hem",
+    "upNextTitle": "Härnäst: {{title}}",
+    "seek": "Uppspelningsposition",
+    "repeatOff": "Upprepa: av",
+    "repeatAll": "Upprepa: alla",
+    "repeatOne": "Upprepa: en",
+    "showLyrics": "Visa låttext",
+    "showCover": "Visa omslag",
+    "fullScreen": "Helskärm",
+    "closeVideo": "Stäng videon",
+    "tabs": {
+      "label": "Listor i Spelas nu",
+      "upNext": "Härnäst",
+      "upNextQueued": "Härnäst · {{total}}",
+      "suggested": "Förslag"
+    },
+    "queueEmpty": "Kön är tom",
+    "historyEmpty": "Inget har spelats än"
+  },
+  "queue": {
+    "moveUp": "Flytta upp",
+    "moveDown": "Flytta ner",
+    "moveToTop": "Flytta högst upp",
+    "remove": "Ta bort från kön",
+    "clear": "Rensa kön",
+    "cleared": "Kön har rensats"
+  },
+  "signalPath": {
+    "title": "Signalväg",
+    "withQuality": "Signalväg: {{quality}}",
+    "idle": "Vilande",
+    "starting": "Startar",
+    "startingHint": "Startar ljudutgången",
+    "dacInactive": "DAC inaktiv",
+    "dacInactiveHint": "Ljudet kan gå någon annanstans",
+    "shared": "Delad",
+    "lossyCount_one": "{{count}} med förlust",
+    "lossyCount_other": "{{count}} med förlust"
+  },
+  "volumeFixed": "Volymen är låst · bitperfekt läge",
+  "screenMargin": {
+    "title": "Skärmmarginal",
+    "hint": "Gör bilden mindre om TV:n skär av kanterna",
+    "off": "Av",
+    "current": "Skärmmarginal: {{margin}}",
+    "currentOff": "Skärmmarginal: Av",
+    "instructions": "Flytta pilarna tills spetsarna nuddar skärmens kanter.",
+    "sides": "Sidor {{x, number}} % · Över- och underkant {{y, number}} %",
+    "amount": "{{value, number}} %",
+    "arrowKeys": "← → smalare / bredare · ↑ ↓ högre / lägre",
+    "saveOrCancel": "<key>OK</key> för att spara · <key>Tillbaka</key> för att avbryta"
+  },
+  "settings": {
+    "output": "Ljudutgång",
+    "exclusiveHint": "Skicka ljudet direkt till enheten, förbi systemets mixer",
+    "bitPerfectHint": "DAC:en får källans ljud oförändrat. Volym och normalisering ändras direkt, men utgången först vid nästa låt",
+    "noDevices": "Inga utenheter hittades",
+    "noDevicesHint": "Anslut enheten och tryck på OK här för att söka igen",
+    "outputDevice": "Utenhet",
+    "gaplessNormalOnly": "Fungerar bara i normalt läge",
+    "content": "Innehåll",
+    "theme": "Tema",
+    "showLyrics": "Visa låttext i Spelas nu",
+    "showLyricsHint": "Visa låttexten i stället för omslaget när det finns en",
+    "textSize": "Textstorlek",
+    "textSizeHint": "Större text och knappar för små skärmar eller om du sitter långt bort",
+    "textNormal": "Normal",
+    "textLarge": "Stor",
+    "volumeHint": "Välj TV om TV:ns fjärrkontroll styr volymen (HDMI-CEC)",
+    "volumeOnTv": "TV",
+    "volumeSetToTv": "Volymen ställs nu in på TV:n. SONE spelar på 100 %",
+    "more": "Fler inställningar",
+    "moreHint": "Scrobbling, Discord, nätverk, egna färger och allt annat",
+    "exitHint": "Tillbaka till skrivbordsläget",
+    "profile": "Din profil",
+    "profileHint": "Namn, biografi och offentliga spellistor",
+    "signedIn": "Inloggad",
+    "signedInAs": "Inloggad som {{name}}",
+    "logOutHint": "Logga ut från TIDAL på den här enheten",
+    "logOutTitle": "Logga ut?",
+    "logOutMessage": "Du kan logga in igen direkt här."
+  },
+  "about": {
+    "title": "Om SONE",
+    "version": "Version {{version}}",
+    "projectPage": "Projektsida",
+    "reportProblem": "Rapportera ett problem",
+    "hint": "Projektsida och felrapportering",
+    "updateHint": "Uppdatera via pakethanteraren eller skanna koden för att öppna versionssidan",
+    "releasePage": "Versionssida",
+    "releasePageCode": "QR-kod till versionssidan"
+  }
+}

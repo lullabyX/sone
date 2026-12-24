@@ -1,0 +1,325 @@
+{
+  "offline": "Can't reach TIDAL. Check the network connection, then try again.",
+  "tryAgain": "Try again",
+  "tryingAgain": "Trying again",
+  "loadMore": "Load more",
+  "loadingMore": "Loading more",
+  "loadMoreFailed": "Couldn't load more",
+  "lovedTracksHint": "Your favorite tracks",
+  "lovedTracksFailed": "Couldn't update Loved Tracks",
+  "collection": {
+    "add": "Add to collection",
+    "remove": "Remove from collection",
+    "updateFailed": "Couldn't update your collection",
+    "loadFailed": "Couldn't load your collection"
+  },
+  "playback": {
+    "explicitOff": "Explicit content is off — turn it on in Settings › Content",
+    "aiOff": "AI-generated content is off — turn it on in Settings › Content",
+    "unavailable": "This track isn't available"
+  },
+  "prompt": {
+    "name": "Name",
+    "done": "Done",
+    "edit": "Edit"
+  },
+  "keyboard": {
+    "shift": "Shift",
+    "letters": "Letters",
+    "symbols": "Symbols",
+    "space": "Space",
+    "deleteLetter": "Delete",
+    "clearText": "Clear"
+  },
+  "list": {
+    "loadFailed": "Couldn't load this list",
+    "empty": "Nothing here yet.",
+    "noMatches": "Nothing matches “{{query}}”."
+  },
+  "filter": {
+    "open": "Filter",
+    "title": "Filter",
+    "titleLovedTracks": "Filter Loved Tracks",
+    "apply": "Filter",
+    "clear": "Clear",
+    "current": "Filter: “{{query}}”",
+    "hint": {
+      "playlists": "Title or creator",
+      "albums": "Title or artist",
+      "artists": "Name",
+      "mixes": "Title",
+      "tracks": "Title, artist or album"
+    }
+  },
+  "sort": {
+    "open": "Sort",
+    "menuTitle": "Sort by",
+    "playlistOrder": "Playlist order",
+    "trackTitle": "Title",
+    "album": "Album",
+    "duration": "Duration"
+  },
+  "sortedBy": {
+    "playlistOrder": "Sort: Playlist order",
+    "trackTitle": "Sort: Title",
+    "artist": "Sort: Artist",
+    "album": "Sort: Album",
+    "dateAdded": "Sort: Date added",
+    "duration": "Sort: Duration",
+    "lastUpdated": "Sort: Last updated",
+    "name": "Sort: Name",
+    "releaseDate": "Sort: Release date",
+    "mixType": "Sort: Type"
+  },
+  "trackList": {
+    "topTracksOf": "{{artist}}: Top tracks",
+    "about": "About",
+    "goToArtist": "Go to {{artist}}",
+    "empty": "No tracks here yet.",
+    "noMatches": "No tracks match “{{query}}”.",
+    "recommended": "Recommended tracks",
+    "changed": "This playlist changed — reloading",
+    "removalsPending": "Wait for removals to finish",
+    "removeFromThis": "Remove from this playlist",
+    "removeSongsTitle_one": "Remove {{count}} song?",
+    "removeSongsTitle_other": "Remove {{count}} songs?",
+    "removedSongs_one": "Removed {{count}} song",
+    "removedSongs_other": "Removed {{count}} songs",
+    "removedSomeSongs_one": "Removed {{done}} of {{count}} song",
+    "removedSomeSongs_other": "Removed {{done}} of {{count}} songs",
+    "removeSongsFailed_one": "Couldn't remove {{count}} song",
+    "removeSongsFailed_other": "Couldn't remove {{count}} songs"
+  },
+  "selection": {
+    "stop": "Stop selecting",
+    "toggleKey": "select/unselect",
+    "actionsKey": "actions",
+    "doneKey": "done"
+  },
+  "carry": {
+    "moveToSpot": "Move to a spot…",
+    "moving_one": "Moving {{count}} song",
+    "moving_other": "Moving {{count}} songs",
+    "moveKey": "move",
+    "dropKey": "drop here",
+    "cancelKey": "cancel"
+  },
+  "link": {
+    "title": "Link",
+    "scanToOpen": "Scan with your phone to open this link",
+    "shareTitle": "Share",
+    "scanToShare": "Scan with your phone to share it",
+    "code": "Link code"
+  },
+  "menu": {
+    "loadFailed": "Couldn't load",
+    "tracksLoadFailed": "Couldn't load the tracks",
+    "trackRadio": "Track radio",
+    "goToAlbum": "Go to album",
+    "goToArtist": "Go to artist",
+    "openAlbum": "Open album",
+    "openPlaylist": "Open playlist",
+    "openMix": "Open mix",
+    "unfollow": "Unfollow"
+  },
+  "folderPicker": {
+    "topLevel": "Playlists (top level)",
+    "new": "New folder…",
+    "newTitle": "New folder",
+    "createAndMove": "Create and move"
+  },
+  "playlistPicker": {
+    "search": "Search…",
+    "searchTitle": "Search playlists",
+    "searchHint": "Playlist name",
+    "matching": "Playlists matching \"{{query}}\"",
+    "noMatches": "No playlists match \"{{query}}\"",
+    "empty": "You have no playlists yet",
+    "new": "New playlist…",
+    "newTitle": "New playlist",
+    "continue": "Next",
+    "private": "Private playlist",
+    "public": "Public playlist",
+    "createFailed": "Couldn't create the playlist",
+    "addFailed": "Couldn't add to playlist",
+    "addedToNew": "Added to new playlist \"{{playlist}}\"",
+    "createdWithoutTrack": "Created \"{{playlist}}\" but couldn't add the track",
+    "addedSongs_one": "Added {{count}} song to \"{{playlist}}\"",
+    "addedSongs_other": "Added {{count}} songs to \"{{playlist}}\"",
+    "addedSomeSongs_one": "Added {{count}} song to \"{{playlist}}\" · {{alreadyThere}}",
+    "addedSomeSongs_other": "Added {{count}} songs to \"{{playlist}}\" · {{alreadyThere}}",
+    "alreadyThere_one": "{{count}} was already there",
+    "alreadyThere_other": "{{count}} were already there",
+    "addedSongsToNew_one": "Added {{count}} song to new playlist \"{{playlist}}\"",
+    "addedSongsToNew_other": "Added {{count}} songs to new playlist \"{{playlist}}\"",
+    "createdWithoutSongs": "Created \"{{playlist}}\" but couldn't add the songs"
+  },
+  "playlistEdit": {
+    "title": "Edit details",
+    "name": "Name…",
+    "nameTitle": "Name",
+    "renamed": "Renamed to \"{{name}}\"",
+    "renameFailed": "Couldn't rename the playlist",
+    "description": "Description…",
+    "descriptionTitle": "Description",
+    "descriptionSaved": "Description saved",
+    "descriptionFailed": "Couldn't save the description",
+    "loadFailed": "Couldn't load the playlist",
+    "deleteTitle": "Delete \"{{name}}\"?",
+    "deleteMessage": "This can't be undone.",
+    "deleteFailed": "Couldn't delete the playlist"
+  },
+  "exitTvMode": "Exit TV mode",
+  "nothingPlaying": "Nothing is playing",
+  "rail": {
+    "label": "Main",
+    "search": "Search",
+    "collection": "My Collection",
+    "nowPlaying": "Now Playing",
+    "refreshApp": "Refresh app"
+  },
+  "artist": {
+    "followers_one": "{{count, number}} follower",
+    "followers_other": "{{count, number}} followers"
+  },
+  "crash": {
+    "reload": "Reload"
+  },
+  "feed": {
+    "loadFailed": "Couldn't load the feed",
+    "empty": "New releases from artists you follow show up here."
+  },
+  "page": {
+    "loadFailed": "Couldn't load this page"
+  },
+  "profile": {
+    "label": "Profile",
+    "loadFailed": "Couldn't load your profile"
+  },
+  "proxy": {
+    "openSettings": "Network settings"
+  },
+  "search": {
+    "placeholder": "Search TIDAL",
+    "hint": "Find artists, albums, tracks and playlists.",
+    "topHits": "Top hits",
+    "noResults": "Nothing found for “{{query}}”.",
+    "removeRecent": "Remove from recent searches",
+    "clearRecent": "Clear recent searches",
+    "clearRecentTitle": "Clear recent searches?",
+    "clearRecentConfirm": "Clear"
+  },
+  "login": {
+    "onTv": "Sign in on this TV",
+    "onTvHint": "Full quality, up to Hi-Res. Opens TIDAL's sign-in page; e-mail and password need a keyboard.",
+    "withPhone": "Sign in with your phone",
+    "withPhoneHint": "Scan a QR code, nothing to type. TIDAL limits this kind of sign-in to High quality (AAC, 320 kbps).",
+    "otherOptions": "Other sign-in options",
+    "otherOptionsHint": "Leave TV mode for the desktop sign-in",
+    "gettingCode": "Getting a sign-in code…",
+    "enterCode": "Scan the code with your phone and sign in there. Or open <address/> and enter this code:",
+    "qualityLimit": "TIDAL limits this kind of sign-in to High quality (AAC, 320 kbps).",
+    "qrCode": "Phone sign-in code",
+    "newCode": "New code",
+    "tryingAgain": "Trying again…",
+    "codeExpired": "The code expired. Get a new one to try again.",
+    "signedIn": "Signed in — loading your library…",
+    "noCredentials": "This build has no built-in sign-in code. Sign in once in the desktop layout; TV mode picks up from there.",
+    "failed": "Signing in failed."
+  },
+  "nowPlaying": {
+    "open": "Open Now Playing",
+    "pickSomething": "Pick something from Home, Search or your Collection.",
+    "goHome": "Go to Home",
+    "upNextTitle": "Up next: {{title}}",
+    "seek": "Seek",
+    "repeatOff": "Repeat off",
+    "repeatAll": "Repeat all",
+    "repeatOne": "Repeat one",
+    "showLyrics": "Show lyrics",
+    "showCover": "Show cover",
+    "fullScreen": "Full screen",
+    "closeVideo": "Close video",
+    "tabs": {
+      "label": "Now playing lists",
+      "upNext": "Up next",
+      "upNextQueued": "Up next · {{total}}",
+      "suggested": "Suggested"
+    },
+    "queueEmpty": "Nothing queued",
+    "historyEmpty": "Nothing played yet"
+  },
+  "queue": {
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveToTop": "Move to top",
+    "remove": "Remove from queue",
+    "clear": "Clear queue",
+    "cleared": "Queue cleared"
+  },
+  "signalPath": {
+    "title": "Signal path",
+    "withQuality": "Signal path: {{quality}}",
+    "idle": "Idle",
+    "starting": "Starting",
+    "startingHint": "Starting the audio output",
+    "dacInactive": "DAC inactive",
+    "dacInactiveHint": "Output may be routed elsewhere",
+    "shared": "Shared",
+    "lossyCount_one": "{{count}} lossy",
+    "lossyCount_other": "{{count}} lossy"
+  },
+  "volumeFixed": "Volume fixed · bit-perfect output",
+  "screenMargin": {
+    "title": "Screen margin",
+    "hint": "Shrink the picture if your TV cuts off its edges",
+    "off": "Off",
+    "current": "Screen margin: {{margin}}",
+    "currentOff": "Screen margin: Off",
+    "instructions": "Move the arrows until their tips touch the edges of your screen.",
+    "sides": "Sides {{x, number}} % · Top and bottom {{y, number}} %",
+    "amount": "{{value, number}} %",
+    "arrowKeys": "← → narrower / wider · ↑ ↓ taller / shorter",
+    "saveOrCancel": "<key>OK</key> to save · <key>Back</key> to cancel"
+  },
+  "settings": {
+    "output": "Output",
+    "exclusiveHint": "Send audio straight to the device, bypassing the system mixer",
+    "bitPerfectHint": "The DAC gets the source unaltered. Volume and normalization switch at once; the output path changes with the next track",
+    "noDevices": "No output devices found",
+    "noDevicesHint": "Connect the device, then select to look again",
+    "outputDevice": "Output device",
+    "gaplessNormalOnly": "Available in normal output mode only",
+    "content": "Content",
+    "theme": "Theme",
+    "showLyrics": "Show lyrics in Now Playing",
+    "showLyricsHint": "When a track has lyrics, show them instead of the cover",
+    "textSize": "Text size",
+    "textSizeHint": "Larger text and controls for a small screen or a far couch",
+    "textNormal": "Normal",
+    "textLarge": "Large",
+    "volumeHint": "Choose TV when the TV's remote sets the volume (HDMI-CEC)",
+    "volumeOnTv": "TV",
+    "volumeSetToTv": "Volume is now set on your TV; SONE plays at 100 %",
+    "more": "More settings",
+    "moreHint": "Scrobbling, Discord, network, custom colors and everything else",
+    "exitHint": "Back to the desktop layout",
+    "profile": "Your profile",
+    "profileHint": "Your name, bio and public playlists",
+    "signedIn": "Signed in",
+    "signedInAs": "Signed in as {{name}}",
+    "logOutHint": "Log out of TIDAL on this device",
+    "logOutTitle": "Log out?",
+    "logOutMessage": "You can sign in again right here."
+  },
+  "about": {
+    "title": "About SONE",
+    "version": "Version {{version}}",
+    "projectPage": "Project page",
+    "reportProblem": "Report a problem",
+    "hint": "Project page and reporting a problem",
+    "updateHint": "Update through your package manager, or scan the code for the release page",
+    "releasePage": "Release page",
+    "releasePageCode": "Release page QR code"
+  }
+}

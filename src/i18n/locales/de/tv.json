@@ -1,0 +1,325 @@
+{
+  "offline": "TIDAL ist nicht erreichbar. Prüfe die Netzwerkverbindung und versuche es dann erneut.",
+  "tryAgain": "Erneut versuchen",
+  "tryingAgain": "Neuer Versuch …",
+  "loadMore": "Mehr laden",
+  "loadingMore": "Wird geladen …",
+  "loadMoreFailed": "Weitere Inhalte konnten nicht geladen werden",
+  "lovedTracksHint": "Titel, die dir gefallen",
+  "lovedTracksFailed": "Lieblingstitel konnten nicht geändert werden",
+  "collection": {
+    "add": "Zur Sammlung hinzufügen",
+    "remove": "Aus Sammlung entfernen",
+    "updateFailed": "Deine Sammlung konnte nicht geändert werden",
+    "loadFailed": "Deine Sammlung konnte nicht geladen werden"
+  },
+  "playback": {
+    "explicitOff": "Explizite Inhalte sind aus – schalte sie unter „Einstellungen › Inhalte“ ein",
+    "aiOff": "KI-generierte Inhalte sind aus – schalte sie unter „Einstellungen › Inhalte“ ein",
+    "unavailable": "Dieser Titel ist nicht verfügbar"
+  },
+  "prompt": {
+    "name": "Name",
+    "done": "Fertig",
+    "edit": "Bearbeiten"
+  },
+  "keyboard": {
+    "shift": "Umschalt",
+    "letters": "Buchstaben",
+    "symbols": "Sonderzeichen",
+    "space": "Leertaste",
+    "deleteLetter": "Zeichen löschen",
+    "clearText": "Alles löschen"
+  },
+  "list": {
+    "loadFailed": "Diese Liste konnte nicht geladen werden",
+    "empty": "Hier gibt es noch nichts.",
+    "noMatches": "Nichts zu „{{query}}“ gefunden."
+  },
+  "filter": {
+    "open": "Filter",
+    "title": "Filter",
+    "titleLovedTracks": "Lieblingstitel filtern",
+    "apply": "Filtern",
+    "clear": "Filter löschen",
+    "current": "Filter: „{{query}}“",
+    "hint": {
+      "playlists": "Titel oder Ersteller",
+      "albums": "Titel oder Künstler",
+      "artists": "Name",
+      "mixes": "Titel",
+      "tracks": "Titel, Künstler oder Album"
+    }
+  },
+  "sort": {
+    "open": "Sortieren",
+    "menuTitle": "Sortieren nach",
+    "playlistOrder": "Playlist-Reihenfolge",
+    "trackTitle": "Titel",
+    "album": "Album",
+    "duration": "Dauer"
+  },
+  "sortedBy": {
+    "playlistOrder": "Playlist-Reihenfolge",
+    "trackTitle": "Sortiert: Titel",
+    "artist": "Sortiert: Künstler",
+    "album": "Sortiert: Album",
+    "dateAdded": "Sortiert: Hinzugefügt",
+    "duration": "Sortiert: Dauer",
+    "lastUpdated": "Sortiert: Zuletzt geändert",
+    "name": "Sortiert: Name",
+    "releaseDate": "Sortiert: Erscheinungsdatum",
+    "mixType": "Sortiert: Art"
+  },
+  "trackList": {
+    "topTracksOf": "{{artist}}: Top-Titel",
+    "about": "Beschreibung",
+    "goToArtist": "Zu {{artist}}",
+    "empty": "Hier gibt es noch keine Titel.",
+    "noMatches": "Keine Titel zu „{{query}}“ gefunden.",
+    "recommended": "Empfohlene Titel",
+    "changed": "Diese Playlist wurde geändert – wird neu geladen",
+    "removalsPending": "Warte, bis die Titel entfernt sind",
+    "removeFromThis": "Aus dieser Playlist entfernen",
+    "removeSongsTitle_one": "Diesen Titel entfernen?",
+    "removeSongsTitle_other": "{{count}} Titel entfernen?",
+    "removedSongs_one": "{{count}} Titel entfernt",
+    "removedSongs_other": "{{count}} Titel entfernt",
+    "removedSomeSongs_one": "{{done}} von {{count}} Titel entfernt",
+    "removedSomeSongs_other": "{{done}} von {{count}} Titeln entfernt",
+    "removeSongsFailed_one": "{{count}} Titel konnte nicht entfernt werden",
+    "removeSongsFailed_other": "{{count}} Titel konnten nicht entfernt werden"
+  },
+  "selection": {
+    "stop": "Auswahl beenden",
+    "toggleKey": "aus-/abwählen",
+    "actionsKey": "Aktionen",
+    "doneKey": "fertig"
+  },
+  "carry": {
+    "moveToSpot": "An eine Stelle verschieben…",
+    "moving_one": "{{count}} Titel wird verschoben",
+    "moving_other": "{{count}} Titel werden verschoben",
+    "moveKey": "verschieben",
+    "dropKey": "hier ablegen",
+    "cancelKey": "abbrechen"
+  },
+  "link": {
+    "title": "Link",
+    "scanToOpen": "Scanne den Code mit dem Handy, um den Link zu öffnen",
+    "shareTitle": "Teilen",
+    "scanToShare": "Scanne den Code mit dem Handy, um den Link zu teilen",
+    "code": "QR-Code des Links"
+  },
+  "menu": {
+    "loadFailed": "Laden fehlgeschlagen",
+    "tracksLoadFailed": "Titel konnten nicht geladen werden",
+    "trackRadio": "Titelradio",
+    "goToAlbum": "Zum Album",
+    "goToArtist": "Zum Künstler",
+    "openAlbum": "Album öffnen",
+    "openPlaylist": "Playlist öffnen",
+    "openMix": "Mix öffnen",
+    "unfollow": "Nicht mehr folgen"
+  },
+  "folderPicker": {
+    "topLevel": "Playlists (oberste Ebene)",
+    "new": "Neuer Ordner …",
+    "newTitle": "Neuer Ordner",
+    "createAndMove": "Erstellen und verschieben"
+  },
+  "playlistPicker": {
+    "search": "Suchen …",
+    "searchTitle": "Playlists durchsuchen",
+    "searchHint": "Name der Playlist",
+    "matching": "Playlists zu „{{query}}“",
+    "noMatches": "Keine Playlists zu „{{query}}“ gefunden",
+    "empty": "Du hast noch keine Playlists",
+    "new": "Neue Playlist …",
+    "newTitle": "Neue Playlist",
+    "continue": "Weiter",
+    "private": "Private Playlist",
+    "public": "Öffentliche Playlist",
+    "createFailed": "Playlist konnte nicht erstellt werden",
+    "addFailed": "Konnte nicht zur Playlist hinzugefügt werden",
+    "addedToNew": "Zur neuen Playlist „{{playlist}}“ hinzugefügt",
+    "createdWithoutTrack": "„{{playlist}}“ erstellt, aber der Titel konnte nicht hinzugefügt werden",
+    "addedSongs_one": "{{count}} Titel zu „{{playlist}}“ hinzugefügt",
+    "addedSongs_other": "{{count}} Titel zu „{{playlist}}“ hinzugefügt",
+    "addedSomeSongs_one": "{{count}} Titel zu „{{playlist}}“ hinzugefügt · {{alreadyThere}}",
+    "addedSomeSongs_other": "{{count}} Titel zu „{{playlist}}“ hinzugefügt · {{alreadyThere}}",
+    "alreadyThere_one": "{{count}} war schon vorhanden",
+    "alreadyThere_other": "{{count}} waren schon vorhanden",
+    "addedSongsToNew_one": "{{count}} Titel zur neuen Playlist „{{playlist}}“ hinzugefügt",
+    "addedSongsToNew_other": "{{count}} Titel zur neuen Playlist „{{playlist}}“ hinzugefügt",
+    "createdWithoutSongs": "„{{playlist}}“ erstellt, aber die Titel konnten nicht hinzugefügt werden"
+  },
+  "playlistEdit": {
+    "title": "Details bearbeiten",
+    "name": "Name …",
+    "nameTitle": "Name",
+    "renamed": "In „{{name}}“ umbenannt",
+    "renameFailed": "Playlist konnte nicht umbenannt werden",
+    "description": "Beschreibung …",
+    "descriptionTitle": "Beschreibung",
+    "descriptionSaved": "Beschreibung gespeichert",
+    "descriptionFailed": "Beschreibung konnte nicht gespeichert werden",
+    "loadFailed": "Playlist konnte nicht geladen werden",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteMessage": "Das lässt sich nicht rückgängig machen.",
+    "deleteFailed": "Playlist konnte nicht gelöscht werden"
+  },
+  "exitTvMode": "TV-Modus beenden",
+  "nothingPlaying": "Gerade läuft nichts",
+  "rail": {
+    "label": "Hauptnavigation",
+    "search": "Suche",
+    "collection": "Meine Sammlung",
+    "nowPlaying": "Aktuelle Wiedergabe",
+    "refreshApp": "App neu laden"
+  },
+  "artist": {
+    "followers_one": "{{count, number}} Follower",
+    "followers_other": "{{count, number}} Follower"
+  },
+  "crash": {
+    "reload": "Neu laden"
+  },
+  "feed": {
+    "loadFailed": "Der Feed konnte nicht geladen werden",
+    "empty": "Hier erscheinen neue Veröffentlichungen von Künstlern, denen du folgst."
+  },
+  "page": {
+    "loadFailed": "Diese Seite konnte nicht geladen werden"
+  },
+  "profile": {
+    "label": "Profil",
+    "loadFailed": "Dein Profil konnte nicht geladen werden"
+  },
+  "proxy": {
+    "openSettings": "Netzwerkeinstellungen"
+  },
+  "search": {
+    "placeholder": "In TIDAL suchen",
+    "hint": "Finde Künstler, Alben, Titel und Playlists.",
+    "topHits": "Top-Treffer",
+    "noResults": "Nichts zu „{{query}}“ gefunden.",
+    "removeRecent": "Aus letzten Suchen entfernen",
+    "clearRecent": "Letzte Suchen löschen",
+    "clearRecentTitle": "Letzte Suchen löschen?",
+    "clearRecentConfirm": "Löschen"
+  },
+  "login": {
+    "onTv": "An diesem Fernseher anmelden",
+    "onTvHint": "Volle Qualität, bis zu Hi-Res. Öffnet die Anmeldeseite von TIDAL; für E-Mail und Passwort brauchst du eine Tastatur.",
+    "withPhone": "Mit dem Handy anmelden",
+    "withPhoneHint": "QR-Code scannen, nichts eintippen. TIDAL begrenzt diese Art der Anmeldung auf die Qualität High (AAC, 320 kbps).",
+    "otherOptions": "Andere Anmeldearten",
+    "otherOptionsHint": "TV-Modus verlassen und am Desktop anmelden",
+    "gettingCode": "Anmeldecode wird abgerufen …",
+    "enterCode": "Scanne den Code mit dem Handy und melde dich dort an. Oder öffne <address/> und gib diesen Code ein:",
+    "qualityLimit": "TIDAL begrenzt diese Art der Anmeldung auf die Qualität High (AAC, 320 kbps).",
+    "qrCode": "QR-Code für die Anmeldung mit dem Handy",
+    "newCode": "Neuer Code",
+    "tryingAgain": "Neuer Versuch …",
+    "codeExpired": "Der Code ist abgelaufen. Fordere einen neuen an, um es noch einmal zu versuchen.",
+    "signedIn": "Angemeldet – deine Bibliothek wird geladen …",
+    "noCredentials": "Diese SONE-Version hat keinen eingebauten Anmeldecode. Melde dich einmal in der Desktop-Ansicht an, danach funktioniert auch der TV-Modus.",
+    "failed": "Anmeldung fehlgeschlagen."
+  },
+  "nowPlaying": {
+    "open": "Aktuelle Wiedergabe öffnen",
+    "pickSomething": "Such dir etwas aus: auf der Startseite, über die Suche oder in deiner Sammlung.",
+    "goHome": "Zur Startseite",
+    "upNextTitle": "Als Nächstes: {{title}}",
+    "seek": "Wiedergabeposition",
+    "repeatOff": "Wiederholen aus",
+    "repeatAll": "Alle wiederholen",
+    "repeatOne": "Titel wiederholen",
+    "showLyrics": "Songtext anzeigen",
+    "showCover": "Cover anzeigen",
+    "fullScreen": "Vollbild",
+    "closeVideo": "Video schließen",
+    "tabs": {
+      "label": "Listen zur aktuellen Wiedergabe",
+      "upNext": "Als Nächstes",
+      "upNextQueued": "Als Nächstes · {{total}}",
+      "suggested": "Vorschläge"
+    },
+    "queueEmpty": "Die Warteschlange ist leer",
+    "historyEmpty": "Noch nichts abgespielt"
+  },
+  "queue": {
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "moveToTop": "Ganz nach oben",
+    "remove": "Aus Warteschlange entfernen",
+    "clear": "Warteschlange leeren",
+    "cleared": "Warteschlange geleert"
+  },
+  "signalPath": {
+    "title": "Signalweg",
+    "withQuality": "Signalweg: {{quality}}",
+    "idle": "Inaktiv",
+    "starting": "Startet",
+    "startingHint": "Die Audioausgabe wird gestartet",
+    "dacInactive": "DAC inaktiv",
+    "dacInactiveHint": "Ton läuft vielleicht über ein anderes Gerät",
+    "shared": "Geteilt",
+    "lossyCount_one": "{{count}} mit Verlust",
+    "lossyCount_other": "{{count}} mit Verlust"
+  },
+  "volumeFixed": "Lautstärke fest · bitperfekte Ausgabe",
+  "screenMargin": {
+    "title": "Bildschirmrand",
+    "hint": "Bild verkleinern, wenn dein Fernseher die Ränder abschneidet",
+    "off": "Aus",
+    "current": "Bildschirmrand: {{margin}}",
+    "currentOff": "Bildschirmrand: Aus",
+    "instructions": "Bewege die Pfeile, bis ihre Spitzen den Rand des Bildschirms berühren.",
+    "sides": "Seiten {{x, number}} % · Oben und unten {{y, number}} %",
+    "amount": "{{value, number}} %",
+    "arrowKeys": "← → schmaler / breiter · ↑ ↓ höher / niedriger",
+    "saveOrCancel": "<key>OK</key> zum Speichern · <key>Zurück</key> zum Abbrechen"
+  },
+  "settings": {
+    "output": "Ausgabe",
+    "exclusiveHint": "Ton direkt an das Gerät senden, am Systemmixer vorbei",
+    "bitPerfectHint": "Der DAC bekommt die Quelle unverändert. Lautstärke und Normalisierung ändern sich sofort, der Ausgabeweg erst mit dem nächsten Titel",
+    "noDevices": "Keine Ausgabegeräte gefunden",
+    "noDevicesHint": "Schließe das Gerät an und drücke dann OK, um neu zu suchen",
+    "outputDevice": "Ausgabegerät",
+    "gaplessNormalOnly": "Nur im normalen Ausgabemodus verfügbar",
+    "content": "Inhalte",
+    "theme": "Design",
+    "showLyrics": "Songtext in „Aktuelle Wiedergabe“ anzeigen",
+    "showLyricsHint": "Songtext statt Cover zeigen, wenn es einen gibt",
+    "textSize": "Textgröße",
+    "textSizeHint": "Größerer Text und größere Bedienelemente für kleine Bildschirme oder großen Abstand",
+    "textNormal": "Normal",
+    "textLarge": "Groß",
+    "volumeHint": "Wähle „TV“, wenn du die Lautstärke mit der Fernbedienung des Fernsehers regelst (HDMI-CEC)",
+    "volumeOnTv": "TV",
+    "volumeSetToTv": "Die Lautstärke regelst du jetzt am Fernseher; SONE spielt mit 100 %",
+    "more": "Weitere Einstellungen",
+    "moreHint": "Scrobbling, Discord, Netzwerk, eigene Farben und alles andere",
+    "exitHint": "Zurück zur Desktop-Ansicht",
+    "profile": "Dein Profil",
+    "profileHint": "Dein Name, deine Bio und deine öffentlichen Playlists",
+    "signedIn": "Angemeldet",
+    "signedInAs": "Angemeldet als {{name}}",
+    "logOutHint": "Auf diesem Gerät von TIDAL abmelden",
+    "logOutTitle": "Abmelden?",
+    "logOutMessage": "Du kannst dich gleich hier wieder anmelden."
+  },
+  "about": {
+    "title": "Über SONE",
+    "version": "Version {{version}}",
+    "projectPage": "Projektseite",
+    "reportProblem": "Problem melden",
+    "hint": "Projektseite öffnen oder ein Problem melden",
+    "updateHint": "Aktualisiere SONE über deine Paketverwaltung oder scanne den Code für die Download-Seite",
+    "releasePage": "Download-Seite",
+    "releasePageCode": "QR-Code der Download-Seite"
+  }
+}

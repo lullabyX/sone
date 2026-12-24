@@ -1,7 +1,9 @@
 import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { BookOpen, Heart, Play, Radio, Shuffle } from "lucide-react";
 import { getArtistPage } from "../../api/tidal";
 import { useFavorites } from "../../hooks/useFavorites";
+import { sourceLabel } from "../../lib/sourceLabel";
 import {
   artistTopTracksPager,
   type PlayableSource,
@@ -35,19 +37,25 @@ export default function TvArtistScreen({
 }: {
   view: Extract<TvView, { type: "artist" }>;
 }) {
+  const { t } = useTranslation(["tv", "common", "library"]);
   const nav = useTvNav();
   const { followedArtistIds, followArtist, unfollowArtist } = useFavorites();
   const load = useCallback(() => getArtistPage(view.id), [view.id]);
-  const { data, error, retry } = useTvLoader(load, "Couldn't load artist");
+  const { data, error, retry } = useTvLoader(
+    load,
+    t("library:artist.loadFailed"),
+  );
 
   useTvInitialFocus(data !== null || error !== null);
 
   if (error) return <TvError message={error} onRetry={retry} />;
   if (!data) return <TvSpinner screen />;
 
-  const name = data.artistName || view.name || "Artist";
+  const knownName = data.artistName || view.name;
+  const storedName = knownName || "Artist";
+  const name = sourceLabel({ type: "artist", id: view.id, name: storedName });
   const image = getArtistImage(data, 320) || view.image;
-  const meta = { type: "artist", id: view.id, name, image };
+  const meta = { type: "artist", id: view.id, name: storedName, image };
   // The preview isn't guaranteed to be a prefix of the full list, so page
   // from 0 and let de-duplication drop the overlap (desktop ArtistPage).
   const artistPlayable = (): PlayableSource => ({
@@ -57,6 +65,16 @@ export default function TvArtistScreen({
     fetchPage: artistTopTracksPager(view.id),
     dedupe: true,
   });
+  const openRadio = (mixId: string) => {
+    const storedName = `${meta.name} Radio`;
+    nav.push({
+      type: "mix",
+      mixId,
+      title: storedName,
+      mixType: "ARTIST_MIX",
+      radioOf: knownName ? { kind: "artist", name: knownName } : undefined,
+    });
+  };
   const following = followedArtistIds.has(view.id);
   const bio = data.bio;
   const empty = data.sections.length === 0 && data.topTracks.length === 0;
@@ -66,17 +84,22 @@ export default function TvArtistScreen({
       <TvHeader
         image={image}
         round
-        kicker="Artist"
+        kicker={t("common:media.artist")}
         title={name}
         menu={() =>
           nav.mediaMenu(
-            { type: "artist", id: view.id, name, picture: data.picture },
+            {
+              type: "artist",
+              id: view.id,
+              name: storedName,
+              picture: data.picture,
+            },
             true,
           )
         }
         subtitle={
           data.followers
-            ? `${data.followers.toLocaleString()} followers`
+            ? t("artist.followers", { count: data.followers })
             : undefined
         }
       >
@@ -86,12 +109,12 @@ export default function TvArtistScreen({
               primary
               autoFocus
               icon={<Play className="w-[1rem] h-[1rem]" fill="currentColor" />}
-              label="Play"
+              label={t("common:play")}
               onClick={() => void nav.playSource(artistPlayable())}
             />
             <TvButton
               icon={<Shuffle className="w-[1rem] h-[1rem]" />}
-              label="Shuffle"
+              label={t("common:shufflePlay")}
               onClick={() =>
                 void nav.playSource(artistPlayable(), { shuffle: true })
               }
@@ -101,15 +124,8 @@ export default function TvArtistScreen({
         {data.radioMixId && (
           <TvButton
             icon={<Radio className="w-[1rem] h-[1rem]" />}
-            label="Artist radio"
-            onClick={() =>
-              nav.push({
-                type: "mix",
-                mixId: data.radioMixId!,
-                title: `${name} Radio`,
-                mixType: "ARTIST_MIX",
-              })
-            }
+            label={t("library:artist.radio")}
+            onClick={() => openRadio(data.radioMixId!)}
           />
         )}
         <TvButton
@@ -120,14 +136,14 @@ export default function TvArtistScreen({
               fill={following ? "currentColor" : "none"}
             />
           }
-          label={following ? "Following" : "Follow"}
+          label={following ? t("common:following") : t("common:follow")}
           onClick={() =>
             void (
               following
                 ? unfollowArtist(view.id)
                 : followArtist(view.id, {
                     id: view.id,
-                    name,
+                    name: storedName,
                     picture: data.picture,
                   })
             ).catch(() => {})
@@ -136,12 +152,12 @@ export default function TvArtistScreen({
         {bio && (
           <TvButton
             icon={<BookOpen className="w-[1rem] h-[1rem]" />}
-            label="Biography"
+            label={t("library:artist.biography")}
             onClick={() =>
               nav.openMenu({
-                title: "Biography",
+                title: t("library:artist.biography"),
                 subtitle: data.bioSource
-                  ? `Artist bio from ${data.bioSource}`
+                  ? t("library:artist.bioSource", { source: data.bioSource })
                   : undefined,
                 wide: true,
                 items: bioParagraphs(bio).map((p) => ({
@@ -165,7 +181,9 @@ export default function TvArtistScreen({
           return (
             <section key={key} className="mb-[1.5rem]">
               <h2 className="text-[1.05rem] font-bold text-th-text-primary px-[3rem] mb-[0.4rem]">
-                {section.title}
+                {section.isPopularTracks
+                  ? t("common:popularTracks")
+                  : section.title}
               </h2>
               <div className="px-[2rem]">
                 {tracks.slice(0, TRACK_ROWS_SHOWN).map((track, j) => (
@@ -188,12 +206,12 @@ export default function TvArtistScreen({
                 {isTopTracks && (
                   <div className="px-[1rem] pt-[0.6rem]">
                     <TvButton
-                      label="View all"
+                      label={t("common:viewAll")}
                       onClick={() =>
                         nav.push({
                           type: "artistTracks",
                           artistId: view.id,
-                          name,
+                          name: storedName,
                           image,
                         })
                       }
@@ -221,6 +239,7 @@ export default function TvArtistScreen({
                       kind: "artist",
                       artistId: view.id,
                       apiPath: section.apiPath,
+                      artistName: knownName,
                     },
                   }
                 : undefined
@@ -231,7 +250,7 @@ export default function TvArtistScreen({
 
       {empty && (
         <p className="px-[3rem] text-[1rem] text-th-text-muted">
-          This artist doesn't have any tracks or albums yet.
+          {t("library:artist.emptyHint")}
         </p>
       )}
     </div>

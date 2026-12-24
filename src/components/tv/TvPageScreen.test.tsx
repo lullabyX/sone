@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { pagesVersionAtom } from "../../atoms/language";
 import type { HomePageResponse } from "../../types";
 import TvPageScreen from "./TvPageScreen";
-import { renderTv, setupTvTest } from "./tvTestUtils";
+import { mkTrack, renderTv, setupTvTest, signedIn } from "./tvTestUtils";
 
 setupTvTest();
 const api = vi.hoisted(() => ({
@@ -63,4 +64,35 @@ it("a View all grid goes without, as the desktop's", async () => {
       "E",
     ),
   ).toBeNull();
+});
+
+it("is headed by its own title once the language was switched", async () => {
+  const track = mkTrack(1);
+  api.getPageSection.mockResolvedValue({
+    title: "Neue Titel",
+    tabs: [],
+    sections: [
+      { title: "", sectionType: "TRACK_LIST", items: [track], hasMore: false },
+    ],
+  } as HomePageResponse);
+  const heading = () => screen.findByRole("heading", { level: 1 });
+  const page = <TvPageScreen title="New songs" apiPath="pages/x" all />;
+  const before = renderTv(page);
+  expect((await heading()).textContent).toBe("New songs");
+  before.unmount();
+
+  const store = signedIn(42);
+  store.set(pagesVersionAtom, 1);
+  const { nav, unmount } = renderTv(page, { store });
+  expect((await heading()).textContent).toBe("Neue Titel");
+  fireEvent.click(screen.getByText("T1").closest("button")!);
+  expect(vi.mocked(nav.run).mock.lastCall![1]!.name).toBe("Neue Titel");
+  unmount();
+
+  // A title of SONE's own is translated already.
+  renderTv(
+    <TvPageScreen title="Entdecken" queueName="Explore" apiPath="pages/x" />,
+    { store },
+  );
+  expect((await heading()).textContent).toBe("Entdecken");
 });

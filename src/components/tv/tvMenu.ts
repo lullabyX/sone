@@ -1,11 +1,15 @@
 import { X, type LucideIcon } from "lucide-react";
 import { getArtistPage } from "../../api/tidal";
+import i18n from "../../i18n";
 import { getArtistImage } from "../../utils/itemHelpers";
 import type { TvMenuHostHandle } from "./TvMenuHost";
 import type { TvNav } from "./TvNavContext";
 import type { TvPromptRequest } from "./TvPrompt";
 
 export interface TvMenuItem {
+  /** What the entry stands for, so another menu's row doesn't reuse its
+   *  picture. */
+  id?: string;
   label: string;
   icon?: LucideIcon;
   /** Runs the action; the menu closes afterwards. */
@@ -29,6 +33,8 @@ export interface TvMenuItem {
   /** A second line under the label, and a quieter third one; both wrap. */
   detail?: string;
   note?: string;
+  /** Shown greyed out (say why in `detail`); choosing it does nothing. */
+  disabled?: boolean;
   /** Read-only information: focusable so a long list scrolls, but not greyed
    *  out like an entry that can't be chosen. */
   info?: boolean;
@@ -84,8 +90,8 @@ export interface TvMenuSpec {
 /** An external link to open on a phone: its QR code and its address. */
 export function linkMenu(url: string, title: string): TvMenuSpec {
   return {
-    title: title || "Link",
-    subtitle: "Scan with your phone to open this link",
+    title: title || i18n.t("tv:link.title"),
+    subtitle: i18n.t("tv:link.scanToOpen"),
     qr: url,
     items: [{ label: url, multiline: true }],
   };
@@ -94,8 +100,8 @@ export function linkMenu(url: string, title: string): TvMenuSpec {
 /** Sharing on a TV: the item's link as a QR code to open on a phone. */
 export function shareMenu(url: string, name: string): TvMenuSpec {
   return {
-    title: name || "Share",
-    subtitle: "Scan with your phone to share it",
+    title: name || i18n.t("tv:link.shareTitle"),
+    subtitle: i18n.t("tv:link.scanToShare"),
     qr: url,
     items: [{ label: url, multiline: true }],
   };
@@ -117,6 +123,7 @@ export function artistsMenu(
   return {
     title,
     items: artists.map((a) => ({
+      id: String(a.id),
       label: a.name,
       avatar: a.picture
         ? getArtistImage(a, 320)
@@ -152,7 +159,7 @@ export function confirmMenu(opts: {
     title: opts.title,
     subtitle: opts.subtitle,
     items: [
-      { label: "Cancel", icon: X, onSelect: () => {} },
+      { label: i18n.t("common:cancel"), icon: X, onSelect: () => {} },
       { label: opts.confirmLabel, icon: opts.icon, onSelect: opts.onConfirm },
     ],
   };

@@ -1,14 +1,17 @@
+import type { ParseKeys } from "i18next";
 import type {
   DirectHitItem,
   FeedItem,
   MediaItemType,
   PlaybackSource,
   PlaylistOrFolder,
+  RadioOf,
   SearchResults,
   TidalVideo,
   Track,
 } from "../../types";
 import { getTidalImageUrl, getTidalPromoImageUrl } from "../../types";
+import i18n from "../../i18n";
 import { isNavigableSource } from "../../lib/playbackSource";
 import { type ContentPrefs, isContentBlocked } from "../../lib/contentFilter";
 import { isTrackUnavailable } from "../../lib/trackAvailability";
@@ -61,6 +64,8 @@ export type TvView =
       title?: string;
       image?: string;
       mixType?: string;
+      /** What a radio was started from; its heading is built from this. */
+      radioOf?: RadioOf;
       /** A track radio's seed artist. */
       artist?: { id: number; name: string };
     }
@@ -68,7 +73,7 @@ export type TvView =
   /** Every top track of an artist, behind its page's "View all". */
   | { type: "artistTracks"; artistId: number; name: string; image?: string }
   /** Every search result of one kind, behind its row's "View all". */
-  | { type: "searchResults"; query: string; what: SearchKind; title: string };
+  | { type: "searchResults"; query: string; what: SearchKind };
 
 export type SearchKind =
   | "tracks"
@@ -76,6 +81,14 @@ export type SearchKind =
   | "albums"
   | "playlists"
   | "videos";
+
+export const SEARCH_KIND_KEYS = {
+  tracks: "common:media.tracks",
+  artists: "common:media.artists",
+  albums: "common:media.albums",
+  playlists: "common:media.playlists",
+  videos: "common:media.videos",
+} satisfies Record<SearchKind, ParseKeys<["tv", "common"]>>;
 
 /** Search results per kind, SearchView's limit. Search and its "View all"
  *  screens make the same (cached) request. */
@@ -87,12 +100,20 @@ export type TvListSource =
       what: "playlists" | "albums" | "artists" | "mixes" | "videos";
       folderId?: string;
     }
-  | { kind: "artist"; artistId: number; apiPath: string }
+  | {
+      kind: "artist";
+      artistId: number;
+      apiPath: string;
+      artistName?: string;
+    }
   | { kind: "saveForLater" };
 
+const storedName = "Save for Later";
+
+/** Its screen shows the title in the app's language. */
 export const SAVE_FOR_LATER_VIEW: TvView = {
   type: "list",
-  title: "Save for Later",
+  title: storedName,
   source: { kind: "saveForLater" },
 };
 
@@ -177,6 +198,7 @@ export function actionForMedia(item: MediaItemType): TvAction {
           mixId: item.mixId,
           title: item.title,
           image: item.image,
+          radioOf: item.radioOf,
         },
       };
     case "artist":
@@ -208,6 +230,7 @@ export function viewForSource(source: PlaybackSource | null): TvView | null {
         title,
         image,
         mixType: source.mixType,
+        radioOf: source.radioOf,
       };
     case "radio":
       return {
@@ -216,6 +239,7 @@ export function viewForSource(source: PlaybackSource | null): TvView | null {
         title,
         image,
         mixType: source.mixType ?? "TRACK_MIX",
+        radioOf: source.radioOf,
       };
     case "artist":
       return { type: "artist", id: Number(id), name: title };
@@ -248,8 +272,8 @@ function toTvEntry(
   if (isMyTracksItem(item)) {
     return {
       key: "my-tracks",
-      title: "Loved Tracks",
-      subtitle: subtitle || "Your favorite tracks",
+      title: i18n.t("common:lovedTracks"),
+      subtitle: subtitle || i18n.t("tv:lovedTracksHint"),
       image: getItemImage(item, imageSize),
       icon: "heart",
       action: { kind: "open", view: { type: "favorites" } },
@@ -444,7 +468,7 @@ function topHitEntry(hit: DirectHitItem): TvEntry | null {
       return {
         key: `track:${track.id}`,
         title: track.title,
-        subtitle: `Track · ${getTrackArtistDisplay(track)}`,
+        subtitle: `${i18n.t("common:media.track")} · ${getTrackArtistDisplay(track)}`,
         image: getTidalImageUrl(track.album?.cover ?? hit.albumCover, 640),
         explicit: track.explicit,
         ai: track.ai,
@@ -456,7 +480,7 @@ function topHitEntry(hit: DirectHitItem): TvEntry | null {
       return {
         key: `video:${track.id}`,
         title: track.title,
-        subtitle: `Video · ${getTrackArtistDisplay(track)}`,
+        subtitle: `${i18n.t("common:media.video")} · ${getTrackArtistDisplay(track)}`,
         image: getTidalImageUrl(track.imageId, 640),
         media: {
           type: "video",
@@ -482,7 +506,7 @@ function topHitEntry(hit: DirectHitItem): TvEntry | null {
       return {
         key: `album:${hit.id}`,
         title: media.title,
-        subtitle: `Album · ${hit.artistName || "Unknown"}`,
+        subtitle: `${i18n.t("common:media.album")} · ${hit.artistName || i18n.t("common:unknownArtistShort")}`,
         image: getTidalImageUrl(hit.cover, 640),
         media,
         ai: hit.ai,
@@ -500,7 +524,7 @@ function topHitEntry(hit: DirectHitItem): TvEntry | null {
       return {
         key: `artist:${hit.id}`,
         title: media.name,
-        subtitle: "Artist",
+        subtitle: i18n.t("common:media.artist"),
         image: getArtistImage(hit, 320),
         round: true,
         media,
@@ -518,7 +542,7 @@ function topHitEntry(hit: DirectHitItem): TvEntry | null {
       return {
         key: `playlist:${hit.uuid}`,
         title: media.title,
-        subtitle: "Playlist",
+        subtitle: i18n.t("common:media.playlist"),
         image: getTidalImageUrl(hit.image, 640),
         media,
         action: actionForMedia(media),

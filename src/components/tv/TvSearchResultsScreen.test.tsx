@@ -36,9 +36,7 @@ it("shows every result of one kind", async () => {
   api.searchTidal.mockResolvedValueOnce(
     results({ tracks: range(30).map((i) => mkTrack(i + 1)) }),
   );
-  const { nav } = renderTv(
-    <TvSearchResultsScreen query="x" what="tracks" title="Tracks" />,
-  );
+  const { nav } = renderTv(<TvSearchResultsScreen query="x" what="tracks" />);
   await screen.findByText("T5");
   expect(api.searchTidal).toHaveBeenCalledWith("x", 50);
   expect(screen.getByRole("heading", { name: "Tracks" })).toBeTruthy();
@@ -56,7 +54,7 @@ it("queues videos and badges explicit albums", async () => {
     ({ id: i, title: `Video ${i}`, imageId: "v", duration: 60 }) as TidalVideo;
   api.searchTidal.mockResolvedValueOnce(results({ videos: [vid(1), vid(2)] }));
   const { nav, unmount } = renderTv(
-    <TvSearchResultsScreen query="x" what="videos" title="Videos" />,
+    <TvSearchResultsScreen query="x" what="videos" />,
   );
   fireEvent.click((await screen.findByText("Video 2")).closest("button")!);
   const [action, queue] = vi.mocked(nav.run).mock.lastCall!;
@@ -74,7 +72,7 @@ it("queues videos and badges explicit albums", async () => {
       ] as SearchResults["albums"],
     }),
   );
-  renderTv(<TvSearchResultsScreen query="x" what="albums" title="Albums" />);
+  renderTv(<TvSearchResultsScreen query="x" what="albums" />);
   expect(
     within((await screen.findByText("LP")).closest("button")!).getByText("E"),
   ).toBeTruthy();

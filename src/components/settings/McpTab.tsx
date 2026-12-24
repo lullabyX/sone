@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { Eye, EyeOff } from "lucide-react";
@@ -8,6 +9,7 @@ import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 
 export default function McpTab() {
+  const { t } = useTranslation("settings");
   const [info, setInfo] = useAtom(mcpConnectionInfoAtom);
   const [enabled, setEnabled] = useState(info.enabled);
   const [revealed, setRevealed] = useState(false);
@@ -49,7 +51,7 @@ export default function McpTab() {
     } catch (e) {
       console.error("mcp_set_enabled failed:", e);
       setEnabled(!next);
-      setToggleError(safeErrorMessage(e, "Failed to update MCP server"));
+      setToggleError(safeErrorMessage(e, t("mcp.updateFailed")));
       try {
         const i = await invoke<McpConnectionInfo>("mcp_get_connection_info");
         setInfo(i);
@@ -63,12 +65,7 @@ export default function McpTab() {
   };
 
   const regenerate = async () => {
-    if (
-      !confirm(
-        "Regenerate token? Any connected MCP clients will need to reconnect with the new URL.",
-      )
-    )
-      return;
+    if (!confirm(t("mcp.regenerateConfirm"))) return;
     setBusy(true);
     setRegenError("");
     try {
@@ -77,7 +74,7 @@ export default function McpTab() {
       setRevealed(false);
     } catch (e) {
       console.error("mcp_regenerate_token failed:", e);
-      setRegenError(safeErrorMessage(e, "Failed to regenerate token"));
+      setRegenError(safeErrorMessage(e, t("mcp.regenerateFailed")));
       try {
         const i = await invoke<McpConnectionInfo>("mcp_get_connection_info");
         setInfo(i);
@@ -96,10 +93,7 @@ export default function McpTab() {
         MCP
       </p>
       <div className="border-b border-th-border-subtle">
-        <SettingRow
-          title="MCP server"
-          subtitle="Expose SONE to AI clients that support MCP"
-        >
+        <SettingRow title={t("mcp.server")} subtitle={t("mcp.serverHint")}>
           <button
             onClick={() => toggle(!enabled)}
             disabled={busy}
@@ -150,7 +144,11 @@ export default function McpTab() {
                       : "text-th-text-muted"
                 }`}
               >
-                {errored ? "Server error" : enabled ? "Running" : "Stopped"}
+                {errored
+                  ? t("server.error")
+                  : enabled
+                    ? t("server.running")
+                    : t("server.stopped")}
               </span>
             </div>
           );
@@ -174,12 +172,12 @@ export default function McpTab() {
               <>
                 {/* Connection details */}
                 <span className="block text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint mb-[7px]">
-                  Connection details
+                  {t("mcp.connectionDetails")}
                 </span>
                 <div className="rounded-[11px] border border-th-border-subtle bg-th-inset px-[13px] py-0.5">
                   <div className="flex items-center gap-3 py-2.5">
                     <span className="w-[84px] flex-shrink-0 text-[10px] font-bold tracking-[0.8px] uppercase text-th-text-faint">
-                      Transport
+                      {t("mcp.transport")}
                     </span>
                     <span className="flex-1 min-w-0 font-mono text-[12px] text-th-text-secondary">
                       Streamable HTTP
@@ -195,7 +193,9 @@ export default function McpTab() {
                     <span className="flex gap-1.5 flex-shrink-0">
                       <button
                         onClick={() => setRevealed((v) => !v)}
-                        title={revealed ? "Hide token" : "Reveal token"}
+                        title={
+                          revealed ? t("mcp.hideToken") : t("mcp.showToken")
+                        }
                         className={`w-[34px] h-[34px] rounded-lg border grid place-items-center transition-colors ${
                           revealed
                             ? "border-th-accent/45 text-th-accent"
@@ -212,13 +212,13 @@ export default function McpTab() {
                         onClick={() => copy(info.url!, setUrlCopied)}
                         className="px-2.5 py-1.5 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
                       >
-                        {urlCopied ? "Copied" : "Copy"}
+                        {urlCopied ? t("copied") : t("copy")}
                       </button>
                     </span>
                   </div>
                   <div className="flex items-center gap-3 py-2.5 border-t border-th-border-subtle">
                     <span className="w-[84px] flex-shrink-0 text-[10px] font-bold tracking-[0.8px] uppercase text-th-text-faint">
-                      Port
+                      {t("server.port")}
                     </span>
                     <span className="flex-1 min-w-0 font-mono text-[12px] text-th-text-secondary">
                       {info.port}
@@ -229,13 +229,13 @@ export default function McpTab() {
                 {/* Client config — portable mcpServers snippet */}
                 <div className="flex items-center gap-2.5 mt-4 mb-2">
                   <span className="text-[10px] font-bold tracking-[0.9px] uppercase text-th-text-faint">
-                    Client config
+                    {t("mcp.clientConfig")}
                   </span>
                   <button
                     onClick={() => copy(realSnippet, setSnippetCopied)}
                     className="ml-auto px-3 py-[5px] text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
                   >
-                    {snippetCopied ? "Copied" : "Copy"}
+                    {snippetCopied ? t("copied") : t("copy")}
                   </button>
                 </div>
                 <div className="rounded-[10px] border border-th-border-subtle bg-th-inset px-[13px] py-3 overflow-x-auto">
@@ -244,12 +244,15 @@ export default function McpTab() {
                   </code>
                 </div>
                 <p className="text-[11px] text-th-text-muted mt-2.5">
-                  Standard{" "}
-                  <span className="font-mono text-th-text-secondary">
-                    mcpServers
-                  </span>{" "}
-                  format — drop into Claude, Cursor, Cline, Windsurf, or any MCP
-                  client.
+                  <Trans
+                    t={t}
+                    i18nKey="mcp.clientConfigHint"
+                    components={{
+                      code: (
+                        <span className="font-mono text-th-text-secondary" />
+                      ),
+                    }}
+                  />
                 </p>
 
                 {/* Regenerate token */}
@@ -259,23 +262,23 @@ export default function McpTab() {
                     disabled={busy}
                     className="px-3 py-1.5 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Regenerate token
+                    {t("mcp.regenerate")}
                   </button>
                   <span className="text-[11px] text-th-text-muted">
-                    Disconnects connected clients
+                    {t("mcp.regenerateHint")}
                   </span>
                 </div>
                 {regenError && (
-                  <p className="text-[11px] text-[#ff6666] mt-1.5">{regenError}</p>
+                  <p className="text-[11px] text-[#ff6666] mt-1.5">
+                    {regenError}
+                  </p>
                 )}
               </>
             );
           })()
         ) : (
           <p className="text-[11px] text-th-text-muted pt-3">
-            {enabled
-              ? "Couldn't reach the server — toggle it off and on to retry."
-              : "Enable the server to get a connection URL."}
+            {enabled ? t("mcp.unreachable") : t("mcp.enableHint")}
           </p>
         )}
       </div>

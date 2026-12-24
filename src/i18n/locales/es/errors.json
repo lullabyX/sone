@@ -1,0 +1,49 @@
+{
+  "unexpected": "Ocurrió un error inesperado",
+  "proxyRefused": "El proxy rechazó esta solicitud",
+  "rateLimited": "Demasiadas solicitudes: se reintenta en {{seconds}} s",
+  "backend": {
+    "audio": {
+      "bitDepthUnsupported": "Esta canción es de 24 bits, pero el DAC solo admite 16 bits: hay que desactivar el modo bit-perfect para reproducirla",
+      "formatUnsupported": "El dispositivo de audio no admite ningún formato de muestra compatible",
+      "rateUnsupported": "El DAC no admite {{detail}} kHz: hay que desactivar el modo bit-perfect"
+    },
+    "auth": {
+      "clientIdAndTokenRequired": "Se necesitan el Client ID y el refresh token",
+      "clientIdRequired": "Se necesita el Client ID",
+      "codeMissing": "La redirección de TIDAL no incluyó un código de autorización",
+      "loginWindow": "No se pudo crear la ventana de inicio de sesión: {{detail}}",
+      "loginWindowSetup": "No se pudo configurar la ventana de inicio de sesión: {{detail}}",
+      "noCredentialsFound": "No se encontraron credenciales ni tokens en el texto pegado.",
+      "pkceMissing": "Esta versión no incluye credenciales PKCE"
+    },
+    "overlay": {
+      "hostEmpty": "El host no puede estar vacío",
+      "hostInvalid": "Dirección de host no válida: {{detail}}",
+      "portRange": "El puerto debe estar entre 1024 y 65535"
+    },
+    "profile": {
+      "pictureTimedOut": "se agotó el tiempo para procesar la imagen"
+    },
+    "proxy": {
+      "testFailed": "No se pudo conectar: {{detail}}",
+      "testNotConfigured": "No hay ningún proxy configurado: hay que activar uno antes de probar"
+    },
+    "render": {
+      "saveFailed": "No se pudo guardar el modo de renderizado",
+      "trialRunning": "Todavía hay un modo de renderizado a prueba"
+    },
+    "scrobble": {
+      "invalidToken": "Token no válido",
+      "notAuthorized": "SONE todavía no tiene autorización. Hay que permitir el acceso en el navegador e intentar de nuevo.",
+      "notConfigured": "Falta configurar {{detail}}"
+    },
+    "update": {
+      "busy": "Ya hay una actualización en curso",
+      "noAppImage": "La última versión no tiene actualización para AppImage",
+      "notAppImage": "SONE no se está ejecutando desde una AppImage",
+      "notWritable": "No se puede actualizar: no hay permiso de escritura en {{detail}}. La versión nueva se puede descargar desde su página.",
+      "unverifiable": "Esta versión no puede verificar actualizaciones. La nueva se puede descargar desde su página."
+    }
+  }
+}

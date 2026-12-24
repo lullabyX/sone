@@ -1,0 +1,183 @@
+{
+  "playingFrom": "Playing from <name>{{name}}</name>",
+  "nextUpFrom": "Next up from <name>{{name}}</name>",
+  "nothingPlaying": "No track playing",
+  "source": {
+    "search": "Search: {{query}}",
+    "recommended": "{{playlist}}: Recommended"
+  },
+  "queue": {
+    "title": "Play queue",
+    "history": "History",
+    "nowPlaying": "Now playing",
+    "nextInQueue": "Next in queue",
+    "nextUp": "Next up",
+    "clear": "Clear",
+    "empty": "Queue is empty"
+  },
+  "suggested": {
+    "title": "Suggested tracks",
+    "empty": "No suggested tracks available for this track"
+  },
+  "lyrics": {
+    "empty": "No lyrics available for this track",
+    "notSynced": "No synced lyrics available",
+    "providedBy": "Lyrics provided by {{provider}}",
+    "sync": "Sync lyrics"
+  },
+  "credits": {
+    "empty": "No credits available for this track",
+    "title": "Title",
+    "released": "Released",
+    "label": "Label",
+    "bio": "Bio"
+  },
+  "fullscreen": {
+    "openPlayer": "Fullscreen player",
+    "openVideo": "Fullscreen video",
+    "enter": "Fullscreen",
+    "exit": "Exit fullscreen"
+  },
+  "miniplayer": {
+    "open": "Open miniplayer",
+    "close": "Close miniplayer"
+  },
+  "volume": {
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "disabledBitPerfect": "Volume disabled in bit-perfect mode"
+  },
+  "video": {
+    "play": "Play video",
+    "expand": "Expand video",
+    "minimize": "Minimize video",
+    "failed": "Unable to play this video",
+    "quality": "Quality",
+    "qualityHigh": "High",
+    "qualityMedium": "Medium",
+    "qualityLow": "Low"
+  },
+  "preview": {
+    "note": "30-second preview · Subscription not active",
+    "notice": "Your TIDAL subscription isn't active, so only 30-second previews will play.",
+    "activate": "Activate"
+  },
+  "signalPath": {
+    "showAll": "See the full path",
+    "backToVerdict": "Back to verdict",
+    "noTrack": "No track",
+    "verdict": {
+      "pristine": "Pristine",
+      "lossy": "Lossy",
+      "modified": "Modified"
+    },
+    "alteredLossless": "Altered lossless",
+    "result": {
+      "pristine": "Pristine — no alterations detected",
+      "promoted": "Pristine · bit-transparent — lossless promotion",
+      "lossy_one": "Not pristine — {{count}} lossy stage",
+      "lossy_other": "Not pristine — {{count}} lossy stages",
+      "lossyAndModified_one": "Not pristine — {{count}} lossy stage · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_other": "Not pristine — {{count}} lossy stages · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "alsoModified_one": "{{count}} modified",
+      "alsoModified_other": "{{count}} modified",
+      "modified_one": "Modified — {{count}} stage",
+      "modified_other": "Modified — {{count}} stages"
+    },
+    "mode": {
+      "exclusive": "Exclusive",
+      "normal": "Normal",
+      "alsaDirect": "ALSA direct"
+    },
+    "node": {
+      "decode": "Decode",
+      "mix": "Mix",
+      "stream": "stream",
+      "channels": "{{channels}}ch",
+      "gainStage": "+gain stage",
+      "passThrough": "pass-thru",
+      "softwareMixer": "sw mixer",
+      "notDetected": "not detected"
+    },
+    "headline": {
+      "idle": "Idle — no track playing",
+      "starting": "Pipeline starting…",
+      "dacInactive": "DAC inactive — output may be routed elsewhere",
+      "promoted": "{{from}} → {{to}} — lossless promotion, every source bit preserved",
+      "untouched": "{{source}} reaches your DAC untouched",
+      "untouchedUnknown": "Source PCM reaches your DAC untouched",
+      "resampled": "Resampled {{from}} → {{to}}",
+      "resampledBy": "Resampled {{from}} → {{to}} by {{server}}",
+      "fallback": "DAC refused {{from}} — fell back to {{to}}",
+      "bitDepthReduced": "Bit-depth reduced {{from}} → {{to}}",
+      "bitDepthReducedBy": "Bit depth reduced {{from}} → {{to}} by {{server}}",
+      "volumeAndGain": "Samples scaled by volume slider and ReplayGain",
+      "gain": "ReplayGain applied · {{gain}}",
+      "volume": "Volume slider scaling samples · {{percent}}%",
+      "routed": "Routed through {{server}}",
+      "notGuaranteed": "Bit-perfect mode off — pipeline at unity, not guaranteed",
+      "passThrough": "Pipeline pass-through",
+      "muted": "{{server}} has the output muted"
+    },
+    "change": {
+      "resampled": "Resampled",
+      "promoted": "Promoted",
+      "containerRepack": "Container repack",
+      "mixConversion": "Mix conversion",
+      "formatFallback": "Format fallback",
+      "volume": "Volume",
+      "replayGain": "ReplayGain",
+      "osMuted": "OS muted",
+      "osVolume": "OS volume",
+      "virtualRouting": "Virtual routing",
+      "routeResample": "Route resample",
+      "osLayerConversion": "OS-layer conversion"
+    },
+    "detail": {
+      "pipelineToMixer": "pipeline {{from}} → mixer {{to}}",
+      "pipelineToDac": "pipeline {{from}} → DAC {{to}}",
+      "mixerToDac": "mixer {{from}} → DAC {{to}}",
+      "mixerToDevice": "mixer {{from}} → device {{to}}",
+      "sinkMuted": "{{server}} sink is muted",
+      "virtualSinks_one": "{{count}} virtual sink",
+      "virtualSinks_other": "{{count}} virtual sinks"
+    },
+    "reason": {
+      "resampled": "DAC does not accept the source rate at the chosen exclusive mode",
+      "promoted": "Lossless zero-pad — sample values preserved",
+      "containerRepack": "audioconvert repacked the sample container — audio bits preserved, byte layout differs",
+      "mixRepacked": "{{server}} widened/repacked the stream into its internal mix format — audio bits preserved",
+      "mixResampled": "{{server}} resampled the stream to its internal mix rate",
+      "mixReduced": "{{server}} reduced bit depth converting into its internal mix format",
+      "formatFallback": "DAC rejected requested format — fell back to nearest accepted",
+      "volume": "Software volume scales samples in the writer thread",
+      "replayGain": "Loudness normalization scales samples before output",
+      "osMuted": "OS mixer is muted — samples are zeroed before reaching the DAC",
+      "osVolume": "{{server}} scales samples by this factor before the kernel write",
+      "virtualRouting": "Audio passes through virtual sinks before the DAC — any processing they apply is invisible to SONE",
+      "routeResample": "Virtual sinks run at different rates — audio is resampled between them",
+      "osRepacked": "{{server}} widened/repacked the stream before it reached ALSA — audio bits preserved",
+      "osRepackedUnnamed": "OS mixer widened/repacked the stream before it reached ALSA — audio bits preserved",
+      "osResampled": "{{server}} resampled the stream before it reached ALSA",
+      "osResampledUnnamed": "OS mixer resampled the stream before it reached ALSA",
+      "osReduced": "{{server}} reduced bit depth before it reached ALSA",
+      "osReducedUnnamed": "OS mixer reduced bit depth before it reached ALSA",
+      "deviceResampled": "{{server}} resampled the stream before it reached the device"
+    },
+    "caption": {
+      "decompression": "lossless decompression",
+      "resample": "resample {{from}}→{{to}}",
+      "promote": "promote {{from}}→{{to}}",
+      "fallback": "fallback {{from}}→{{to}}",
+      "containerRepack": "container repack",
+      "mixConversion": "mix conversion",
+      "osMuted": "OS muted",
+      "osVolume": "OS vol {{gain}}",
+      "virtualRouting": "virtual routing",
+      "routeResample": "route resample",
+      "osLayerConversion": "OS-layer conversion",
+      "gainApplied": "gain applied",
+      "passThrough": "pass-thru"
+    }
+  }
+}

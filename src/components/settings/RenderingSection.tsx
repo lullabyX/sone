@@ -1,4 +1,6 @@
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   getRenderStatus,
   setRenderMode,
@@ -8,41 +10,33 @@ import {
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../../lib/dismissStack";
 
-const RENDER_MODES: { id: RenderMode; label: string; spec: string }[] = [
-  {
-    id: "auto",
-    label: "Auto",
-    spec: "Picks the fastest safe path for your system.",
-  },
-  {
-    id: "gpu",
-    label: "GPU",
-    spec: "Hardware rendering. Usually the lightest; on NVIDIA it can use more CPU.",
-  },
-  {
-    id: "cpu",
-    label: "CPU",
-    spec: "Software rendering. Always works, uses more CPU.",
-  },
-];
+const RENDER_MODES: RenderMode[] = ["auto", "gpu", "cpu"];
 
-function ChoiceList<T extends string>({
-  options,
+function statusText(t: TFunction<"settings">, status: RenderStatus): string {
+  const { reason, gpuVendor: vendor } = status;
+  const path = status.path.toUpperCase();
+  return vendor && (reason === "default" || reason === "settings")
+    ? t(`rendering.status.${reason}OnGpu`, { path, vendor })
+    : t(`rendering.status.${reason}`, { path });
+}
+
+function ModeList({
   selected,
   onSelect,
 }: {
-  options: { id: T; label: string; spec: string }[];
-  selected: T | undefined;
-  onSelect: (id: T) => void;
+  selected: RenderMode | undefined;
+  onSelect: (mode: RenderMode) => void;
 }) {
+  const { t } = useTranslation("settings");
+
   return (
     <div className="rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden">
-      {options.map((m) => {
-        const sel = selected === m.id;
+      {RENDER_MODES.map((mode) => {
+        const sel = selected === mode;
         return (
           <button
-            key={m.id}
-            onClick={() => onSelect(m.id)}
+            key={mode}
+            onClick={() => onSelect(mode)}
             style={
               sel
                 ? {
@@ -73,10 +67,10 @@ function ChoiceList<T extends string>({
                   sel ? "text-th-accent" : "text-th-text-primary"
                 }`}
               >
-                {m.label}
+                {t(`rendering.modes.${mode}.label`)}
               </span>
               <span className="block text-[11.5px] text-th-text-muted mt-0.5">
-                {m.spec}
+                {t(`rendering.modes.${mode}.description`)}
               </span>
             </span>
           </button>
@@ -95,6 +89,7 @@ function RestartDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useTranslation(["settings", "common"]);
   useEscapeDismiss(!busy, onCancel, DISMISS_PRIORITY.modal);
 
   return (
@@ -113,7 +108,7 @@ function RestartDialog({
           id="render-restart-title"
           className="text-lg font-semibold text-th-text-primary mb-6"
         >
-          Restart SONE to apply? You'll get 40 seconds to keep or revert.
+          {t("rendering.restartPrompt")}
         </h3>
         <div className="flex justify-end gap-3">
           <button
@@ -122,14 +117,14 @@ function RestartDialog({
             className="px-4 py-2 rounded-lg text-sm font-medium text-th-text-secondary hover:text-th-text-primary hover:bg-th-hl-med transition-colors disabled:opacity-50"
             onClick={onCancel}
           >
-            Cancel
+            {t("common:cancel")}
           </button>
           <button
             disabled={busy}
             className="px-4 py-2 rounded-lg text-sm font-medium bg-th-accent text-th-on-accent hover:brightness-110 transition-all disabled:opacity-50"
             onClick={onConfirm}
           >
-            Restart
+            {t("rendering.restart")}
           </button>
         </div>
       </div>
@@ -138,6 +133,7 @@ function RestartDialog({
 }
 
 export default function RenderingSection() {
+  const { t } = useTranslation("settings");
   const [status, setStatus] = useState<RenderStatus | null>(null);
   const [pending, setPending] = useState<RenderMode | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,23 +164,17 @@ export default function RenderingSection() {
   return (
     <div>
       <p className="text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mt-6 mb-2.5">
-        Rendering
+        {t("rendering.title")}
       </p>
-      <ChoiceList
-        options={RENDER_MODES}
-        selected={status?.mode}
-        onSelect={select}
-      />
+      <ModeList selected={status?.mode} onSelect={select} />
       {status && (
         <p className="text-[11.5px] text-th-text-muted mt-2 px-1">
-          {`Currently: ${status.path.toUpperCase()}${
-            status.reason === "default" ? "" : ` (${status.reason})`
-          }`}
+          {statusText(t, status)}
         </p>
       )}
       {failed && (
         <p className="text-[11.5px] text-th-error mt-1 px-1">
-          Couldn't change the rendering mode.
+          {t("rendering.changeFailed")}
         </p>
       )}
       {pending && (

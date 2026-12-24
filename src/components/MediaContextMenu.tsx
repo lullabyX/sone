@@ -20,6 +20,7 @@ import {
   startTransition,
 } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
 import { useToast } from "../contexts/ToastContext";
 import { type MediaItemType, type Track } from "../types";
 import { fetchMediaTracks } from "../api/tidal";
@@ -32,6 +33,7 @@ import { userPlaylistsAtom } from "../atoms/playlists";
 import { currentViewAtom } from "../atoms/navigation";
 import { getShareUrl } from "../utils/itemHelpers";
 import { replaceView } from "../lib/scrollMemory";
+import { radioTitle } from "../lib/radioLabel";
 import { refForMedia } from "../lib/saveForLater";
 import {
   blockedMessage,
@@ -57,6 +59,7 @@ export default function MediaContextMenu({
   sourceFolderId,
   onClose,
 }: MediaContextMenuProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const { addToQueue, playNextInQueue } = usePlaybackActions();
   const {
     favoriteAlbumIds,
@@ -133,7 +136,12 @@ export default function MediaContextMenu({
   });
 
   /** Short display label for the media item */
-  const rawLabel = item.type === "artist" ? item.name : item.title;
+  const rawLabel =
+    item.type === "artist"
+      ? item.name
+      : item.type === "mix" && item.radioOf
+        ? radioTitle(item.radioOf)
+        : item.title;
   const itemLabel =
     rawLabel.length > 30 ? rawLabel.slice(0, 28) + "…" : rawLabel;
 
@@ -160,6 +168,7 @@ export default function MediaContextMenu({
         name: item.title,
         image: item.image,
         subtitle: item.subtitle,
+        radioOf: item.radioOf,
       };
     return undefined;
   })();
@@ -167,9 +176,8 @@ export default function MediaContextMenu({
   // Helper: fetch tracks and perform an action
   const withTracks = useCallback(
     async (
-      actionName: string,
+      actionName: "playNext" | "addToQueue",
       action: (tracks: Track[]) => void,
-      successMsg?: string,
     ) => {
       setLoadingAction(actionName);
       try {
@@ -177,50 +185,52 @@ export default function MediaContextMenu({
         const tracks = all.filter((t) => !isContentBlocked(t, contentPrefs));
         if (tracks.length > 0) {
           action(tracks);
-          if (successMsg) showToast(successMsg);
+          showToast(
+            actionName === "playNext"
+              ? t("willPlayNext", { title: itemLabel })
+              : t("common:addedToQueue", { title: itemLabel }),
+          );
         } else if (all.length > 0) {
           const reason = contentBlockReason(all[0], contentPrefs);
           if (reason) showToast(blockedMessage(reason), "info");
         }
       } catch (err) {
         console.error(`Failed to ${actionName}:`, err);
-        showToast(`Failed to ${actionName}`, "error");
+        showToast(
+          actionName === "playNext"
+            ? t("media.playNextFailed")
+            : t("media.addToQueueFailed"),
+          "error",
+        );
       }
       onClose();
     },
-    [item, fetchMediaTracks, onClose, showToast, contentPrefs],
+    [item, itemLabel, fetchMediaTracks, onClose, showToast, contentPrefs, t],
   );
 
   const playMedia = useMediaPlay();
 
   const handlePlayNow = useCallback(async () => {
     onClose();
-    if (await playMedia(item)) showToast(`Now playing "${itemLabel}"`);
-  }, [playMedia, item, itemLabel, showToast, onClose]);
+    if (await playMedia(item))
+      showToast(t("media.nowPlaying", { title: itemLabel }));
+  }, [playMedia, item, itemLabel, showToast, onClose, t]);
 
   const handlePlayNext = useCallback(() => {
-    withTracks(
-      "play next",
-      (tracks) => {
-        // Insert tracks at the front of the queue in reverse order
-        // so the first track of the album/playlist appears first
-        for (let i = tracks.length - 1; i >= 0; i--) {
-          playNextInQueue(tracks[i], manualSource);
-        }
-      },
-      `"${itemLabel}" will play next`,
-    );
-  }, [withTracks, playNextInQueue, itemLabel, manualSource]);
+    withTracks("playNext", (tracks) => {
+      // Insert tracks at the front of the queue in reverse order
+      // so the first track of the album/playlist appears first
+      for (let i = tracks.length - 1; i >= 0; i--) {
+        playNextInQueue(tracks[i], manualSource);
+      }
+    });
+  }, [withTracks, playNextInQueue, manualSource]);
 
   const handleAddToQueue = useCallback(() => {
-    withTracks(
-      "add to queue",
-      (tracks) => {
-        tracks.forEach((t) => addToQueue(t, manualSource));
-      },
-      `Added "${itemLabel}" to queue`,
-    );
-  }, [withTracks, addToQueue, itemLabel, manualSource]);
+    withTracks("addToQueue", (tracks) => {
+      tracks.forEach((t) => addToQueue(t, manualSource));
+    });
+  }, [withTracks, addToQueue, manualSource]);
 
   const handleAddToPlaylist = useCallback(async () => {
     if (playlistTrackIds) {
@@ -246,31 +256,31 @@ export default function MediaContextMenu({
       if (item.type === "album") {
         if (isFav) {
           await removeFavoriteAlbum(item.id);
-          showToast(`Removed "${itemLabel}" from library`);
+          showToast(t("media.removedFromLibrary", { title: itemLabel }));
         } else {
           await addFavoriteAlbum(item.id);
-          showToast(`Added "${itemLabel}" to library`);
+          showToast(t("media.addedToLibrary", { title: itemLabel }));
         }
       } else if (item.type === "playlist") {
         if (isFav) {
           await removeFavoritePlaylist(item.uuid);
-          showToast(`Removed "${itemLabel}" from library`);
+          showToast(t("media.removedFromLibrary", { title: itemLabel }));
         } else {
           await addFavoritePlaylist(item.uuid);
-          showToast(`Added "${itemLabel}" to library`);
+          showToast(t("media.addedToLibrary", { title: itemLabel }));
         }
       } else if (item.type === "artist") {
         if (isFav) {
           await unfollowArtist(item.id);
-          showToast(`Unfollowed "${itemLabel}"`);
+          showToast(t("media.unfollowed", { artist: itemLabel }));
         } else {
           await followArtist(item.id);
-          showToast(`Following "${itemLabel}"`);
+          showToast(t("media.followed", { artist: itemLabel }));
         }
       } else if (item.type === "mix") {
         if (isFav) {
           await removeFavoriteMix(item.mixId);
-          showToast(`Removed "${itemLabel}" from library`);
+          showToast(t("media.removedFromLibrary", { title: itemLabel }));
         } else {
           await addFavoriteMix(item.mixId, {
             id: item.mixId,
@@ -280,12 +290,12 @@ export default function MediaContextMenu({
               ? { SMALL: { url: item.image }, MEDIUM: { url: item.image } }
               : undefined,
           });
-          showToast(`Added "${itemLabel}" to library`);
+          showToast(t("media.addedToLibrary", { title: itemLabel }));
         }
       }
     } catch (err) {
       console.error("Failed to toggle favorite:", err);
-      showToast("Failed to update library", "error");
+      showToast(t("media.libraryFailed"), "error");
     }
     setLoadingAction(null);
     onClose();
@@ -303,6 +313,7 @@ export default function MediaContextMenu({
     removeFavoriteMix,
     onClose,
     showToast,
+    t,
   ]);
 
   const saveRef = refForMedia(item);
@@ -317,7 +328,7 @@ export default function MediaContextMenu({
     setLoadingAction("delete");
     try {
       await deletePlaylist(item.uuid);
-      showToast(`Deleted "${itemLabel}"`);
+      showToast(t("media.deleted", { title: itemLabel }));
       if (
         currentView.type === "playlist" &&
         currentView.playlistId === item.uuid
@@ -328,7 +339,7 @@ export default function MediaContextMenu({
       }
     } catch (err) {
       console.error("Failed to delete playlist:", err);
-      showToast("Failed to delete playlist", "error");
+      showToast(t("media.deleteFailed"), "error");
     }
     setLoadingAction(null);
     onClose();
@@ -340,17 +351,18 @@ export default function MediaContextMenu({
     setCurrentView,
     onClose,
     showToast,
+    t,
   ]);
 
   const handleShare = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(getShareUrl(item));
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy link", "error");
+      showToast(t("common:shareLinkFailed"), "error");
     }
     onClose();
-  }, [item, showToast, onClose]);
+  }, [item, showToast, onClose, t]);
 
   // Whether "Add to library" / "Follow" is supported for this item type
   const canFavorite =
@@ -382,7 +394,7 @@ export default function MediaContextMenu({
           ) : (
             <Play size={18} className="shrink-0 text-th-text-muted" />
           )}
-          <span>Play now</span>
+          <span>{t("media.playNow")}</span>
         </button>
 
         {/* Play next */}
@@ -391,7 +403,7 @@ export default function MediaContextMenu({
           onClick={handlePlayNext}
           disabled={!!loadingAction}
         >
-          {isLoading("play next") ? (
+          {isLoading("playNext") ? (
             <Loader2
               size={18}
               className="shrink-0 text-th-text-muted animate-spin"
@@ -399,7 +411,7 @@ export default function MediaContextMenu({
           ) : (
             <ListEnd size={18} className="shrink-0 text-th-text-muted" />
           )}
-          <span>Play next</span>
+          <span>{t("common:playNext")}</span>
         </button>
 
         {/* Add to queue */}
@@ -408,7 +420,7 @@ export default function MediaContextMenu({
           onClick={handleAddToQueue}
           disabled={!!loadingAction}
         >
-          {isLoading("add to queue") ? (
+          {isLoading("addToQueue") ? (
             <Loader2
               size={18}
               className="shrink-0 text-th-text-muted animate-spin"
@@ -416,7 +428,7 @@ export default function MediaContextMenu({
           ) : (
             <ListPlus size={18} className="shrink-0 text-th-text-muted" />
           )}
-          <span>Add to play queue</span>
+          <span>{t("addToPlayQueue")}</span>
         </button>
 
         {/* Divider */}
@@ -437,7 +449,7 @@ export default function MediaContextMenu({
           ) : (
             <ListMusic size={18} className="shrink-0 text-th-text-muted" />
           )}
-          <span>Add to playlist</span>
+          <span>{t("common:addToPlaylist")}</span>
           <ChevronRight
             size={16}
             className="ml-auto shrink-0 text-th-text-muted"
@@ -452,7 +464,7 @@ export default function MediaContextMenu({
             onClick={() => setShowMoveToFolder(true)}
           >
             <FolderInput size={18} className="shrink-0 text-th-text-muted" />
-            <span>Move to folder</span>
+            <span>{t("common:moveToFolder")}</span>
             <ChevronRight
               size={16}
               className="ml-auto shrink-0 text-th-text-muted"
@@ -490,11 +502,11 @@ export default function MediaContextMenu({
               <span>
                 {item.type === "artist"
                   ? isFav
-                    ? "Unfollow artist"
-                    : "Follow artist"
+                    ? t("media.unfollowArtist")
+                    : t("media.followArtist")
                   : isFav
-                    ? "Remove from my library"
-                    : "Add to my library"}
+                    ? t("media.removeFromLibrary")
+                    : t("media.addToLibrary")}
               </span>
             </button>
           </>
@@ -513,7 +525,7 @@ export default function MediaContextMenu({
         <div className="my-1 border-t border-th-inset" />
         <button className={menuItemClass} onClick={handleShare}>
           <Link size={18} className="shrink-0 text-th-text-muted" />
-          <span>Share</span>
+          <span>{t("common:share")}</span>
         </button>
 
         {/* Delete playlist (only for user-created playlists) */}
@@ -526,7 +538,7 @@ export default function MediaContextMenu({
               disabled={!!loadingAction}
             >
               <Trash2 size={18} className="shrink-0" />
-              <span>Delete playlist</span>
+              <span>{t("common:deletePlaylist")}</span>
             </button>
           </>
         )}
@@ -543,25 +555,24 @@ export default function MediaContextMenu({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-th-text-primary mb-2">
-              Delete playlist?
+              {t("media.deleteTitle")}
             </h3>
             <p className="text-sm text-th-text-secondary mb-6">
-              Are you sure you want to delete "{rawLabel}"? This can't be
-              undone.
+              {t("media.deleteMessage", { title: rawLabel })}
             </p>
             <div className="flex justify-end gap-3">
               <button
                 className="px-4 py-2 rounded-lg text-sm font-medium text-th-text-secondary hover:text-th-text-primary hover:bg-th-hl-med transition-colors"
                 onClick={() => setShowDeleteConfirm(false)}
               >
-                Cancel
+                {t("common:cancel")}
               </button>
               <button
                 className="px-4 py-2 rounded-lg text-sm font-medium bg-th-error text-white hover:brightness-110 transition-all disabled:opacity-50"
                 onClick={handleDeletePlaylist}
                 disabled={!!loadingAction}
               >
-                {isLoading("delete") ? "Deleting…" : "Delete"}
+                {isLoading("delete") ? t("deleting") : t("common:delete")}
               </button>
             </div>
           </div>

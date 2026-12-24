@@ -109,9 +109,9 @@ fn main() {
         if nvidia {
             match offload {
                 Some(node) => eprintln!(
-                    "[sone] NVIDIA detected; another GPU can render: {} ({}).",
+                    "[sone] NVIDIA detected; another GPU can render: {} ({} GPU).",
                     node.path(),
-                    node.vendor.label()
+                    node.vendor.name()
                 ),
                 None if !x11 => eprintln!(
                     "[sone] NVIDIA detected; another GPU is only used under \

@@ -1,4 +1,5 @@
 use base64::Engine;
+use futures_util::FutureExt;
 use rand::RngExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -191,9 +192,7 @@ pub fn parse_token_data(raw_text: String) -> Result<ParsedTokens, SoneError> {
     let access_token = json_access;
 
     if client_id.is_none() && refresh_token.is_none() && access_token.is_none() {
-        return Err(SoneError::Parse(
-            "Could not find any credentials or tokens in the pasted text.".into(),
-        ));
+        return Err(SoneError::user("auth.noCredentialsFound"));
     }
     Ok(ParsedTokens {
         client_id,
@@ -217,9 +216,7 @@ pub async fn import_session(
         &client_id[..client_id.len().min(8)]
     );
     if client_id.is_empty() || refresh_token.is_empty() {
-        return Err(SoneError::NotConfigured(
-            "Client ID and refresh token are required".into(),
-        ));
+        return Err(SoneError::user("auth.clientIdAndTokenRequired"));
     }
     let mut client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
@@ -360,7 +357,7 @@ fn build_pkce_params(client_id: &str) -> PkceAuthParams {
 pub fn start_pkce_auth(client_id: String) -> Result<PkceAuthParams, SoneError> {
     log::debug!("[start_pkce_auth]");
     if client_id.is_empty() {
-        return Err(SoneError::NotConfigured("Client ID is required".into()));
+        return Err(SoneError::user("auth.clientIdRequired"));
     }
     Ok(build_pkce_params(&client_id))
 }
@@ -440,8 +437,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
     // credentials (client_id/secret) for the next login.
     {
         let mut client = state.tidal_client.lock().await;
-        client.tokens = None;
-        client.country_code = "US".to_string();
+        client.end_session();
     }
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest
@@ -664,12 +660,14 @@ async fn finish_embedded_pkce(
 /// `zoom` (TV mode) opens the window maximized with its page scaled up, so
 /// the sign-in form is readable from the couch.
 #[tauri::command]
-pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Result<(), SoneError> {
+pub async fn start_pkce_login_window(
+    app: AppHandle,
+    title: String,
+    zoom: Option<f64>,
+) -> Result<(), SoneError> {
     log::debug!("[start_pkce_login_window]");
     if !crate::embedded_config::has_pkce_keys() {
-        return Err(SoneError::NotConfigured(
-            "PKCE credentials are not embedded in this build".into(),
-        ));
+        return Err(SoneError::user("auth.pkceMissing"));
     }
     let client_id = crate::embedded_config::stream_key_c();
     let params = build_pkce_params(&client_id);
@@ -700,7 +698,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
 
     let app_for_handler = app.clone();
     let mut builder = WebviewWindowBuilder::new(&app, "pkce-login", WebviewUrl::External(blank))
-        .title("Sign in to TIDAL")
+        .title(title)
         .inner_size(1024.0, 768.0)
         .center()
         .resizable(true)
@@ -740,7 +738,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
                                 let _ = app.emit("pkce-login-success", &tokens);
                             }
                             Err(e) => {
-                                let _ = app.emit("pkce-login-error", format!("{}", e));
+                                let _ = app.emit("pkce-login-error", &e);
                             }
                         }
                     });
@@ -748,10 +746,8 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
                 }
                 // Code missing — surface an error and let nav happen so
                 // the user can see what TIDAL returned.
-                let _ = app_for_handler.emit(
-                    "pkce-login-error",
-                    "Tidal redirect did not include an authorization code".to_string(),
-                );
+                let _ =
+                    app_for_handler.emit("pkce-login-error", &SoneError::user("auth.codeMissing"));
             }
             true
         });
@@ -762,7 +758,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
     }
     let window = builder
         .build()
-        .map_err(|e| SoneError::NotConfigured(format!("Failed to create login window: {}", e)))?;
+        .map_err(|e| SoneError::user_with("auth.loginWindow", e))?;
 
     #[cfg(target_os = "linux")]
     crate::webview_proxy_auth::install_window(&window);
@@ -811,10 +807,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
             wv.load_uri(&authorize_url);
         }) {
             let _ = window.close();
-            return Err(SoneError::NotConfigured(format!(
-                "Failed to set up login window: {}",
-                e
-            )));
+            return Err(SoneError::user_with("auth.loginWindowSetup", e));
         }
     }
 
@@ -829,9 +822,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
 pub fn start_pkce_browser_login() -> Result<PkceAuthParams, SoneError> {
     log::debug!("[start_pkce_browser_login]");
     if !crate::embedded_config::has_pkce_keys() {
-        return Err(SoneError::NotConfigured(
-            "PKCE credentials are not embedded in this build".into(),
-        ));
+        return Err(SoneError::user("auth.pkceMissing"));
     }
     let client_id = crate::embedded_config::stream_key_c();
     Ok(build_pkce_params(&client_id))
@@ -856,8 +847,12 @@ pub async fn get_user_profile(
     user_id: u64,
 ) -> Result<(String, Option<String>), SoneError> {
     log::debug!("[get_user_profile]");
-    let mut client = state.tidal_client.lock().await;
-    client.get_user_profile(user_id).await
+    state
+        .browse
+        .run_list(&state.tidal_client, move |c| {
+            c.get_user_profile(user_id).boxed()
+        })
+        .await
 }
 
 #[cfg(test)]

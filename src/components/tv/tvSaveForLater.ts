@@ -1,8 +1,12 @@
 import type { createStore } from "jotai";
 import { getSaveForLaterIds, getSaveForLaterPage } from "../../api/tidal";
-import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
-  KIND_LABEL,
+  saveForLaterKeysAtom,
+  saveForLaterLoadedAtom,
+} from "../../atoms/saveForLater";
+import i18n from "../../i18n";
+import {
+  KIND_LABEL_KEYS,
   parseSaveForLaterPage,
   saveForLaterKey,
   type SavedItem,
@@ -12,11 +16,13 @@ import { sectionEntries, type TvEntry } from "./tvItems";
 
 type Store = ReturnType<typeof createStore>;
 
+const storedName = "Save for Later";
+
 /** The queue a saved track starts, as the desktop page names it. */
 export const SAVE_FOR_LATER_QUEUE = {
   type: "save-for-later",
   id: "save-for-later",
-  name: "Save for Later",
+  name: storedName,
 };
 
 /** A page of saved items, newest first. Its keys join the saved set, which
@@ -32,10 +38,13 @@ export async function fetchSavedPage(
   ]);
   const page = parseSaveForLaterPage(raw);
   const pageKeys = page.items.map((i) => i.key);
-  store.set(saveForLaterKeysAtom, (prev) => {
-    if (prev) return new Set([...prev, ...pageKeys]);
-    return ids ? new Set([...ids.map(saveForLaterKey), ...pageKeys]) : prev;
-  });
+  const known = store.get(saveForLaterKeysAtom);
+  if (known) store.set(saveForLaterKeysAtom, new Set([...known, ...pageKeys]));
+  else if (ids)
+    store.set(saveForLaterLoadedAtom, [
+      ...ids.map(saveForLaterKey),
+      ...pageKeys,
+    ]);
   return page;
 }
 
@@ -55,7 +64,7 @@ export function savedEntries(
     const entry = one.entries[0];
     if (!entry || seen.has(entry.key)) continue;
     seen.add(entry.key);
-    entries.push({ ...entry, eyebrow: KIND_LABEL[item.kind] });
+    entries.push({ ...entry, eyebrow: i18n.t(KIND_LABEL_KEYS[item.kind]) });
     tracks.push(...one.tracks);
   }
   return { entries, tracks };

@@ -6,6 +6,7 @@ export const DISMISS_PRIORITY = {
   modal: 300,
   overlay: 200,
   drawer: 100,
+  rowDrag: 90,
   selection: 75,
   window: 50,
 } as const;

@@ -1,3 +1,4 @@
+use crate::error::SoneError;
 use crate::signal_path::SignalPathTracker;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -1298,7 +1299,7 @@ fn probe_supported_gst_formats(pcm: &alsa::PCM) -> Vec<&'static str> {
 ///   2. Narrowest lossless promotion the DAC supports (container widening or, for S24_32LE,
 ///      shrinking to S24LE which holds the same 24 audio bits in 3 bytes).
 ///   3. Lossy fallback: DAC's first probed format (widest per probe order).
-/// In case 3, the writer's `resolve_pending` still emits a truthful from→to toast.
+///      Bit-perfect refuses to play when this would cut a 24-bit source: see `cuts_bit_depth`.
 #[cfg(target_os = "linux")]
 fn pick_capsfilter_format(source: &str, dac_supported: &[String]) -> String {
     // 1. Pass-through.
@@ -1318,12 +1319,19 @@ fn pick_capsfilter_format(source: &str, dac_supported: &[String]) -> String {
     if let Some(p) = promotions.iter().find(|p| dac_supported.iter().any(|f| f == *p)) {
         return (*p).to_string();
     }
-    // 3. Lossy fallback — DAC's preferred (widest) format. PendingPromotion still
-    //    fires from pad_added so the writer surfaces a truthful toast.
+    // 3. Lossy fallback — DAC's preferred (widest) format.
     dac_supported
         .first()
         .cloned()
         .unwrap_or_else(|| "S32LE".to_string())
+}
+
+/// Whether playing `source` on this DAC would drop audio bits. Float sources
+/// (decoded AAC) have no fixed bit depth, so they never count. A 32-bit
+/// source counts as 24-bit: no stream is deeper, some decoders pad to 32.
+#[cfg(target_os = "linux")]
+fn cuts_bit_depth(source: &str, dac_supported: &[String]) -> bool {
+    matches!(source, "S24LE" | "S24_32LE" | "S32LE") && dac_supported.iter().all(|f| f == "S16LE")
 }
 
 /// Probe which standard sample rates an ALSA device supports.
@@ -1351,6 +1359,38 @@ fn probe_supported_rates(pcm: &alsa::PCM) -> Vec<u32> {
 }
 
 // ── ALSA writer thread ─────────────────────────────────────────────────
+
+const FORMAT_UNSUPPORTED: &str = "format_unsupported";
+const RATE_UNSUPPORTED: &str = "rate_unsupported:";
+const BIT_DEPTH_UNSUPPORTED: &str = "bit_depth_unsupported";
+
+fn rate_unsupported(hz: u32) -> String {
+    format!("{RATE_UNSUPPORTED}{}", f64::from(hz) / 1000.0)
+}
+
+/// The worker reports plain strings. Those written for the user are markers,
+/// turned into codes here; the rest are technical and shown as they are.
+pub(crate) fn worker_error(e: String) -> SoneError {
+    if e == FORMAT_UNSUPPORTED {
+        SoneError::user("audio.formatUnsupported")
+    } else if e == BIT_DEPTH_UNSUPPORTED {
+        SoneError::user("audio.bitDepthUnsupported")
+    } else if let Some(khz) = e.strip_prefix(RATE_UNSUPPORTED) {
+        SoneError::user_with("audio.rateUnsupported", khz)
+    } else {
+        SoneError::Audio(e)
+    }
+}
+
+/// A pipeline error as the frontend gets it: our own as a code to translate,
+/// GStreamer's as plain text.
+fn pipeline_error_message(message: &str) -> serde_json::Value {
+    if message == BIT_DEPTH_UNSUPPORTED {
+        serde_json::json!(worker_error(message.to_string()))
+    } else {
+        serde_json::json!(message)
+    }
+}
 
 #[cfg(target_os = "linux")]
 fn configure_alsa_hwparams(
@@ -1411,9 +1451,7 @@ fn configure_alsa_hwparams(
                 break;
             }
         }
-        chosen.ok_or_else(|| {
-            "Audio device does not support any compatible sample format".to_string()
-        })?
+        chosen.ok_or_else(|| FORMAT_UNSUPPORTED.to_string())?
     };
 
     if bit_perfect {
@@ -1424,10 +1462,7 @@ fn configure_alsa_hwparams(
         .map_err(|e| {
             if bit_perfect {
                 log::warn!("[audio] bit-perfect set_rate({}) failed: {e}", fmt.sample_rate);
-                format!(
-                    "DAC doesn't support {}kHz — turn off bit-perfect mode for compatibility",
-                    fmt.sample_rate / 1000
-                )
+                rate_unsupported(fmt.sample_rate)
             } else {
                 format!("set_rate({}): {e}", fmt.sample_rate)
             }
@@ -1439,10 +1474,7 @@ fn configure_alsa_hwparams(
                 "[audio] bit-perfect rate mismatch: DAC negotiated {}Hz, track requires {}Hz",
                 actual_rate, fmt.sample_rate
             );
-            return Err(format!(
-                "DAC doesn't support {}kHz — turn off bit-perfect mode for compatibility",
-                fmt.sample_rate / 1000
-            ));
+            return Err(rate_unsupported(fmt.sample_rate));
         }
     }
     // Negotiate channel count. Some DACs (USB pro interfaces like Focusrite /
@@ -1963,6 +1995,7 @@ fn spawn_alsa_writer(
                                     current_fmt = negotiated;
                                 }
                                 Err(e) => {
+                                    let e = worker_error(e);
                                     log::error!("[alsa-writer] reopen failed: {e}");
                                     report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return; // pcm already dropped, just exit thread
@@ -2010,6 +2043,7 @@ fn spawn_alsa_writer(
                                     current_fmt = negotiated;
                                 }
                                 Err(e) => {
+                                    let e = worker_error(e);
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
                                     report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return;
@@ -2109,6 +2143,7 @@ fn spawn_alsa_writer(
                                                 current_fmt = negotiated;
                                             }
                                             Err(e) => {
+                                                let e = worker_error(e);
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
                                                 report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
@@ -2173,6 +2208,7 @@ fn spawn_alsa_writer(
                                                 current_fmt = negotiated;
                                             }
                                             Err(e) => {
+                                                let e = worker_error(e);
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
                                                 report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
@@ -2278,6 +2314,7 @@ fn requeue_track(
     let app_handle = app_handle.clone();
     std::thread::spawn(move || {
         if let Ok(Err(e)) = rebuilt_rx.recv() {
+            let e = worker_error(e);
             log::warn!("{context}: {e}");
             app_handle
                 .emit(
@@ -4581,7 +4618,7 @@ impl AudioPlayer {
                                         "audio-error",
                                         serde_json::json!({
                                             "kind": kind,
-                                            "message": message,
+                                            "message": pipeline_error_message(&message),
                                             "cause": cause.as_str(),
                                             "position": position,
                                         }),
@@ -4985,9 +5022,12 @@ fn build_appsink_pipeline(
     // Pad probe on audioconvert.sink — captures the codec's raw output
     // (pre-conversion). audioconvert.src would show the post-promotion
     // format when the downstream capsfilter is locked, which is misleading.
+    // Also where bit-perfect refuses a track the DAC can only play cut down:
+    // nothing has been converted yet, and both stream types pass here.
     if let Some(sink_pad) = audioconvert.static_pad("sink") {
         let cell = Arc::clone(&decoded_cell);
-        sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
+        let dac_formats: Vec<String> = supported_gst_formats.iter().map(|s| s.to_string()).collect();
+        sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |pad, info| {
             if let Some(gst::PadProbeData::Event(ref event)) = info.data {
                 if let gst::EventView::Caps(caps_event) = event.view() {
                     let caps = caps_event.caps();
@@ -4998,6 +5038,15 @@ fn build_appsink_pipeline(
                                 rate: fmt.sample_rate,
                                 channels: fmt.channels,
                             });
+                        }
+                        if bit_perfect && cuts_bit_depth(&fmt.gst_format, &dac_formats) {
+                            log::warn!("[audio] bit-perfect: {} doesn't fit a 16-bit DAC", fmt.gst_format);
+                            if let Some(convert) = pad.parent_element() {
+                                gst::element_error!(convert, gst::StreamError::Format, ("{}", BIT_DEPTH_UNSUPPORTED));
+                            }
+                            // Not `Drop`: the binding has already taken the event, so
+                            // GStreamer would unref NULL and log a CRITICAL.
+                            return gst::PadProbeReturn::Handled;
                         }
                     }
                 }
@@ -6325,6 +6374,232 @@ mod proxy_source_tests {
             send_chunk(&tx, test_chunk(1), &closing, WRITER_SEND_POLL),
             Err(gst::FlowError::Error)
         );
+    }
+
+    #[test]
+    fn worker_errors_meant_for_the_user_become_codes() {
+        let shown = |e: &str| {
+            let err = worker_error(e.to_string());
+            (matches!(err, SoneError::User { .. }), err.to_string())
+        };
+        assert_eq!(
+            shown("rate_unsupported:96"),
+            (
+                true,
+                "DAC doesn't support 96kHz — turn off bit-perfect mode for compatibility".into()
+            )
+        );
+        assert_eq!(rate_unsupported(96_000), "rate_unsupported:96");
+        assert!(matches!(
+            worker_error(rate_unsupported(44_100)),
+            SoneError::User { code: "audio.rateUnsupported", detail: Some(d) } if d == "44.1"
+        ));
+        assert_eq!(
+            shown("format_unsupported"),
+            (
+                true,
+                "Audio device does not support any compatible sample format".into()
+            )
+        );
+        assert_eq!(
+            shown("bit_depth_unsupported"),
+            (
+                true,
+                "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it".into()
+            )
+        );
+        // The frontend retries on this exact message.
+        assert!(matches!(
+            worker_error("device_busy".into()),
+            SoneError::Audio(m) if m == "device_busy"
+        ));
+    }
+
+    mod bit_perfect_depth {
+        use super::*;
+
+        const RATE: u32 = 48_000;
+        const FRAMES: usize = 4_800;
+
+        /// Stereo PCM whose samples use every bit of their depth.
+        fn pcm(bits: u16) -> Vec<u8> {
+            let bytes = bits as usize / 8;
+            (0..FRAMES as u32 * 2)
+                .flat_map(|i| i.wrapping_mul(2_654_435_761).to_le_bytes()[4 - bytes..].to_vec())
+                .collect()
+        }
+
+        fn wav(bits: u16) -> tempfile::NamedTempFile {
+            let data = pcm(bits);
+            let frame = 2 * bits / 8;
+            let mut wav = Vec::with_capacity(44 + data.len());
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(b"WAVEfmt ");
+            wav.extend_from_slice(&16u32.to_le_bytes());
+            wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+            wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+            wav.extend_from_slice(&RATE.to_le_bytes());
+            wav.extend_from_slice(&(RATE * frame as u32).to_le_bytes());
+            wav.extend_from_slice(&frame.to_le_bytes());
+            wav.extend_from_slice(&bits.to_le_bytes());
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(&data);
+            let file = tempfile::NamedTempFile::new().expect("temp dir is writable");
+            std::fs::write(file.path(), wav).expect("write wav");
+            file
+        }
+
+        struct Played {
+            error: Option<String>,
+            /// Formats announced to the ALSA writer, by hint or by audio.
+            formats: Vec<String>,
+            audio: Vec<u8>,
+        }
+
+        /// Runs a real file through the exclusive pipeline, up to where the
+        /// ALSA writer would take over. `dash` picks how the pipeline is wired.
+        fn play(bits: u16, dac: &[&str], dash: bool, bit_perfect: bool) -> Played {
+            let _ = gst::init();
+            let file = wav(bits);
+            let (tx, rx) = crossbeam_channel::unbounded();
+            let opened = PcmFormat {
+                sample_rate: RATE,
+                channels: 2,
+                gst_format: dac[0].to_string(),
+                bytes_per_sample: 2,
+            };
+            let (pipe, ..) = build_appsink_pipeline(
+                &format!("file://{}", file.path().display()),
+                dash,
+                Route::NoProxy,
+                true,
+                bit_perfect,
+                tx,
+                Arc::new(AtomicU64::new(1)),
+                Arc::new(AtomicBool::new(false)),
+                Arc::new(AtomicU64::new(0)),
+                Arc::new(AtomicU64::new(0)),
+                &opened,
+                dac,
+                &[RATE],
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(None)),
+            )
+            .expect("pipeline builds");
+            pipe.set_state(gst::State::Playing).expect("starts");
+            let msg = pipe
+                .bus()
+                .expect("bus")
+                .timed_pop_filtered(
+                    gst::ClockTime::from_seconds(20),
+                    &[gst::MessageType::Eos, gst::MessageType::Error],
+                )
+                .expect("the stream ends or fails");
+            let error = match msg.view() {
+                gst::MessageView::Error(e) => Some(e.error().to_string()),
+                _ => None,
+            };
+            pipe.set_state(gst::State::Null).ok();
+
+            let mut played = Played {
+                error,
+                formats: Vec::new(),
+                audio: Vec::new(),
+            };
+            for cmd in rx.try_iter() {
+                let format = match cmd {
+                    WriterCommand::Data(chunk) => {
+                        played.audio.extend_from_slice(&chunk.data);
+                        chunk.format.gst_format
+                    }
+                    WriterCommand::FormatHint(fmt) => fmt.gst_format,
+                    _ => continue,
+                };
+                if played.formats.last() != Some(&format) {
+                    played.formats.push(format);
+                }
+            }
+            played
+        }
+
+        #[test]
+        fn a_24_bit_track_is_refused_by_a_16_bit_dac() {
+            for dash in [false, true] {
+                let played = play(24, &["S16LE"], dash, true);
+                assert_eq!(
+                    played.error.as_deref(),
+                    Some("bit_depth_unsupported"),
+                    "dash={dash}"
+                );
+                assert!(played.formats.is_empty(), "dash={dash}: {:?}", played.formats);
+                assert!(played.audio.is_empty(), "dash={dash}");
+            }
+        }
+
+        #[test]
+        fn a_24_bit_track_keeps_every_bit_on_a_32_bit_dac() {
+            let widened: Vec<u8> = pcm(24)
+                .chunks(3)
+                .flat_map(|s| [0, s[0], s[1], s[2]])
+                .collect();
+            for dash in [false, true] {
+                let played = play(24, &["S32LE"], dash, true);
+                assert_eq!(played.error, None, "dash={dash}");
+                assert_eq!(played.formats, ["S32LE"], "dash={dash}");
+                assert!(played.audio == widened, "dash={dash}: samples changed");
+            }
+        }
+
+        #[test]
+        fn a_16_bit_track_plays_untouched_on_a_16_bit_dac() {
+            for dash in [false, true] {
+                let played = play(16, &["S16LE"], dash, true);
+                assert_eq!(played.error, None, "dash={dash}");
+                assert_eq!(played.formats, ["S16LE"], "dash={dash}");
+                assert!(played.audio == pcm(16), "dash={dash}: samples changed");
+            }
+        }
+
+        #[test]
+        fn only_a_deeper_source_on_a_16_bit_only_dac_is_cut() {
+            let cut = |source: &str, dac: &[&str]| {
+                cuts_bit_depth(source, &dac.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+            };
+            for source in ["S24LE", "S24_32LE", "S32LE"] {
+                assert!(cut(source, &["S16LE"]), "{source}");
+                for wider in ["S24LE", "S24_32LE", "S32LE", "F32LE"] {
+                    assert!(!cut(source, &[wider, "S16LE"]), "{source} on {wider}");
+                }
+            }
+            assert!(!cut("S16LE", &["S16LE"]));
+            assert!(!cut("F32LE", &["S16LE"]), "AAC has no bit depth to lose");
+        }
+
+        #[test]
+        fn the_refusal_reaches_the_frontend_as_a_code_and_other_errors_as_text() {
+            assert_eq!(
+                pipeline_error_message(BIT_DEPTH_UNSUPPORTED),
+                serde_json::json!({
+                    "kind": "User",
+                    "message": { "code": "audio.bitDepthUnsupported", "detail": null }
+                })
+            );
+            assert_eq!(
+                pipeline_error_message("Internal data stream error."),
+                serde_json::json!("Internal data stream error.")
+            );
+        }
+
+        #[test]
+        fn plain_exclusive_still_converts_for_a_16_bit_dac() {
+            for dash in [false, true] {
+                let played = play(24, &["S16LE"], dash, false);
+                assert_eq!(played.error, None, "dash={dash}");
+                assert_eq!(played.formats, ["S16LE"], "dash={dash}");
+            }
+        }
     }
 
     mod stream_errors {

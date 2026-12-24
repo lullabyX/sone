@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Play, Heart, ExternalLink } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigation } from "../hooks/useNavigation";
 import { useHomeFeed, slugOf } from "../hooks/useHomeFeed";
 import { type MediaItemType } from "../types";
@@ -25,6 +26,7 @@ import AiBadge from "./AiBadge";
 import { cardScrollRef } from "../lib/containerColumns";
 
 export default function Home() {
+  const { t } = useTranslation(["browse", "common"]);
   const {
     navigateToPlaylist,
     navigateToFavorites,
@@ -308,20 +310,18 @@ export default function Home() {
             {error ? (
               <>
                 <p className="text-th-text-primary text-sm font-semibold">
-                  Couldn't load Home
+                  {t("home.errorTitle")}
                 </p>
                 <p className="text-th-text-faint text-xs mt-1">{error}</p>
                 <button
                   onClick={handleRetry}
                   className="mt-4 px-4 py-2 text-[12px] font-bold border border-th-border-subtle rounded-full text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
                 >
-                  Retry
+                  {t("home.retry")}
                 </button>
               </>
             ) : (
-              <p className="text-th-text-muted text-sm">
-                Nothing to show here yet
-              </p>
+              <p className="text-th-text-muted text-sm">{t("home.empty")}</p>
             )}
           </div>
         </PageContainer>
@@ -357,7 +357,7 @@ export default function Home() {
                   </div>
                   <div className="flex-1 flex items-center px-3 min-w-0">
                     <span className="font-bold text-[13px] text-th-text-primary truncate">
-                      Loved Tracks
+                      {t("common:lovedTracks")}
                     </span>
                   </div>
                 </div>

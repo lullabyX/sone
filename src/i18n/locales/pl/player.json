@@ -1,0 +1,193 @@
+{
+  "playingFrom": "Odtwarzanie z: <name>{{name}}</name>",
+  "nextUpFrom": "Następne z: <name>{{name}}</name>",
+  "nothingPlaying": "Nic nie jest odtwarzane",
+  "source": {
+    "search": "Wyszukiwanie: {{query}}",
+    "recommended": "{{playlist}}: polecane"
+  },
+  "queue": {
+    "title": "Kolejka",
+    "history": "Historia",
+    "nowPlaying": "Teraz odtwarzane",
+    "nextInQueue": "Następne w kolejce",
+    "nextUp": "Następne",
+    "clear": "Wyczyść",
+    "empty": "Kolejka jest pusta"
+  },
+  "suggested": {
+    "title": "Sugerowane utwory",
+    "empty": "Brak sugestii dla tego utworu"
+  },
+  "lyrics": {
+    "empty": "Brak tekstu dla tego utworu",
+    "notSynced": "Brak zsynchronizowanego tekstu",
+    "providedBy": "Źródło tekstu: {{provider}}",
+    "sync": "Do bieżącego wersu"
+  },
+  "credits": {
+    "empty": "Brak informacji o twórcach tego utworu",
+    "title": "Tytuł",
+    "released": "Data wydania",
+    "label": "Wytwórnia",
+    "bio": "Biografia"
+  },
+  "fullscreen": {
+    "openPlayer": "Odtwarzacz na pełnym ekranie",
+    "openVideo": "Wideo na pełnym ekranie",
+    "enter": "Pełny ekran",
+    "exit": "Wyjdź z pełnego ekranu"
+  },
+  "miniplayer": {
+    "open": "Otwórz miniodtwarzacz",
+    "close": "Zamknij miniodtwarzacz"
+  },
+  "volume": {
+    "mute": "Wycisz",
+    "unmute": "Wyłącz wyciszenie",
+    "disabledBitPerfect": "Regulacja głośności nie działa w trybie bit-perfect"
+  },
+  "video": {
+    "play": "Odtwórz wideo",
+    "expand": "Powiększ wideo",
+    "minimize": "Zmniejsz wideo",
+    "failed": "Nie udało się odtworzyć tego wideo",
+    "quality": "Jakość",
+    "qualityHigh": "Wysoka",
+    "qualityMedium": "Średnia",
+    "qualityLow": "Niska"
+  },
+  "preview": {
+    "note": "30-sekundowy fragment · Subskrypcja nieaktywna",
+    "notice": "Twoja subskrypcja TIDAL jest nieaktywna, więc odtwarzane będą tylko 30-sekundowe fragmenty.",
+    "activate": "Aktywuj"
+  },
+  "signalPath": {
+    "showAll": "Zobacz całą ścieżkę",
+    "backToVerdict": "Wróć do oceny",
+    "noTrack": "Brak utworu",
+    "verdict": {
+      "pristine": "Nietknięty",
+      "lossy": "Stratny",
+      "modified": "Zmieniony"
+    },
+    "alteredLossless": "Zmiana bezstratna",
+    "result": {
+      "pristine": "Nietknięty – nie wykryto zmian",
+      "promoted": "Nietknięty · więcej bitów, bez strat",
+      "lossy_one": "Naruszony – {{count}} stratny etap",
+      "lossy_few": "Naruszony – {{count}} stratne etapy",
+      "lossy_many": "Naruszony – {{count}} stratnych etapów",
+      "lossy_other": "Naruszony – {{count}} stratnego etapu",
+      "lossyAndModified_one": "Naruszony – {{count}} stratny etap · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_few": "Naruszony – {{count}} stratne etapy · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_many": "Naruszony – {{count}} stratnych etapów · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "lossyAndModified_other": "Naruszony – {{count}} stratnego etapu · $t(player:signalPath.result.alsoModified, {\"count\": {{modified}} })",
+      "alsoModified_one": "{{count}} zmieniony",
+      "alsoModified_few": "{{count}} zmienione",
+      "alsoModified_many": "{{count}} zmienionych",
+      "alsoModified_other": "{{count}} zmienionego",
+      "modified_one": "Zmieniony – {{count}} etap",
+      "modified_few": "Zmieniony – {{count}} etapy",
+      "modified_many": "Zmieniony – {{count}} etapów",
+      "modified_other": "Zmieniony – {{count}} etapu"
+    },
+    "mode": {
+      "exclusive": "Exclusive",
+      "normal": "Normalny",
+      "alsaDirect": "ALSA direct"
+    },
+    "node": {
+      "decode": "Dekodowanie",
+      "mix": "Mikser",
+      "stream": "strumień",
+      "channels": "{{channels}} kan.",
+      "gainStage": "+wzmocnienie",
+      "passThrough": "bez zmian",
+      "softwareMixer": "mikser prog.",
+      "notDetected": "nie wykryto"
+    },
+    "headline": {
+      "idle": "Bezczynność – nic nie jest odtwarzane",
+      "starting": "Uruchamianie toru audio…",
+      "dacInactive": "DAC nieaktywny – dźwięk może iść gdzie indziej",
+      "promoted": "{{from}} → {{to}} – więcej bitów, bez strat",
+      "untouched": "{{source}} dociera do DAC-a bez zmian",
+      "untouchedUnknown": "Źródłowy PCM dociera do DAC-a bez zmian",
+      "resampled": "Resampling {{from}} → {{to}}",
+      "resampledBy": "Resampling {{from}} → {{to}} przez {{server}}",
+      "fallback": "DAC odrzucił {{from}} – użyto {{to}}",
+      "bitDepthReduced": "Mniejsza głębia bitowa: {{from}} → {{to}}",
+      "bitDepthReducedBy": "{{server}} zmniejsza głębię bitową: {{from}} → {{to}}",
+      "volumeAndGain": "Suwak głośności i ReplayGain skalują próbki",
+      "gain": "Zastosowano ReplayGain · {{gain}}",
+      "volume": "Suwak głośności skaluje próbki · {{percent}}%",
+      "routed": "Dźwięk przechodzi przez {{server}}",
+      "notGuaranteed": "Bit-perfect wył. – sygnał 1:1, bez gwarancji",
+      "passThrough": "Sygnał przechodzi bez zmian",
+      "muted": "Wyjście wyciszone przez {{server}}"
+    },
+    "change": {
+      "resampled": "Resampling",
+      "promoted": "Więcej bitów",
+      "containerRepack": "Przepakowanie",
+      "mixConversion": "Konwersja miksera",
+      "formatFallback": "Format zastępczy",
+      "volume": "Głośność",
+      "replayGain": "ReplayGain",
+      "osMuted": "System wyciszony",
+      "osVolume": "Głośność systemu",
+      "virtualRouting": "Trasa wirtualna",
+      "routeResample": "Resampling na trasie",
+      "osLayerConversion": "Konwersja w systemie"
+    },
+    "detail": {
+      "pipelineToMixer": "tor {{from}} → mikser {{to}}",
+      "pipelineToDac": "tor {{from}} → DAC {{to}}",
+      "mixerToDac": "mikser {{from}} → DAC {{to}}",
+      "mixerToDevice": "mikser {{from}} → urządz. {{to}}",
+      "sinkMuted": "{{server}}: wyjście wyciszone",
+      "virtualSinks_one": "{{count}} wyjście wirtualne",
+      "virtualSinks_few": "{{count}} wyjścia wirtualne",
+      "virtualSinks_many": "{{count}} wyjść wirtualnych",
+      "virtualSinks_other": "{{count}} wyjścia wirtualnego"
+    },
+    "reason": {
+      "resampled": "DAC nie przyjmuje częstotliwości próbkowania źródła w wybranym trybie exclusive",
+      "promoted": "Bezstratne dopełnienie zerami – wartości próbek zachowane",
+      "containerRepack": "audioconvert przepakował kontener próbek – bity dźwięku zachowane, inny układ bajtów",
+      "mixRepacked": "{{server}} rozszerza lub przepakowuje strumień do wewnętrznego formatu miksera – bity dźwięku zachowane",
+      "mixResampled": "{{server}} wykonuje resampling strumienia do wewnętrznej częstotliwości miksera",
+      "mixReduced": "{{server}} zmniejsza głębię bitową przy konwersji do wewnętrznego formatu miksera",
+      "formatFallback": "DAC odrzucił żądany format – użyto najbliższego obsługiwanego",
+      "volume": "Programowa regulacja głośności skaluje próbki w wątku zapisu",
+      "replayGain": "Normalizacja głośności skaluje próbki przed wyjściem",
+      "osMuted": "Mikser systemowy jest wyciszony – próbki są zerowane, zanim dotrą do DAC-a",
+      "osVolume": "{{server}} mnoży próbki przez ten współczynnik przed zapisem do jądra",
+      "virtualRouting": "Zanim dźwięk dotrze do DAC-a, przechodzi przez wyjścia wirtualne – SONE nie widzi, jak go przetwarzają",
+      "routeResample": "Wyjścia wirtualne działają z różnymi częstotliwościami – między nimi odbywa się resampling",
+      "osRepacked": "{{server}} rozszerza lub przepakowuje strumień, zanim dotrze on do ALSA – bity dźwięku zachowane",
+      "osRepackedUnnamed": "Mikser systemowy rozszerza lub przepakowuje strumień, zanim dotrze on do ALSA – bity dźwięku zachowane",
+      "osResampled": "{{server}} wykonuje resampling strumienia, zanim dotrze on do ALSA",
+      "osResampledUnnamed": "Mikser systemowy wykonuje resampling strumienia, zanim dotrze on do ALSA",
+      "osReduced": "{{server}} zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
+      "osReducedUnnamed": "Mikser systemowy zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
+      "deviceResampled": "{{server}} wykonuje resampling strumienia, zanim dotrze on do urządzenia"
+    },
+    "caption": {
+      "decompression": "bezstratne dekod.",
+      "resample": "resampl. {{from}}→{{to}}",
+      "promote": "rozsz. {{from}}→{{to}}",
+      "fallback": "zamiana {{from}}→{{to}}",
+      "containerRepack": "przepakowanie",
+      "mixConversion": "konw. miksera",
+      "osMuted": "wycisz.",
+      "osVolume": "głoś. {{gain}}",
+      "virtualRouting": "trasa wirtualna",
+      "routeResample": "resampl. trasy",
+      "osLayerConversion": "konw. w systemie",
+      "gainApplied": "wzmocnienie",
+      "passThrough": "bez zmian"
+    }
+  }
+}

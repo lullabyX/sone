@@ -1,8 +1,10 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import i18n from "../i18n";
 import type { StreamInfo } from "../types";
 
 export const SUBSCRIPTION_URL = "https://account.tidal.com/subscription";
-export const PREVIEW_NOTE = "30-second preview · Subscription not active";
+
+export const previewNote = () => i18n.t("player:preview.note");
 
 type ShowToast = (
   message: string,
@@ -21,17 +23,12 @@ export function isSubscriptionPreview(
 }
 
 export function showPreviewToast(showToast: ShowToast) {
-  showToast(
-    "Your TIDAL subscription isn't active, so only 30-second previews will play.",
-    "error",
-    15000,
-    {
-      label: "Activate",
-      onClick: () => {
-        openUrl(SUBSCRIPTION_URL).catch(() => {});
-      },
+  showToast(i18n.t("player:preview.notice"), "error", 15000, {
+    label: i18n.t("player:preview.activate"),
+    onClick: () => {
+      openUrl(SUBSCRIPTION_URL).catch(() => {});
     },
-  );
+  });
 }
 
 /** Toast once per run of subscription previews; a full stream re-arms it. */

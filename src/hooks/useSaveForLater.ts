@@ -1,6 +1,10 @@
 import { useCallback } from "react";
-import { useAtom } from "jotai";
-import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import { useAtom, useStore } from "jotai";
+import {
+  saveForLaterEditsAtom,
+  saveForLaterKeysAtom,
+  saveForLaterServerKeysAtom,
+} from "../atoms/saveForLater";
 import { saveForLaterKey, type SaveForLaterRef } from "../lib/saveForLater";
 import { addToSaveForLater, removeFromSaveForLater } from "../api/tidal";
 
@@ -13,6 +17,7 @@ function withKey(keys: Set<string> | null, key: string, present: boolean) {
 }
 
 export function useSaveForLater() {
+  const store = useStore();
   const [keys, setKeys] = useAtom(saveForLaterKeysAtom);
 
   const isSaved = useCallback(
@@ -23,6 +28,16 @@ export function useSaveForLater() {
   const mutate = useCallback(
     async (ref: SaveForLaterRef, present: boolean) => {
       const key = saveForLaterKey(ref);
+      const edited = store.get(saveForLaterEditsAtom).get(key);
+      const recordEdit = (saved: boolean | undefined) =>
+        store.set(saveForLaterEditsAtom, (prev) => {
+          const next = new Map(prev);
+          if (saved === undefined) next.delete(key);
+          else next.set(key, saved);
+          return next;
+        });
+      recordEdit(present);
+      const loading = store.get(saveForLaterKeysAtom) === null;
       let changed = false;
       setKeys((prev) => {
         const next = withKey(prev, key, present);
@@ -32,11 +47,15 @@ export function useSaveForLater() {
       try {
         await (present ? addToSaveForLater(ref) : removeFromSaveForLater(ref));
       } catch (err) {
-        if (changed) setKeys((prev) => withKey(prev, key, !present));
+        recordEdit(edited);
+        const before = loading
+          ? (edited ?? store.get(saveForLaterServerKeysAtom).has(key))
+          : !present;
+        if (changed || loading) setKeys((prev) => withKey(prev, key, before));
         throw err;
       }
     },
-    [setKeys],
+    [setKeys, store],
   );
 
   const save = useCallback(

@@ -26,7 +26,7 @@ import {
   optimisticFollowedArtistsAtom,
 } from "../atoms/favorites";
 import { authTokensAtom } from "../atoms/auth";
-import { getTrackArtistDisplay } from "../utils/itemHelpers";
+import { getTrackArtistDisplay, UNKNOWN_ARTIST } from "../utils/itemHelpers";
 import { usePlaybackActions } from "./usePlaybackActions";
 import { usePlaySource } from "./usePlaySource";
 import {
@@ -110,7 +110,11 @@ async function playableForSource(
     } catch {
       // metadata fetch failed — fall back to tracks-only
       return {
-        meta: { type: "artist", id: Number(id), name: "Artist" },
+        meta: {
+          type: "artist",
+          id: Number(id),
+          name: "Artist",
+        },
         loaded: [],
         fetchPage,
         dedupe: true,
@@ -193,7 +197,7 @@ export function useMcpBridge() {
       ? {
           trackId: currentTrack.id ?? null,
           title: currentTrack.title ?? "",
-          artist: getTrackArtistDisplay(currentTrack),
+          artist: getTrackArtistDisplay(currentTrack, UNKNOWN_ARTIST),
           album: currentTrack.album?.title ?? null,
           durationSeconds: currentTrack.duration ?? 0,
           positionSeconds: positionRef.current,
@@ -206,7 +210,7 @@ export function useMcpBridge() {
       .map((t) => ({
         id: t.id,
         title: t.title ?? "",
-        artist: getTrackArtistDisplay(t),
+        artist: getTrackArtistDisplay(t, UNKNOWN_ARTIST),
       }));
 
     invoke("mcp_publish_state", {
@@ -449,13 +453,11 @@ export function useMcpBridge() {
         store.set(allPlaylistsAtom, edit);
         store.set(updatedPlaylistsAtom, (prev) => {
           const next = new Map(prev);
-          const existing = next.get(uuid) ?? {
-            title: title ?? "",
-            description: undefined,
-          };
+          const existing = next.get(uuid);
           next.set(uuid, {
-            title: title ?? existing.title,
-            description: description ?? existing.description,
+            ...existing,
+            title: title ?? existing?.title,
+            description: description ?? existing?.description,
           });
           return next;
         });

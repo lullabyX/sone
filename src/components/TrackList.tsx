@@ -11,6 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { type Track, getTidalImageUrl, getTrackDisplayTitle } from "../types";
+import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import TidalImage from "./TidalImage";
@@ -26,6 +27,7 @@ import {
   useMemo,
   useId,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAtomValue, useStore, atom } from "jotai";
 import { currentTrackAtom, isPlayingAtom } from "../atoms/playback";
@@ -35,10 +37,13 @@ import { useFavorites } from "../hooks/useFavorites";
 import { useToast } from "../contexts/ToastContext";
 import {
   usePageContentElement,
+  usePageOverlaySlot,
   usePageScrollElement,
 } from "../contexts/PageScrollContext";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import { isContentBlocked } from "../lib/contentFilter";
+import i18n from "../i18n";
+import { formatDate } from "../lib/localeFormat";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { TrackArtists } from "./TrackArtists";
 import {
@@ -52,6 +57,14 @@ import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { isKeyClaimed } from "../lib/keyClaim";
 import { comboKey, shortcutsAtom } from "../lib/shortcuts";
+import { pageZoom, useRowDrag } from "../hooks/useRowDrag";
+import DragCard from "./DragCard";
+
+type RowPointerDown = (
+  e: React.PointerEvent<HTMLElement>,
+  key: string,
+  track: Track,
+) => void;
 
 interface TrackListProps {
   tracks: Track[];
@@ -93,16 +106,31 @@ interface TrackListProps {
   /** Whether a selected song is still in the list's collection: one that
    *  left it (unloved, deleted elsewhere) leaves the selection. */
   inCollection?: (track: Track) => boolean;
+  /** Rearranging an own playlist's songs. */
+  reorder?: PlaylistReorder;
 }
 
 export interface SelectAllTotal {
   total: number;
-  label: string;
+  /** The list's name, when it has one. */
+  label?: string;
   /** Resolves with every song of the list, in list order. */
   loadAll: () => Promise<Track[]>;
 }
 
 const CTRL_A = comboKey({ code: "KeyA", mod: true, shift: false, alt: false });
+const ALT_UP = comboKey({
+  code: "ArrowUp",
+  mod: false,
+  shift: false,
+  alt: true,
+});
+const ALT_DOWN = comboKey({
+  code: "ArrowDown",
+  mod: false,
+  shift: false,
+  alt: true,
+});
 const noSelectionAtom = atom(false);
 
 function isEditable(el: EventTarget | null): boolean {
@@ -122,22 +150,48 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-function formatDate(dateString?: string): string {
+function formatDateAdded(dateString?: string): string {
   if (!dateString) return "";
   const date = new Date(dateString);
   const now = new Date();
   const diffTime = Math.abs(now.getTime() - date.getTime());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-  if (diffDays <= 7) return "This week";
-  if (diffDays <= 14) return "Last week";
-  if (diffDays <= 30) return "Last month";
+  if (diffDays <= 7) return i18n.t("menus:trackList.thisWeek");
+  if (diffDays <= 14) return i18n.t("menus:trackList.lastWeek");
+  if (diffDays <= 30) return i18n.t("menus:trackList.lastMonth");
 
-  return date.toLocaleDateString(undefined, {
+  return formatDate(date, {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
+}
+
+/** Scrolls the selection's leading row (in the direction of travel) back
+ *  into view if a nudge took it out. */
+function revealLeadingRow(
+  list: HTMLElement | null,
+  scroller: HTMLElement | null,
+  slot: HTMLElement | null,
+  dir: -1 | 1,
+) {
+  if (!list || !scroller) return;
+  const rows = [...list.querySelectorAll('[data-selected="true"]')].map((el) =>
+    el.getBoundingClientRect(),
+  );
+  if (rows.length === 0) return;
+  const lead = rows.reduce((a, b) =>
+    (dir < 0 ? b.top < a.top : b.top > a.top) ? b : a,
+  );
+  const view = scroller.getBoundingClientRect();
+  const pill = slot?.getBoundingClientRect();
+  const bottom = pill && pill.height > 0 ? pill.top : view.bottom;
+  const zoom = pageZoom();
+  if (lead.top < view.top) scroller.scrollTop -= (view.top - lead.top) / zoom;
+  else if (lead.bottom > bottom) {
+    scroller.scrollTop += (lead.bottom - bottom) / zoom;
+  }
 }
 
 // ─── Memoized TrackRow ─────────────────────────────────────────────────────
@@ -161,6 +215,7 @@ interface TrackRowProps {
   selectable: boolean;
   /** True while the scope holds any selection. */
   selecting: boolean;
+  onDragPointerDown?: RowPointerDown;
 }
 
 const TrackRow = memo(function TrackRow({
@@ -181,7 +236,9 @@ const TrackRow = memo(function TrackRow({
   rowKey,
   selectable,
   selecting,
+  onDragPointerDown,
 }: TrackRowProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const favoriteTrackIds = useAtomValue(favoriteTrackIdsAtom);
   const favoriteVideoIds = useAtomValue(favoriteVideoIdsAtom);
   const { navigateToAlbum } = useNavigation();
@@ -303,14 +360,14 @@ const TrackRow = memo(function TrackRow({
     if (sel && selecting) {
       if (!e.currentTarget.contains(e.target as Node)) return;
       if (isUnavailable && !isSelected) {
-        showToast("Track unavailable", "info");
+        showToast(t("common:trackUnavailable"), "info");
         return;
       }
       sel.toggle(rowKey, track);
       return;
     }
     if (isUnavailable) {
-      showToast("Track unavailable", "info");
+      showToast(t("common:trackUnavailable"), "info");
       return;
     }
     sel?.markActive();
@@ -330,6 +387,11 @@ const TrackRow = memo(function TrackRow({
       onClickCapture={handleClickCapture}
       onClick={handleClick}
       onContextMenu={isBlocked ? undefined : handleRowContextMenu}
+      onPointerDown={
+        onDragPointerDown && !isBlocked
+          ? (e) => onDragPointerDown(e, rowKey, track)
+          : undefined
+      }
       className={`grid gap-4 px-4 py-2.5 rounded-md transition-colors items-center ${rowState}${
         isSelected ? " bg-th-accent/10" : ""
       }${selecting ? " select-none" : ""}`}
@@ -339,7 +401,7 @@ const TrackRow = memo(function TrackRow({
       <div className="flex items-center justify-end">
         {isSelected ? (
           <span
-            aria-label="Selected"
+            aria-label={t("selection.rowSelected")}
             className="flex items-center justify-center w-[18px] h-[18px] rounded-[4px] bg-th-accent text-black"
           >
             <Check size={13} strokeWidth={3} />
@@ -407,8 +469,8 @@ const TrackRow = memo(function TrackRow({
               {getTrackDisplayTitle(track)}
             </span>
             {isVideo && (
-              <span className="shrink-0 inline-flex items-center justify-center px-1 h-[15px] rounded-[3px] bg-th-text-faint/15 text-th-text-muted text-[9px] font-bold leading-none tracking-wide">
-                VIDEO
+              <span className="shrink-0 inline-flex items-center justify-center px-1 h-[15px] rounded-[3px] bg-th-text-faint/15 text-th-text-muted text-[9px] font-bold uppercase leading-none tracking-wide">
+                {t("common:media.video")}
               </span>
             )}
             {track.explicit && <ExplicitBadge />}
@@ -443,6 +505,7 @@ const TrackRow = memo(function TrackRow({
       {showAlbum && (
         <div className="flex items-center min-w-0">
           <span
+            data-row-link
             className="text-[14px] text-th-text-muted truncate hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
@@ -460,11 +523,12 @@ const TrackRow = memo(function TrackRow({
         </div>
       )}
 
-      {/* Date Added */}
+      {/* Date Added: long dates ("28 de ago. de 2024") reach into the free
+          space beside the time. */}
       {showDateAdded && (
-        <div className="flex items-center min-w-0">
+        <div className="flex items-center min-w-0 -mr-9">
           <span className="text-[14px] text-th-text-muted truncate">
-            {formatDate(track.dateAdded)}
+            {formatDateAdded(track.dateAdded)}
           </span>
         </div>
       )}
@@ -485,7 +549,7 @@ const TrackRow = memo(function TrackRow({
                 ? "text-th-text-primary opacity-100"
                 : "text-th-text-muted hover:text-th-text-primary opacity-0 group-hover:opacity-100"
           }`}
-          title="More options"
+          title={t("common:moreOptions")}
           onClick={handleDotsClick}
           disabled={isBlocked}
         >
@@ -514,7 +578,7 @@ const TrackRow = memo(function TrackRow({
         {onAddToCurrentPlaylist ? (
           <button
             className="p-1.5 rounded-full transition-colors text-th-text-muted hover:text-th-accent"
-            title="Add to this playlist"
+            title={t("trackList.addToThisPlaylist")}
             onClick={(e) => {
               e.stopPropagation();
               onAddToCurrentPlaylist(track);
@@ -531,7 +595,7 @@ const TrackRow = memo(function TrackRow({
                   ? "text-th-accent"
                   : "text-th-text-muted hover:text-th-text-primary"
               }`}
-              title="Add to playlist"
+              title={t("common:addToPlaylist")}
               onClick={handlePlusClick}
             >
               <Plus size={18} />
@@ -547,7 +611,9 @@ const TrackRow = memo(function TrackRow({
         )}
         <button
           className={`p-1.5 rounded-full transition-colors ${isFav ? "text-th-accent" : "text-th-text-muted hover:text-th-text-primary"}`}
-          title={isFav ? "Remove from favorites" : "Add to favorites"}
+          title={
+            isFav ? t("common:removeFromFavorites") : t("common:addToFavorites")
+          }
           onClick={toggleFavorite}
         >
           <Heart size={18} fill={isFav ? "currentColor" : "none"} />
@@ -579,6 +645,7 @@ interface VirtualTrackRowsProps {
   rowKeys: string[];
   selectable: boolean;
   selecting: boolean;
+  onDragPointerDown?: RowPointerDown;
 }
 
 function VirtualTrackRows({
@@ -601,6 +668,7 @@ function VirtualTrackRows({
   rowKeys: keys,
   selectable,
   selecting,
+  onDragPointerDown,
 }: VirtualTrackRowsProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const scrollEl = usePageScrollElement();
@@ -729,6 +797,7 @@ function VirtualTrackRows({
                 rowKey={keys[v.index]}
                 selectable={selectable}
                 selecting={selecting}
+                onDragPointerDown={onDragPointerDown}
               />
             </div>
           );
@@ -822,6 +891,7 @@ function SelectAllBanner({
   listId?: string;
   offer: SelectAllTotal;
 }) {
+  const { t } = useTranslation("menus");
   // How many loaded rows are selected, once every selectable one is.
   const allAtom = useMemo(
     () =>
@@ -850,12 +920,20 @@ function SelectAllBanner({
       const missing = offer.total - n;
       if (missing > 0) {
         showToast(
-          `Selected ${n.toLocaleString()} of ${offer.total.toLocaleString()} songs; ` +
-            `${missing.toLocaleString()} ${missing === 1 ? "isn't" : "aren't"} available`,
+          t("trackList.selectedSome", {
+            selected: n,
+            count: offer.total,
+            missing,
+          }),
         );
       }
     } catch {
-      showToast(`Couldn't load the rest of ${offer.label}`, "error");
+      showToast(
+        offer.label
+          ? t("trackList.loadRestFailed", { list: offer.label })
+          : t("trackList.loadRestFailedUnnamed"),
+        "error",
+      );
     } finally {
       setLoading(false);
     }
@@ -863,7 +941,7 @@ function SelectAllBanner({
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 mb-2 rounded-md bg-th-hl-faint text-[13px] text-th-text-secondary">
-      <span>All {selected.toLocaleString()} loaded songs are selected.</span>
+      <span>{t("trackList.allLoadedSelected", { count: selected })}</span>
       <button
         type="button"
         disabled={loading}
@@ -871,7 +949,12 @@ function SelectAllBanner({
         className="inline-flex items-center gap-1.5 font-semibold text-th-accent hover:underline disabled:opacity-60"
       >
         {loading && <Loader2 size={13} className="animate-spin" />}
-        Select all {offer.total.toLocaleString()} songs in {offer.label}
+        {offer.label
+          ? t("trackList.selectAll", {
+              count: offer.total,
+              list: offer.label,
+            })
+          : t("trackList.selectAllUnnamed", { count: offer.total })}
       </button>
     </div>
   );
@@ -926,7 +1009,9 @@ function TrackListBody({
   selectAllTotal,
   filtered = false,
   inCollection,
+  reorder,
 }: TrackListProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const selectionActions = useTrackSelectionActions();
@@ -979,6 +1064,42 @@ function TrackListBody({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sel, store]);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollEl = usePageScrollElement();
+  const overlaySlot = usePageOverlaySlot();
+  const { onRowPointerDown, drag, cardRef, lineRef } = useRowDrag({
+    reorder,
+    sel,
+    keys,
+    tracks,
+    hasMore,
+    listRef,
+  });
+
+  useEffect(() => {
+    if (!sel || !reorder?.enabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isKeyClaimed(e)) return;
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const dir = e.code === "ArrowUp" ? -1 : e.code === "ArrowDown" ? 1 : 0;
+      if (dir === 0) return;
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (!sel.isActiveScope()) return;
+      const combo = dir < 0 ? ALT_UP : ALT_DOWN;
+      const bindings = Object.values(store.get(shortcutsAtom));
+      if (bindings.some((c) => comboKey(c) === combo)) return;
+      const selected = sel.selectedTracks();
+      if (selected.length === 0) return;
+      e.preventDefault();
+      reorder.nudge(selected, dir);
+      requestAnimationFrame(() =>
+        revealLeadingRow(listRef.current, scrollEl, overlaySlot, dir),
+      );
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sel, store, reorder, scrollEl, overlaySlot]);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
   useEffect(() => {
@@ -1052,13 +1173,13 @@ function TrackListBody({
               className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
               onClick={() => handleHeaderClick("NAME")}
             >
-              Title
+              {t("trackList.title")}
               {sortColumn === "NAME" && sortDirection && (
                 <SortIndicator direction={sortDirection} />
               )}
             </span>
           ) : (
-            "Title"
+            t("trackList.title")
           )}
         </span>
         {showArtist && (
@@ -1068,13 +1189,13 @@ function TrackListBody({
                 className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
                 onClick={() => handleHeaderClick("ARTIST")}
               >
-                Artist
+                {t("common:media.artist")}
                 {sortColumn === "ARTIST" && sortDirection && (
                   <SortIndicator direction={sortDirection} />
                 )}
               </span>
             ) : (
-              "Artist"
+              t("common:media.artist")
             )}
           </span>
         )}
@@ -1085,13 +1206,13 @@ function TrackListBody({
                 className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
                 onClick={() => handleHeaderClick("ALBUM")}
               >
-                Album
+                {t("common:media.album")}
                 {sortColumn === "ALBUM" && sortDirection && (
                   <SortIndicator direction={sortDirection} />
                 )}
               </span>
             ) : (
-              "Album"
+              t("common:media.album")
             )}
           </span>
         )}
@@ -1102,13 +1223,13 @@ function TrackListBody({
                 className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
                 onClick={() => handleHeaderClick("DATE")}
               >
-                Date Added
+                {t("trackList.dateAdded")}
                 {sortColumn === "DATE" && sortDirection && (
                   <SortIndicator direction={sortDirection} />
                 )}
               </span>
             ) : (
-              "Date Added"
+              t("trackList.dateAdded")
             )}
           </span>
         )}
@@ -1118,13 +1239,13 @@ function TrackListBody({
               className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
               onClick={() => handleHeaderClick("LENGTH")}
             >
-              Time
+              {t("trackList.time")}
               {sortColumn === "LENGTH" && sortDirection && (
                 <SortIndicator direction={sortDirection} />
               )}
             </span>
           ) : (
-            "Time"
+            t("trackList.time")
           )}
         </span>
         <span /> {/* Actions column header */}
@@ -1141,7 +1262,24 @@ function TrackListBody({
       )}
 
       {/* Track Rows */}
-      <div className="flex flex-col">
+      <div ref={listRef} className="relative flex flex-col">
+        {reorder && (
+          <div
+            ref={lineRef}
+            aria-hidden
+            className="absolute left-0 right-0 top-0 h-0.5 rounded-full bg-th-accent pointer-events-none z-10"
+            style={{ display: "none" }}
+          />
+        )}
+        {drag && (
+          <DragCard
+            ref={cardRef}
+            x={drag.x}
+            y={drag.y}
+            count={drag.count}
+            title={drag.title}
+          />
+        )}
         {sortLoading ? (
           Array.from({ length: 20 }).map((_, i) => (
             <div
@@ -1203,6 +1341,7 @@ function TrackListBody({
             rowKeys={keys}
             selectable={sel !== null}
             selecting={selecting}
+            onDragPointerDown={onRowPointerDown}
           />
         ) : (
           tracks.map((track, index) => (
@@ -1225,6 +1364,7 @@ function TrackListBody({
               rowKey={keys[index]}
               selectable={sel !== null}
               selecting={selecting}
+              onDragPointerDown={onRowPointerDown}
             />
           ))
         )}

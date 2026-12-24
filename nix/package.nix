@@ -37,7 +37,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     fetcherVersion = 4;
     # Update when pnpm-lock.yaml changes: set to lib.fakeHash, build, paste the
     # `got: sha256-...` value the build prints.
-    hash = "sha256-5mCMBxFaUASvzmrCWjzYfyLLCiRllUGb410NKyy5Kts=";
+    hash = "sha256-VgmYTz8dZp80D0YAgk+rrN9qHcj+fVeZl3uUVmWPvuY=";
   };
 
   nativeBuildInputs = [

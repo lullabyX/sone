@@ -1,3 +1,4 @@
+import type { ParseKeys } from "i18next";
 import {
   useState,
   useEffect,
@@ -6,6 +7,7 @@ import {
   useMemo,
   startTransition,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/useAuth";
 import { useNavigation } from "../hooks/useNavigation";
 import { useMediaPlay } from "../hooks/useMediaPlay";
@@ -53,22 +55,37 @@ interface LibraryViewAllProps {
 
 const CONFIG = {
   playlists: {
-    title: "Playlists",
-    searchPlaceholder: "Filter by title or creator",
+    title: "common:media.playlists",
+    searchPlaceholder: "collection.filterPlaylists",
+    count: "common:count.playlists",
+    empty: "common:noPlaylists",
+    noMatches: "collection.noPlaylistMatches",
   },
   albums: {
-    title: "Your favorite albums",
-    searchPlaceholder: "Filter by title or artist",
+    title: "collection.albums",
+    searchPlaceholder: "collection.filterAlbums",
+    count: "common:count.albums",
+    empty: "collection.noAlbums",
+    noMatches: "collection.noAlbumMatches",
   },
   artists: {
-    title: "Artists you follow",
-    searchPlaceholder: "Filter by name",
+    title: "collection.artists",
+    searchPlaceholder: "collection.filterArtists",
+    count: "collection.artistCount",
+    empty: "collection.noArtists",
+    noMatches: "collection.noArtistMatches",
   },
   mixes: {
-    title: "Mixes & Radios you liked",
-    searchPlaceholder: "Filter by title",
+    title: "collection.mixes",
+    searchPlaceholder: "collection.filterMixes",
+    count: "collection.mixCount",
+    empty: "collection.noMixes",
+    noMatches: "collection.noMixMatches",
   },
-} as const;
+} as const satisfies Record<
+  LibraryType,
+  Record<string, ParseKeys<["library", "common"]>>
+>;
 
 const PAGE_SIZE = 50;
 
@@ -77,6 +94,7 @@ export default function LibraryViewAll({
   folderId,
   folderName,
 }: LibraryViewAllProps) {
+  const { t } = useTranslation(["library", "common"]);
   const { authTokens } = useAuth();
   const {
     navigateToPlaylist,
@@ -579,10 +597,10 @@ export default function LibraryViewAll({
         {/* Header */}
         <div className="px-8 pt-10 pb-6">
           <div className="flex items-center gap-3">
-            <h1 className="text-[32px] font-extrabold text-th-text-primary leading-tight tracking-tight">
+            <h1 className="min-w-0 text-[32px] font-extrabold text-th-text-primary leading-tight tracking-tight wrap-break-word">
               {(folderId ? renamedFolders.get(folderId) : undefined) ??
                 folderName ??
-                config.title}
+                t(config.title)}
             </h1>
             {folderId && folderId !== "root" && (
               <button
@@ -601,22 +619,7 @@ export default function LibraryViewAll({
           </div>
           <div className="flex items-center gap-3 mt-1">
             <p className="text-[14px] text-th-text-muted">
-              {itemCount}{" "}
-              {libraryType === "artists"
-                ? itemCount === 1
-                  ? "artist"
-                  : "artists"
-                : libraryType === "albums"
-                  ? itemCount === 1
-                    ? "album"
-                    : "albums"
-                  : libraryType === "mixes"
-                    ? itemCount === 1
-                      ? "mix"
-                      : "mixes"
-                    : itemCount === 1
-                      ? "playlist"
-                      : "playlists"}
+              {t(config.count, { count: itemCount })}
             </p>
             <SortDropdown
               libraryType={libraryType}
@@ -629,7 +632,7 @@ export default function LibraryViewAll({
         {/* Search */}
         <div className="px-8 pb-6">
           <DebouncedFilterInput
-            placeholder={config.searchPlaceholder}
+            placeholder={t(config.searchPlaceholder)}
             onChange={setSearchQuery}
             onFocus={handleSearchFocus}
           />
@@ -639,11 +642,7 @@ export default function LibraryViewAll({
         <div className="px-8 pb-8">
           {filteredItems.length === 0 ? (
             <MediaGridEmpty
-              message={
-                isFiltering
-                  ? `No ${libraryType} match your search`
-                  : `No ${libraryType} yet`
-              }
+              message={t(isFiltering ? config.noMatches : config.empty)}
             />
           ) : (
             <MediaGrid>

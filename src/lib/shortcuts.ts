@@ -1,4 +1,6 @@
+import type { ParseKeys } from "i18next";
 import { atomWithStorage } from "jotai/utils";
+import i18n, { type english } from "../i18n";
 
 export const ACTION_IDS = [
   "playPause",
@@ -33,7 +35,6 @@ export type KeyCombo = {
 
 type ActionMeta = {
   id: ActionId;
-  label: string;
   default: KeyCombo;
   repeatable?: boolean;
   // Not user-rebindable: always dispatched on `default`, shown read-only in the
@@ -52,93 +53,78 @@ const c = (
 });
 
 export const ACTION_REGISTRY: readonly ActionMeta[] = [
-  { id: "playPause", label: "Play / Pause", default: c("Space") },
+  { id: "playPause", default: c("Space") },
   {
     id: "nextTrack",
-    label: "Next track",
     default: c("ArrowRight", { mod: true }),
     repeatable: false,
   },
   {
     id: "prevTrack",
-    label: "Previous track",
     default: c("ArrowLeft", { mod: true }),
     repeatable: false,
   },
-  { id: "volumeUp", label: "Volume up", default: c("ArrowUp", { mod: true }) },
+  { id: "volumeUp", default: c("ArrowUp", { mod: true }) },
   {
     id: "volumeDown",
-    label: "Volume down",
     default: c("ArrowDown", { mod: true }),
   },
   {
     id: "muteToggle",
-    label: "Mute / Unmute",
     default: c("KeyM"),
     repeatable: false,
   },
   {
     id: "likeToggle",
-    label: "Like / Unlike current track",
     default: c("KeyL"),
     repeatable: false,
   },
   {
     id: "toggleShuffle",
-    label: "Shuffle on / off",
     default: c("KeyS", { alt: true }),
     repeatable: false,
   },
   {
     id: "toggleRepeat",
-    label: "Repeat off / all / one",
     default: c("KeyR", { alt: true }),
     repeatable: false,
   },
   {
     id: "focusSearch",
-    label: "Focus search bar",
     default: c("KeyK", { mod: true }),
   },
   {
     id: "refreshData",
-    label: "Refresh app data",
     default: c("KeyR", { mod: true, shift: true }),
     fixed: true,
   },
-  { id: "zoomIn", label: "Zoom in", default: c("Equal", { mod: true }) },
-  { id: "zoomOut", label: "Zoom out", default: c("Minus", { mod: true }) },
+  { id: "zoomIn", default: c("Equal", { mod: true }) },
+  { id: "zoomOut", default: c("Minus", { mod: true }) },
   {
     id: "zoomReset",
-    label: "Reset zoom to 100%",
     default: c("Digit0", { mod: true }),
   },
   {
     id: "toggleExclusive",
-    label: "Toggle exclusive output",
     default: c("KeyE", { mod: true }),
     repeatable: false,
   },
   {
     id: "toggleBitPerfect",
-    label: "Toggle bit-perfect mode",
     default: c("KeyB", { mod: true }),
     repeatable: false,
   },
   {
     id: "toggleShortcuts",
-    label: "Show keyboard shortcuts",
     default: c("Slash", { shift: true }),
   },
   {
     id: "closeWindow",
-    label: "Close window",
     default: c("KeyW", { mod: true }),
     repeatable: false,
   },
   {
     id: "quitApp",
-    label: "Quit SONE",
     default: c("KeyQ", { mod: true }),
     repeatable: false,
   },
@@ -150,9 +136,10 @@ export const ACTION_BY_ID: ReadonlyMap<ActionId, ActionMeta> = new Map(
 
 // Keys the dismissal stack owns. Not bindable to any action, but listed in the
 // shortcuts panel so they stay discoverable.
-export const FIXED_KEY_DOCS: readonly { combo: KeyCombo; label: string }[] = [
-  { combo: c("Escape"), label: "Dismiss topmost overlay" },
-];
+export const FIXED_KEY_DOCS: readonly {
+  combo: KeyCombo;
+  labelKey: ParseKeys<"browse">;
+}[] = [{ combo: c("Escape"), labelKey: "shortcuts.dismissOverlay" }];
 
 export const DEFAULT_BINDINGS: Record<ActionId, KeyCombo | null> =
   Object.fromEntries(ACTION_REGISTRY.map((a) => [a.id, a.default])) as Record<
@@ -406,21 +393,24 @@ export function keyFromEvent(e: KeyboardEvent): KeyCombo | null {
   };
 }
 
+const NAMED_KEYS: Record<string, keyof typeof english.browse.shortcuts.keys> = {
+  Space: "space",
+  Escape: "escape",
+  Enter: "enter",
+  Backspace: "backspace",
+  Delete: "delete",
+  Home: "home",
+  End: "end",
+  PageUp: "pageUp",
+  PageDown: "pageDown",
+};
+
 const CODE_DISPLAY: Record<string, string> = {
-  Space: "Space",
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
   ArrowRight: "→",
-  Escape: "Esc",
-  Enter: "Enter",
   Tab: "Tab",
-  Backspace: "Backspace",
-  Delete: "Del",
-  Home: "Home",
-  End: "End",
-  PageUp: "PgUp",
-  PageDown: "PgDn",
   Equal: "=",
   Minus: "-",
   Slash: "/",
@@ -435,6 +425,8 @@ const CODE_DISPLAY: Record<string, string> = {
 };
 
 function codeDisplay(code: string): string {
+  if (NAMED_KEYS[code])
+    return i18n.t(`browse:shortcuts.keys.${NAMED_KEYS[code]}`);
   if (CODE_DISPLAY[code]) return CODE_DISPLAY[code];
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
@@ -446,9 +438,9 @@ function codeDisplay(code: string): string {
 export function formatCombo(combo: KeyCombo | null): string {
   if (!combo) return "—";
   const parts: string[] = [];
-  if (combo.mod) parts.push("Ctrl");
+  if (combo.mod) parts.push(i18n.t("browse:shortcuts.keys.ctrl"));
   if (combo.alt) parts.push("Alt");
-  if (combo.shift) parts.push("Shift");
+  if (combo.shift) parts.push(i18n.t("browse:shortcuts.keys.shift"));
   parts.push(codeDisplay(combo.code));
   return parts.join(" + ");
 }

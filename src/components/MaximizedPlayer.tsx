@@ -11,6 +11,7 @@ import {
   Mic2,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, memo } from "react";
+import { useTranslation } from "react-i18next";
 import { useAtomValue, useSetAtom, useAtom, useStore } from "jotai";
 import {
   currentTrackAtom,
@@ -221,6 +222,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
   isDark: boolean;
   bgBaseRgb: string;
 }) {
+  const { t } = useTranslation(["player", "common"]);
   const isPlaying = useAtomValue(isPlayingAtom);
   const [repeatMode, setRepeatMode] = useAtom(repeatAtom);
 
@@ -343,7 +345,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
                 ? "text-th-accent"
                 : "text-th-text-faint hover:text-th-text-primary"
             }`}
-            title="Lyrics"
+            title={t("common:lyrics")}
           >
             <Mic2 size={18} strokeWidth={2} />
             {showLyrics && (
@@ -358,7 +360,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
           <button
             onClick={() => setMaximized(false)}
             className="text-th-text-faint hover:text-th-text-primary transition-colors duration-150"
-            title="Exit fullscreen"
+            title={t("fullscreen.exit")}
           >
             <Minimize2 size={18} strokeWidth={2} />
           </button>
@@ -434,6 +436,9 @@ const ACTIVE_CLS = "text-th-text-primary font-black";
 const PAST_CLS = "text-th-text-primary opacity-30";
 const FUTURE_CLS = "text-th-text-primary opacity-40";
 
+const LYRICS_FADE =
+  "linear-gradient(to bottom, transparent 0%, black 50%, transparent 100%)";
+
 function getLineBaseCls(tier: Tier) {
   return `${TIER_CONFIG[tier].fontCls} font-semibold transition-[color,opacity,transform] duration-500 ease-out origin-left`;
 }
@@ -465,6 +470,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
 
+  const { t } = useTranslation("player");
   const [lrcLines, setLrcLines] = useState<LrcLine[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLyrics, setHasLyrics] = useState(false);
@@ -589,10 +595,8 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
       <div
         className="relative h-full overflow-hidden"
         style={{
-          maskImage:
-            "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
-          WebkitMaskImage:
-            "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
+          maskImage: LYRICS_FADE,
+          WebkitMaskImage: LYRICS_FADE,
         }}
       >
         <div className="h-1/2 shrink-0" />
@@ -620,7 +624,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
     return (
       <div className="flex flex-col items-center justify-center h-full text-th-text-disabled">
         <Mic2 size={40} className="mb-3" />
-        <p className="text-sm">No synced lyrics available</p>
+        <p className="text-sm">{t("lyrics.notSynced")}</p>
       </div>
     );
   }
@@ -631,10 +635,8 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
       className="relative h-full overflow-y-auto pointer-events-none no-scrollbar"
       dir={isRtl ? "rtl" : "ltr"}
       style={{
-        maskImage:
-          "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
-        WebkitMaskImage:
-          "linear-gradient(to bottom, transparent 0%, black 50%, black 80%, transparent 100%)",
+        maskImage: LYRICS_FADE,
+        WebkitMaskImage: LYRICS_FADE,
       }}
     >
       <div className="h-1/2 shrink-0" />
@@ -656,7 +658,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
             className="text-[11px] text-th-text-primary opacity-20 mt-4"
             style={{ lineHeight: `${lh}px` }}
           >
-            Lyrics provided by {provider}
+            {t("lyrics.providedBy", { provider })}
           </p>
         )}
       </div>

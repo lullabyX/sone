@@ -1,0 +1,158 @@
+{
+  "goForward": "Gå framåt",
+  "playItem": "Spela {{title}}",
+  "moreOptionsFor": "Fler alternativ för {{title}}",
+  "showSignalPath": "Visa signalväg",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "Kunde inte läsa in Hem",
+    "loadFailed": "Det gick inte att läsa in Hem",
+    "empty": "Det finns inget att visa här än",
+    "retry": "Försök igen"
+  },
+  "explore": {
+    "loadFailed": "Kunde inte läsa in Utforska",
+    "empty": "Inga kategorier hittades"
+  },
+  "page": {
+    "loadFailed": "Kunde inte läsa in sidan",
+    "empty": "Inget innehåll hittades"
+  },
+  "feed": {
+    "loadFailed": "Kunde inte läsa in flödet",
+    "empty": "Inget här än",
+    "albumBy": "Album av {{artists}}",
+    "singleBy": "Singel av {{artists}}",
+    "epBy": "EP av {{artists}}",
+    "otherBy": "Ny musik av {{artists}}",
+    "thisMonth": "Den här månaden",
+    "lastMonth": "Förra månaden",
+    "older": "Äldre"
+  },
+  "search": {
+    "resultsFor": "Resultat för ”{{query}}”",
+    "allResults": "Alla resultat",
+    "topHits": "Toppträffar",
+    "viewAllResults": "Visa alla resultat",
+    "noResults": "Inga resultat hittades",
+    "noResultsHint": "Prova ett annat sökord",
+    "noTopHits": "Inga toppträffar",
+    "noTopHitsHint": "Det kan finnas fler resultat under de andra flikarna"
+  },
+  "library": {
+    "title": "Ditt bibliotek",
+    "showAll": "Visa alla",
+    "mixes": "Mixes",
+    "noPlaylists": "Skapa din första spellista",
+    "noAlbums": "Inga favoritalbum än",
+    "noArtists": "Du följer inga artister än",
+    "noMixes": "Inga favoritmixes än"
+  },
+  "grid": {
+    "empty": "Inget hittades",
+    "loadFailed": "Kunde inte läsa in innehållet"
+  },
+  "crash": {
+    "title": "Något gick fel",
+    "message": "Sidan kraschade på grund av ett oväntat fel.",
+    "goHome": "Gå till Hem",
+    "reload": "Ladda om appen"
+  },
+  "notFound": {
+    "title": "Sidan hittades inte",
+    "message": "Något gick fel. Sidan du söker finns inte.",
+    "goHome": "Gå till Hem"
+  },
+  "window": {
+    "minimize": "Minimera",
+    "maximize": "Maximera",
+    "restore": "Återställ",
+    "exitFullScreen": "Avsluta helskärm"
+  },
+  "userMenu": {
+    "selectDevice": "Välj enhet",
+    "shortcuts": "Kortkommandon"
+  },
+  "shortcuts": {
+    "title": "Kortkommandon",
+    "fixed": "Kan inte ändras",
+    "reserved": "Upptaget – välj ett annat",
+    "pressKey": "Tryck på en tangent…",
+    "editHint": "Dubbelklicka för att ändra · Esc för att avbryta",
+    "restoreDefaults": "Återställ till standard",
+    "dismissOverlay": "Stäng det som ligger överst",
+    "actions": {
+      "playPause": "Spela/pausa",
+      "nextTrack": "Nästa låt",
+      "prevTrack": "Föregående låt",
+      "volumeUp": "Höj volymen",
+      "volumeDown": "Sänk volymen",
+      "muteToggle": "Ljud av/på",
+      "likeToggle": "Lägg till/ta bort favoritlåt",
+      "toggleShuffle": "Blanda på/av",
+      "toggleRepeat": "Upprepa av/alla/en",
+      "focusSearch": "Gå till sökfältet",
+      "refreshData": "Ladda om appens data",
+      "zoomIn": "Zooma in",
+      "zoomOut": "Zooma ut",
+      "zoomReset": "Återställ zoomen till 100 %",
+      "toggleExclusive": "Exklusiv utgång på/av",
+      "toggleBitPerfect": "Bitperfekt läge på/av",
+      "toggleShortcuts": "Visa kortkommandon",
+      "closeWindow": "Stäng fönstret",
+      "quitApp": "Avsluta SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Skift",
+      "space": "Blanksteg",
+      "escape": "Esc",
+      "enter": "Retur",
+      "backspace": "Backsteg",
+      "delete": "Del",
+      "home": "Home",
+      "end": "End",
+      "pageUp": "PgUp",
+      "pageDown": "PgDn"
+    }
+  },
+  "about": {
+    "viewReleases": "Visa versioner",
+    "viewLicense": "Visa licens",
+    "tagline": "TIDAL-klient byggd för Linux",
+    "author": "av Hassan Rabbi",
+    "support": "Stöd utvecklingen på Patreon",
+    "issues": "Felrapporter",
+    "disclaimer": "Inofficiell streamingklient. Kräver en giltig TIDAL-prenumeration.",
+    "trademarks": "Alla varumärken tillhör sina respektive ägare."
+  },
+  "contentOff": {
+    "ai": "AI-innehåll är avstängt i Inställningar",
+    "explicit": "Explicit innehåll är avstängt i Inställningar"
+  },
+  "proxy": {
+    "blocked": "Proxyn är blockerad – inga anslutningar är möjliga.",
+    "unusable": "Proxyinställningarna går inte att använda",
+    "noReply": "SONE får inget svar via proxyn.",
+    "noReplyAt": "SONE får inget svar via proxyn på {{endpoint}}.",
+    "noReplyDetail": "Förfrågningar skickas, men inget kommer tillbaka. Proxyn kanske inte går att nå eller nekar anslutningen – ett felaktigt lösenord och en blockerad adress ser likadana ut härifrån – eller så är den här datorn offline.",
+    "turnOffFailed": "Kunde inte stänga av proxyn",
+    "openSettings": "Öppna nätverksinställningar",
+    "turnOff": "Stäng av proxyn",
+    "turningOff": "Stänger av…",
+    "dismissBlocked": "Dölj – visas igen om orsaken ändras",
+    "dismissUnreachable": "Dölj – visas igen nästa gång det händer"
+  },
+  "toast": {
+    "oldSignIn": "Din inloggning är från en äldre version. Logga ut och logga in igen med PKCE för förlustfri kvalitet",
+    "networkError": "Nätverksfel – kontrollera internetanslutningen",
+    "networkErrorProxy": "Nätverksfel – kontrollera proxyinställningarna",
+    "deviceBusy": "Ljudenheten är upptagen – stäng andra appar som använder den",
+    "stoppedStream": "Uppspelningen stoppades – streamingen avbröts",
+    "stoppedProxy": "Uppspelningen stoppades – kontrollera proxyinställningarna",
+    "stoppedTrack": "Uppspelningen stoppades – låten gick inte att spela",
+    "resampling": "DAC:en stöder inte {{from}} – ljudet samplas om till {{to}}",
+    "formatChanged": "DAC:en stöder inte {{from}} – spelas som {{to}} (förlustfritt)",
+    "scrobbleExpired": "Sessionen hos {{service}} har gått ut – anslut igen under Scrobbling i Inställningar"
+  }
+}

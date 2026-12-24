@@ -125,9 +125,7 @@ pub async fn overlay_set_port(
     port: u16,
 ) -> Result<OverlayConnectionInfo, SoneError> {
     if port < 1024 {
-        return Err(SoneError::Io(
-            "Port must be between 1024 and 65535".to_string(),
-        ));
+        return Err(SoneError::user("overlay.portRange"));
     }
 
     let old_settings = state.read_settings()?.unwrap_or_default();
@@ -152,12 +150,12 @@ pub async fn overlay_set_host(
 ) -> Result<OverlayConnectionInfo, SoneError> {
     let trimmed = host.trim().to_string();
     if trimmed.is_empty() {
-        return Err(SoneError::Io("Host cannot be empty".to_string()));
+        return Err(SoneError::user("overlay.hostEmpty"));
     }
     // IP literals only; IPv6 must be bracketed, e.g. "[::1]".
     let test = format!("{trimmed}:0");
     if test.parse::<std::net::SocketAddr>().is_err() {
-        return Err(SoneError::Io(format!("Invalid host address: {trimmed}")));
+        return Err(SoneError::user_with("overlay.hostInvalid", trimmed));
     }
 
     let old_settings = state.read_settings()?.unwrap_or_default();

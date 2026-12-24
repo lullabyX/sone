@@ -8,6 +8,7 @@ import {
   User,
   FolderOpen,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import SortDropdown from "./SortDropdown";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import SidebarSkeleton from "./SidebarSkeleton";
@@ -38,7 +39,7 @@ import {
   playlistCountLabel,
   getArtistImage,
 } from "../utils/itemHelpers";
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useAtomValue, useAtom, useSetAtom } from "jotai";
 import {
   favoriteAlbumIdsAtom,
@@ -66,7 +67,15 @@ import { currentViewAtom } from "../atoms/navigation";
 import AiBadge from "./AiBadge";
 import SaveForLaterNavButton from "./SaveForLaterNavButton";
 
+const FILTER_KEYS = {
+  playlists: "common:media.playlists",
+  albums: "common:media.albums",
+  artists: "common:media.artists",
+  mixes: "library.mixes",
+} as const;
+
 export default function Sidebar() {
+  const { t } = useTranslation(["browse", "common"]);
   const {
     navigateToPlaylist,
     navigateToAlbum,
@@ -91,13 +100,8 @@ export default function Sidebar() {
   const [playlistSort, setPlaylistSort] = useAtom(playlistSortAtom);
 
   // Playlists + folders: cursor-based pagination from folders endpoint
-  const playlistCursorRef = useRef<string | null>(null);
-
   const playlistFetch = useCallback(
-    async (offset: number, limit: number) => {
-      const cursor =
-        offset === 0 ? undefined : (playlistCursorRef.current ?? undefined);
-      if (offset === 0) playlistCursorRef.current = null;
+    async (offset: number, limit: number, cursor: string | null) => {
       const response = await getPlaylistFolders(
         "root",
         offset,
@@ -105,16 +109,19 @@ export default function Sidebar() {
         playlistSort.order,
         playlistSort.direction,
         undefined,
-        cursor,
+        cursor ?? undefined,
       );
       const normalized = normalizePlaylistFolders(response);
-      playlistCursorRef.current = normalized.cursor;
       // Derive hasMore from cursor presence — API's totalNumberOfItems is unreliable
       const total =
         normalized.cursor && normalized.items.length > 0
           ? offset + normalized.items.length + 1
           : offset + normalized.items.length;
-      return { items: normalized.items, totalNumberOfItems: total };
+      return {
+        items: normalized.items,
+        totalNumberOfItems: total,
+        cursor: normalized.cursor,
+      };
     },
     [playlistSort.order, playlistSort.direction],
   );
@@ -438,10 +445,12 @@ export default function Sidebar() {
               ? "text-th-text-primary bg-th-hl-med"
               : "text-th-text-secondary hover:text-th-text-primary hover:bg-th-border-subtle"
           } ${isCollapsed ? "justify-center px-0" : ""}`}
-          title="Home"
+          title={t("common:home")}
         >
           <Home size={20} strokeWidth={2} />
-          {!isCollapsed && <span className="font-semibold text-sm">Home</span>}
+          {!isCollapsed && (
+            <span className="font-semibold text-sm">{t("common:home")}</span>
+          )}
         </button>
         <button
           onClick={navigateToExplore}
@@ -450,11 +459,11 @@ export default function Sidebar() {
               ? "text-th-text-primary bg-th-hl-med"
               : "text-th-text-secondary hover:text-th-text-primary hover:bg-th-border-subtle"
           } ${isCollapsed ? "justify-center px-0" : ""}`}
-          title="Explore"
+          title={t("common:explore")}
         >
           <Compass size={20} strokeWidth={2} />
           {!isCollapsed && (
-            <span className="font-semibold text-sm">Explore</span>
+            <span className="font-semibold text-sm">{t("common:explore")}</span>
           )}
         </button>
         <button
@@ -464,7 +473,7 @@ export default function Sidebar() {
               ? "text-th-text-primary bg-th-hl-med"
               : "text-th-text-secondary hover:text-th-text-primary hover:bg-th-border-subtle"
           } ${isCollapsed ? "justify-center px-0" : ""}`}
-          title="Feed"
+          title={t("common:feed")}
         >
           <span className="relative">
             <Bell size={20} strokeWidth={2} />
@@ -472,7 +481,9 @@ export default function Sidebar() {
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-th-accent ring-2 ring-th-sidebar" />
             )}
           </span>
-          {!isCollapsed && <span className="font-semibold text-sm">Feed</span>}
+          {!isCollapsed && (
+            <span className="font-semibold text-sm">{t("common:feed")}</span>
+          )}
         </button>
         <SaveForLaterNavButton isCollapsed={isCollapsed} />
       </nav>
@@ -486,17 +497,19 @@ export default function Sidebar() {
         >
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className={`flex items-center gap-3 px-2.5 py-2 text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 group ${
+            className={`flex items-center gap-3 min-w-0 px-2.5 py-2 text-th-text-secondary hover:text-th-text-primary transition-colors duration-150 group ${
               isCollapsed ? "justify-center w-full px-0" : ""
             }`}
           >
-            <Library size={20} />
+            <Library size={20} className="shrink-0" />
             {!isCollapsed && (
-              <span className="font-semibold text-sm">Your Library</span>
+              <span className="font-semibold text-sm truncate">
+                {t("library.title")}
+              </span>
             )}
           </button>
           {!isCollapsed && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <SortDropdown
                 libraryType={activeFilter}
                 currentSort={
@@ -521,9 +534,9 @@ export default function Sidebar() {
               />
               <button
                 onClick={() => navigateToLibraryViewAll(activeFilter)}
-                className="text-xs text-th-text-muted hover:text-th-text-primary transition-colors px-2.5"
+                className="text-xs text-th-text-muted hover:text-th-text-primary transition-colors px-2.5 whitespace-nowrap"
               >
-                Show all
+                {t("library.showAll")}
               </button>
             </div>
           )}
@@ -537,19 +550,13 @@ export default function Sidebar() {
                 <button
                   key={tab}
                   onClick={() => setActiveFilter(tab)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                  className={`flex-auto px-1 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
                     activeFilter === tab
                       ? "bg-th-accent/15 text-th-accent"
                       : "bg-th-hl-med hover:bg-th-inset text-th-text-secondary"
                   }`}
                 >
-                  {tab === "playlists"
-                    ? "Playlists"
-                    : tab === "albums"
-                      ? "Albums"
-                      : tab === "artists"
-                        ? "Artists"
-                        : "Mixes"}
+                  {t(FILTER_KEYS[tab])}
                 </button>
               ),
             )}
@@ -567,13 +574,13 @@ export default function Sidebar() {
                 className={`px-3 py-8 text-center ${isCollapsed ? "hidden" : ""}`}
               >
                 <p className="text-th-text-muted text-sm">
-                  Create your first playlist
+                  {t("library.noPlaylists")}
                 </p>
                 <button
                   onClick={() => setShowCreateModal(true)}
                   className="mt-4 px-4 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
                 >
-                  Create playlist
+                  {t("common:createPlaylist")}
                 </button>
               </div>
             ) : (
@@ -586,7 +593,7 @@ export default function Sidebar() {
                       ? "bg-th-hl-med"
                       : "hover:bg-th-border-subtle"
                   } ${isCollapsed ? "justify-center" : ""}`}
-                  title="Loved Tracks"
+                  title={t("common:lovedTracks")}
                 >
                   <div
                     className={`shrink-0 overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#450af5] via-[#8e2de2] to-[#00d2ff] ${
@@ -599,10 +606,10 @@ export default function Sidebar() {
                   {!isCollapsed && (
                     <div className="flex-1 min-w-0 text-left">
                       <div className="text-[13px] font-medium text-th-text-primary truncate leading-tight">
-                        Loved Tracks
+                        {t("common:lovedTracks")}
                       </div>
                       <div className="text-[11px] text-th-text-faint truncate leading-tight mt-0.5">
-                        Collection
+                        {t("common:collection")}
                       </div>
                     </div>
                   )}
@@ -654,11 +661,17 @@ export default function Sidebar() {
 
                   const playlistUpdate = updatedPlaylists.get(entry.data.uuid);
                   const playlist = playlistUpdate
-                    ? { ...entry.data, title: playlistUpdate.title }
+                    ? {
+                        ...entry.data,
+                        title: playlistUpdate.title ?? entry.data.title,
+                        image: playlistUpdate.image ?? entry.data.image,
+                      }
                     : entry.data;
                   const own = isOwnPlaylist(playlist);
                   const trackCount = playlist.numberOfTracks;
-                  const creatorLabel = own ? "You" : getCreatorName(playlist);
+                  const creatorLabel = own
+                    ? t("common:you")
+                    : getCreatorName(playlist);
                   const countLabel =
                     trackCount != null
                       ? playlistCountLabel(
@@ -670,7 +683,7 @@ export default function Sidebar() {
                     .filter(Boolean)
                     .join(" \u00B7 ");
                   if (!subtitle) {
-                    subtitle = "Playlist";
+                    subtitle = t("common:media.playlist");
                   }
 
                   return (
@@ -723,7 +736,7 @@ export default function Sidebar() {
                 className={`px-3 py-8 text-center ${isCollapsed ? "hidden" : ""}`}
               >
                 <p className="text-th-text-muted text-sm">
-                  No favorite albums yet
+                  {t("library.noAlbums")}
                 </p>
               </div>
             ) : (
@@ -792,7 +805,7 @@ export default function Sidebar() {
                 className={`px-3 py-8 text-center ${isCollapsed ? "hidden" : ""}`}
               >
                 <p className="text-th-text-muted text-sm">
-                  No followed artists yet
+                  {t("library.noArtists")}
                 </p>
               </div>
             ) : (
@@ -851,7 +864,7 @@ export default function Sidebar() {
                           {artist.name}
                         </div>
                         <div className="text-[12px] text-th-text-faint truncate leading-snug mt-0.5">
-                          Artist
+                          {t("common:media.artist")}
                         </div>
                       </div>
                     )}
@@ -869,7 +882,7 @@ export default function Sidebar() {
               className={`px-3 py-8 text-center ${isCollapsed ? "hidden" : ""}`}
             >
               <p className="text-th-text-muted text-sm">
-                No favorite mixes yet
+                {t("library.noMixes")}
               </p>
             </div>
           ) : (
@@ -930,7 +943,7 @@ export default function Sidebar() {
                         {mix.title}
                       </div>
                       <div className="text-[12px] text-th-text-faint truncate leading-snug mt-0.5">
-                        {mix.subTitle || "Mix"}
+                        {mix.subTitle || t("common:media.mix")}
                       </div>
                     </div>
                   )}

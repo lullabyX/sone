@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Bookmark, BookmarkMinus, Loader2 } from "lucide-react";
 import { useToast } from "../contexts/ToastContext";
 import { useSaveForLater } from "../hooks/useSaveForLater";
@@ -17,6 +18,7 @@ export default function SaveForLaterMenuItem({
   className,
   onDone,
 }: SaveForLaterMenuItemProps) {
+  const { t } = useTranslation();
   const { isSaved, save, unsave } = useSaveForLater();
   const { showToast } = useToast();
   const [pendingAction, setPendingAction] = useState<"save" | "unsave" | null>(
@@ -42,13 +44,13 @@ export default function SaveForLaterMenuItem({
     try {
       if (saved) {
         await unsave(target);
-        showToast(`Removed "${label}" from Save for Later`);
+        showToast(t("saveForLater.removed", { title: label }));
       } else {
         await save(target);
-        showToast(`Saved "${label}" for later`);
+        showToast(t("saveForLater.saved", { title: label }));
       }
     } catch {
-      showToast("Failed to update Save for Later", "error");
+      showToast(t("saveForLater.failed"), "error");
     }
     pendingRef.current = false;
     if (!mountedRef.current) return;
@@ -68,7 +70,7 @@ export default function SaveForLaterMenuItem({
       ) : (
         <Bookmark size={18} className="shrink-0 text-th-text-muted" />
       )}
-      <span>{showSaved ? "Remove from Save for Later" : "Save for Later"}</span>
+      <span>{t(showSaved ? "saveForLater.remove" : "saveForLater.add")}</span>
     </button>
   );
 }

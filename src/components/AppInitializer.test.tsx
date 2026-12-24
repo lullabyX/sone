@@ -42,7 +42,9 @@ import { updateInfoAtom } from "../atoms/updates";
 import {
   bitPerfectAtom,
   currentTrackAtom,
+  contextSourceAtom,
   isPlayingAtom,
+  playbackSourceAtom,
   preMuteVolumeAtom,
   queueAtom,
   volumeAtom,
@@ -51,6 +53,7 @@ import { proxySettingsAtom } from "../atoms/proxy";
 import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
+import { setFormatLocale } from "../lib/localeFormat";
 
 afterEach(() => {
   cleanup();
@@ -77,6 +80,27 @@ it("MPRIS SetFullscreen opens the maximized player and the state is reported bac
   expect(invoke).toHaveBeenLastCalledWith("update_mpris_fullscreen", {
     fullscreen: true,
   });
+});
+
+it("writes the rates of a resampled track the way the language does", async () => {
+  render(
+    <Provider store={createStore()}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  const resample = () =>
+    act(() =>
+      handlers["audio-resampled"]({ payload: { from: 44100, to: 48000 } }),
+    );
+  resample();
+  expect(screen.getByText(/44\.1kHz.*48kHz/)).toBeTruthy();
+  setFormatLocale("de", []);
+  resample();
+  setFormatLocale("en", []);
+  expect(screen.getByText(/44,1kHz.*48kHz/)).toBeTruthy();
 });
 
 it("keeps the update check's answer for TV Settings", async () => {
@@ -289,9 +313,66 @@ describe("network error toast", () => {
   });
 });
 
+describe("an audio error's message", () => {
+  const LONG = "Technisch: " + "x".repeat(100);
+  const fail = async (
+    message: unknown,
+    rest: object = { kind: "format_change_failed" },
+  ) => {
+    render(
+      <Provider store={createStore()}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    await act(async () =>
+      handlers["audio-error"]({
+        payload: { ...rest, message },
+      }),
+    );
+  };
+
+  it("is our own text in full when it is coded", async () => {
+    await fail({
+      kind: "User",
+      message: { code: "overlay.hostInvalid", detail: LONG },
+    });
+    expect(screen.getByText(`Invalid host address: ${LONG}`)).toBeTruthy();
+  });
+
+  it("says why a 24-bit track can't play on a 16-bit DAC", async () => {
+    await fail(
+      { kind: "User", message: { code: "audio.bitDepthUnsupported" } },
+      { kind: "playback_error", cause: "other", position: 0 },
+    );
+    expect(
+      screen.getByText(
+        "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("is cut short when it is technical", async () => {
+    await fail({ kind: "Audio", message: LONG });
+    expect(screen.getByText(LONG.slice(0, 80) + "…")).toBeTruthy();
+  });
+
+  it("falls back when there is none", async () => {
+    await fail(undefined);
+    expect(screen.getByText("Playback error")).toBeTruthy();
+  });
+});
+
 describe("a stream that ended early", () => {
   const track = (id: number) =>
-    ({ id, title: `t${id}`, duration: 660, artist: { id: 1, name: "a" } }) as never;
+    ({
+      id,
+      title: `t${id}`,
+      duration: 660,
+      artist: { id: 1, name: "a" },
+    }) as never;
 
   const endEarly = async (proxy: boolean) => {
     const store = createStore();
@@ -340,4 +421,43 @@ describe("a stream that ended early", () => {
     await endEarly(true);
     expect(screen.getByText(/check your proxy settings/)).toBeTruthy();
   });
+});
+
+it("keeps what a radio is based on when the queue is saved and restored", async () => {
+  const radio = {
+    type: "radio",
+    id: "mix-1",
+    name: "Song Radio",
+    radioOf: { kind: "track" as const, name: "Song", artistName: "Band" },
+    tracks: [],
+  };
+  const start = async () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    return store;
+  };
+
+  const before = await start();
+  await act(async () => {
+    before.set(playbackSourceAtom, radio);
+    before.set(contextSourceAtom, radio);
+  });
+  const saved = localStorage.getItem("sone.playback-state.v1");
+  cleanup();
+  localStorage.clear();
+
+  // The backend hands the same text back on the next start.
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    Promise.resolve(cmd === "load_playback_queue" ? saved : undefined),
+  );
+  const after = await start();
+  expect(after.get(playbackSourceAtom)).toEqual(radio);
+  expect(after.get(contextSourceAtom)).toEqual(radio);
 });

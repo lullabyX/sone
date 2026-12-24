@@ -179,6 +179,7 @@ impl SoneMcpServer {
         }
         let description = args.description.unwrap_or_default();
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let playlist = client
@@ -228,32 +229,22 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<UpdatePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        if args.name.is_none() && args.description.is_none() {
+            return Err(ErrorData::invalid_params(
+                "give a new name, a new description, or both",
+                None,
+            ));
+        }
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;
-        // Fetch current playlist details to use as fallback for unchanged fields.
-        let current = client
-            .get_playlist_details(&args.playlist_uuid)
-            .await
-            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        let current_name = current
-            .get("title")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let current_desc = current
-            .get("description")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let current_access = current
-            .get("accessType")
-            .and_then(|v| v.as_str())
-            .unwrap_or("PUBLIC")
-            .to_string();
-        let new_name = args.name.as_deref().unwrap_or(&current_name);
-        let new_desc = args.description.as_deref().unwrap_or(&current_desc);
         client
-            .update_playlist(&args.playlist_uuid, new_name, new_desc, &current_access)
+            .update_playlist(
+                &args.playlist_uuid,
+                args.name.as_deref(),
+                args.description.as_deref(),
+                None,
+            )
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
         let user_id = require_user_id(&client)?;
@@ -291,6 +282,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<DeletePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         client
@@ -332,6 +324,7 @@ impl SoneMcpServer {
             return Err(ErrorData::invalid_params("track_ids must not be empty", None));
         }
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let uuid = resolve_playlist_uuid(
@@ -377,6 +370,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<RemoveTrackFromPlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
+        let _edit = state.browse.begin_edit();
         let client = state.tidal_client.lock().await;
         let result = client
             .remove_track_from_playlist(&args.playlist_uuid, args.index)

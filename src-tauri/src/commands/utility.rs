@@ -49,6 +49,13 @@ pub async fn update_tray_tooltip(app: tauri::AppHandle, text: String) -> Result<
     Ok("tray not available".into())
 }
 
+/// Not async, so labels are stored in the order they were sent.
+#[tauri::command]
+pub fn set_tray_labels(app: tauri::AppHandle, labels: crate::tray::TrayLabels) {
+    app.state::<crate::tray::TrayLabelsState>().set(labels);
+    tauri::async_runtime::spawn(async move { crate::tray::refresh(&app).await });
+}
+
 #[tauri::command]
 pub async fn get_image_bytes(
     state: State<'_, AppState>,
@@ -720,21 +727,25 @@ pub async fn report_user_activity(state: State<'_, AppState>) -> Result<(), Sone
 fn proxy_test_client(
     settings: &crate::ProxySettings,
     caps: &crate::proxy::HostCaps,
-) -> Result<reqwest::Client, String> {
-    let plan = crate::proxy::plan(settings, caps).map_err(|e| e.to_string())?;
+) -> Result<reqwest::Client, SoneError> {
+    let plan = crate::proxy::plan(settings, caps).map_err(|e| SoneError::ProxyBlocked {
+        reason: e.to_string(),
+    })?;
     if plan == crate::proxy::ProxyPlan::Direct {
-        return Err("No proxy configured — enable one before testing".to_string());
+        return Err(SoneError::user("proxy.testNotConfigured"));
     }
-    crate::proxy_http::build_client(&plan, caps).map_err(|e| e.cause)
+    crate::proxy_http::build_client(&plan, caps)
+        .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })
 }
 
 /// Probe the settings the user is editing — NOT the live cell, which still
-/// holds the saved proxy.
+/// holds the saved proxy. `Some` is the status TIDAL answered with when it
+/// wasn't an expected one.
 #[tauri::command]
 pub async fn test_proxy_connection(
     settings: crate::ProxySettings,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<Option<String>, SoneError> {
     let caps = state.host_caps();
     test_proxy_connection_inner(settings, caps).await
 }
@@ -742,12 +753,12 @@ pub async fn test_proxy_connection(
 async fn test_proxy_connection_inner(
     settings: crate::ProxySettings,
     caps: crate::proxy::HostCaps,
-) -> Result<String, String> {
+) -> Result<Option<String>, SoneError> {
     // `build_client` resolves the proxy host for SOCKS5; keep that off the
     // runtime worker.
     let client = tokio::task::spawn_blocking(move || proxy_test_client(&settings, &caps))
         .await
-        .map_err(|e| format!("proxy test task failed: {e}"))??;
+        .map_err(|e| SoneError::Io(format!("proxy test task failed: {e}")))??;
 
     match client
         .get(PROXY_PROBE_URL)
@@ -758,12 +769,12 @@ async fn test_proxy_connection_inner(
         Ok(resp) => {
             let status = resp.status();
             if status.is_success() || status.as_u16() == 404 || status.as_u16() == 401 {
-                Ok("Connection successful".to_string())
+                Ok(None)
             } else {
-                Ok(format!("Tidal responded with status {status}"))
+                Ok(Some(status.to_string()))
             }
         }
-        Err(e) => Err(format!("Connection failed: {e}")),
+        Err(e) => Err(SoneError::user_with("proxy.testFailed", e.without_url())),
     }
 }
 
@@ -1030,7 +1041,8 @@ mod tests {
         let err =
             test_proxy_connection_inner(blocked, crate::proxy::HostCaps::assume_all_present())
                 .await
-                .expect_err("an unresolvable proxy must not report success");
+                .expect_err("an unresolvable proxy must not report success")
+                .to_string();
         assert!(
             err.contains("no-such-host.invalid"),
             "the block must name its cause, got: {err}"
@@ -1050,9 +1062,8 @@ mod tests {
         // banner said "Connection successful".
         //
         // Asserting the specific refusal, not merely the absence of the word
-        // "successful": this function can also return `Ok("… responded with
-        // status …")`, which contains neither, so a weaker assertion would pass
-        // on a request that actually went out.
+        // "successful": a request that actually went out can fail too, so a
+        // weaker assertion would pass on one.
         for (bad, expected) in [
             (
                 enabled(ProxyType::Http, "127.0.0.1", 0),
@@ -1087,6 +1098,9 @@ mod tests {
             )
             .await
             .expect_err("unplannable settings must never reach the network");
+            let SoneError::ProxyBlocked { reason: err } = err else {
+                panic!("{bad:?} must be refused as blocked, got: {err:?}");
+            };
             assert_eq!(err, expected, "{bad:?} must be refused with its own reason");
             // No refusal echoes the host field back. It reaches a toast and the
             // log, and the field is where a pasted `scheme://user:pass@host`
@@ -1103,6 +1117,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_unreachable_proxy_is_reported_without_the_probe_url() {
+        let port = {
+            let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            unused.local_addr().unwrap().port()
+        };
+        let err = test_proxy_connection_inner(
+            enabled(ProxyType::Http, "127.0.0.1", port),
+            crate::proxy::HostCaps::assume_all_present(),
+        )
+        .await
+        .expect_err("nothing listens there")
+        .to_string();
+        assert!(err.starts_with("Connection failed: error sending request"), "{err}");
+        assert!(!err.contains("http"), "{err}");
+    }
+
+    #[tokio::test]
     async fn a_disabled_proxy_is_refused_rather_than_tested_as_a_direct_connection() {
         // `plan()` maps a disabled proxy to `Direct`, whose client works fine.
         // Sending through it would always succeed and paint the banner green
@@ -1115,7 +1146,8 @@ mod tests {
         ));
         let err = test_proxy_connection_inner(off, crate::proxy::HostCaps::assume_all_present())
             .await
-            .expect_err("a direct connection must never be reported as a working proxy");
+            .expect_err("a direct connection must never be reported as a working proxy")
+            .to_string();
         assert!(err.contains("No proxy configured"), "got: {err}");
     }
 

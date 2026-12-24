@@ -6,12 +6,14 @@ import {
   deletedPlaylistIdsAtom,
   addedToFolderAtom,
   updatedPlaylistsAtom,
+  allPlaylistsAtom,
 } from "../atoms/playlists";
 import { authTokensAtom } from "../atoms/auth";
 import {
   invalidateCache,
   getPlaylistFolders,
   normalizePlaylistFolders,
+  setPlaylistCover,
 } from "../api/tidal";
 import type { Playlist, PlaylistOrFolder, Track } from "../types";
 import { queuePlaylistEdit } from "../lib/playlistEdits";
@@ -35,6 +37,18 @@ interface RemoveOutcome {
 interface RestoreOutcome {
   restored: number;
   error: unknown;
+}
+
+interface MoveOutcome {
+  moved: number;
+  error: unknown;
+}
+
+/** Entries to move together, in order, before the entry `before` (an
+ *  itemUuid) or to the end when null. */
+interface PlaylistMoveStep {
+  tracks: Track[];
+  before: string | null;
 }
 
 /** A bulk playlist edit that failed; `removed` is what landed before it did.
@@ -70,11 +84,17 @@ export function pushRecentPlaylistId(playlistId: string) {
   } catch {}
 }
 
+/** What an edit can change about a playlist. */
+export type PlaylistChanges = Partial<
+  Pick<Playlist, "title" | "description" | "accessType">
+>;
+
 export function usePlaylists() {
   const [userPlaylists, setUserPlaylists] = useAtom(userPlaylistsAtom);
   const setDeletedPlaylistIds = useSetAtom(deletedPlaylistIdsAtom);
   const setAddedToFolder = useSetAtom(addedToFolderAtom);
   const setUpdatedPlaylists = useSetAtom(updatedPlaylistsAtom);
+  const setAllPlaylists = useSetAtom(allPlaylistsAtom);
   const authTokens = useAtomValue(authTokensAtom);
 
   const createPlaylist = useCallback(
@@ -101,47 +121,26 @@ export function usePlaylists() {
     [authTokens?.user_id, setUserPlaylists],
   );
 
+  /** Saves only what `changes` holds; the rest stays as it is. */
   const updatePlaylist = useCallback(
-    async (
-      playlistId: string,
-      title: string,
-      description: string,
-      accessType: string,
-    ): Promise<Playlist> => {
+    async (playlistId: string, changes: PlaylistChanges): Promise<void> => {
       try {
         // Behind the playlist's other writes; its tracks stay as they are.
-        let updated!: Playlist;
         await queuePlaylistEdit(
           playlistId,
-          async () => {
-            updated = await invoke<Playlist>("update_playlist", {
-              playlistId,
-              title,
-              description,
-              accessType,
-            });
-          },
+          () => invoke<void>("update_playlist", { playlistId, ...changes }),
           { details: true },
         );
-        // Merge only defined fields from the response to avoid overwriting
-        // existing data (image, numberOfTracks) with undefined from 204 response
-        const merged = { ...updated };
-        Object.keys(merged).forEach((k) => {
-          if ((merged as any)[k] === undefined || (merged as any)[k] === null) {
-            delete (merged as any)[k];
-          }
-        });
         setUserPlaylists((prev) =>
-          prev.map((p) => (p.uuid === playlistId ? { ...p, ...merged } : p)),
+          prev.map((p) => (p.uuid === playlistId ? { ...p, ...changes } : p)),
         );
         // Update optimistic sidebar atom so infinite-scroll items reflect the change
         setUpdatedPlaylists((prev) => {
           const next = new Map(prev);
-          next.set(playlistId, { title, description });
+          next.set(playlistId, { ...next.get(playlistId), ...changes });
           return next;
         });
         invalidateCache("user-playlists");
-        return updated;
       } catch (error: any) {
         console.error("Failed to update playlist:", error);
         throw error;
@@ -170,6 +169,16 @@ export function usePlaylists() {
         });
         // Also update optimistic sidebar entries with fresh data (image, count)
         const freshMap = new Map(freshPlaylists.map((p) => [p.uuid, p]));
+        setUpdatedPlaylists((prev) => {
+          let next = prev;
+          for (const [uuid, edited] of prev) {
+            const image = freshMap.get(uuid)?.image;
+            if (!edited.image || !image || image === edited.image) continue;
+            if (next === prev) next = new Map(prev);
+            next.set(uuid, { ...edited, image });
+          }
+          return next;
+        });
         setAddedToFolder((prev) => {
           const rootList = prev.get("root");
           if (!rootList?.length) return prev;
@@ -194,7 +203,54 @@ export function usePlaylists() {
         });
       })
       .catch(() => {});
-  }, [setUserPlaylists, setAddedToFolder]);
+  }, [setUserPlaylists, setAddedToFolder, setUpdatedPlaylists]);
+
+  /** Uploads a new cover, or goes back to the automatic one on null. */
+  const updatePlaylistCover = useCallback(
+    async (playlistId: string, imageB64: string | null): Promise<void> => {
+      let image: string | null = null;
+      try {
+        await queuePlaylistEdit(
+          playlistId,
+          async () => {
+            image = await setPlaylistCover(playlistId, imageB64);
+          },
+          { details: true },
+        );
+      } catch (error) {
+        console.error("Failed to update playlist cover:", error);
+        throw error;
+      } finally {
+        invalidateCache("user-playlists");
+      }
+      if (!image) {
+        // Saved, but the new cover wasn't being served yet.
+        setTimeout(refreshUserPlaylists, 3000);
+        return;
+      }
+      const cover: string = image;
+      const withCover = (prev: Playlist[]) =>
+        prev.map((p) =>
+          p.uuid === playlistId
+            ? { ...p, image: cover, squareImage: cover }
+            : p,
+        );
+      setUserPlaylists(withCover);
+      setAllPlaylists(withCover);
+      setUpdatedPlaylists((prev) =>
+        new Map(prev).set(playlistId, {
+          ...prev.get(playlistId),
+          image: cover,
+        }),
+      );
+    },
+    [
+      refreshUserPlaylists,
+      setAllPlaylists,
+      setUpdatedPlaylists,
+      setUserPlaylists,
+    ],
+  );
 
   const updatePlaylistTrackCount = useCallback(
     (playlistId: string, delta: number) => {
@@ -346,6 +402,52 @@ export function usePlaylists() {
     [updatePlaylistTrackCount, refreshUserPlaylists],
   );
 
+  /** Moves entries by their own ids, step by step, in one queued write.
+   *  Throws a PlaylistEditError when the server refused part-way or the
+   *  write was dropped because an earlier one failed. */
+  const movePlaylistEntries = useCallback(
+    async (playlistId: string, steps: PlaylistMoveStep[]): Promise<void> => {
+      // Each entry moves once, with the first step that names it.
+      const seen = new Set<string>();
+      const payload = steps
+        .map((step) => ({
+          entries: step.tracks.flatMap((t) => {
+            if (!t.itemUuid) throw new Error("Playlist entry has no id");
+            if (seen.has(t.itemUuid)) return [];
+            seen.add(t.itemUuid);
+            return [
+              { trackId: t.id, itemId: t.itemUuid, itemType: t.itemType },
+            ];
+          }),
+          positionBefore: step.before,
+        }))
+        .filter((step) => step.entries.length > 0);
+      try {
+        const sent = await queuePlaylistEdit(
+          playlistId,
+          async () => {
+            const outcome = await invoke<MoveOutcome>("move_playlist_entries", {
+              playlistId,
+              steps: payload,
+            });
+            if (outcome.error) throw new PlaylistEditError([], outcome.error);
+          },
+          { positional: true },
+        );
+        if (!sent) throw new PlaylistEditError([], "dropped");
+      } catch (error) {
+        console.error("Failed to move playlist entries:", error);
+        throw error instanceof PlaylistEditError
+          ? error
+          : new PlaylistEditError([], error);
+      } finally {
+        invalidateCache(`playlist:${playlistId}`);
+        invalidateCache(`playlist-page:${playlistId}`);
+      }
+    },
+    [],
+  );
+
   const deletePlaylist = useCallback(
     async (playlistId: string): Promise<void> => {
       if (!authTokens?.user_id) throw new Error("Not authenticated");
@@ -422,11 +524,13 @@ export function usePlaylists() {
     userPlaylists,
     createPlaylist,
     updatePlaylist,
+    updatePlaylistCover,
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
     removePlaylistEntries,
     restorePlaylistEntries,
+    movePlaylistEntries,
     addTracksToPlaylist,
   };
 }

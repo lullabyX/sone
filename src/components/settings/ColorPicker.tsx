@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export function hsvToHex(h: number, s: number, v: number): string {
   const c = v * s,
@@ -50,6 +51,7 @@ export default function ColorPicker({
   value: string;
   onChange: (hex: string) => void;
 }) {
+  const { t } = useTranslation("settings");
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   const [hexText, setHexText] = useState(() => value);
   const svRef = useRef<HTMLDivElement>(null);
@@ -192,7 +194,7 @@ export default function ColorPicker({
           }}
         />
         <input
-          aria-label="Hex color"
+          aria-label={t("themes.hexColor")}
           value={hexText}
           onChange={(e) => onHexChange(e.target.value)}
           spellCheck={false}

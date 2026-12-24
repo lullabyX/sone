@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 import { getPageSection } from "../api/tidal";
 import { safeErrorMessage } from "../lib/errorUtils";
 import { useNavigation } from "../hooks/useNavigation";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { getItemTitle, getItemId } from "../utils/itemHelpers";
 import type { HomeSection as HomeSectionType } from "../types";
 import HomeSection from "./HomeSection";
@@ -34,9 +37,12 @@ export default function ExploreSubPage({
   apiPath,
   title,
 }: ExploreSubPageProps) {
+  const { t } = useTranslation("browse");
   const { navigateToExplorePage } = useNavigation();
 
   const [sections, setSections] = useState<HomeSectionType[]>([]);
+  const [ownTitle, setOwnTitle] = useState<string>();
+  const heading = usePageTitle(title, ownTitle);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,10 +56,11 @@ export default function ExploreSubPage({
         const result = await getPageSection(apiPath);
         if (!active) return;
         setSections(result.sections);
+        setOwnTitle(result.title);
       } catch (err: any) {
         if (!active) return;
         console.error("Failed to load explore sub-page:", err);
-        setError(safeErrorMessage(err, "Failed to load page"));
+        setError(safeErrorMessage(err, i18n.t("browse:page.loadFailed")));
       }
       if (active) setLoading(false);
     };
@@ -82,8 +89,8 @@ export default function ExploreSubPage({
       <PageContainer className="px-6 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
-          <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight">
-            {title}
+          <h1 className="min-w-0 text-[32px] font-bold text-th-text-primary tracking-tight wrap-break-word">
+            {heading}
           </h1>
         </div>
 
@@ -92,7 +99,7 @@ export default function ExploreSubPage({
         {error && <MediaGridError error={error} />}
 
         {!loading && !error && sections.length === 0 && (
-          <MediaGridEmpty message="No content found" />
+          <MediaGridEmpty message={t("page.empty")} />
         )}
 
         {/* Simple text grid for nav-link pages (e.g. "All Genres") */}

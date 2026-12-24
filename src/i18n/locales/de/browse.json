@@ -1,0 +1,158 @@
+{
+  "goForward": "Vorwärts",
+  "playItem": "„{{title}}“ abspielen",
+  "moreOptionsFor": "Weitere Optionen für „{{title}}“",
+  "showSignalPath": "Signalweg anzeigen",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "Startseite konnte nicht geladen werden",
+    "loadFailed": "Fehler beim Laden der Startseite",
+    "empty": "Hier gibt es noch nichts",
+    "retry": "Erneut versuchen"
+  },
+  "explore": {
+    "loadFailed": "„Entdecken“ konnte nicht geladen werden",
+    "empty": "Keine Kategorien gefunden"
+  },
+  "page": {
+    "loadFailed": "Seite konnte nicht geladen werden",
+    "empty": "Keine Inhalte gefunden"
+  },
+  "feed": {
+    "loadFailed": "Feed konnte nicht geladen werden",
+    "empty": "Hier gibt es noch nichts",
+    "albumBy": "Album von {{artists}}",
+    "singleBy": "Single von {{artists}}",
+    "epBy": "EP von {{artists}}",
+    "otherBy": "Neu von {{artists}}",
+    "thisMonth": "Dieser Monat",
+    "lastMonth": "Letzter Monat",
+    "older": "Älter"
+  },
+  "search": {
+    "resultsFor": "Ergebnisse für „{{query}}“",
+    "allResults": "Alle Ergebnisse",
+    "topHits": "Top-Treffer",
+    "viewAllResults": "Alle Ergebnisse anzeigen",
+    "noResults": "Keine Ergebnisse gefunden",
+    "noResultsHint": "Versuch es mit einem anderen Suchbegriff",
+    "noTopHits": "Keine Top-Treffer",
+    "noTopHitsHint": "In den anderen Tabs findest du weitere Ergebnisse"
+  },
+  "library": {
+    "title": "Bibliothek",
+    "showAll": "Alle zeigen",
+    "mixes": "Mixe",
+    "noPlaylists": "Erstelle deine erste Playlist",
+    "noAlbums": "Noch keine Lieblingsalben",
+    "noArtists": "Du folgst noch keinen Künstlern",
+    "noMixes": "Noch keine Lieblingsmixe"
+  },
+  "grid": {
+    "empty": "Nichts gefunden",
+    "loadFailed": "Inhalte konnten nicht geladen werden"
+  },
+  "crash": {
+    "title": "Etwas ist schiefgelaufen",
+    "message": "Diese Seite ist durch einen unerwarteten Fehler abgestürzt.",
+    "goHome": "Zur Startseite",
+    "reload": "App neu laden"
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "message": "Etwas ist schiefgelaufen. Die gesuchte Seite gibt es nicht.",
+    "goHome": "Zur Startseite"
+  },
+  "window": {
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "exitFullScreen": "Vollbild beenden"
+  },
+  "userMenu": {
+    "selectDevice": "Gerät auswählen",
+    "shortcuts": "Tastenkürzel"
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "fixed": "Nicht änderbar",
+    "reserved": "Schon belegt – wähle ein anderes",
+    "pressKey": "Taste drücken …",
+    "editHint": "Doppelklick zum Ändern · Esc zum Abbrechen",
+    "restoreDefaults": "Zurücksetzen",
+    "dismissOverlay": "Menü oder Dialog schließen",
+    "actions": {
+      "playPause": "Abspielen / Pause",
+      "nextTrack": "Nächster Titel",
+      "prevTrack": "Vorheriger Titel",
+      "volumeUp": "Lauter",
+      "volumeDown": "Leiser",
+      "muteToggle": "Ton aus / an",
+      "likeToggle": "Titel als Favorit: an / aus",
+      "toggleShuffle": "Zufallswiedergabe an / aus",
+      "toggleRepeat": "Wiederholen: aus / alle / einen",
+      "focusSearch": "Zum Suchfeld",
+      "refreshData": "App-Daten neu laden",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "zoomReset": "Zoom auf 100 % zurücksetzen",
+      "toggleExclusive": "Exklusive Ausgabe an / aus",
+      "toggleBitPerfect": "Bitperfekt-Modus an / aus",
+      "toggleShortcuts": "Tastenkürzel anzeigen",
+      "closeWindow": "Fenster schließen",
+      "quitApp": "SONE beenden"
+    },
+    "keys": {
+      "ctrl": "Strg",
+      "shift": "Umschalt",
+      "space": "Leertaste",
+      "escape": "Esc",
+      "enter": "Eingabe",
+      "backspace": "Rücktaste",
+      "delete": "Entf",
+      "home": "Pos1",
+      "end": "Ende",
+      "pageUp": "Bild auf",
+      "pageDown": "Bild ab"
+    }
+  },
+  "about": {
+    "viewReleases": "Versionen ansehen",
+    "viewLicense": "Lizenz ansehen",
+    "tagline": "Nativer Linux-Client für TIDAL",
+    "author": "von Hassan Rabbi",
+    "support": "Entwicklung auf Patreon unterstützen",
+    "issues": "Fehler melden",
+    "disclaimer": "Inoffizieller Streaming-Client. Erfordert ein gültiges TIDAL-Abo.",
+    "trademarks": "Alle Marken sind Eigentum ihrer jeweiligen Inhaber."
+  },
+  "contentOff": {
+    "ai": "KI-Inhalte sind in den Einstellungen ausgeschaltet",
+    "explicit": "Explizite Inhalte sind in den Einstellungen ausgeschaltet"
+  },
+  "proxy": {
+    "blocked": "Proxy blockiert – keine Verbindung möglich.",
+    "unusable": "Die Proxy-Einstellungen sind nicht verwendbar",
+    "noReply": "SONE bekommt über den Proxy keine Antwort.",
+    "noReplyAt": "SONE bekommt über den Proxy {{endpoint}} keine Antwort.",
+    "noReplyDetail": "Anfragen gehen raus, aber es kommt nichts zurück. Vielleicht ist der Proxy nicht erreichbar, vielleicht lehnt er die Verbindung ab (ein falsches Passwort und ein gesperrtes Ziel sehen von hier aus gleich aus) oder dieser Computer ist offline.",
+    "turnOffFailed": "Der Proxy konnte nicht ausgeschaltet werden",
+    "openSettings": "Netzwerkeinstellungen öffnen",
+    "turnOff": "Proxy ausschalten",
+    "turningOff": "Wird ausgeschaltet …",
+    "dismissBlocked": "Ausblenden – erscheint wieder, wenn sich der Grund ändert",
+    "dismissUnreachable": "Ausblenden – erscheint wieder, wenn es noch einmal passiert"
+  },
+  "toast": {
+    "oldSignIn": "Deine Anmeldung stammt aus einer älteren Version. Melde dich ab und mit PKCE wieder an, um in verlustfreier Qualität zu hören",
+    "networkError": "Netzwerkfehler – prüfe deine Internetverbindung",
+    "networkErrorProxy": "Netzwerkfehler – prüfe deine Proxy-Einstellungen",
+    "deviceBusy": "Audiogerät ist belegt – schließe andere Apps, die es verwenden",
+    "stoppedStream": "Wiedergabe gestoppt – der Stream wurde unterbrochen",
+    "stoppedProxy": "Wiedergabe gestoppt – prüfe deine Proxy-Einstellungen",
+    "stoppedTrack": "Wiedergabe gestoppt – dieser Titel konnte nicht abgespielt werden",
+    "resampling": "DAC unterstützt {{from}} nicht – wird auf {{to}} umgerechnet",
+    "formatChanged": "DAC unterstützt {{from}} nicht – Wiedergabe mit {{to}} (verlustfrei)",
+    "scrobbleExpired": "Sitzung bei {{service}} abgelaufen – verbinde dich in den Einstellungen unter „Scrobbling“ neu"
+  }
+}

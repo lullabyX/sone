@@ -1,0 +1,183 @@
+import i18next from "eslint-plugin-i18next";
+import tseslint from "typescript-eslint";
+
+const MESSAGE = "Move this text to src/i18n/locales/en";
+
+// Words that stay the same in every language.
+const NAMES = [
+  "SONE|TIDAL|Last\\.fm|Libre\\.fm|ListenBrainz|Discord",
+  "[Ff]acebook|[Ii]nstagram|[Tt]ik[Tt]ok|[Ss]napchat|[Xx]",
+  "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|EP",
+  "Hi-Res|HI-RES|Lossless|LOSSLESS|High|HIGH|LOW",
+  "kHz|KHZ|Hz|kbps|dB|\\d+-bit|-BIT|v",
+  "Ctrl|Alt|Shift|Enter|Escape|Esc|Tab|Space|Backspace|Del|End|PgUp|PgDn|Num|Numpad",
+].join("|");
+
+// Whole strings that must stay as they are.
+const FIXED_STRINGS = [
+  "TIDAL User", // stored placeholder that code compares against
+  "E", // explicit badge
+  "High Hopes|Pink Floyd|The Division Bell", // sample track in the Discord preview
+  "ONE", // logo, after the S-shaped icon
+  "Sone", // tray tooltip
+  "abc", // face of the TV keyboard's letters key
+  "GitHub|GPL-3\\.0|@lullabyX",
+  "SONE Miniplayer", // window title, matched by window managers
+  "Listening to|Listen on TIDAL", // Discord preview
+  "Streamable HTTP|URL|\\u002Foverlay|~\\u002F\\.config\\u002Fsone\\u002Flogs",
+  "\\{track\\} by \\{artist\\} on \\{album\\}", // Discord status template
+];
+
+const name = `(?<!\\p{L})(?:${NAMES})(?!\\p{L})`;
+const url = "[a-z][\\w+.-]*:\\u002F\\u002F\\S*";
+const translationKey = "[a-z]\\w*(?:[.:]\\w+)+";
+const NOT_TEXT = `(?:\\s*(?:${[url, translationKey, ...FIXED_STRINGS].join("|")})\\s*|(?:${name}|[^\\p{L}])*)$`;
+
+const capitalizedWord =
+  "(?<![\\p{L}\\d_.:\\u002F#-])\\p{Lu}\\p{Ll}+(?![\\p{L}\\d_=]|:\\S)";
+const lowercaseWord = `(?<![^\\s"'“‘(\\u002F])(?!(?:${NAMES})(?!\\p{L}))\\p{Ll}{2,}(?:['’-]\\p{Ll}+)*(?![^\\s.,:;!?…)"'”’\\u002F])`;
+
+// Strings with spaces that are code: class lists, CSS, selectors, shaders.
+const CODE = [
+  "(?<![^\\s:])-?(?:[mp][xytblr]?|[wh]|gap|inset|opacity|text|font|bg|border|cursor)-(?:\\[|\\d|th-|full|left|bold|medium|semibold|black|pointer|default)",
+  "(?:gradient|rgba?|color-mix|var|rotate[XY])\\(",
+  "\\((?:prefers-|resolution:)",
+  "\\[(?:role|data-[\\w-]+)[=\\]]",
+  "(?<!\\S)\\d*ms (?:linear|ease)",
+  "^#version ",
+  "^mkdir -p ",
+  '^\\{\\\\n *"mcpServers"',
+].join("|");
+
+const ANY_TEXT = `/^(?!${NOT_TEXT})/u`;
+const PROSE = `/^(?!${NOT_TEXT})(?![^]*(?:${CODE}))(?=[^]*${capitalizedWord}|(?=[^]*\\s)[^]*${lowercaseWord})/u`;
+
+// Finding an element by its label breaks once the label is translated.
+const LABEL_SELECTOR = "/\\[(aria-label|title)[*^$]?=[\"'][^\"']/";
+
+const strings = (pattern) =>
+  `:matches(Literal[value=${pattern}], TemplateElement[value.raw=${pattern}])`;
+
+// Anywhere the result of an expression is shown, every string that can become
+// that result counts, whatever it looks like.
+const BRANCH =
+  ":matches(ConditionalExpression, LogicalExpression, TemplateLiteral, TSAsExpression, BinaryExpression[operator='+'])";
+const shownIn = (parent, position = "") =>
+  Array.from({ length: 12 }, (_, depth) => {
+    const path = [...Array(depth).fill(BRANCH), strings(ANY_TEXT)];
+    path[0] += position;
+    return [parent, ...path].join(" > ");
+  });
+
+const FIELDS =
+  "title|label|placeholder|subtitle|description|tooltip|message|msg|kicker|headline|detail|caption|spec|word|primary|secondary|tertiary|confirm|eyebrow|heading|header|hint";
+const FIELD_NAME = `/^(${FIELDS})$|(Label|Title|Placeholder|Caption|Message|Heading|Hint|Text)$/`;
+const ATTRIBUTE_NAME = `/^(${FIELDS}|alt|text|aria-(label|description|valuetext|roledescription))$|(Label|Title|Placeholder|Caption|Message|Heading|Hint|Text)$/`;
+const TEXT_TABLE = "VariableDeclarator[id.name=/(WORD|LABEL|TITLE)S?$/i]";
+const MESSAGE_FUNCTION =
+  "/^(showToast|setStatus|setFailed|set\\w*(Error|Message))$/";
+
+const TRANSLATE_CALL =
+  "CallExpression:matches([callee.name='t'], [callee.property.name='t'])";
+
+// Thrown errors can reach the screen through safeErrorMessage. These never do.
+const DEVELOPER_ERRORS = [
+  "use\\w+ (must be used|needs a) .*",
+  "Not authenticated",
+  "Playlist entry has no id",
+  "Couldn't load your playlists", // the menu says "Couldn't load"
+  "The rest of (Loved Tracks|the playlist) didn't load",
+  "image load failed|empty image|no 2d (canvas )?context",
+  "failed to load image for cropping|canvas\\.toBlob failed|failed to read blob",
+  "page changed|cannot move entries before one of themselves", // playlist moves
+].join("|");
+
+// Saved with the queue, like the play source's name.
+const STORED_SUBTITLE =
+  "Property[key.name='meta'] Property[key.name='subtitle']";
+const STORED_MIX_TEXT =
+  "CallExpression[callee.name='navigateToMix'] Property[key.name=/^(title|subtitle)$/]";
+
+const NOT_SHOWN = [
+  `${TRANSLATE_CALL} > :first-child *`,
+  "CallExpression[callee.object.name='console'] *",
+  `NewExpression[callee.name='Error'] > [value=/^(${DEVELOPER_ERRORS})$/]`,
+  "BinaryExpression[operator=/^([!=]==?|in)$/] > *",
+  "CallExpression[callee.property.name=/^(includes|indexOf|startsWith|endsWith|split)$/] > *",
+  "Property > .key",
+  "Property[key.name='name'][value.value='Custom'] > *", // stored theme name
+  "Property[key.name=/^(source|meta)$/] Property[key.name='name'] *", // stored play source
+  `${STORED_SUBTITLE} > *`,
+  `${STORED_MIX_TEXT} *`,
+  "VariableDeclarator[id.name='storedName'] *", // saved with the queue or a favorite
+  "VariableDeclarator[id.name='mixMeta'] Property[key.name='name'] *",
+  "VariableDeclarator[id.name='UNKNOWN_ARTIST'] > *", // leaves the app
+  "VariableDeclarator[id.name='RECOMMENDED'] > *", // ends a saved source's name
+  "VariableDeclarator[id.name=/^discord(Default|Line)$/] *", // what Discord shows
+  "FunctionDeclaration[id.name='getTrackArtistDiscordDisplay'] *",
+  "CallExpression[callee.type='Super'] > [value='Playlist edit failed']", // caught, never shown
+  "CallExpression[callee.name='c'] > *", // key codes in shortcuts.ts
+  "VariableDeclarator[id.name=/^(CODE_DISPLAY|[A-Z_]+_CODES)$/] *",
+  "Property[key.name=/^(code|direction|animation|transition)$/] *",
+  "VariableDeclarator[id.name='PRESET_THEMES'] *",
+  "TSLiteralType *",
+  "JSXAttribute[name.name=/^(className|style|type|id|key|role|d|href|src|preserveAspectRatio)$|^data-/] *",
+].join(", ");
+
+const HARDCODED_TEXT = [
+  ...shownIn(":matches(JSXElement, JSXFragment) > JSXExpressionContainer"),
+  ...shownIn(`JSXAttribute[name.name=${ATTRIBUTE_NAME}]`),
+  ...shownIn(
+    `JSXAttribute[name.name=${ATTRIBUTE_NAME}] > JSXExpressionContainer`,
+  ),
+  ...shownIn(
+    `Property:matches([key.name=${FIELD_NAME}], [key.value=${ATTRIBUTE_NAME}]):not(NewExpression[callee.name='CustomEvent'] *):not(${STORED_SUBTITLE}):not(${STORED_MIX_TEXT})`,
+    ":not(.key)",
+  ),
+  ...shownIn(`VariableDeclarator[id.name=${FIELD_NAME}]`),
+  ...shownIn(`${TEXT_TABLE} > ObjectExpression > Property`, ":not(.key)"),
+  ...shownIn(`AssignmentPattern[left.name=${FIELD_NAME}]`),
+  ...shownIn(`CallExpression[callee.name=${MESSAGE_FUNCTION}]`, ":first-child"),
+  ...shownIn("CallExpression[callee.name='safeErrorMessage']", ":nth-child(2)"),
+  // i18next/no-literal-string skips JSX in these two places.
+  `:matches(VariableDeclarator[id.name=/^[A-Z_-]+$/], AssignmentPattern) JSXText[value=${ANY_TEXT}]`,
+  strings(LABEL_SELECTOR),
+  `${strings(PROSE)}:not(${NOT_SHOWN})`,
+].join(", ");
+
+export default [
+  {
+    ignores: [
+      "**/*.test.{ts,tsx}",
+      "src/components/tv/tvTestUtils.tsx",
+      "src/lib/saveForLater.fixture.ts",
+      "src/i18n/**",
+    ],
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    languageOptions: { parser: tseslint.parser },
+    // Exceptions belong in this file, not in comments.
+    linterOptions: {
+      noInlineConfig: true,
+      reportUnusedDisableDirectives: "off",
+    },
+    plugins: { i18next },
+    rules: {
+      "i18next/no-literal-string": [
+        "error",
+        {
+          mode: "jsx-text-only",
+          words: { exclude: [new RegExp(`^${NOT_TEXT}`, "u")] },
+          "object-properties": { exclude: [] },
+          "jsx-components": { exclude: [] },
+          message: MESSAGE,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        { selector: HARDCODED_TEXT, message: MESSAGE },
+      ],
+    },
+  },
+];

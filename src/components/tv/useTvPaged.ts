@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import i18n from "../../i18n";
 import { safeErrorMessage } from "../../lib/errorUtils";
 
 export type TvPage<T> = {
@@ -25,8 +26,6 @@ type PagedState<T> = {
   error: string | null;
   moreError: boolean;
 };
-
-const FAILURE = "Couldn't load this list";
 
 /** One key's loading run; a new key ends it so its late pages are dropped. */
 type Run = { live: boolean; inFlight: Promise<void> | null };
@@ -144,7 +143,7 @@ export function useTvPaged<T>(
           commit({
             ...stateRef.current,
             loading: false,
-            error: safeErrorMessage(e, FAILURE),
+            error: safeErrorMessage(e, i18n.t("tv:list.loadFailed")),
           });
         }
       })(),
@@ -256,5 +255,24 @@ export function useTvPaged<T>(
     [commit],
   );
 
-  return { ...state, loadMore, loadAll, retry, remove, insert, shift };
+  /** The same items in another order; paging goes on as before. */
+  const reorder = useCallback(
+    (items: T[]) => commit({ ...stateRef.current, items }),
+    [commit],
+  );
+
+  /** The state as last changed, before React renders it. */
+  const latest = useCallback(() => stateRef.current, []);
+
+  return {
+    ...state,
+    loadMore,
+    loadAll,
+    retry,
+    remove,
+    insert,
+    shift,
+    reorder,
+    latest,
+  };
 }

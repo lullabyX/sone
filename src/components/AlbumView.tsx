@@ -7,7 +7,9 @@ import {
   Share,
 } from "lucide-react";
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import SourcePlayButton from "./SourcePlayButton";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useFavorites } from "../hooks/useFavorites";
@@ -29,6 +31,7 @@ import { TrackSelectionProvider } from "../contexts/TrackSelectionContext";
 import AiBadge from "./AiBadge";
 import { TrackArtists } from "./TrackArtists";
 import MediaContextMenu from "./MediaContextMenu";
+import { formatDate, formatUpperCase } from "../lib/localeFormat";
 import { DetailPageSkeleton } from "./PageSkeleton";
 import CardScrollSection from "./CardScrollSection";
 import PageContainer from "./PageContainer";
@@ -50,14 +53,13 @@ interface AlbumViewProps {
 
 function formatReleaseDateLong(dateStr: string): string {
   try {
-    const d = new Date(dateStr);
-    return d
-      .toLocaleDateString("en-US", {
+    return formatUpperCase(
+      formatDate(new Date(dateStr), {
         month: "long",
         day: "numeric",
         year: "numeric",
-      })
-      .toUpperCase();
+      }),
+    );
   } catch {
     return dateStr.toUpperCase();
   }
@@ -68,6 +70,7 @@ export default function AlbumView({
   albumInfo,
   onBack,
 }: AlbumViewProps) {
+  const { t } = useTranslation(["library", "common"]);
   const playSource = usePlaySource();
   const {
     favoriteAlbumIds,
@@ -109,7 +112,7 @@ export default function AlbumView({
       setNotFound(false);
 
       try {
-        const { page } = await getAlbumPage(albumId);
+        const { page } = await getAlbumPage(albumId, { parallel: true });
         if (!cancelled) {
           setPageData(page);
         }
@@ -119,7 +122,9 @@ export default function AlbumView({
           if (getApiStatus(err) === 404) {
             setNotFound(true);
           } else {
-            setError(safeErrorMessage(err, "Failed to load album"));
+            setError(
+              safeErrorMessage(err, i18n.t("library:album.loadFailedDetail")),
+            );
           }
         }
       } finally {
@@ -156,12 +161,10 @@ export default function AlbumView({
   }, [tracks]);
   const isMultiVolume = volumeGroups.size > 1;
 
+  const title = album?.title || albumInfo?.title;
+  const storedName = title || "Album";
   const albumPlayable = (): PlayableSource => ({
-    meta: {
-      type: "album",
-      id: albumId,
-      name: album?.title || albumInfo?.title || "Album",
-    },
+    meta: { type: "album", id: albumId, name: storedName },
     loaded: tracks,
     albumMode: true,
   });
@@ -198,7 +201,7 @@ export default function AlbumView({
     }
   };
 
-  const displayTitle = album?.title || albumInfo?.title || "Album";
+  const displayTitle = title || t("common:media.album");
   const displayCover = album?.cover || albumInfo?.cover;
   const artistPicture = album?.artists?.[0]?.picture ?? album?.artist?.picture;
   const releaseYear = album?.releaseDate
@@ -219,7 +222,7 @@ export default function AlbumView({
 
   const albumMediaItem: MediaItemType = {
     id: albumId,
-    title: displayTitle,
+    title: storedName,
     type: "album",
     cover: displayCover,
     artistName:
@@ -229,9 +232,9 @@ export default function AlbumView({
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(getShareUrl(albumMediaItem));
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy link", "error");
+      showToast(t("common:shareLinkFailed"), "error");
     }
   };
 
@@ -341,14 +344,14 @@ export default function AlbumView({
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <Music size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Couldn't load album
+            {t("album.loadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -378,9 +381,9 @@ export default function AlbumView({
             </div>
             <div className="flex flex-col gap-2 pb-1 min-w-0">
               <span className="text-[12px] font-bold text-th-text-secondary uppercase tracking-widest">
-                Album
+                {t("common:media.album")}
               </span>
-              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2">
+              <h1 className="text-[42px] font-extrabold text-th-text-primary leading-tight tracking-tight line-clamp-2 wrap-break-word">
                 {displayTitle}
               </h1>
               <div className="flex items-center gap-2 mt-2 min-w-0 text-[14px]">
@@ -396,7 +399,9 @@ export default function AlbumView({
                     artists={album?.artists}
                     artist={album?.artist}
                     className="hover:underline cursor-pointer"
-                    fallback={albumInfo?.artistName || "Unknown Artist"}
+                    fallback={
+                      albumInfo?.artistName || t("common:unknownArtist")
+                    }
                   />
                 </span>
               </div>
@@ -405,8 +410,9 @@ export default function AlbumView({
                 <div className="text-[12px] text-th-text-muted uppercase tracking-wide">
                   {album?.numberOfTracks != null && (
                     <span>
-                      {album.numberOfTracks} TRACK
-                      {album.numberOfTracks !== 1 ? "S" : ""}
+                      {t("common:count.tracks", {
+                        count: album.numberOfTracks,
+                      })}
                     </span>
                   )}
                   {headerDuration > 0 && (
@@ -444,7 +450,7 @@ export default function AlbumView({
                 className="flex items-center gap-2 px-6 py-2.5 bg-th-button/40 text-th-text-primary font-bold text-sm rounded-full hover:bg-th-button/60 hover:scale-[1.03] transition-[transform,filter,background-color] duration-150"
               >
                 <Shuffle size={18} />
-                Shuffle
+                {t("common:shufflePlay")}
               </button>
             </div>
             <div className="flex items-end gap-6 relative">
@@ -457,10 +463,12 @@ export default function AlbumView({
                     : "text-th-text-muted hover:text-th-text-primary"
                 }`}
                 title={
-                  albumFavorited ? "Remove from favorites" : "Add to favorites"
+                  albumFavorited
+                    ? t("common:removeFromFavorites")
+                    : t("common:addToFavorites")
                 }
                 aria-label={
-                  albumFavorited ? "Unfavorite album" : "Favorite album"
+                  albumFavorited ? t("album.unfavorite") : t("album.favorite")
                 }
               >
                 {favoritePending ? (
@@ -473,18 +481,20 @@ export default function AlbumView({
                   />
                 )}
                 <span className="text-[11px] font-medium">
-                  {albumFavorited ? "Added" : "Add"}
+                  {albumFavorited ? t("album.added") : t("action.add")}
                 </span>
               </button>
 
               <button
                 onClick={handleShare}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="Copy share link"
-                aria-label="Share album"
+                title={t("action.copyShareLink")}
+                aria-label={t("album.share")}
               >
                 <Share size={22} />
-                <span className="text-[11px] font-medium">Share</span>
+                <span className="text-[11px] font-medium">
+                  {t("common:share")}
+                </span>
               </button>
 
               <button
@@ -493,11 +503,13 @@ export default function AlbumView({
                   setContextMenu({ x: e.clientX, y: e.clientY });
                 }}
                 className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
-                title="More options"
-                aria-label="More options"
+                title={t("common:moreOptions")}
+                aria-label={t("common:moreOptions")}
               >
                 <MoreHorizontal size={22} />
-                <span className="text-[11px] font-medium">More</span>
+                <span className="text-[11px] font-medium">
+                  {t("action.more")}
+                </span>
               </button>
 
               {contextMenu && (
@@ -529,7 +541,7 @@ export default function AlbumView({
                           vol > 1 ? " mt-6" : ""
                         }`}
                       >
-                        Volume {vol}
+                        {t("album.volume", { number: vol })}
                       </h3>
                       <TrackList
                         tracks={volTracks}
@@ -569,8 +581,8 @@ export default function AlbumView({
                 <span>{formatReleaseDateLong(album.releaseDate)}</span>
               )}
               {album?.releaseDate && <span className="mx-1.5">&bull;</span>}
-              <span>
-                {tracks.length} TRACK{tracks.length !== 1 ? "S" : ""}
+              <span className="uppercase">
+                {t("common:count.tracks", { count: tracks.length })}
                 {totalDuration > 0 &&
                   ` (${formatTotalDuration(totalDuration)})`}
               </span>

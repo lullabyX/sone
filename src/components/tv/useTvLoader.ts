@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { tvErrorText } from "./tvErrorText";
 
 /** Load a screen's data once (and again on `retry`). `load` must be stable,
@@ -10,6 +16,12 @@ export function useTvLoader<T>(load: () => Promise<T>, failure: string) {
   });
   const [attempt, setAttempt] = useState(0);
 
+  // In a ref, so a change of language doesn't load the screen again.
+  const failureRef = useRef(failure);
+  useLayoutEffect(() => {
+    failureRef.current = failure;
+  });
+
   useEffect(() => {
     let cancelled = false;
     load().then(
@@ -18,13 +30,13 @@ export function useTvLoader<T>(load: () => Promise<T>, failure: string) {
       },
       (e) => {
         if (!cancelled)
-          setState({ data: null, error: tvErrorText(e, failure) });
+          setState({ data: null, error: tvErrorText(e, failureRef.current) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [load, failure, attempt]);
+  }, [load, attempt]);
 
   const retry = useCallback(() => {
     setState({ data: null, error: null });

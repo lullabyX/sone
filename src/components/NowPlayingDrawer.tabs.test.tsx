@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -12,6 +12,7 @@ vi.mock("../api/tidal", async (importOriginal) => ({
   getArtistBio: vi.fn(async () => ""),
 }));
 
+import i18n from "../i18n";
 import NowPlayingDrawer from "./NowPlayingDrawer";
 import { ToastProvider } from "../contexts/ToastContext";
 import { getMixItems, getTrackCredits, type MixPageResult } from "../api/tidal";
@@ -94,5 +95,28 @@ describe("drawer credits tab", () => {
     expect(
       await screen.findByText("No credits available for this track"),
     ).toBeTruthy();
+  });
+});
+
+describe("drawer in another language", () => {
+  afterEach(async () => {
+    cleanup();
+    vi.clearAllMocks();
+    await act(() => i18n.changeLanguage("en"));
+    i18n.removeResourceBundle("de", "player");
+  });
+
+  it("follows a language change while open", async () => {
+    i18n.addResourceBundle("de", "player", {
+      queue: { title: "Warteschlange" },
+      credits: { empty: "Keine Angaben zu diesem Titel" },
+    });
+    vi.mocked(getTrackCredits).mockResolvedValue([]);
+    renderTab("credits", mk(1));
+    await screen.findByText("No credits available for this track");
+
+    await act(() => i18n.changeLanguage("de"));
+    expect(screen.getByText("Keine Angaben zu diesem Titel")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Warteschlange" })).toBeTruthy();
   });
 });

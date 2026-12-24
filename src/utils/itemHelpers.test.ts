@@ -1,10 +1,16 @@
-import { describe, it, expect } from "vitest";
-import type { DirectHitItem } from "../types";
+import { afterEach, describe, it, expect } from "vitest";
+import i18n from "../i18n";
+import { formatKhz, setFormatLocale } from "../lib/localeFormat";
+import type { DirectHitItem, Track } from "../types";
 import {
   buildTrackFromHit,
   buildVideoTrackFromHit,
   getTrackArtistDisplay,
   getTrackPrimaryArtist,
+  getTrackArtistDiscordDisplay,
+  folderSubtitle,
+  formatStreamQuality,
+  playlistCountLabel,
   getAudioQualityBadge,
   getMediaQualityBadge,
   formatTotalDuration,
@@ -20,7 +26,24 @@ import {
   getRewindYear,
   getRewindCoverUrl,
   getTaskUrl,
+  shortReleaseDate,
 } from "./itemHelpers";
+
+describe("formatStreamQuality", () => {
+  const stream = { bitDepth: 24, sampleRate: 44100, codec: "flac" } as never;
+  afterEach(() => setFormatLocale("en", []));
+
+  it("is the same in every language for other programs", () => {
+    setFormatLocale("de", []);
+    expect(formatStreamQuality(stream)).toBe("24-BIT 44.1KHZ FLAC");
+  });
+
+  it("follows the app language on its own screens", () => {
+    expect(formatStreamQuality(stream, formatKhz)).toBe("24-BIT 44.1KHZ FLAC");
+    setFormatLocale("de", []);
+    expect(formatStreamQuality(stream, formatKhz)).toBe("24-BIT 44,1KHZ FLAC");
+  });
+});
 
 describe("getTrackPrimaryArtist", () => {
   it("returns the first MAIN artist (runtime field is `type`)", () => {
@@ -474,6 +497,24 @@ describe("getTrackArtistDisplay", () => {
   });
 });
 
+describe("shortReleaseDate", () => {
+  const released = (releaseDate?: string) =>
+    ({ album: { id: 1, title: "A", releaseDate } }) as Track;
+  afterEach(() => setFormatLocale("en", []));
+
+  it("writes the date in the app language", () => {
+    const track = released("2020-06-25T12:00:00");
+    expect(shortReleaseDate(track)).toBe("6/25/2020");
+    setFormatLocale("de", []);
+    expect(shortReleaseDate(track)).toBe("25.6.2020");
+  });
+
+  it("is null without a date", () => {
+    expect(shortReleaseDate(released())).toBeNull();
+    expect(shortReleaseDate(null)).toBeNull();
+  });
+});
+
 describe("magazine items", () => {
   const raw = {
     type: "MAGAZINE",
@@ -601,5 +642,35 @@ describe("getTaskUrl", () => {
         actions: [{ url: "tidal://pick-artists" }],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("count labels", () => {
+  it("counts tracks and videos", () => {
+    expect(playlistCountLabel(1)).toBe("1 Track");
+    expect(playlistCountLabel(1200, 1)).toBe("1 Video · 1200 Tracks");
+    expect(playlistCountLabel(0, 2)).toBe("2 Videos");
+    expect(playlistCountLabel()).toBe("0 Tracks");
+  });
+
+  it("counts the playlists in a folder", () => {
+    expect(folderSubtitle(null)).toBe("Folder");
+    expect(folderSubtitle(1)).toBe("1 playlist");
+    expect(folderSubtitle(-1)).toBe("0 playlists");
+  });
+});
+
+describe("a missing artist in another language", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+    i18n.removeResourceBundle("de", "common");
+  });
+
+  it("is translated on screen but not in scrobbles, Discord and MPRIS", async () => {
+    i18n.addResourceBundle("de", "common", { unknownArtist: "Unbekannt" });
+    await i18n.changeLanguage("de");
+    expect(getTrackArtistDisplay({})).toBe("Unbekannt");
+    expect(getTrackPrimaryArtist({})).toBe("Unknown Artist");
+    expect(getTrackArtistDiscordDisplay({})).toBe("Unknown Artist");
   });
 });

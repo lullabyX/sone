@@ -8,6 +8,7 @@ import {
   useTrackSelection,
   type SelectionScopeOptions,
 } from "../contexts/TrackSelectionContext";
+import i18n from "../i18n";
 import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
 import { useFavorites } from "./useFavorites";
 import { usePlaybackActions } from "./usePlaybackActions";
@@ -16,10 +17,6 @@ import {
   usePlaylists,
   type RemovedEntry,
 } from "./usePlaylists";
-
-export function songs(n: number): string {
-  return n === 1 ? "1 song" : `${n} songs`;
-}
 
 const isVideo = (t: Track) => t.itemType === "video";
 
@@ -43,6 +40,21 @@ export function uniqueItems(tracks: Track[]): Track[] {
     seen.add(k);
     return true;
   });
+}
+
+function removedMessage(count: number, gone: number, playlist?: string) {
+  if (playlist) {
+    return gone > 0
+      ? i18n.t("menus:selection.removedSomeGone", {
+          count,
+          playlist,
+          alreadyGone: i18n.t("menus:selection.alreadyGone", { count: gone }),
+        })
+      : i18n.t("menus:selection.removedFrom", { count, playlist });
+  }
+  return gone > 0
+    ? i18n.t("menus:selection.removedSomeGoneUnnamed", { count, gone })
+    : i18n.t("menus:selection.removedFromUnnamed", { count });
 }
 
 const LOVE_CONCURRENCY = 4;
@@ -98,12 +110,10 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     return items.length > 0 && items.every(isLoved);
   }, [selection.selection, isLoved]);
 
-  const { playlistId, isUserPlaylist, onRemoved, onRestored } = ctx;
+  const { playlistId, isUserPlaylist, onRemoved, onRestored, reorder } = ctx;
   const canRemove = !!playlistId && !!isUserPlaylist;
   const playlistName =
-    ctx.playlistName ??
-    userPlaylists.find((p) => p.uuid === playlistId)?.title ??
-    "the playlist";
+    ctx.playlistName ?? userPlaylists.find((p) => p.uuid === playlistId)?.title;
 
   const queueable = useCallback(() => {
     const prefs = readContentPrefs(store);
@@ -114,14 +124,14 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     const tracks = queueable();
     if (tracks.length === 0) return;
     for (const t of [...tracks].reverse()) playNextInQueue(t, trackSource(t));
-    showToast(`${songs(tracks.length)} will play next`);
+    showToast(i18n.t("menus:selection.willPlayNext", { count: tracks.length }));
   }, [queueable, playNextInQueue, showToast]);
 
   const addToQueue = useCallback(() => {
     const tracks = queueable();
     if (tracks.length === 0) return;
     for (const t of tracks) queueTrack(t, trackSource(t));
-    showToast(`Added ${songs(tracks.length)} to queue`);
+    showToast(i18n.t("menus:selection.addedToQueue", { count: tracks.length }));
   }, [queueable, queueTrack, showToast]);
 
   const love = useCallback(async () => {
@@ -140,13 +150,21 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     const done = targets.length - failed;
     if (failed > 0) {
       showToast(
-        `${unlove ? "Removed" : "Loved"} ${done} of ${songs(targets.length)} — something went wrong`,
+        unlove
+          ? i18n.t("menus:selection.unlovedSome", {
+              done,
+              count: targets.length,
+            })
+          : i18n.t("menus:selection.lovedSome", {
+              done,
+              count: targets.length,
+            }),
         "error",
       );
     } else if (unlove) {
-      showToast(`Removed ${songs(done)} from Loved Tracks`);
+      showToast(i18n.t("menus:selection.unloved", { count: done }));
     } else {
-      showToast(`Loved ${songs(done)}`);
+      showToast(i18n.t("menus:selection.loved", { count: done }));
     }
   }, [
     selectedTracks,
@@ -168,17 +186,23 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     if (!canRemove || !playlistId) return;
     const tracks = selectedTracks().filter((t) => t.itemUuid);
     if (tracks.length === 0) return;
+    clear();
+    // A pending move goes out before the removal, in the order made.
+    if (reorder) await reorder.flush();
     const n = tracks.length;
     onRemoved?.(tracks);
-    clear();
 
     const undo = (removed: RemovedEntry[]) => ({
-      label: "Undo",
+      label: i18n.t("menus:selection.undo"),
       onClick: () => {
         restorePlaylistEntries(playlistId, removed)
           .catch(() =>
             showToast(
-              `Couldn't put the songs back in ${playlistName}`,
+              playlistName
+                ? i18n.t("menus:selection.undoFailed", {
+                    playlist: playlistName,
+                  })
+                : i18n.t("menus:selection.undoFailedUnnamed"),
               "error",
             ),
           )
@@ -191,10 +215,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
       // Entry ids are unique, so whatever didn't land was already gone.
       const gone = n - removed.length;
       showToast(
-        `Removed ${songs(removed.length)} from ${playlistName}` +
-          (gone > 0
-            ? `; ${gone} ${gone === 1 ? "was" : "were"} already gone`
-            : ""),
+        removedMessage(removed.length, gone, playlistName),
         "info",
         8000,
         removed.length > 0 ? undo(removed) : undefined,
@@ -204,13 +225,24 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
       const landed = err instanceof PlaylistEditError ? err.removed : [];
       if (landed.length > 0) {
         showToast(
-          `Removed ${landed.length} of ${songs(n)} — something went wrong`,
+          i18n.t("menus:selection.removedSome", {
+            done: landed.length,
+            count: n,
+          }),
           "error",
           8000,
           undo(landed),
         );
       } else {
-        showToast(`Couldn't remove ${songs(n)} from ${playlistName}`, "error");
+        showToast(
+          playlistName
+            ? i18n.t("menus:selection.removeFailed", {
+                count: n,
+                playlist: playlistName,
+              })
+            : i18n.t("menus:selection.removeFailedUnnamed", { count: n }),
+          "error",
+        );
       }
     }
   }, [
@@ -220,6 +252,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     selectedTracks,
     onRemoved,
     onRestored,
+    reorder,
     clear,
     removePlaylistEntries,
     restorePlaylistEntries,

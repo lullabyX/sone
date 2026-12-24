@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useStore } from "jotai";
 import { queueEpochAtom, shuffleAtom } from "../atoms/playback";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { isTrackUnavailable } from "../lib/trackAvailability";
 import {
   blockedMessage,
@@ -24,6 +25,10 @@ interface PlaySourceOptions {
 // Module-level so a press on any screen supersedes a pending one elsewhere.
 let latestRequest = 0;
 
+export const claimPlayRequest = () => ++latestRequest;
+export const isLatestPlayRequest = (request: number) =>
+  request === latestRequest;
+
 export function usePlaySource() {
   const store = useStore();
   const { playFromSource, playAllFromSource, appendToQueue } =
@@ -39,7 +44,7 @@ export function usePlaySource() {
         showToast(blockedMessage(startBlocked), "info");
         return false;
       }
-      const request = ++latestRequest;
+      const request = claimPlayRequest();
       const epochAtRequest = store.get(queueEpochAtom);
       const shuffleModeAtStart = store.get(shuffleAtom);
       const { meta } = src;
@@ -116,7 +121,7 @@ export function usePlaySource() {
         return false;
       }
       if (tracks.length === 0) {
-        if (failed) showToast("Couldn't load tracks", "error");
+        if (failed) showToast(i18n.t("common:tracksLoadFailed"), "error");
         return false;
       }
 
@@ -147,7 +152,9 @@ export function usePlaySource() {
           .map((t) => contentBlockReason(t, prefs))
           .find((r) => r !== null);
         showToast(
-          reason ? blockedMessage(reason) : "No playable tracks",
+          reason
+            ? blockedMessage(reason)
+            : i18n.t("menus:playback.nothingPlayable"),
           "info",
         );
         return false;

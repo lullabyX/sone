@@ -1,5 +1,6 @@
 import { ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Profile } from "../types";
 import {
   updateProfileMeta,
@@ -34,6 +35,7 @@ export default function ProfileEditModal({
   onSaved,
   onDeletePicture,
 }: ProfileEditModalProps) {
+  const { t } = useTranslation(["library", "common"]);
   const { showToast } = useToast();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -108,11 +110,11 @@ export default function ProfileEditModal({
         artistId,
         assembleExternalLinks(website, socials),
       );
-      showToast("Profile updated");
+      showToast(t("profileEdit.saved"));
       onSaved();
       onClose();
     } catch (err) {
-      showToast(safeErrorMessage(err, "Failed to save profile"), "error");
+      showToast(safeErrorMessage(err, t("profileEdit.saveFailed")), "error");
     } finally {
       setSaving(false);
     }
@@ -133,10 +135,13 @@ export default function ProfileEditModal({
     setSaving(true);
     try {
       await uploadProfilePicture(artistId, base64Jpeg);
-      showToast("Picture uploaded — it may take a moment to appear");
+      showToast(t("profileEdit.pictureUploaded"));
       onSaved();
     } catch (err) {
-      showToast(safeErrorMessage(err, "Failed to upload picture"), "error");
+      showToast(
+        safeErrorMessage(err, t("profileEdit.pictureUploadFailed")),
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -177,11 +182,11 @@ export default function ProfileEditModal({
         >
           <div className="flex items-center justify-between px-5 py-3 border-b border-th-border-subtle">
             <h2 className="text-[16px] font-bold text-th-text-primary">
-              Edit profile
+              {t("profileEdit.heading")}
             </h2>
             <button
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t("common:close")}
               className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-th-inset text-th-text-muted hover:text-th-text-primary transition-colors"
             >
               <X size={18} />
@@ -190,8 +195,7 @@ export default function ProfileEditModal({
 
           <div className="px-5 py-4 overflow-y-auto scrollbar-thin scrollbar-thumb-th-button scrollbar-track-transparent flex flex-col gap-4">
             <p className="text-[12px] text-th-text-muted">
-              Information you add to your profile will be visible to everyone on
-              and off TIDAL.
+              {t("profileEdit.visibility")}
             </p>
 
             <div className="flex items-center gap-4">
@@ -207,21 +211,21 @@ export default function ProfileEditModal({
               </div>
               <div className="text-[13px]">
                 <p className="font-semibold text-th-text-primary">
-                  Profile picture
+                  {t("profileEdit.picture")}
                 </p>
                 <p className="mt-0.5 flex items-center gap-2">
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     className="text-th-accent hover:underline"
                   >
-                    Choose profile picture
+                    {t("profileEdit.choosePicture")}
                   </button>
                   <span className="text-th-text-faint">·</span>
                   <button
                     onClick={onDeletePicture}
                     className="text-red-400 hover:underline"
                   >
-                    Delete
+                    {t("common:delete")}
                   </button>
                 </p>
               </div>
@@ -229,7 +233,7 @@ export default function ProfileEditModal({
 
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold text-th-text-secondary">
-                Name
+                {t("profileEdit.name")}
               </span>
               <input
                 type="text"
@@ -242,7 +246,7 @@ export default function ProfileEditModal({
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-th-text-secondary">
-                  Username
+                  {t("profileEdit.username")}
                 </span>
                 <input
                   type="text"
@@ -252,17 +256,17 @@ export default function ProfileEditModal({
                 />
               </label>
               <p className="text-[11px] text-th-text-faint">
-                Use only the letters a-z, numbers 0-9 and underscores.
+                {t("profileEdit.usernameHint")}
               </p>
             </div>
 
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold text-th-text-secondary">
-                Link
+                {t("profileEdit.link")}
               </span>
               <input
                 type="text"
-                placeholder="Link"
+                placeholder={t("profileEdit.link")}
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 className="bg-th-inset rounded-md px-3 py-2 text-[14px] text-th-text-primary placeholder:text-th-text-faint outline-none focus:ring-1 focus:ring-th-accent"
@@ -272,10 +276,10 @@ export default function ProfileEditModal({
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-th-text-secondary">
-                  Bio
+                  {t("profileEdit.bio")}
                 </span>
                 <textarea
-                  placeholder="Bio"
+                  placeholder={t("profileEdit.bio")}
                   value={bio}
                   disabled={artistId == null}
                   maxLength={BIO_MAX}
@@ -286,11 +290,13 @@ export default function ProfileEditModal({
               </label>
               {artistId != null ? (
                 <p className="text-[11px] text-th-text-faint">
-                  {BIO_MAX - bio.length} characters remaining
+                  {t("profileEdit.charactersLeft", {
+                    count: BIO_MAX - bio.length,
+                  })}
                 </p>
               ) : (
                 <p className="text-[11px] text-th-text-faint">
-                  Bio editing is unavailable for this profile.
+                  {t("profileEdit.bioUnavailable")}
                 </p>
               )}
             </div>
@@ -299,7 +305,7 @@ export default function ProfileEditModal({
               onClick={() => setShowSocial(true)}
               className="flex items-center justify-between bg-th-inset rounded-md px-3 py-3 text-[14px] text-th-text-primary hover:bg-th-button transition-colors"
             >
-              <span>Social media</span>
+              <span>{t("social.media")}</span>
               <ChevronRight size={18} className="text-th-text-muted" />
             </button>
           </div>
@@ -310,7 +316,7 @@ export default function ProfileEditModal({
               disabled={!canSave}
               className="px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform disabled:opacity-40 disabled:hover:scale-100"
             >
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("profileEdit.saving") : t("common:save")}
             </button>
           </div>
         </div>

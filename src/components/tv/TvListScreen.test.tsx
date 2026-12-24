@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { normalizePlaylistFolders } from "../../api/tidal";
 import { albumSortAtom } from "../../atoms/favorites";
+import { pagesVersionAtom } from "../../atoms/language";
 import { saveForLaterKeysAtom } from "../../atoms/saveForLater";
 import {
   deletedPlaylistIdsAtom,
@@ -21,6 +22,7 @@ import {
   range,
   rawFolderItem,
   rawPlaylistItem,
+  relabelControls,
   renderTv,
   savedPage,
   setupTvTest,
@@ -367,6 +369,22 @@ it("filters after loading everything", async () => {
   expect(api.getFavoriteAlbums).toHaveBeenCalledTimes(2);
 });
 
+it("clearing the filter focuses the filter button in any language", async () => {
+  api.getFavoriteAlbums.mockResolvedValue({
+    items: albums(1, 3),
+    totalNumberOfItems: 3,
+  });
+  albumsScreen(vi.fn(async () => "Album 1"));
+  await screen.findByText("Album 1");
+  const filter = screen.getByRole("button", { name: "Filter" });
+  fireEvent.click(filter);
+  const clear = await screen.findByRole("button", { name: "Clear" });
+  relabelControls();
+  act(() => clear.focus());
+  fireEvent.click(clear);
+  expect(document.activeElement).toBe(filter);
+});
+
 it("a filter whose pages fail to load offers Try again, which loads the rest", async () => {
   api.getFavoriteAlbums
     .mockResolvedValueOnce({ items: albums(1, 50), totalNumberOfItems: 120 })
@@ -440,6 +458,30 @@ it("a playlist filter also searches playlists inside folders, fetched once", asy
   expect(screen.getByText("Highway")).toBeTruthy();
   expect(cardCount(container)).toBe(1);
   expect(api.getFlattenedPlaylists).toHaveBeenCalledTimes(1);
+});
+
+it("an artist's View all is headed by its own title once the language was switched", async () => {
+  api.getArtistViewAll
+    .mockResolvedValueOnce({
+      title: "Alben",
+      items: albums(1, 1),
+      hasMore: true,
+    })
+    .mockResolvedValue({ items: albums(2, 2), hasMore: false });
+  const store = signedIn(42);
+  store.set(pagesVersionAtom, 1);
+  renderTv(
+    <TvListScreen
+      title="X: Albums"
+      source={{ kind: "artist", artistId: 9, artistName: "X", apiPath: "v" }}
+    />,
+    { store },
+  );
+  await screen.findByText("Album 1");
+  expect(screen.getByRole("heading", { name: "X: Alben" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  await screen.findByText("Album 2");
+  expect(screen.getByRole("heading", { name: "X: Alben" })).toBeTruthy();
 });
 
 it("videos and artist grids have no sort or filter", async () => {

@@ -1,4 +1,5 @@
 mod audio;
+mod browse;
 pub mod cache;
 mod commands;
 mod crypto;
@@ -11,6 +12,7 @@ mod embedded_lastfm;
 mod embedded_librefm;
 mod error;
 mod idle_inhibit;
+mod language;
 pub mod logging;
 #[cfg(target_os = "linux")]
 mod mpris;
@@ -241,6 +243,10 @@ pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
     pub tidal_client: Mutex<TidalClient>,
+    /// A copy of the client's locale for cache lookups and `browse`, which must
+    /// not wait for the client lock.
+    pub locale: Arc<std::sync::RwLock<&'static str>>,
+    pub browse: browse::BrowseLane,
     /// The one reqwest client every consumer shares. Blocked plans hold an
     /// `Err`, so no caller can fall back to an unproxied client.
     pub proxied_http: crate::proxy_http::ProxiedHttp,
@@ -500,10 +506,26 @@ impl AppState {
             })
         });
 
+        let parallel_pages =
+            browse::parallel_pages_enabled(std::env::var("SONE_PARALLEL_PAGES").ok().as_deref());
+        log::info!(
+            "[browse] parallel pages: {}",
+            if parallel_pages { "on" } else { "off" }
+        );
+        let locale = Arc::new(std::sync::RwLock::new(language::DEFAULT_LOCALE));
+        let browse = browse::BrowseLane::new(
+            &tidal_client,
+            proxied_http.clone(),
+            locale.clone(),
+            parallel_pages,
+        );
+
         Self {
             audio_player,
             pipeline_probe,
             tidal_client: Mutex::new(tidal_client),
+            locale,
+            browse,
             proxied_http,
             host_caps: std::sync::Mutex::new(host_caps),
             settings_path,
@@ -714,6 +736,7 @@ pub fn run() {
                 log::warn!("Deep link registration failed: {e}");
             }
 
+            app.manage(tray::TrayLabelsState::default());
             app.manage(AppState::new(app.handle().clone()));
 
             if let Some(appimage) = updater::active_appimage() {
@@ -1063,6 +1086,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            // language
+            language::get_system_languages,
+            language::set_language,
             // theme file
             theme_config::theme_file_get,
             theme_config::theme_file_set,
@@ -1102,10 +1128,13 @@ pub fn run() {
             commands::library::get_favorite_albums,
             commands::library::create_playlist,
             commands::library::update_playlist,
+            commands::library::playlist_has_custom_cover,
+            commands::library::set_playlist_cover,
             commands::library::add_track_to_playlist,
             commands::library::remove_track_from_playlist,
             commands::library::remove_playlist_entries,
             commands::library::restore_playlist_entries,
+            commands::library::move_playlist_entries,
             commands::library::delete_playlist,
             commands::library::get_favorite_tracks,
             commands::library::get_favorite_track_ids,
@@ -1228,6 +1257,7 @@ pub fn run() {
             commands::utility::get_volume_normalization,
             commands::utility::set_volume_normalization,
             commands::utility::update_tray_tooltip,
+            commands::utility::set_tray_labels,
             commands::utility::get_exclusive_mode,
             commands::utility::set_exclusive_mode,
             commands::utility::get_bit_perfect,

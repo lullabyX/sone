@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useStore } from "jotai";
 import { Delete, Search, X } from "lucide-react";
 import { TvScreenContext } from "./TvNavContext";
@@ -33,6 +34,7 @@ export default function TvKeyboard({
   /** Adds a last, full-width "Search" key that calls it. */
   onSubmit?: () => void;
 }) {
+  const { t } = useTranslation(["tv", "common"]);
   const rootRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<"lower" | "upper" | "symbols">("lower");
   const keys = (
@@ -66,13 +68,13 @@ export default function TvKeyboard({
       if (e.key === "Backspace") {
         if (!empty) {
           e.preventDefault();
-          onChange((t) => t.slice(0, -1));
+          onChange((text) => text.slice(0, -1));
         } else if (e.repeat) {
           e.preventDefault();
         }
       } else if (e.key.length === 1) {
         e.preventDefault();
-        onChange((t) => t + e.key);
+        onChange((text) => text + e.key);
       }
     };
     // Capture: ahead of the TV interface's arrow/Back handling.
@@ -91,7 +93,7 @@ export default function TvKeyboard({
           key={i}
           data-tv-focusable
           data-tv-autofocus={(autoFocus && i === 0) || undefined}
-          onClick={() => onChange((t) => t + k)}
+          onClick={() => onChange((text) => text + k)}
           className="tv-key h-[2.4rem] rounded-[0.4rem] bg-th-surface text-[0.85rem] font-semibold text-th-text-primary"
         >
           {k}
@@ -99,8 +101,8 @@ export default function TvKeyboard({
       ))}
       <button
         data-tv-focusable
-        aria-label="Shift"
-        title="Shift"
+        aria-label={t("keyboard.shift")}
+        title={t("keyboard.shift")}
         aria-pressed={layout === "upper"}
         onClick={() => setLayout((l) => (l === "upper" ? "lower" : "upper"))}
         className={`tv-key h-[2.4rem] rounded-[0.4rem] bg-th-surface flex flex-col items-center justify-center text-[0.95rem] font-semibold ${
@@ -114,8 +116,12 @@ export default function TvKeyboard({
       </button>
       <button
         data-tv-focusable
-        aria-label={layout === "symbols" ? "Letters" : "Symbols"}
-        title={layout === "symbols" ? "Letters" : "Symbols"}
+        aria-label={t(
+          layout === "symbols" ? "keyboard.letters" : "keyboard.symbols",
+        )}
+        title={t(
+          layout === "symbols" ? "keyboard.letters" : "keyboard.symbols",
+        )}
         onClick={() =>
           setLayout((l) => (l === "symbols" ? "lower" : "symbols"))
         }
@@ -125,24 +131,24 @@ export default function TvKeyboard({
       </button>
       <button
         data-tv-focusable
-        onClick={() => onChange((t) => t + " ")}
+        onClick={() => onChange((text) => text + " ")}
         className="tv-key col-span-2 h-[2.4rem] rounded-[0.4rem] bg-th-surface text-[0.75rem] font-semibold text-th-text-primary"
       >
-        Space
+        {t("keyboard.space")}
       </button>
       <button
         data-tv-focusable
-        aria-label="Delete"
-        title="Delete"
-        onClick={() => onChange((t) => t.slice(0, -1))}
+        aria-label={t("keyboard.deleteLetter")}
+        title={t("keyboard.deleteLetter")}
+        onClick={() => onChange((text) => text.slice(0, -1))}
         className="tv-key h-[2.4rem] rounded-[0.4rem] bg-th-surface flex items-center justify-center text-th-text-primary"
       >
         <Delete className="w-[1.1rem] h-[1.1rem]" />
       </button>
       <button
         data-tv-focusable
-        aria-label="Clear"
-        title="Clear"
+        aria-label={t("keyboard.clearText")}
+        title={t("keyboard.clearText")}
         onClick={() => onChange(() => "")}
         className="tv-key h-[2.4rem] rounded-[0.4rem] bg-th-surface flex items-center justify-center text-th-text-primary"
       >
@@ -151,12 +157,13 @@ export default function TvKeyboard({
       {onSubmit && (
         <button
           data-tv-focusable
-          aria-label="Search"
+          data-control="search"
+          aria-label={t("common:search")}
           onClick={onSubmit}
           className="tv-key col-span-6 h-[2.4rem] rounded-[0.4rem] bg-th-surface flex items-center justify-center gap-[0.5rem] text-[0.8rem] font-semibold text-th-text-primary"
         >
           <Search className="w-[1.1rem] h-[1.1rem]" />
-          Search
+          {t("common:search")}
         </button>
       )}
     </div>

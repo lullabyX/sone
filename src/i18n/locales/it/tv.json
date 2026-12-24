@@ -1,0 +1,336 @@
+{
+  "offline": "TIDAL non è raggiungibile. Controlla la connessione di rete e riprova.",
+  "tryAgain": "Riprova",
+  "tryingAgain": "Nuovo tentativo",
+  "loadMore": "Carica altro",
+  "loadingMore": "Caricamento",
+  "loadMoreFailed": "Impossibile caricare altro",
+  "lovedTracksHint": "I brani che ami di più",
+  "lovedTracksFailed": "Impossibile aggiornare i brani preferiti",
+  "collection": {
+    "add": "Aggiungi alla raccolta",
+    "remove": "Rimuovi dalla raccolta",
+    "updateFailed": "Impossibile aggiornare la raccolta",
+    "loadFailed": "Impossibile caricare la raccolta"
+  },
+  "playback": {
+    "explicitOff": "I contenuti espliciti sono disattivati: attivali in Impostazioni › Contenuti",
+    "aiOff": "I contenuti generati dall’IA sono disattivati: attivali in Impostazioni › Contenuti",
+    "unavailable": "Questo brano non è disponibile"
+  },
+  "prompt": {
+    "name": "Nome",
+    "done": "Fine",
+    "edit": "Modifica"
+  },
+  "keyboard": {
+    "shift": "Maiuscole",
+    "letters": "Lettere",
+    "symbols": "Simboli",
+    "space": "Spazio",
+    "deleteLetter": "Cancella",
+    "clearText": "Cancella tutto"
+  },
+  "list": {
+    "loadFailed": "Impossibile caricare l’elenco",
+    "empty": "Ancora niente qui.",
+    "noMatches": "Nessun risultato per “{{query}}”."
+  },
+  "filter": {
+    "open": "Filtra",
+    "title": "Filtro",
+    "titleLovedTracks": "Filtra i brani preferiti",
+    "apply": "Filtra",
+    "clear": "Togli filtro",
+    "current": "Filtro: “{{query}}”",
+    "hint": {
+      "playlists": "Titolo o autore",
+      "albums": "Titolo o artista",
+      "artists": "Nome",
+      "mixes": "Titolo",
+      "tracks": "Titolo, artista o album"
+    }
+  },
+  "sort": {
+    "open": "Ordina",
+    "menuTitle": "Ordina per",
+    "playlistOrder": "Ordine della playlist",
+    "trackTitle": "Titolo",
+    "album": "Album",
+    "duration": "Durata"
+  },
+  "sortedBy": {
+    "playlistOrder": "Ordine della playlist",
+    "trackTitle": "Ordine: Titolo",
+    "artist": "Ordine: Artista",
+    "album": "Ordine: Album",
+    "dateAdded": "Ordine: Data di aggiunta",
+    "duration": "Ordine: Durata",
+    "lastUpdated": "Ordine: Ultima modifica",
+    "name": "Ordine: Nome",
+    "releaseDate": "Ordine: Data di uscita",
+    "mixType": "Ordine: Tipo"
+  },
+  "trackList": {
+    "topTracksOf": "{{artist}}: brani più ascoltati",
+    "about": "Informazioni",
+    "goToArtist": "Vai a {{artist}}",
+    "empty": "Ancora nessun brano qui.",
+    "noMatches": "Nessun brano corrisponde a “{{query}}”.",
+    "recommended": "Brani consigliati",
+    "changed": "La playlist è cambiata: ricaricamento in corso",
+    "removalsPending": "Attendi la fine della rimozione",
+    "removeFromThis": "Rimuovi da questa playlist",
+    "removeSongsTitle_one": "Rimuovere questo brano?",
+    "removeSongsTitle_many": "Rimuovere {{count}} di brani?",
+    "removeSongsTitle_other": "Rimuovere {{count}} brani?",
+    "removedSongs_one": "{{count}} brano rimosso",
+    "removedSongs_many": "{{count}} di brani rimossi",
+    "removedSongs_other": "{{count}} brani rimossi",
+    "removedSomeSongs_one": "Brani rimossi: {{done}} su {{count}}",
+    "removedSomeSongs_many": "Brani rimossi: {{done}} su {{count}}",
+    "removedSomeSongs_other": "Brani rimossi: {{done}} su {{count}}",
+    "removeSongsFailed_one": "Impossibile rimuovere {{count}} brano",
+    "removeSongsFailed_many": "Impossibile rimuovere {{count}} di brani",
+    "removeSongsFailed_other": "Impossibile rimuovere {{count}} brani"
+  },
+  "selection": {
+    "stop": "Termina selezione",
+    "toggleKey": "seleziona/deseleziona",
+    "actionsKey": "azioni",
+    "doneKey": "fine"
+  },
+  "carry": {
+    "moveToSpot": "Sposta in un altro punto…",
+    "moving_one": "Spostamento di {{count}} brano",
+    "moving_many": "Spostamento di {{count}} di brani",
+    "moving_other": "Spostamento di {{count}} brani",
+    "moveKey": "sposta",
+    "dropKey": "rilascia qui",
+    "cancelKey": "annulla"
+  },
+  "link": {
+    "title": "Link",
+    "scanToOpen": "Scansiona con il telefono per aprire il link",
+    "shareTitle": "Condividi",
+    "scanToShare": "Scansiona con il telefono per condividere",
+    "code": "Codice QR del link"
+  },
+  "menu": {
+    "loadFailed": "Impossibile caricare",
+    "tracksLoadFailed": "Brani non caricati",
+    "trackRadio": "Radio del brano",
+    "goToAlbum": "Vai all’album",
+    "goToArtist": "Vai all’artista",
+    "openAlbum": "Apri album",
+    "openPlaylist": "Apri playlist",
+    "openMix": "Apri mix",
+    "unfollow": "Non seguire più"
+  },
+  "folderPicker": {
+    "topLevel": "Playlist (nessuna cartella)",
+    "new": "Nuova cartella…",
+    "newTitle": "Nuova cartella",
+    "createAndMove": "Crea e sposta"
+  },
+  "playlistPicker": {
+    "search": "Cerca…",
+    "searchTitle": "Cerca playlist",
+    "searchHint": "Nome della playlist",
+    "matching": "Playlist trovate per “{{query}}”",
+    "noMatches": "Nessuna playlist per “{{query}}”",
+    "empty": "Non hai ancora nessuna playlist",
+    "new": "Nuova playlist…",
+    "newTitle": "Nuova playlist",
+    "continue": "Avanti",
+    "private": "Playlist privata",
+    "public": "Playlist pubblica",
+    "createFailed": "Impossibile creare la playlist",
+    "addFailed": "Impossibile aggiungere alla playlist",
+    "addedToNew": "Aggiunto alla nuova playlist “{{playlist}}”",
+    "createdWithoutTrack": "Playlist “{{playlist}}” creata, ma non è stato possibile aggiungere il brano",
+    "addedSongs_one": "{{count}} brano aggiunto a “{{playlist}}”",
+    "addedSongs_many": "{{count}} di brani aggiunti a “{{playlist}}”",
+    "addedSongs_other": "{{count}} brani aggiunti a “{{playlist}}”",
+    "addedSomeSongs_one": "{{count}} brano aggiunto a “{{playlist}}” · {{alreadyThere}}",
+    "addedSomeSongs_many": "{{count}} di brani aggiunti a “{{playlist}}” · {{alreadyThere}}",
+    "addedSomeSongs_other": "{{count}} brani aggiunti a “{{playlist}}” · {{alreadyThere}}",
+    "alreadyThere_one": "{{count}} era già presente",
+    "alreadyThere_many": "{{count}} erano già presenti",
+    "alreadyThere_other": "{{count}} erano già presenti",
+    "addedSongsToNew_one": "{{count}} brano aggiunto alla nuova playlist “{{playlist}}”",
+    "addedSongsToNew_many": "{{count}} di brani aggiunti alla nuova playlist “{{playlist}}”",
+    "addedSongsToNew_other": "{{count}} brani aggiunti alla nuova playlist “{{playlist}}”",
+    "createdWithoutSongs": "Playlist “{{playlist}}” creata, ma non è stato possibile aggiungere i brani"
+  },
+  "playlistEdit": {
+    "title": "Modifica dettagli",
+    "name": "Nome…",
+    "nameTitle": "Nome",
+    "renamed": "Nuovo nome: “{{name}}”",
+    "renameFailed": "Impossibile rinominare la playlist",
+    "description": "Descrizione…",
+    "descriptionTitle": "Descrizione",
+    "descriptionSaved": "Descrizione salvata",
+    "descriptionFailed": "Impossibile salvare la descrizione",
+    "loadFailed": "Impossibile caricare la playlist",
+    "deleteTitle": "Eliminare “{{name}}”?",
+    "deleteMessage": "L’operazione non può essere annullata.",
+    "deleteFailed": "Impossibile eliminare la playlist"
+  },
+  "exitTvMode": "Esci dalla modalità TV",
+  "nothingPlaying": "Niente in riproduzione",
+  "rail": {
+    "label": "Menu principale",
+    "search": "Cerca",
+    "collection": "La mia raccolta",
+    "nowPlaying": "In riproduzione",
+    "refreshApp": "Ricarica app"
+  },
+  "artist": {
+    "followers_one": "{{count, number}} follower",
+    "followers_many": "{{count, number}} di follower",
+    "followers_other": "{{count, number}} follower"
+  },
+  "crash": {
+    "reload": "Ricarica"
+  },
+  "feed": {
+    "loadFailed": "Impossibile caricare il feed",
+    "empty": "Qui trovi le nuove uscite degli artisti che segui."
+  },
+  "page": {
+    "loadFailed": "Impossibile caricare la pagina"
+  },
+  "profile": {
+    "label": "Profilo",
+    "loadFailed": "Impossibile caricare il tuo profilo"
+  },
+  "proxy": {
+    "openSettings": "Impostazioni di rete"
+  },
+  "search": {
+    "placeholder": "Cerca su TIDAL",
+    "hint": "Trova artisti, album, brani e playlist.",
+    "topHits": "Migliori risultati",
+    "noResults": "Nessun risultato per “{{query}}”.",
+    "removeRecent": "Rimuovi dalle ricerche recenti",
+    "clearRecent": "Cancella ricerche recenti",
+    "clearRecentTitle": "Cancellare le ricerche recenti?",
+    "clearRecentConfirm": "Cancella"
+  },
+  "login": {
+    "onTv": "Accedi su questa TV",
+    "onTvHint": "Qualità massima, fino a Hi-Res. Si apre la pagina di accesso di TIDAL; per e-mail e password serve una tastiera.",
+    "withPhone": "Accedi con il telefono",
+    "withPhoneHint": "Scansiona un codice QR, senza scrivere nulla. Con questo accesso TIDAL limita la qualità a High (AAC, 320 kbps).",
+    "otherOptions": "Altri modi per accedere",
+    "otherOptionsHint": "Esci dalla modalità TV e accedi dalla finestra normale",
+    "gettingCode": "Richiesta del codice di accesso…",
+    "enterCode": "Scansiona il codice con il telefono e accedi da lì. Oppure apri <address/> e inserisci questo codice:",
+    "qualityLimit": "Con questo accesso TIDAL limita la qualità a High (AAC, 320 kbps).",
+    "qrCode": "Codice QR per accedere con il telefono",
+    "newCode": "Nuovo codice",
+    "tryingAgain": "Nuovo tentativo…",
+    "codeExpired": "Il codice è scaduto. Richiedine uno nuovo per riprovare.",
+    "signedIn": "Accesso effettuato, caricamento della libreria…",
+    "noCredentials": "Questa versione di SONE non include un codice di accesso. Accedi una volta dalla finestra normale: la modalità TV userà lo stesso accesso.",
+    "failed": "Accesso non riuscito."
+  },
+  "nowPlaying": {
+    "open": "Apri “In riproduzione”",
+    "pickSomething": "Scegli qualcosa da Home, Cerca o dalla tua raccolta.",
+    "goHome": "Vai alla Home",
+    "upNextTitle": "A seguire: {{title}}",
+    "seek": "Posizione nel brano",
+    "repeatOff": "Ripetizione disattivata",
+    "repeatAll": "Ripeti tutti",
+    "repeatOne": "Ripeti brano",
+    "showLyrics": "Mostra testo",
+    "showCover": "Mostra copertina",
+    "fullScreen": "Schermo intero",
+    "closeVideo": "Chiudi video",
+    "tabs": {
+      "label": "Elenchi del player",
+      "upNext": "Prossimi brani",
+      "upNextQueued": "Prossimi brani · {{total}}",
+      "suggested": "Suggeriti"
+    },
+    "queueEmpty": "Niente in coda",
+    "historyEmpty": "Non hai ancora ascoltato nulla"
+  },
+  "queue": {
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "moveToTop": "Sposta in cima",
+    "remove": "Rimuovi dalla coda",
+    "clear": "Svuota la coda",
+    "cleared": "Coda svuotata"
+  },
+  "signalPath": {
+    "title": "Percorso del segnale",
+    "withQuality": "Percorso del segnale: {{quality}}",
+    "idle": "Inattivo",
+    "starting": "Avvio",
+    "startingHint": "Avvio dell’uscita audio",
+    "dacInactive": "DAC inattivo",
+    "dacInactiveHint": "L’audio potrebbe uscire altrove",
+    "shared": "Condivisa",
+    "lossyCount_one": "{{count}} con perdita",
+    "lossyCount_many": "{{count}} con perdita",
+    "lossyCount_other": "{{count}} con perdita"
+  },
+  "volumeFixed": "Volume fisso · uscita bit-perfect",
+  "screenMargin": {
+    "title": "Margine dello schermo",
+    "hint": "Riduci l’immagine se la TV ne taglia i bordi",
+    "off": "Nessuno",
+    "current": "Margine dello schermo: {{margin}}",
+    "currentOff": "Margine dello schermo: Nessuno",
+    "instructions": "Sposta le frecce finché le punte non toccano i bordi dello schermo.",
+    "sides": "Lati {{x, number}}% · Sopra e sotto {{y, number}}%",
+    "amount": "{{value, number}}%",
+    "arrowKeys": "← → immagine più stretta / più larga · ↑ ↓ più alta / più bassa",
+    "saveOrCancel": "<key>OK</key> per salvare · <key>Indietro</key> per annullare"
+  },
+  "settings": {
+    "output": "Uscita audio",
+    "exclusiveHint": "Invia l’audio direttamente al dispositivo, senza passare dal mixer di sistema",
+    "bitPerfectHint": "Il DAC riceve l’audio originale, inalterato. Volume e normalizzazione cambiano subito, il percorso di uscita dal prossimo brano",
+    "noDevices": "Nessun dispositivo di uscita trovato",
+    "noDevicesHint": "Collega il dispositivo, poi seleziona questa voce per cercare di nuovo",
+    "outputDevice": "Dispositivo di uscita",
+    "gaplessNormalOnly": "Disponibile solo con l’uscita in modalità normale",
+    "content": "Contenuti",
+    "theme": "Tema",
+    "showLyrics": "Mostra il testo in “In riproduzione”",
+    "showLyricsHint": "Se un brano ha il testo, mostralo al posto della copertina",
+    "textSize": "Dimensione del testo",
+    "textSizeHint": "Testo e comandi più grandi per uno schermo piccolo o un divano lontano",
+    "textNormal": "Normale",
+    "textLarge": "Grande",
+    "volumeHint": "Scegli TV se regoli il volume con il telecomando della TV (HDMI-CEC)",
+    "volumeOnTv": "TV",
+    "volumeSetToTv": "Ora il volume si regola sulla TV; SONE riproduce al 100%",
+    "more": "Altre impostazioni",
+    "moreHint": "Scrobbling, Discord, rete, colori personalizzati e tutto il resto",
+    "exitHint": "Torna alla finestra normale",
+    "profile": "Il tuo profilo",
+    "profileHint": "Nome, bio e playlist pubbliche",
+    "signedIn": "Accesso effettuato",
+    "signedInAs": "Accesso effettuato come {{name}}",
+    "logOutHint": "Esci da TIDAL su questo dispositivo",
+    "logOutTitle": "Uscire dall’account?",
+    "logOutMessage": "Potrai accedere di nuovo da qui."
+  },
+  "about": {
+    "title": "Informazioni su SONE",
+    "version": "Versione {{version}}",
+    "projectPage": "Pagina del progetto",
+    "reportProblem": "Segnala un problema",
+    "hint": "Pagina del progetto e segnalazione di problemi",
+    "updateHint": "Aggiorna dal tuo gestore di pacchetti o scansiona il codice per aprire la pagina delle versioni",
+    "releasePage": "Pagina delle versioni",
+    "releasePageCode": "Codice QR della pagina delle versioni"
+  }
+}

@@ -1,16 +1,22 @@
+import type { ParseKeys } from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { getSaveForLaterIds, getSaveForLaterPage } from "../api/tidal";
-import { saveForLaterKeysAtom } from "../atoms/saveForLater";
+import {
+  saveForLaterKeysAtom,
+  saveForLaterLoadedAtom,
+} from "../atoms/saveForLater";
 import { useNavigation } from "../hooks/useNavigation";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useFavorites } from "../hooks/useFavorites";
 import { useSaveForLater } from "../hooks/useSaveForLater";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { safeErrorMessage } from "../lib/errorUtils";
 import {
-  KIND_LABEL,
+  KIND_LABEL_KEYS,
   SAVE_FOR_LATER_FILTERS,
   parseSaveForLaterPage,
   refFromKey,
@@ -38,11 +44,25 @@ import PageContainer from "./PageContainer";
 type Filter = "all" | SavedKind;
 type Position = { x: number; y: number };
 
+const NONE_SAVED_KEYS: Record<SavedKind, ParseKeys<"library">> = {
+  album: "saveForLater.noAlbums",
+  track: "saveForLater.noTracks",
+  artist: "saveForLater.noArtists",
+  playlist: "saveForLater.noPlaylists",
+  mix: "saveForLater.noMixes",
+  video: "saveForLater.noVideos",
+};
+
 export default function SaveForLaterPage() {
+  const { t } = useTranslation(["library", "common"]);
   const store = useStore();
   const [keys, setKeys] = useAtom(saveForLaterKeysAtom);
-  const { navigateToAlbum, navigateToPlaylist, navigateToMix, navigateToArtist } =
-    useNavigation();
+  const {
+    navigateToAlbum,
+    navigateToPlaylist,
+    navigateToMix,
+    navigateToArtist,
+  } = useNavigation();
   const playMedia = useMediaPlay();
   const { playFromSource } = usePlaybackActions();
   const {
@@ -85,43 +105,49 @@ export default function SaveForLaterPage() {
   const pageKeysRef = useRef(new Set<string>());
   const [sentinelNode, setSentinelNode] = useState<HTMLDivElement | null>(null);
 
-  const fetchPage = useCallback(async (cursor: string | null) => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    const first = cursor === null;
-    if (!first) setLoadingMore(true);
-    try {
-      const page = parseSaveForLaterPage(await getSaveForLaterPage(cursor));
-      if (!mountedRef.current) return;
-      setItems((prev) => {
-        const seen = new Set(prev.map((i) => i.key));
-        const fresh = page.items.filter((i) => {
-          if (seen.has(i.key)) return false;
-          seen.add(i.key);
-          return true;
+  const fetchPage = useCallback(
+    async (cursor: string | null) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const first = cursor === null;
+      if (!first) setLoadingMore(true);
+      try {
+        const page = parseSaveForLaterPage(await getSaveForLaterPage(cursor));
+        if (!mountedRef.current) return;
+        setItems((prev) => {
+          const seen = new Set(prev.map((i) => i.key));
+          const fresh = page.items.filter((i) => {
+            if (seen.has(i.key)) return false;
+            seen.add(i.key);
+            return true;
+          });
+          return [...prev, ...fresh];
         });
-        return [...prev, ...fresh];
-      });
-      const pageKeys = page.items.map((i) => i.key);
-      for (const k of pageKeys) pageKeysRef.current.add(k);
-      setKeys((prev) => (prev ? new Set([...prev, ...pageKeys]) : prev));
-      cursorRef.current = page.nextCursor;
-      setHasMore(page.nextCursor !== null);
-      setPagesLoaded((n) => n + 1);
-    } catch (err) {
-      if (!mountedRef.current) return;
-      if (first) setError(safeErrorMessage(err, "Couldn't load Save for Later"));
-      else console.error("Failed to load more Save for Later items:", err);
-      cursorRef.current = null;
-      setHasMore(false);
-    } finally {
-      inFlightRef.current = false;
-      if (mountedRef.current) {
-        setLoading(false);
-        setLoadingMore(false);
+        const pageKeys = page.items.map((i) => i.key);
+        for (const k of pageKeys) pageKeysRef.current.add(k);
+        setKeys((prev) => (prev ? new Set([...prev, ...pageKeys]) : prev));
+        cursorRef.current = page.nextCursor;
+        setHasMore(page.nextCursor !== null);
+        setPagesLoaded((n) => n + 1);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        if (first)
+          setError(
+            safeErrorMessage(err, i18n.t("library:saveForLater.loadFailed")),
+          );
+        else console.error("Failed to load more Save for Later items:", err);
+        cursorRef.current = null;
+        setHasMore(false);
+      } finally {
+        inFlightRef.current = false;
+        if (mountedRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
-    }
-  }, [setKeys]);
+    },
+    [setKeys],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -137,12 +163,15 @@ export default function SaveForLaterPage() {
       .then((refs) => {
         if (!mountedRef.current) return;
         const ids = refs.map(saveForLaterKey);
-        setKeys(
-          (prev) => new Set([...(prev ?? []), ...pageKeysRef.current, ...ids]),
-        );
+        const known = store.get(saveForLaterKeysAtom) ?? [];
+        store.set(saveForLaterLoadedAtom, [
+          ...known,
+          ...pageKeysRef.current,
+          ...ids,
+        ]);
       })
       .catch((err) => console.error("Failed to load Save for Later IDs:", err));
-  }, [store, setKeys]);
+  }, [store]);
 
   const loadMore = useCallback(() => {
     if (cursorRef.current) fetchPage(cursorRef.current);
@@ -166,7 +195,8 @@ export default function SaveForLaterPage() {
     [items, keys],
   );
   const visible = useMemo(
-    () => (filter === "all" ? present : present.filter((i) => i.kind === filter)),
+    () =>
+      filter === "all" ? present : present.filter((i) => i.kind === filter),
     [present, filter],
   );
   const savedTracks = useMemo(
@@ -193,7 +223,10 @@ export default function SaveForLaterPage() {
         });
         break;
       case "playlist":
-        navigateToPlaylist(raw.uuid, { title: raw.title, image: raw.squareImage });
+        navigateToPlaylist(raw.uuid, {
+          title: raw.title,
+          image: raw.squareImage,
+        });
         break;
       case "mix":
         navigateToMix(raw.mixId, {
@@ -224,8 +257,8 @@ export default function SaveForLaterPage() {
   const removeItem = (item: SavedItem) => {
     const title = getItemTitle(item.raw);
     unsave(refFromKey(item.key))
-      .then(() => showToast(`Removed "${title}" from Save for Later`))
-      .catch(() => showToast("Failed to update Save for Later", "error"));
+      .then(() => showToast(t("common:saveForLater.removed", { title })))
+      .catch(() => showToast(t("common:saveForLater.failed"), "error"));
   };
 
   const openMenu = (e: React.MouseEvent, item: SavedItem) => {
@@ -301,14 +334,11 @@ export default function SaveForLaterPage() {
   const waiting = !loading && !error && visible.length === 0 && hasMore;
   const sentinel = <div ref={setSentinelNode} className="h-1" />;
 
-  const filterLabel =
-    SAVE_FOR_LATER_FILTERS.find((f) => f.id === filter)?.label ?? "";
-
   return (
     <div className="flex-1 page-gradient min-h-full">
       <PageContainer className="px-8 py-10">
         <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight mb-6">
-          Save for Later
+          {t("common:saveForLater.page")}
         </h1>
 
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-6">
@@ -322,7 +352,7 @@ export default function SaveForLaterPage() {
                   : "bg-th-hl-med hover:bg-th-inset text-th-text-secondary"
               }`}
             >
-              {f.label}
+              {t(f.labelKey, { ns: "common" })}
             </button>
           ))}
         </div>
@@ -338,11 +368,11 @@ export default function SaveForLaterPage() {
           </>
         ) : present.length === 0 ? (
           <MediaGridEmpty
-            message="Nothing saved yet"
-            hint="Use Save for Later in any menu to keep something here."
+            message={t("saveForLater.empty")}
+            hint={t("saveForLater.emptyHint")}
           />
-        ) : visible.length === 0 ? (
-          <MediaGridEmpty message={`No ${filterLabel.toLowerCase()} saved`} />
+        ) : filter !== "all" && visible.length === 0 ? (
+          <MediaGridEmpty message={t(NONE_SAVED_KEYS[filter])} />
         ) : (
           <MediaGrid>
             {visible.map((item) => {
@@ -351,7 +381,11 @@ export default function SaveForLaterPage() {
                 <MediaCard
                   key={item.key}
                   item={item.raw}
-                  eyebrow={filter === "all" ? KIND_LABEL[item.kind] : undefined}
+                  eyebrow={
+                    filter === "all"
+                      ? t(KIND_LABEL_KEYS[item.kind], { ns: "common" })
+                      : undefined
+                  }
                   isArtist={item.kind === "artist"}
                   showPlayButton={playable}
                   onPlay={
@@ -367,7 +401,7 @@ export default function SaveForLaterPage() {
                   onContextMenu={(e) => openMenu(e, item)}
                   onMoreClick={(e) => openMenu(e, item)}
                   onRemove={() => removeItem(item)}
-                  removeLabel="Remove from Save for Later"
+                  removeLabel={t("common:saveForLater.remove")}
                   {...favoriteProps(item)}
                 />
               );

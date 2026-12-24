@@ -107,9 +107,8 @@ describe("submitProxy surfaces the refusal instead of swallowing it", () => {
 });
 
 describe("proxyTestError keeps the cause the backend reported", () => {
-  // `test_proxy_connection` is Result<String, String>, so its rejection is a
-  // plain string naming the actual problem. The banner used to replace every
-  // one of these with "Connection failed — check host, port, and credentials".
+  // The banner used to replace every one of these with "Connection failed —
+  // check host, port, and credentials".
   it("passes through the precise refusal", () => {
     expect(proxyTestError("proxy port must not be 0")).toBe(
       "proxy port must not be 0",
@@ -293,10 +292,43 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
     ).toBe(false);
   });
 
+  it.each([
+    [null, "Connection successful"],
+    [
+      "503 Service Unavailable",
+      "TIDAL responded with status 503 Service Unavailable",
+    ],
+  ])("reports a test that got an answer (%s)", async (status, text) => {
+    invoke.mockResolvedValue(status);
+    renderTab(true);
+    fireEvent.click(screen.getByText("Test connection"));
+    expect((await screen.findByText(text)).className).toContain(
+      "text-th-accent",
+    );
+  });
+
+  it.each([
+    [
+      { code: "proxy.testNotConfigured", detail: null },
+      "No proxy configured — enable one before testing",
+    ],
+    [
+      { code: "proxy.testFailed", detail: "timed out" },
+      "Connection failed: timed out",
+    ],
+  ])("shows a coded test failure as text", async (message, text) => {
+    invoke.mockRejectedValue({ kind: "User", message });
+    renderTab(true);
+    fireEvent.click(screen.getByText("Test connection"));
+    expect((await screen.findByText(text)).className).toContain(
+      "text-[#ff6666]",
+    );
+  });
+
   it("shows the failing test's own reason, not a fixed sentence", async () => {
     invoke.mockImplementation((cmd: string) => {
       if (cmd === "test_proxy_connection") {
-        return Promise.reject("proxy host must be ASCII");
+        return Promise.reject(proxyBlocked("proxy host must be ASCII"));
       }
       return Promise.resolve(undefined);
     });
@@ -304,8 +336,6 @@ describe("NetworkTab reports a blocked proxy to the user", () => {
 
     fireEvent.click(screen.getByText("Test connection"));
 
-    expect(
-      await screen.findByText("proxy host must be ASCII"),
-    ).toBeTruthy();
+    expect(await screen.findByText("proxy host must be ASCII")).toBeTruthy();
   });
 });

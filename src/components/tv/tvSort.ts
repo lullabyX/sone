@@ -1,22 +1,61 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
+import type { ParseKeys } from "i18next";
 import type { SortOrder } from "../../atoms/favorites";
 import { SORT_OPTIONS } from "../../constants/sortOptions";
+import i18n from "../../i18n";
 import { nextSortOrder, type LibraryType } from "../../lib/libraryPages";
 import type { TvMenuSpec } from "./tvMenu";
 
 /** The desktop track list's sortable columns, plus its unsorted order. */
 export const TRACK_SORT_OPTIONS: {
   value: string | null;
-  label: string;
+  labelKey: ParseKeys<["common", "tv", "menus"]>;
+  /** The Sort button while this is the order. */
+  sortedByKey: ParseKeys<"tv">;
   ownOnly?: boolean;
 }[] = [
-  { value: null, label: "Playlist order" },
-  { value: "NAME", label: "Title" },
-  { value: "ARTIST", label: "Artist" },
-  { value: "ALBUM", label: "Album" },
-  { value: "DATE", label: "Date added", ownOnly: true },
-  { value: "LENGTH", label: "Duration" },
+  {
+    value: null,
+    labelKey: "tv:sort.playlistOrder",
+    sortedByKey: "sortedBy.playlistOrder",
+  },
+  {
+    value: "NAME",
+    labelKey: "tv:sort.trackTitle",
+    sortedByKey: "sortedBy.trackTitle",
+  },
+  {
+    value: "ARTIST",
+    labelKey: "menus:sort.artist",
+    sortedByKey: "sortedBy.artist",
+  },
+  {
+    value: "ALBUM",
+    labelKey: "tv:sort.album",
+    sortedByKey: "sortedBy.album",
+  },
+  {
+    value: "DATE",
+    labelKey: "menus:sort.dateAdded",
+    sortedByKey: "sortedBy.dateAdded",
+    ownOnly: true,
+  },
+  {
+    value: "LENGTH",
+    labelKey: "tv:sort.duration",
+    sortedByKey: "sortedBy.duration",
+  },
 ];
+
+/** The Sort button of a collection list, by the order's value. */
+export const LIBRARY_SORTED_BY_KEYS: Record<string, ParseKeys<"tv">> = {
+  DATE: "sortedBy.dateAdded",
+  DATE_UPDATED: "sortedBy.lastUpdated",
+  NAME: "sortedBy.name",
+  ARTIST: "sortedBy.artist",
+  RELEASE_DATE: "sortedBy.releaseDate",
+  MIX_TYPE: "sortedBy.mixType",
+};
 
 /** Loved Tracks' order when nothing is stored (FavoritesView's default). */
 export const FAVORITES_TRACK_SORT: SortOrder = {
@@ -52,11 +91,11 @@ export function trackSortMenu(opts: {
     opts.favorites ? o.value !== null : opts.own || !o.ownOnly,
   );
   return {
-    title: "Sort by",
+    title: i18n.t("tv:sort.menuTitle"),
     items: options.map((o) => {
       const checked = (current?.order ?? null) === o.value;
       return {
-        label: o.label,
+        label: i18n.t(o.labelKey),
         checked,
         icon:
           checked && current
@@ -86,11 +125,11 @@ export function librarySortMenu(
   onPick: (s: SortOrder) => void,
 ): TvMenuSpec {
   return {
-    title: "Sort by",
+    title: i18n.t("tv:sort.menuTitle"),
     items: SORT_OPTIONS[type].map((o) => {
       const checked = current.order === o.value;
       return {
-        label: o.label,
+        label: i18n.t(o.labelKey),
         checked,
         icon: checked
           ? current.direction === "ASC"

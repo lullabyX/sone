@@ -1,0 +1,49 @@
+{
+  "unexpected": "Ett oväntat fel inträffade",
+  "proxyRefused": "Proxyn nekade förfrågan",
+  "rateLimited": "För många förfrågningar – försöker igen om {{seconds}} s",
+  "backend": {
+    "audio": {
+      "bitDepthUnsupported": "Låten är 24-bit, men din DAC stöder bara 16-bit – stäng av bitperfekt läge för att spela den",
+      "formatUnsupported": "Ljudenheten stöder inget kompatibelt samplingsformat",
+      "rateUnsupported": "DAC:en stöder inte {{detail}} kHz – stäng av bitperfekt läge för bättre kompatibilitet"
+    },
+    "auth": {
+      "clientIdAndTokenRequired": "Client ID och refresh token krävs",
+      "clientIdRequired": "Client ID krävs",
+      "codeMissing": "Omdirigeringen från TIDAL innehöll ingen auktoriseringskod",
+      "loginWindow": "Kunde inte skapa inloggningsfönstret: {{detail}}",
+      "loginWindowSetup": "Kunde inte förbereda inloggningsfönstret: {{detail}}",
+      "noCredentialsFound": "Inga API-uppgifter eller tokens hittades i den inklistrade texten.",
+      "pkceMissing": "Den här versionen har inga inbyggda PKCE-uppgifter"
+    },
+    "overlay": {
+      "hostEmpty": "Värdadressen får inte vara tom",
+      "hostInvalid": "Ogiltig värdadress: {{detail}}",
+      "portRange": "Porten måste vara mellan 1024 och 65535"
+    },
+    "profile": {
+      "pictureTimedOut": "bildbehandlingen tog för lång tid"
+    },
+    "proxy": {
+      "testFailed": "Anslutningen misslyckades: {{detail}}",
+      "testNotConfigured": "Ingen proxy är inställd – slå på en innan du testar"
+    },
+    "render": {
+      "saveFailed": "Kunde inte spara renderingsläget",
+      "trialRunning": "Ett renderingsläge testas fortfarande"
+    },
+    "scrobble": {
+      "invalidToken": "Ogiltig token",
+      "notAuthorized": "SONE har inte godkänts än. Godkänn i webbläsaren och försök igen.",
+      "notConfigured": "Inte konfigurerat: {{detail}}"
+    },
+    "update": {
+      "busy": "En uppdatering pågår redan",
+      "noAppImage": "Den senaste versionen har ingen AppImage-uppdatering",
+      "notAppImage": "SONE körs inte från en AppImage",
+      "notWritable": "Kan inte uppdatera här: det går inte att skriva till {{detail}}. Ladda ner den nya versionen från versionssidan.",
+      "unverifiable": "Den här versionen kan inte verifiera uppdateringar. Ladda ner den nya versionen från versionssidan."
+    }
+  }
+}

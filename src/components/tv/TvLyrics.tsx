@@ -6,6 +6,7 @@ import {
   useState,
   type FocusEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { isPlayingAtom } from "../../atoms/playback";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
 import { findActiveLine } from "../../lib/lrc";
@@ -28,6 +29,7 @@ export function TvLyricsPanel({
   duration: number;
   stale?: boolean;
 }) {
+  const { t } = useTranslation("player");
   const { active: shown } = useContext(TvScreenContext);
   const isPlaying = useAtomValue(isPlayingAtom);
   const { seekTo } = usePlaybackActions();
@@ -170,7 +172,7 @@ export function TvLyricsPanel({
       </div>
       {lyrics.provider && (
         <p className="shrink-0 pt-[0.75rem] text-[0.75rem] text-th-text-muted">
-          Lyrics provided by {lyrics.provider}
+          {t("lyrics.providedBy", { provider: lyrics.provider })}
         </p>
       )}
     </div>

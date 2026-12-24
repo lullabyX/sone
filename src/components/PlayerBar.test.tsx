@@ -79,4 +79,16 @@ describe("PlayingFromLabel", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByText("Mystery")).not.toBeNull();
   });
+
+  it.each(["radio", "mix"])("opens a %s with what it is based on", (type) => {
+    const radioOf = { kind: "artist" as const, name: "Band" };
+    const { store } = renderWithSource(
+      source({ type, id: "m1", name: "Band Radio", radioOf }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Band Radio" }));
+    expect(store.get(currentViewAtom)).toMatchObject({
+      type: "mix",
+      mixInfo: { title: "Band Radio", radioOf },
+    });
+  });
 });

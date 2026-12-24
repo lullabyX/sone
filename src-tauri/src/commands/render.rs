@@ -8,6 +8,16 @@ use crate::render_mode::{
 use crate::AppState;
 use crate::SoneError;
 
+/// Why this rendering path is in use. Settings has a sentence for each.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RenderReason {
+    Default,
+    Environment,
+    Settings,
+    Nvidia,
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderStatus {
@@ -15,23 +25,34 @@ pub struct RenderStatus {
     pub path: EffectivePath,
     pub env_override: bool,
     pub nvidia: bool,
-    pub reason: String,
+    pub reason: RenderReason,
+    /// Set when another GPU renders instead of the NVIDIA one.
+    pub gpu_vendor: Option<&'static str>,
 }
 
-pub fn reason_for(status: &Resolution, mode: RenderMode) -> String {
-    let reason = if status.env_override {
-        "set by environment"
+fn reason_for(status: &Resolution, mode: RenderMode) -> RenderReason {
+    if status.env_override {
+        RenderReason::Environment
     } else if mode != RenderMode::Auto {
-        "chosen in Settings"
+        RenderReason::Settings
     } else if status.nvidia && status.path == EffectivePath::Cpu {
-        "NVIDIA detected"
+        RenderReason::Nvidia
     } else {
-        "default"
-    };
-    match status.device {
-        RenderDevice::Offload(node) if reason == "default" => node.vendor.label().to_string(),
-        RenderDevice::Offload(node) => format!("{reason}, {}", node.vendor.label()),
-        _ => reason.to_string(),
+        RenderReason::Default
+    }
+}
+
+fn status_for(resolution: &Resolution, mode: RenderMode) -> RenderStatus {
+    RenderStatus {
+        mode,
+        path: resolution.path,
+        env_override: resolution.env_override,
+        nvidia: resolution.nvidia,
+        reason: reason_for(resolution, mode),
+        gpu_vendor: match resolution.device {
+            RenderDevice::Offload(node) => Some(node.vendor.name()),
+            _ => None,
+        },
     }
 }
 
@@ -59,13 +80,7 @@ pub fn get_render_status() -> RenderStatus {
                 RenderMode::Auto,
             )
         });
-    RenderStatus {
-        mode,
-        path: resolution.path,
-        env_override: resolution.env_override,
-        nvidia: resolution.nvidia,
-        reason: reason_for(&resolution, mode),
-    }
+    status_for(&resolution, mode)
 }
 
 #[tauri::command]
@@ -77,15 +92,13 @@ pub fn set_render_mode(
     let mode = RenderMode::parse(&mode)
         .ok_or_else(|| SoneError::Parse(format!("invalid render mode: {mode}")))?;
     if active_trial(&state).is_some() {
-        return Err(SoneError::Io(
-            "A rendering mode trial is still running".into(),
-        ));
+        return Err(SoneError::user("render.trialRunning"));
     }
     let dir = config_dir(&state)?;
     let mut sidecar = render_mode::read_sidecar(dir);
     sidecar.pending = Some(mode);
     if !render_mode::write_sidecar(dir, &sidecar) {
-        return Err(SoneError::Io("Could not save the rendering mode".into()));
+        return Err(SoneError::user("render.saveFailed"));
     }
     render_mode::request_restart(&app);
     Ok(())
@@ -105,7 +118,7 @@ pub fn confirm_render_mode(state: State<'_, AppState>) -> Result<(), SoneError> 
     };
     let sidecar = render_mode::confirmed_sidecar(render_mode::read_sidecar(dir), &trial);
     if !render_mode::write_sidecar(dir, &sidecar) {
-        return Err(SoneError::Io("Could not save the rendering mode".into()));
+        return Err(SoneError::user("render.saveFailed"));
     }
     *slot = None;
     Ok(())
@@ -140,7 +153,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reason_text_follows_the_resolution() {
+    fn reason_follows_the_resolution() {
         use crate::render_mode::*;
         let r = Resolution {
             action: EnvAction::SetDisableDmabuf,
@@ -149,7 +162,7 @@ mod tests {
             nvidia: true,
             device: RenderDevice::Default,
         };
-        assert_eq!(reason_for(&r, RenderMode::Auto), "NVIDIA detected");
+        assert_eq!(reason_for(&r, RenderMode::Auto), RenderReason::Nvidia);
         assert_eq!(
             reason_for(
                 &Resolution {
@@ -158,9 +171,9 @@ mod tests {
                 },
                 RenderMode::Auto
             ),
-            "set by environment"
+            RenderReason::Environment
         );
-        assert_eq!(reason_for(&r, RenderMode::Cpu), "chosen in Settings");
+        assert_eq!(reason_for(&r, RenderMode::Cpu), RenderReason::Settings);
         assert_eq!(
             reason_for(
                 &Resolution {
@@ -172,12 +185,12 @@ mod tests {
                 },
                 RenderMode::Auto
             ),
-            "default"
+            RenderReason::Default
         );
     }
 
     #[test]
-    fn reason_names_the_other_gpu() {
+    fn status_names_the_other_gpu() {
         use crate::render_mode::*;
         let r = Resolution {
             action: EnvAction::Leave,
@@ -189,10 +202,34 @@ mod tests {
                 vendor: GpuVendor::Amd,
             }),
         };
-        assert_eq!(reason_for(&r, RenderMode::Auto), "AMD GPU");
+        let json = |mode| serde_json::to_value(status_for(&r, mode)).unwrap();
+        assert_eq!(json(RenderMode::Auto)["reason"], "default");
+        assert_eq!(json(RenderMode::Auto)["gpuVendor"], "AMD");
+        assert_eq!(json(RenderMode::Gpu)["reason"], "settings");
+        assert_eq!(json(RenderMode::Gpu)["gpuVendor"], "AMD");
+    }
+
+    #[test]
+    fn reasons_keep_the_names_the_frontend_translates() {
+        let names = serde_json::to_value([
+            RenderReason::Default,
+            RenderReason::Environment,
+            RenderReason::Settings,
+            RenderReason::Nvidia,
+        ]);
         assert_eq!(
-            reason_for(&r, RenderMode::Gpu),
-            "chosen in Settings, AMD GPU"
+            names.unwrap(),
+            serde_json::json!(["default", "environment", "settings", "nvidia"])
         );
+    }
+
+    #[test]
+    fn only_an_offload_gpu_is_named() {
+        let status = status_for(
+            &render_mode::resolve(RenderMode::Auto, EnvPreset::default(), true, None),
+            RenderMode::Auto,
+        );
+        assert_eq!(status.reason, RenderReason::Nvidia);
+        assert_eq!(status.gpu_vendor, None);
     }
 }

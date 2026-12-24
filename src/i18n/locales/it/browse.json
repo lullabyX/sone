@@ -1,0 +1,158 @@
+{
+  "goForward": "Vai avanti",
+  "playItem": "Riproduci {{title}}",
+  "moreOptionsFor": "Altre opzioni per {{title}}",
+  "showSignalPath": "Mostra il percorso del segnale",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "Impossibile caricare la Home",
+    "loadFailed": "Caricamento della Home non riuscito",
+    "empty": "Ancora niente da mostrare",
+    "retry": "Riprova"
+  },
+  "explore": {
+    "loadFailed": "Impossibile caricare Esplora",
+    "empty": "Nessuna categoria trovata"
+  },
+  "page": {
+    "loadFailed": "Impossibile caricare la pagina",
+    "empty": "Nessun contenuto trovato"
+  },
+  "feed": {
+    "loadFailed": "Impossibile caricare il feed",
+    "empty": "Ancora niente qui",
+    "albumBy": "Album di {{artists}}",
+    "singleBy": "Singolo di {{artists}}",
+    "epBy": "EP di {{artists}}",
+    "otherBy": "Nuova uscita di {{artists}}",
+    "thisMonth": "Questo mese",
+    "lastMonth": "Mese scorso",
+    "older": "Meno recenti"
+  },
+  "search": {
+    "resultsFor": "Risultati per “{{query}}”",
+    "allResults": "Tutti i risultati",
+    "topHits": "Migliori risultati",
+    "viewAllResults": "Mostra tutti i risultati",
+    "noResults": "Nessun risultato",
+    "noResultsHint": "Prova con altre parole",
+    "noTopHits": "Nessun risultato qui",
+    "noTopHitsHint": "Guarda nelle altre schede per trovare più risultati"
+  },
+  "library": {
+    "title": "Libreria",
+    "showAll": "Mostra tutto",
+    "mixes": "Mix",
+    "noPlaylists": "Crea la tua prima playlist",
+    "noAlbums": "Ancora nessun album preferito",
+    "noArtists": "Non segui ancora nessun artista",
+    "noMixes": "Ancora nessun mix preferito"
+  },
+  "grid": {
+    "empty": "Nessun elemento trovato",
+    "loadFailed": "Impossibile caricare i contenuti"
+  },
+  "crash": {
+    "title": "Qualcosa è andato storto",
+    "message": "Un errore imprevisto ha bloccato questa pagina.",
+    "goHome": "Vai alla Home",
+    "reload": "Ricarica app"
+  },
+  "notFound": {
+    "title": "Pagina non trovata",
+    "message": "Qualcosa è andato storto. La pagina che cerchi non esiste.",
+    "goHome": "Vai alla Home"
+  },
+  "window": {
+    "minimize": "Riduci a icona",
+    "maximize": "Ingrandisci",
+    "restore": "Ripristina",
+    "exitFullScreen": "Esci dallo schermo intero"
+  },
+  "userMenu": {
+    "selectDevice": "Seleziona un dispositivo",
+    "shortcuts": "Scorciatoie"
+  },
+  "shortcuts": {
+    "title": "Scorciatoie da tastiera",
+    "fixed": "Non modificabile",
+    "reserved": "Già in uso: scegline un’altra",
+    "pressKey": "Premi un tasto…",
+    "editHint": "Doppio clic per modificare · Esc per annullare",
+    "restoreDefaults": "Ripristina predefinite",
+    "dismissOverlay": "Chiudi la finestra in primo piano",
+    "actions": {
+      "playPause": "Riproduci / Pausa",
+      "nextTrack": "Brano successivo",
+      "prevTrack": "Brano precedente",
+      "volumeUp": "Alza il volume",
+      "volumeDown": "Abbassa il volume",
+      "muteToggle": "Disattiva / Riattiva audio",
+      "likeToggle": "Preferiti: aggiungi / togli",
+      "toggleShuffle": "Riproduzione casuale: sì / no",
+      "toggleRepeat": "Ripeti: no / tutti / uno",
+      "focusSearch": "Vai alla barra di ricerca",
+      "refreshData": "Ricarica i dati dell’app",
+      "zoomIn": "Aumenta lo zoom",
+      "zoomOut": "Riduci lo zoom",
+      "zoomReset": "Riporta lo zoom al 100%",
+      "toggleExclusive": "Uscita esclusiva: sì / no",
+      "toggleBitPerfect": "Modalità bit-perfect: sì / no",
+      "toggleShortcuts": "Mostra scorciatoie da tastiera",
+      "closeWindow": "Chiudi la finestra",
+      "quitApp": "Esci da SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Maiusc",
+      "space": "Spazio",
+      "escape": "Esc",
+      "enter": "Invio",
+      "backspace": "Backspace",
+      "delete": "Canc",
+      "home": "Home",
+      "end": "Fine",
+      "pageUp": "Pag Su",
+      "pageDown": "Pag Giù"
+    }
+  },
+  "about": {
+    "viewReleases": "Vedi le versioni",
+    "viewLicense": "Vedi la licenza",
+    "tagline": "Client Linux nativo per TIDAL",
+    "author": "di Hassan Rabbi",
+    "support": "Sostieni lo sviluppo su Patreon",
+    "issues": "Segnalazioni",
+    "disclaimer": "Client di streaming non ufficiale. Richiede un abbonamento TIDAL valido.",
+    "trademarks": "Tutti i marchi appartengono ai rispettivi proprietari."
+  },
+  "contentOff": {
+    "ai": "I contenuti IA sono disattivati nelle Impostazioni",
+    "explicit": "I contenuti espliciti sono disattivati nelle Impostazioni"
+  },
+  "proxy": {
+    "blocked": "Proxy bloccato: nessuna connessione possibile.",
+    "unusable": "Le impostazioni del proxy non sono utilizzabili",
+    "noReply": "SONE non riceve risposta tramite il proxy.",
+    "noReplyAt": "SONE non riceve risposta tramite il proxy {{endpoint}}.",
+    "noReplyDetail": "Le richieste partono, ma non arriva nessuna risposta. Il proxy potrebbe essere irraggiungibile o rifiutare la connessione (da qui una password errata e una destinazione bloccata sembrano la stessa cosa), oppure questo computer potrebbe essere offline.",
+    "turnOffFailed": "Impossibile disattivare il proxy",
+    "openSettings": "Apri le impostazioni di rete",
+    "turnOff": "Disattiva proxy",
+    "turningOff": "Disattivazione…",
+    "dismissBlocked": "Ignora: l’avviso ricompare se cambia il motivo",
+    "dismissUnreachable": "Ignora: l’avviso ricompare la prossima volta che succede"
+  },
+  "toast": {
+    "oldSignIn": "Il tuo accesso risale a una versione precedente. Esci dall’account e accedi di nuovo con PKCE per la qualità senza perdita",
+    "networkError": "Errore di rete: controlla la connessione a internet",
+    "networkErrorProxy": "Errore di rete: controlla le impostazioni del proxy",
+    "deviceBusy": "Dispositivo audio occupato: chiudi le altre app che lo usano",
+    "stoppedStream": "Riproduzione interrotta: lo streaming si è bloccato",
+    "stoppedProxy": "Riproduzione interrotta: controlla le impostazioni del proxy",
+    "stoppedTrack": "Riproduzione interrotta: impossibile riprodurre questo brano",
+    "resampling": "Il DAC non supporta {{from}}: ricampionamento a {{to}}",
+    "formatChanged": "Il DAC non supporta {{from}}: riproduzione in {{to}} (senza perdita)",
+    "scrobbleExpired": "Sessione di {{service}} scaduta: ricollega l’account nelle impostazioni di Scrobbling"
+  }
+}

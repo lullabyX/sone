@@ -1,6 +1,52 @@
+use std::sync::RwLock;
+
 use ksni::menu::{MenuItem, StandardItem};
 use ksni::TrayMethods;
 use tauri::{Emitter, Manager};
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayLabels {
+    show: String,
+    play_pause: String,
+    next: String,
+    previous: String,
+    quit: String,
+}
+
+impl Default for TrayLabels {
+    fn default() -> Self {
+        Self {
+            show: "Show".into(),
+            play_pause: "Play / Pause".into(),
+            next: "Next Track".into(),
+            previous: "Previous Track".into(),
+            quit: "Quit".into(),
+        }
+    }
+}
+
+/// The menu's texts, kept apart from the tray because the app sends them
+/// before the tray is registered.
+#[derive(Default)]
+pub struct TrayLabelsState(RwLock<TrayLabels>);
+
+impl TrayLabelsState {
+    pub fn set(&self, labels: TrayLabels) {
+        *self.0.write().unwrap_or_else(|p| p.into_inner()) = labels;
+    }
+
+    fn get(&self) -> TrayLabels {
+        self.0.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+}
+
+/// Redraws the menu if there is a tray yet; it reads the labels itself.
+pub async fn refresh(app: &tauri::AppHandle) {
+    if let Some(tray) = app.try_state::<TrayHandle>() {
+        tray.0.update(|_| {}).await;
+    }
+}
 
 /// Wrapper around ksni::Handle for tooltip updates.
 /// Stored in Tauri managed state via `app.manage()`.
@@ -99,51 +145,55 @@ impl ksni::Tray for SoneTray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        vec![
-            StandardItem {
-                label: "Show".into(),
-                activate: Box::new(|this: &mut Self| {
-                    restore_window(&this.app_handle);
-                }),
-                ..Default::default()
-            }
-            .into(),
-            MenuItem::Separator,
-            StandardItem {
-                label: "Play / Pause".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:toggle-play", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            StandardItem {
-                label: "Next Track".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:next-track", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            StandardItem {
-                label: "Previous Track".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:prev-track", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            MenuItem::Separator,
-            StandardItem {
-                label: "Quit".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.exit(0);
-                }),
-                ..Default::default()
-            }
-            .into(),
-        ]
+        menu_items(self.app_handle.state::<TrayLabelsState>().get())
     }
+}
+
+fn menu_items(labels: TrayLabels) -> Vec<MenuItem<SoneTray>> {
+    vec![
+        StandardItem {
+            label: labels.show,
+            activate: Box::new(|this: &mut SoneTray| {
+                restore_window(&this.app_handle);
+            }),
+            ..Default::default()
+        }
+        .into(),
+        MenuItem::Separator,
+        StandardItem {
+            label: labels.play_pause,
+            activate: Box::new(|this: &mut SoneTray| {
+                this.app_handle.emit("tray:toggle-play", ()).ok();
+            }),
+            ..Default::default()
+        }
+        .into(),
+        StandardItem {
+            label: labels.next,
+            activate: Box::new(|this: &mut SoneTray| {
+                this.app_handle.emit("tray:next-track", ()).ok();
+            }),
+            ..Default::default()
+        }
+        .into(),
+        StandardItem {
+            label: labels.previous,
+            activate: Box::new(|this: &mut SoneTray| {
+                this.app_handle.emit("tray:prev-track", ()).ok();
+            }),
+            ..Default::default()
+        }
+        .into(),
+        MenuItem::Separator,
+        StandardItem {
+            label: labels.quit,
+            activate: Box::new(|this: &mut SoneTray| {
+                this.app_handle.exit(0);
+            }),
+            ..Default::default()
+        }
+        .into(),
+    ]
 }
 
 /// Spawn the ksni tray on the tokio runtime. Non-blocking — registers the
@@ -183,6 +233,8 @@ pub fn setup(app: &tauri::App) {
         match tray.disable_dbus_name(is_sandboxed).spawn().await {
             Ok(handle) => {
                 app_handle.manage(TrayHandle(handle));
+                // Labels may have arrived while it was being registered.
+                refresh(&app_handle).await;
                 log::info!("ksni tray icon registered");
             }
             Err(e) => {
@@ -194,4 +246,57 @@ pub fn setup(app: &tauri::App) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(state: &TrayLabelsState) -> Vec<String> {
+        menu_items(state.get())
+            .into_iter()
+            .filter_map(|item| match item {
+                MenuItem::Standard(item) => Some(item.label),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn menu_is_english_until_labels_arrive() {
+        let state = TrayLabelsState::default();
+        assert_eq!(
+            texts(&state),
+            [
+                "Show",
+                "Play / Pause",
+                "Next Track",
+                "Previous Track",
+                "Quit"
+            ]
+        );
+    }
+
+    #[test]
+    fn labels_sent_before_the_tray_exists_are_in_its_menu() {
+        let state = TrayLabelsState::default();
+        let sent = serde_json::json!({
+            "show": "Anzeigen",
+            "playPause": "Wiedergabe / Pause",
+            "next": "Weiter",
+            "previous": "Zurück",
+            "quit": "Beenden",
+        });
+        state.set(serde_json::from_value(sent).unwrap());
+        assert_eq!(
+            texts(&state),
+            [
+                "Anzeigen",
+                "Wiedergabe / Pause",
+                "Weiter",
+                "Zurück",
+                "Beenden"
+            ]
+        );
+    }
 }

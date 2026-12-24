@@ -5,8 +5,10 @@ import {
   useId,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useAtom, useAtomValue, useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
   ArrowUp,
@@ -33,6 +35,7 @@ import {
 } from "lucide-react";
 import TidalImage from "../TidalImage";
 import TidalVideoCover from "../TidalVideoCover";
+import PlaySourceText from "../PlaySourceText";
 import { invoke } from "@tauri-apps/api/core";
 import TvBackdrop from "./TvBackdrop";
 import {
@@ -69,6 +72,7 @@ import { useTrackCredits } from "../../hooks/useTrackCredits";
 import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
+import { formatKhz, formatPercent } from "../../lib/localeFormat";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -79,6 +83,7 @@ import {
 import {
   formatStreamQuality,
   getTrackArtistDisplay,
+  shortReleaseDate,
   trackCoverId,
 } from "../../utils/itemHelpers";
 import { TvScreenContext, useTvInitialFocus, useTvNav } from "./TvNavContext";
@@ -167,6 +172,7 @@ function usePosition(video: boolean, active: boolean): number {
  *  gets, and a press only brings up the "Volume fixed" indicator; a video's
  *  volume stays adjustable. */
 function VolumeControl() {
+  const { t } = useTranslation();
   const volume = useAtomValue(volumeAtom);
   const locked = useVolumeLocked();
   const media = useTvMediaCommands();
@@ -194,7 +200,7 @@ function VolumeControl() {
       data-tv-focusable
       tabIndex={0}
       role="slider"
-      aria-label="Volume"
+      aria-label={t("volume")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
@@ -209,8 +215,8 @@ function VolumeControl() {
           style={{ width: `${pct}%` }}
         />
       </span>
-      <span className="w-[2.2rem] text-right text-[0.75rem] text-th-text-secondary tabular-nums">
-        {pct}%
+      <span className="min-w-[2.2rem] whitespace-nowrap text-right text-[0.75rem] text-th-text-secondary tabular-nums">
+        {formatPercent(pct)}
       </span>
     </div>
   );
@@ -238,9 +244,12 @@ function useVideoDuration(video: boolean, active: boolean): number {
 }
 
 function Progress({
+  label,
   duration: listed,
   video,
 }: {
+  /** Passed in, as this renders twice a second. */
+  label: string;
   duration: number;
   /** A video: position, play state and seeking go through its element. */
   video: boolean;
@@ -311,7 +320,7 @@ function Progress({
         data-tv-focusable
         tabIndex={0}
         role="slider"
-        aria-label="Seek"
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(position)}
@@ -362,6 +371,7 @@ function focusQueueRow(list: HTMLElement | null, qid: string | undefined) {
  *  queue id when it runs, so a queue that moved on while the menu was open
  *  never hits another track. */
 function QueuePanel() {
+  const { t } = useTranslation(["tv", "player"]);
   const store = useStore();
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
@@ -392,78 +402,82 @@ function QueuePanel() {
         if (tab) focusElement(tab);
       }),
     );
-  const move = (t: Track, to: "up" | "down" | "top") => {
+  const move = (track: Track, to: "up" | "down" | "top") => {
     const { manual, context } = current();
-    const r = moveInQueue(manual, context, t, to);
+    const r = moveInQueue(manual, context, track, to);
     if (!r) return;
     setQueueTracks(r.tracks, { reorder: true, manualCount: r.manualCount });
     // Moved down past the last shown row: show it before refocusing it.
-    if (queueIndexOf(r.tracks, [], t) >= win.shown) win.grow();
-    requestAnimationFrame(() => focusQueueRow(listRef.current, t._qid));
+    if (queueIndexOf(r.tracks, [], track) >= win.shown) win.grow();
+    requestAnimationFrame(() => focusQueueRow(listRef.current, track._qid));
   };
-  const remove = (t: Track) => {
+  const remove = (track: Track) => {
     const { manual, context } = current();
-    const at = queueIndexOf(manual, context, t);
+    const at = queueIndexOf(manual, context, track);
     if (at < 0) return;
     const all = [...manual, ...context];
     const neighbour = all[at + 1] ?? all[at - 1];
     removeFromQueue(at);
     refocusUpNext(neighbour?._qid);
   };
-  const queueMenu = (t: Track, i: number): TvMenuItem[] => [
+  const queueMenu = (track: Track, i: number): TvMenuItem[] => [
     ...(i > 0
       ? [
           {
-            label: "Move up",
+            label: t("queue.moveUp"),
             icon: ArrowUp,
-            onSelect: () => move(t, "up"),
+            onSelect: () => move(track, "up"),
           },
         ]
       : []),
     ...(i < total - 1
       ? [
           {
-            label: "Move down",
+            label: t("queue.moveDown"),
             icon: ArrowDown,
-            onSelect: () => move(t, "down"),
+            onSelect: () => move(track, "down"),
           },
         ]
       : []),
     ...(i > 0
       ? [
           {
-            label: "Move to top",
+            label: t("queue.moveToTop"),
             icon: ListStart,
-            onSelect: () => move(t, "top"),
+            onSelect: () => move(track, "top"),
           },
         ]
       : []),
-    { label: "Remove from queue", icon: ListX, onSelect: () => remove(t) },
     {
-      label: "Clear queue",
+      label: t("queue.remove"),
+      icon: ListX,
+      onSelect: () => remove(track),
+    },
+    {
+      label: t("queue.clear"),
       icon: Trash2,
       onSelect: () => {
         clearQueue();
-        showToast("Queue cleared");
+        showToast(t("queue.cleared"));
         refocusUpNext(undefined);
       },
     },
   ];
 
-  const row = (t: Track, i: number) => (
+  const row = (track: Track, i: number) => (
     <TvTrackRow
-      key={t._qid ?? `${t.id}:${i}`}
-      track={t}
+      key={track._qid ?? `${track.id}:${i}`}
+      track={track}
       index={i}
-      rowId={t._qid}
+      rowId={track._qid}
       showCover
-      menuExtra={queueMenu(t, i)}
+      menuExtra={queueMenu(track, i)}
       onSelect={() => {
         const { manual, context } = current();
-        const at = queueIndexOf(manual, context, t);
+        const at = queueIndexOf(manual, context, track);
         if (at < 0) return;
         void playQueued(at);
-        if (!refuses(t)) focusPlayerSoon(screen.element);
+        if (!refuses(track)) focusPlayerSoon(screen.element);
       }}
     />
   );
@@ -474,20 +488,28 @@ function QueuePanel() {
   // at mount.
   return (
     <div ref={listRef}>
-      {upNext.length === 0 && <PanelEmpty text="Nothing queued" />}
-      {manualShown.length > 0 && <QueueHeading text="Next in queue" />}
+      {upNext.length === 0 && <PanelEmpty text={t("nowPlaying.queueEmpty")} />}
+      {manualShown.length > 0 && (
+        <QueueHeading text={t("player:queue.nextInQueue")} />
+      )}
       {manualShown.map(row)}
       {contextShown.length > 0 && (
         <QueueHeading
-          text={source ? `Next up from ${source.name}` : "Next up"}
+          text={
+            source ? (
+              <PlaySourceText sentence="nextUpFrom" source={source} />
+            ) : (
+              t("player:queue.nextUp")
+            )
+          }
         />
       )}
-      {contextShown.map((t, i) => row(t, manualQueue.length + i))}
+      {contextShown.map((track, i) => row(track, manualQueue.length + i))}
     </div>
   );
 }
 
-function QueueHeading({ text }: { text: string }) {
+function QueueHeading({ text }: { text: ReactNode }) {
   return (
     <h3 className="px-[1rem] pt-[0.6rem] pb-[0.4rem] text-[0.75rem] font-bold uppercase tracking-[0.15em] text-th-text-muted truncate">
       {text}
@@ -498,13 +520,15 @@ function QueueHeading({ text }: { text: string }) {
 /** The last ten tracks played, most recent first. Playing one keeps the
  *  queue, as in the desktop queue tab. */
 function HistoryPanel() {
+  const { t } = useTranslation("tv");
   const history = useAtomValue(historyAtom);
   const nav = useTvNav();
   const { playOne, refuses } = useTvPlayback(nav.openNowPlaying);
   const screen = useContext(TvScreenContext);
   const recent = history.slice(-10).reverse();
 
-  if (recent.length === 0) return <PanelEmpty text="Nothing played yet" />;
+  if (recent.length === 0)
+    return <PanelEmpty text={t("nowPlaying.historyEmpty")} />;
   return (
     <div>
       {recent.map((t, i) => (
@@ -526,6 +550,7 @@ function HistoryPanel() {
 /** The playing track's mix. Playing one keeps the queue, as in the desktop
  *  drawer's suggested tab. */
 function SuggestedPanel() {
+  const { t } = useTranslation("player");
   const track = useAtomValue(currentTrackAtom);
   const { tracks, loading, error } = useSuggestedTracks(track);
   const nav = useTvNav();
@@ -535,7 +560,7 @@ function SuggestedPanel() {
   // On a track change the last suggestions stay until the new ones arrive.
   if (loading && tracks.length === 0) return <TvSpinner />;
   if (error || tracks.length === 0)
-    return <PanelEmpty text="No suggested tracks available for this track" />;
+    return <PanelEmpty text={t("suggested.empty")} />;
   return (
     <div>
       {tracks.map((t, i) => (
@@ -559,6 +584,7 @@ function SuggestedPanel() {
  *  through them; a role with artist pages opens the artist, or a menu of
  *  them when there are several. */
 function CreditsPanel() {
+  const { t } = useTranslation(["player", "common"]);
   const nav = useTvNav();
   const track = useAtomValue(currentTrackAtom);
   const loaded = useTrackCredits(track?.id);
@@ -569,23 +595,17 @@ function CreditsPanel() {
 
   if (loaded.loading && credits.length === 0) return <TvSpinner />;
   if (!track || (!loaded.loading && loaded.error) || credits.length === 0)
-    return <PanelEmpty text="No credits available for this track" />;
+    return <PanelEmpty text={t("credits.empty")} />;
 
-  const releaseDate = track.album?.releaseDate
-    ? (() => {
-        const d = new Date(track.album.releaseDate);
-        return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
-      })()
-    : null;
   const details = (
     [
-      ["Title", getTrackDisplayTitle(track)],
-      ["Artists", getTrackArtistDisplay(track)],
-      ["Album", track.album?.title],
-      ["Released", releaseDate],
-      ["Label", track.copyright],
-    ] as [string, string | null | undefined][]
-  ).filter((d): d is [string, string] => !!d[1]);
+      ["title", t("credits.title"), getTrackDisplayTitle(track)],
+      ["artists", t("common:media.artists"), getTrackArtistDisplay(track)],
+      ["album", t("common:media.album"), track.album?.title],
+      ["released", t("credits.released"), shortReleaseDate(track)],
+      ["label", t("credits.label"), track.copyright],
+    ] as [string, string, string | null | undefined][]
+  ).filter((d): d is [string, string, string] => !!d[2]);
   const openArtist = (a: { id: number; name: string }) =>
     nav.push({ type: "artist", id: a.id, name: a.name });
   const openCredit = (credit: Credit) => {
@@ -600,8 +620,8 @@ function CreditsPanel() {
 
   return (
     <div>
-      {details.map(([label, value]) => (
-        <CreditRow key={label} label={label} value={value} />
+      {details.map(([id, label, value]) => (
+        <CreditRow key={id} label={label} value={value} />
       ))}
       {credits.map((credit, i) => (
         <CreditRow
@@ -672,18 +692,25 @@ const TRACK_ONLY_TABS: TvNowPlayingTab[] = ["suggested", "credits"];
  *  selected panel is mounted, and the last one used is kept for the
  *  session. */
 function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
+  const { t } = useTranslation(["tv", "common", "player"]);
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
   const [stored, setTab] = useAtom(tvNowPlayingTabAtom);
   const baseId = useId();
   const n = manualQueue.length + queue.length;
   const tabs: { id: TvNowPlayingTab; label: string }[] = [
-    { id: "queue" as const, label: n > 0 ? `Up next · ${n}` : "Up next" },
-    { id: "suggested" as const, label: "Suggested" },
-    { id: "history" as const, label: "History" },
-    { id: "credits" as const, label: "Credits" },
-  ].filter((t) => !(isVideo && TRACK_ONLY_TABS.includes(t.id)));
-  const selected = tabs.some((t) => t.id === stored) ? stored : "queue";
+    {
+      id: "queue" as const,
+      label:
+        n > 0
+          ? t("nowPlaying.tabs.upNextQueued", { total: n })
+          : t("nowPlaying.tabs.upNext"),
+    },
+    { id: "suggested" as const, label: t("nowPlaying.tabs.suggested") },
+    { id: "history" as const, label: t("player:queue.history") },
+    { id: "credits" as const, label: t("common:credits") },
+  ].filter((tab) => !(isVideo && TRACK_ONLY_TABS.includes(tab.id)));
+  const selected = tabs.some((tab) => tab.id === stored) ? stored : "queue";
   const tabId = (id: TvNowPlayingTab) => `${baseId}-tab-${id}`;
   const panelId = (id: TvNowPlayingTab) => `${baseId}-panel-${id}`;
 
@@ -691,7 +718,7 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
     <>
       <div
         role="tablist"
-        aria-label="Now playing lists"
+        aria-label={t("nowPlaying.tabs.label")}
         data-tv-remember
         // Focusing a tab brings the strip to the top of the screen (with a
         // little room above it), so the panel below it is in view.
@@ -745,6 +772,7 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
 }
 
 export default function TvNowPlaying() {
+  const { t } = useTranslation(["tv", "common"]);
   const nav = useTvNav();
   const track = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
@@ -807,14 +835,14 @@ export default function TvNowPlaying() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-[1rem] text-center">
         <p className="text-[1.1rem] font-semibold text-th-text-primary">
-          Nothing is playing
+          {t("nothingPlaying")}
         </p>
         <p className="text-[0.8rem] text-th-text-muted">
-          Pick something from Home, Search or your Collection.
+          {t("nowPlaying.pickSomething")}
         </p>
         <TvButton
           autoFocus
-          label="Go to Home"
+          label={t("nowPlaying.goHome")}
           onClick={() => nav.push({ type: "home" })}
         />
       </div>
@@ -852,7 +880,7 @@ export default function TvNowPlaying() {
     "data-tv-has-menu": true,
     ref: tvMenuRef(() => nav.trackMenu(track)),
   };
-  const quality = isVideo ? "" : formatStreamQuality(streamInfo);
+  const quality = isVideo ? "" : formatStreamQuality(streamInfo, formatKhz);
   // The rail reads the path fresh, then again every 2s while it is shown (as
   // the desktop dialog does): the mixer's and the DAC's rates are only known
   // while the output runs, and the track can change under it.
@@ -891,7 +919,7 @@ export default function TvNowPlaying() {
         {showLyrics ? (
           <div
             data-tv-keep-list
-            data-tv-keep-fallback='[aria-label="Show cover"]'
+            data-tv-keep-fallback='[data-control="show-cover"]'
             className="shrink-0 h-[min(72vh,40rem)] w-[min(46vw,48rem)]"
           >
             <TvLyricsPanel
@@ -961,19 +989,19 @@ export default function TvNowPlaying() {
                 onClick={() => nav.push(sourceView)}
                 className="tv-button mt-[0.6rem] -ml-[0.4rem] block max-w-[calc(100%+0.4rem)] origin-left truncate rounded-[0.3rem] px-[0.4rem] text-left text-[0.8rem] text-th-text-secondary"
               >
-                Playing from {source.name}
+                <PlaySourceText sentence="playingFrom" source={source} />
               </button>
             ) : (
               <p className="mt-[0.6rem] text-[0.8rem] text-th-text-muted truncate">
-                Playing from {source.name}
+                <PlaySourceText sentence="playingFrom" source={source} />
               </p>
             ))}
           {quality && (
             <button
               data-tv-focusable
               onClick={() => void openSignalPath()}
-              title="Signal path"
-              aria-label={`Signal path: ${quality}`}
+              title={t("signalPath.title")}
+              aria-label={t("signalPath.withQuality", { quality })}
               className="tv-button mt-[0.8rem] inline-flex items-center gap-[0.5rem] rounded-full border border-th-border-subtle px-[0.65rem] py-0 text-[0.75rem] leading-[1.5rem] font-bold tracking-[0.12em] text-th-accent"
             >
               <span
@@ -988,6 +1016,7 @@ export default function TvNowPlaying() {
           <div className="mt-[2rem]">
             <Progress
               key={track.id}
+              label={t("nowPlaying.seek")}
               duration={track.duration ?? 0}
               video={isVideo && !!currentVideo}
             />
@@ -998,20 +1027,20 @@ export default function TvNowPlaying() {
             className="mt-[1.4rem] flex flex-wrap items-center gap-[0.8rem]"
           >
             <TvButton
-              title="Shuffle"
+              title={t("common:shuffleMode")}
               active={shuffle}
               icon={<Shuffle className={icon} />}
               onClick={toggleShuffle}
             />
             <TvButton
-              title="Previous"
+              title={t("common:previousTrack")}
               icon={<SkipBack className={icon} fill="currentColor" />}
               onClick={() => void playPrevious()}
             />
             <TvButton
               primary
               autoFocus
-              title={playing ? "Pause" : "Play"}
+              title={playing ? t("common:pause") : t("common:play")}
               icon={
                 playing ? (
                   <Pause className={icon} fill="currentColor" />
@@ -1022,17 +1051,17 @@ export default function TvNowPlaying() {
               onClick={() => void togglePlayPause()}
             />
             <TvButton
-              title="Next"
+              title={t("common:nextTrack")}
               icon={<SkipForward className={icon} fill="currentColor" />}
               onClick={() => void playNext({ explicit: true })}
             />
             <TvButton
               title={
                 repeat === 2
-                  ? "Repeat one"
+                  ? t("nowPlaying.repeatOne")
                   : repeat === 1
-                    ? "Repeat all"
-                    : "Repeat off"
+                    ? t("nowPlaying.repeatAll")
+                    : t("nowPlaying.repeatOff")
               }
               active={repeat !== 0}
               icon={
@@ -1054,11 +1083,11 @@ export default function TvNowPlaying() {
               title={
                 isVideo
                   ? liked
-                    ? "Remove from favorites"
-                    : "Add to favorites"
+                    ? t("common:removeFromFavorites")
+                    : t("common:addToFavorites")
                   : liked
-                    ? "Remove from Loved Tracks"
-                    : "Add to Loved Tracks"
+                    ? t("common:removeFromLovedTracks")
+                    : t("common:addToLovedTracks")
               }
               active={liked}
               icon={
@@ -1083,22 +1112,27 @@ export default function TvNowPlaying() {
               <TvButton
                 active={lyricsOn}
                 icon={<Mic2 className={icon} />}
-                label="Lyrics"
-                title={lyricsOn ? "Show cover" : "Show lyrics"}
+                label={t("common:lyrics")}
+                title={
+                  lyricsOn
+                    ? t("nowPlaying.showCover")
+                    : t("nowPlaying.showLyrics")
+                }
+                control={lyricsOn ? "show-cover" : undefined}
                 onClick={() => setLyricsOn(!lyricsOn)}
               />
             )}
             {isVideo && currentVideo && (
               <TvButton
                 icon={<Maximize2 className={icon} />}
-                label="Full screen"
+                label={t("nowPlaying.fullScreen")}
                 onClick={() => setVideoExpanded(true)}
               />
             )}
             {isVideo && currentVideo && (
               <TvButton
                 icon={<X className={icon} />}
-                label="Close video"
+                label={t("nowPlaying.closeVideo")}
                 onClick={() => {
                   closeVideo();
                   focusPlayerSoon(screen.element);
@@ -1107,17 +1141,27 @@ export default function TvNowPlaying() {
             )}
             {!isVideo && artists.length > 0 && (
               <TvButton
-                label={artists.length > 1 ? "Artists" : "Artist"}
+                label={
+                  artists.length > 1
+                    ? t("common:media.artists")
+                    : t("common:media.artist")
+                }
                 onClick={() =>
                   artists.length > 1
-                    ? nav.openMenu(artistsMenu("Artists", artists, openArtist))
+                    ? nav.openMenu(
+                        artistsMenu(
+                          t("common:media.artists"),
+                          artists,
+                          openArtist,
+                        ),
+                      )
                     : openArtist(artists[0])
                 }
               />
             )}
             {!isVideo && track.album?.id && (
               <TvButton
-                label="Album"
+                label={t("common:media.album")}
                 onClick={() =>
                   nav.push({
                     type: "album",
@@ -1128,7 +1172,7 @@ export default function TvNowPlaying() {
               />
             )}
             <TvButton
-              title="More options"
+              title={t("common:moreOptions")}
               icon={<MoreHorizontal className={icon} />}
               onClick={() => nav.openMenu(nav.trackMenu(track))}
             />
@@ -1145,7 +1189,7 @@ export default function TvNowPlaying() {
           <div className="pointer-events-none absolute inset-x-0 bottom-[1rem] flex items-center justify-center gap-[0.4rem] text-[0.75rem] text-th-text-muted">
             <ChevronDown className="w-[1rem] h-[1rem]" />
             <span className="truncate max-w-[40rem]">
-              Up next: {nextUp.title}
+              {t("nowPlaying.upNextTitle", { title: nextUp.title })}
             </span>
           </div>
         )}

@@ -1,0 +1,158 @@
+{
+  "goForward": "Page suivante",
+  "playItem": "Lire {{title}}",
+  "moreOptionsFor": "Plus d’options pour {{title}}",
+  "showSignalPath": "Afficher le chemin du signal",
+  "rewindCover": "Rewind {{year}}",
+  "home": {
+    "errorTitle": "Impossible de charger l’accueil",
+    "loadFailed": "L’accueil n’a pas pu être chargé",
+    "empty": "Rien à afficher pour l’instant",
+    "retry": "Réessayer"
+  },
+  "explore": {
+    "loadFailed": "Impossible de charger la page Explorer",
+    "empty": "Aucune catégorie trouvée"
+  },
+  "page": {
+    "loadFailed": "Impossible de charger la page",
+    "empty": "Aucun contenu trouvé"
+  },
+  "feed": {
+    "loadFailed": "Impossible de charger le fil d’actualité",
+    "empty": "Rien pour l’instant",
+    "albumBy": "Album · {{artists}}",
+    "singleBy": "Single · {{artists}}",
+    "epBy": "EP · {{artists}}",
+    "otherBy": "Nouveauté · {{artists}}",
+    "thisMonth": "Ce mois-ci",
+    "lastMonth": "Le mois dernier",
+    "older": "Plus ancien"
+  },
+  "search": {
+    "resultsFor": "Résultats pour « {{query}} »",
+    "allResults": "Tous les résultats",
+    "topHits": "Meilleurs résultats",
+    "viewAllResults": "Voir tous les résultats",
+    "noResults": "Aucun résultat",
+    "noResultsHint": "Essayez avec d’autres mots",
+    "noTopHits": "Rien dans « Meilleurs résultats »",
+    "noTopHitsHint": "Consultez les autres onglets pour plus de résultats"
+  },
+  "library": {
+    "title": "Bibliothèque",
+    "showAll": "Tout voir",
+    "mixes": "Mixes",
+    "noPlaylists": "Créez votre première playlist",
+    "noAlbums": "Aucun album favori pour l’instant",
+    "noArtists": "Aucun artiste suivi pour l’instant",
+    "noMixes": "Aucun mix favori pour l’instant"
+  },
+  "grid": {
+    "empty": "Aucun élément trouvé",
+    "loadFailed": "Impossible de charger le contenu"
+  },
+  "crash": {
+    "title": "Un problème est survenu",
+    "message": "Une erreur inattendue a fait planter cette page.",
+    "goHome": "Aller à l’accueil",
+    "reload": "Recharger l’application"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "message": "Un problème est survenu. La page que vous cherchez n’existe pas.",
+    "goHome": "Aller à l’accueil"
+  },
+  "window": {
+    "minimize": "Réduire",
+    "maximize": "Agrandir",
+    "restore": "Restaurer",
+    "exitFullScreen": "Quitter le plein écran"
+  },
+  "userMenu": {
+    "selectDevice": "Choisir un périphérique",
+    "shortcuts": "Raccourcis clavier"
+  },
+  "shortcuts": {
+    "title": "Raccourcis clavier",
+    "fixed": "Non modifiable",
+    "reserved": "Déjà réservé, choisissez-en un autre",
+    "pressKey": "Appuyez sur une touche…",
+    "editHint": "Double-cliquez pour modifier · Échap pour annuler",
+    "restoreDefaults": "Rétablir par défaut",
+    "dismissOverlay": "Fermer la fenêtre du dessus",
+    "actions": {
+      "playPause": "Lecture / Pause",
+      "nextTrack": "Titre suivant",
+      "prevTrack": "Titre précédent",
+      "volumeUp": "Augmenter le volume",
+      "volumeDown": "Baisser le volume",
+      "muteToggle": "Couper / rétablir le son",
+      "likeToggle": "Ajouter aux favoris / retirer",
+      "toggleShuffle": "Lecture aléatoire : oui / non",
+      "toggleRepeat": "Répéter : non / tout / un titre",
+      "focusSearch": "Aller à la recherche",
+      "refreshData": "Recharger les données",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "zoomReset": "Rétablir le zoom à 100 %",
+      "toggleExclusive": "Sortie exclusive : oui / non",
+      "toggleBitPerfect": "Mode bit-perfect : oui / non",
+      "toggleShortcuts": "Afficher les raccourcis clavier",
+      "closeWindow": "Fermer la fenêtre",
+      "quitApp": "Quitter SONE"
+    },
+    "keys": {
+      "ctrl": "Ctrl",
+      "shift": "Maj",
+      "space": "Espace",
+      "escape": "Échap",
+      "enter": "Entrée",
+      "backspace": "Retour arrière",
+      "delete": "Suppr",
+      "home": "Début",
+      "end": "Fin",
+      "pageUp": "Page préc.",
+      "pageDown": "Page suiv."
+    }
+  },
+  "about": {
+    "viewReleases": "Voir les versions",
+    "viewLicense": "Voir la licence",
+    "tagline": "Client Linux natif pour TIDAL",
+    "author": "par Hassan Rabbi",
+    "support": "Soutenir le développement sur Patreon",
+    "issues": "Bugs signalés",
+    "disclaimer": "Client de streaming non officiel. Nécessite un abonnement TIDAL valide.",
+    "trademarks": "Toutes les marques appartiennent à leurs propriétaires respectifs."
+  },
+  "contentOff": {
+    "ai": "Le contenu généré par IA est désactivé dans les paramètres",
+    "explicit": "Le contenu explicite est désactivé dans les paramètres"
+  },
+  "proxy": {
+    "blocked": "Proxy bloqué : aucune connexion possible.",
+    "unusable": "Les paramètres du proxy sont inutilisables",
+    "noReply": "SONE ne reçoit aucune réponse via le proxy.",
+    "noReplyAt": "SONE ne reçoit aucune réponse via le proxy {{endpoint}}.",
+    "noReplyDetail": "Les requêtes partent, mais rien ne revient. Le proxy est peut-être injoignable, il refuse peut-être la connexion (un mot de passe rejeté et une destination bloquée se ressemblent vus d’ici), ou cet ordinateur est peut-être hors ligne.",
+    "turnOffFailed": "Impossible de désactiver le proxy",
+    "openSettings": "Ouvrir les paramètres réseau",
+    "turnOff": "Désactiver le proxy",
+    "turningOff": "Désactivation…",
+    "dismissBlocked": "Masquer (réapparaît si la cause change)",
+    "dismissUnreachable": "Masquer (réapparaît si le problème se reproduit)"
+  },
+  "toast": {
+    "oldSignIn": "Votre connexion date d’une ancienne version. Déconnectez-vous, puis reconnectez-vous avec PKCE pour la qualité sans perte",
+    "networkError": "Erreur réseau : vérifiez votre connexion Internet",
+    "networkErrorProxy": "Erreur réseau : vérifiez les paramètres du proxy",
+    "deviceBusy": "Périphérique audio occupé : fermez les autres applications qui l’utilisent",
+    "stoppedStream": "Lecture arrêtée : le flux a été interrompu",
+    "stoppedProxy": "Lecture arrêtée : vérifiez les paramètres du proxy",
+    "stoppedTrack": "Lecture arrêtée : ce titre n’a pas pu être lu",
+    "resampling": "Le DAC ne prend pas en charge {{from}} : rééchantillonnage en {{to}}",
+    "formatChanged": "Le DAC ne prend pas en charge {{from}} : lecture en {{to}} (sans perte)",
+    "scrobbleExpired": "Session {{service}} expirée : reconnectez-vous dans les paramètres Scrobbling"
+  }
+}

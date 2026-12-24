@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigation } from "../hooks/useNavigation";
 
 interface ArtistInfo {
@@ -20,12 +21,17 @@ interface TrackArtistsProps {
   onArtistClick?: (artist: ArtistInfo) => void;
 }
 
+function UnknownArtist() {
+  const { t } = useTranslation();
+  return t("unknownArtist");
+}
+
 /** Renders comma-separated, individually-clickable artist names. */
 export const TrackArtists = memo(function TrackArtists({
   artists,
   artist,
   className = "",
-  fallback = "Unknown Artist",
+  fallback,
   onArtistClick,
 }: TrackArtistsProps) {
   const { navigateToArtist } = useNavigation();
@@ -34,13 +40,14 @@ export const TrackArtists = memo(function TrackArtists({
   const list: ArtistInfo[] =
     artists && artists.length > 0 ? artists : artist ? [artist] : [];
 
-  if (list.length === 0) return <>{fallback}</>;
+  if (list.length === 0) return fallback ?? <UnknownArtist />;
 
   return (
     <>
       {list.map((a, i) => (
         <span key={`${a.id}-${i}`}>
           <span
+            data-row-link
             className={className}
             onClick={(e) => {
               e.stopPropagation();

@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check for untranslated text
+        run: pnpm lint:i18n
+
       - name: Run tests
         run: pnpm test
 

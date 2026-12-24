@@ -1,9 +1,12 @@
 import { Shuffle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import SourcePlayButton from "./SourcePlayButton";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
+import i18n from "../i18n";
 import { getArtistTopTracksAll } from "../api/tidal";
+import { safeErrorMessage } from "../lib/errorUtils";
 import type { Track } from "../types";
 import TrackList from "./TrackList";
 import PageContainer from "./PageContainer";
@@ -22,6 +25,7 @@ export default function ArtistTracksPage({
   artistId,
   artistName,
 }: ArtistTracksPageProps) {
+  const { t } = useTranslation(["library", "common"]);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -45,29 +49,15 @@ export default function ArtistTracksPage({
           setTracks(data.items);
           setHasMore(data.hasMore);
         }
-      } catch (err: any) {
+      } catch (err) {
         if (!cancelled) {
           console.error("[ArtistTracksPage] load error:", err);
-          const parsed =
-            typeof err === "string"
-              ? (() => {
-                  try {
-                    return JSON.parse(err);
-                  } catch {
-                    return null;
-                  }
-                })()
-              : err;
-          const msg = parsed?.message;
-          if (typeof msg === "string") {
-            setError(msg);
-          } else if (msg && typeof msg === "object") {
-            setError(
-              `API ${msg.status}: ${typeof msg.body === "string" ? msg.body.slice(0, 200) : JSON.stringify(msg.body).slice(0, 200)}`,
-            );
-          } else {
-            setError(typeof err === "string" ? err : "Failed to load tracks");
-          }
+          setError(
+            safeErrorMessage(
+              err,
+              i18n.t("library:artistTracks.loadFailedDetail"),
+            ),
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -149,7 +139,7 @@ export default function ArtistTracksPage({
       <div className="flex-1 page-gradient flex items-center justify-center">
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <p className="text-th-text-primary font-semibold text-lg">
-            Couldn't load tracks
+            {t("common:tracksLoadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">{error}</p>
         </div>
@@ -162,7 +152,7 @@ export default function ArtistTracksPage({
       <PageContainer>
         <div className="px-8 pt-6 pb-4">
           <h1 className="text-[32px] font-extrabold text-th-text-primary leading-tight mb-1">
-            Popular tracks
+            {t("common:popularTracks")}
           </h1>
           <p className="text-th-text-muted text-sm">{artistName}</p>
         </div>
@@ -178,7 +168,7 @@ export default function ArtistTracksPage({
             className="flex items-center gap-2 px-6 py-2.5 bg-th-button/40 text-th-text-primary font-bold text-sm rounded-full hover:bg-th-button/60 hover:scale-[1.03] transition-[transform,filter,background-color] duration-150"
           >
             <Shuffle size={18} />
-            Shuffle
+            {t("common:shufflePlay")}
           </button>
         </div>
 
@@ -186,10 +176,10 @@ export default function ArtistTracksPage({
           {tracks.length === 0 ? (
             <div className="py-16 text-center">
               <p className="text-th-text-primary font-semibold text-lg mb-2">
-                No tracks available
+                {t("artistTracks.empty")}
               </p>
               <p className="text-th-text-muted text-sm">
-                This artist doesn't have any popular tracks yet.
+                {t("artistTracks.emptyHint")}
               </p>
             </div>
           ) : (

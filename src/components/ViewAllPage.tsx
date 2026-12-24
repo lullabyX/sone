@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { Heart } from "lucide-react";
+import i18n from "../i18n";
 import { usePlaySource } from "../hooks/usePlaySource";
 import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useNavigation } from "../hooks/useNavigation";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { useFavorites } from "../hooks/useFavorites";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
 import { getPageSection, getArtistViewAll } from "../api/tidal";
@@ -44,6 +47,7 @@ export default function ViewAllPage({
   apiPath,
   artistId,
 }: ViewAllPageProps) {
+  const { t } = useTranslation();
   const playSource = usePlaySource();
   const playMedia = useMediaPlay();
   const {
@@ -72,6 +76,8 @@ export default function ViewAllPage({
   } = useFavorites();
 
   const [items, setItems] = useState<any[]>([]);
+  const [ownTitle, setOwnTitle] = useState<string>();
+  const heading = usePageTitle(title, ownTitle);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -107,6 +113,7 @@ export default function ViewAllPage({
         if (artistId) {
           const data = await getArtistViewAll(artistId, apiPath, 0, PAGE_SIZE);
           setItems(data.items);
+          setOwnTitle(data.title);
           setHasMore(data.hasMore);
         } else {
           const result = await getPageSection(apiPath);
@@ -114,10 +121,11 @@ export default function ViewAllPage({
             Array.isArray(s.items) ? s.items : [],
           );
           setItems(allItems);
+          setOwnTitle(result.title);
         }
       } catch (err: any) {
         console.error("Failed to load page section:", err);
-        setError(safeErrorMessage(err, "Failed to load page"));
+        setError(safeErrorMessage(err, i18n.t("browse:page.loadFailed")));
       }
       setLoading(false);
     };
@@ -179,7 +187,7 @@ export default function ViewAllPage({
     if (isTrackItem(item)) {
       void playSource(
         {
-          meta: { type: "view-all", id: title, name: title },
+          meta: { type: "view-all", id: title, name: heading },
           loaded: items,
           include: (t) => isTrackItem(t),
           dedupe: !!artistId,
@@ -299,8 +307,8 @@ export default function ViewAllPage({
       <PageContainer className="px-6 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
-          <h1 className="text-[32px] font-bold text-th-text-primary tracking-tight">
-            {title}
+          <h1 className="min-w-0 text-[32px] font-bold text-th-text-primary tracking-tight wrap-break-word">
+            {heading}
           </h1>
         </div>
 
@@ -343,8 +351,8 @@ export default function ViewAllPage({
                       : undefined
                   }
                   {...(myTracks && {
-                    titleOverride: "Loved Tracks",
-                    subtitleOverride: "Collection",
+                    titleOverride: t("lovedTracks"),
+                    subtitleOverride: t("collection"),
                     imageOverride: (
                       <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#450af5] via-[#8e2de2] to-[#00d2ff]">
                         <Heart size={40} className="text-white" fill="white" />

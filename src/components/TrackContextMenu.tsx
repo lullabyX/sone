@@ -10,6 +10,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { useState, useRef, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { useToast } from "../contexts/ToastContext";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useFavorites } from "../hooks/useFavorites";
@@ -28,8 +29,10 @@ import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
 import { getTrack } from "../api/tidal";
 import {
   useIsRowSelected,
+  useSelectionScopeOptions,
   useTrackSelectionActions,
 } from "../contexts/TrackSelectionContext";
+import MoveMenuItems from "./MoveMenuItems";
 
 interface TrackContextMenuProps {
   track: Track;
@@ -57,6 +60,7 @@ export default function TrackContextMenu({
   onTrackRemoved,
   rowKey,
 }: TrackContextMenuProps) {
+  const { t } = useTranslation(["menus", "common"]);
   const { addToQueue, playNextInQueue } = usePlaybackActions();
   const { favoriteTrackIds, addFavoriteTrack, removeFavoriteTrack } =
     useFavorites();
@@ -72,6 +76,11 @@ export default function TrackContextMenu({
 
   const isFav = favoriteTrackIds.has(track.id);
   const canRemoveFromPlaylist = !!playlistId && !!isUserPlaylist;
+  const scope = useSelectionScopeOptions();
+  const reorder =
+    canRemoveFromPlaylist && scope.playlistId === playlistId
+      ? scope.reorder
+      : undefined;
   const contentPrefs = useContentPrefs();
   const unavailable =
     isTrackUnavailable(track) || isContentBlocked(track, contentPrefs);
@@ -102,28 +111,30 @@ export default function TrackContextMenu({
 
   const handlePlayNext = useCallback(() => {
     playNextInQueue(track, trackSource);
-    showToast(`"${trackLabel}" will play next`);
+    showToast(t("willPlayNext", { title: trackLabel }));
     onClose();
-  }, [track, trackLabel, trackSource, playNextInQueue, showToast, onClose]);
+  }, [track, trackLabel, trackSource, playNextInQueue, showToast, onClose, t]);
 
   const handleAddToQueue = useCallback(() => {
     addToQueue(track, trackSource);
-    showToast(`Added "${trackLabel}" to queue`);
+    showToast(t("common:addedToQueue", { title: trackLabel }));
     onClose();
-  }, [track, trackLabel, trackSource, addToQueue, showToast, onClose]);
+  }, [track, trackLabel, trackSource, addToQueue, showToast, onClose, t]);
 
   const handleToggleFavorite = useCallback(async () => {
     try {
       if (isFav) {
         await removeFavoriteTrack(track.id);
-        showToast(`Removed "${trackLabel}" from Loved tracks`);
+        showToast(
+          t("common:removedTitleFromLovedTracks", { title: trackLabel }),
+        );
       } else {
         await addFavoriteTrack(track.id, track);
-        showToast(`Added "${trackLabel}" to Loved tracks`);
+        showToast(t("common:addedTitleToLovedTracks", { title: trackLabel }));
       }
     } catch (err) {
       console.error("Failed to toggle favorite:", err);
-      showToast("Failed to update Loved tracks", "error");
+      showToast(t("common:lovedTracksFailed"), "error");
     }
     onClose();
   }, [
@@ -134,6 +145,7 @@ export default function TrackContextMenu({
     removeFavoriteTrack,
     showToast,
     onClose,
+    t,
   ]);
 
   const handleGoToTrackRadio = useCallback(async () => {
@@ -153,10 +165,11 @@ export default function TrackContextMenu({
       }
     }
     if (!mixId) {
-      showToast("Track radio unavailable", "info");
+      showToast(t("track.radioUnavailable"), "info");
       onClose();
       return;
     }
+    // The title and subtitle are saved with the queue, so they stay English.
     navigateToMix(mixId, {
       title: `${track.title} Radio`,
       image: track.album?.cover
@@ -164,15 +177,22 @@ export default function TrackContextMenu({
         : undefined,
       subtitle: `Based on ${track.artist?.name ?? ""}`,
       mixType: "TRACK_MIX",
+      radioOf: {
+        kind: "track",
+        name: track.title,
+        artistName: track.artist?.name,
+      },
       artistId: track.artist?.id,
       artistName: track.artist?.name,
       artistPicture: track.artist?.picture,
     });
     onClose();
-  }, [radioLoading, track, navigateToMix, showToast, onClose]);
+  }, [radioLoading, track, navigateToMix, showToast, onClose, t]);
 
   const handleRemoveFromPlaylist = useCallback(async () => {
     if (!playlistId) return;
+    // A pending move goes out before the removal, in the order made.
+    await reorder?.flush();
     // Optimistic: a failed write makes the page reload its rows. An entry
     // without an id is never sent, so it stays.
     if (track.itemUuid) {
@@ -181,10 +201,10 @@ export default function TrackContextMenu({
     }
     try {
       await removeTrackFromPlaylist(playlistId, track);
-      showToast(`Removed "${trackLabel}" from playlist`);
+      showToast(t("track.removedFromPlaylist", { title: trackLabel }));
     } catch (err) {
       console.error("Failed to remove track from playlist:", err);
-      showToast("Failed to remove track", "error");
+      showToast(t("track.removeFailed"), "error");
     }
     onClose();
   }, [
@@ -196,8 +216,10 @@ export default function TrackContextMenu({
     onTrackRemoved,
     rowKey,
     selection,
+    reorder,
     showToast,
     onClose,
+    t,
   ]);
 
   const handleShare = useCallback(async () => {
@@ -207,12 +229,12 @@ export default function TrackContextMenu({
           ? getVideoShareUrl(track.id)
           : getTrackShareUrl(track.id);
       await navigator.clipboard.writeText(url);
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy link", "error");
+      showToast(t("common:shareLinkFailed"), "error");
     }
     onClose();
-  }, [track.id, track.itemType, showToast, onClose]);
+  }, [track.id, track.itemType, showToast, onClose, t]);
 
   const handleSelect = useCallback(() => {
     if (selection && rowKey !== undefined) selection.toggle(rowKey, track);
@@ -237,7 +259,7 @@ export default function TrackContextMenu({
           disabled={unavailable}
         >
           <ListEnd size={18} className="shrink-0 text-th-text-muted" />
-          <span>Play next</span>
+          <span>{t("common:playNext")}</span>
         </button>
 
         {/* Add to queue — disabled when track is unavailable */}
@@ -247,7 +269,7 @@ export default function TrackContextMenu({
           disabled={unavailable}
         >
           <ListPlus size={18} className="shrink-0 text-th-text-muted" />
-          <span>Add to play queue</span>
+          <span>{t("addToPlayQueue")}</span>
         </button>
 
         {canSelect && (
@@ -255,9 +277,11 @@ export default function TrackContextMenu({
             <div className="my-1 border-t border-th-inset" />
             <button className={menuItemClass} onClick={handleSelect}>
               <ListChecks size={18} className="shrink-0 text-th-text-muted" />
-              <span>{rowSelected ? "Deselect" : "Select"}</span>
+              <span>
+                {rowSelected ? t("track.deselect") : t("common:select")}
+              </span>
               <span className="ml-auto text-th-text-faint text-[12px]">
-                Ctrl+Click
+                {t("track.selectClick")}
               </span>
             </button>
           </>
@@ -273,14 +297,14 @@ export default function TrackContextMenu({
           onClick={() => setShowPlaylistSubmenu(true)}
         >
           <ListMusic size={18} className="shrink-0 text-th-text-muted" />
-          <span>Add to playlist</span>
+          <span>{t("common:addToPlaylist")}</span>
           <ChevronRight
             size={16}
             className="ml-auto shrink-0 text-th-text-muted"
           />
         </button>
 
-        {/* Add to / Remove from Loved tracks */}
+        {/* Add to / Remove from Loved Tracks */}
         <button className={menuItemClass} onClick={handleToggleFavorite}>
           <Heart
             size={18}
@@ -288,7 +312,9 @@ export default function TrackContextMenu({
             fill={isFav ? "currentColor" : "none"}
           />
           <span>
-            {isFav ? "Remove from Loved tracks" : "Add to Loved tracks"}
+            {isFav
+              ? t("common:removeFromLovedTracks")
+              : t("common:addToLovedTracks")}
           </span>
         </button>
 
@@ -311,7 +337,9 @@ export default function TrackContextMenu({
               >
                 <Radio size={18} className="shrink-0 text-th-text-muted" />
                 <span>
-                  {radioLoading ? "Loading radio…" : "Go to track radio"}
+                  {radioLoading
+                    ? t("track.loadingRadio")
+                    : t("track.goToRadio")}
                 </span>
               </button>
             </>
@@ -321,19 +349,26 @@ export default function TrackContextMenu({
         <div className="my-1 border-t border-th-inset" />
         <button className={menuItemClass} onClick={handleShare}>
           <Link size={18} className="shrink-0 text-th-text-muted" />
-          <span>Share</span>
+          <span>{t("common:share")}</span>
         </button>
 
         {/* Remove from playlist (only for user's own playlist) */}
         {canRemoveFromPlaylist && (
           <>
             <div className="my-1 border-t border-th-inset" />
+            {reorder && (
+              <MoveMenuItems
+                reorder={reorder}
+                tracks={() => [track]}
+                onClose={onClose}
+              />
+            )}
             <button
               className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-th-hl-faint transition-colors text-left text-[14px] text-th-error hover:text-th-error"
               onClick={handleRemoveFromPlaylist}
             >
               <Trash2 size={18} className="shrink-0" />
-              <span>Remove from playlist</span>
+              <span>{t("removeFromPlaylist")}</span>
             </button>
           </>
         )}

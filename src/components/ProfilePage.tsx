@@ -7,11 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import { useStore } from "jotai";
+import { useTranslation } from "react-i18next";
 import { authTokensAtom, currentUserAvatarAtom } from "../atoms/auth";
 import { useNavigation } from "../hooks/useNavigation";
 import { useToast } from "../contexts/ToastContext";
+import i18n from "../i18n";
 import { getProfile, deleteProfilePicture } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
+import { compactCount } from "../lib/localeFormat";
 import type { Profile, ProfileArtFile, ProfilePlaylist } from "../types";
 import NotFoundPage from "./NotFoundPage";
 import { fetchCachedImageUrl } from "./TidalImage";
@@ -100,6 +103,7 @@ function PlaylistsSection({
   playlists: ProfilePlaylist[];
   subtitle: string;
 }) {
+  const { t } = useTranslation(["library", "common"]);
   const { navigateToPlaylist, navigateToProfilePlaylists } = useNavigation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -126,7 +130,7 @@ function PlaylistsSection({
     <div className="px-8 pb-8">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-[22px] font-bold text-th-text-primary tracking-tight">
-          Public playlists
+          {t("profile.publicPlaylists")}
         </h2>
         <div className="flex items-center gap-2">
           <button
@@ -155,7 +159,7 @@ function PlaylistsSection({
             onClick={() => navigateToProfilePlaylists(playlists, subtitle)}
             className="px-3 py-1.5 text-[13px] font-bold text-th-text-muted hover:text-th-text-primary transition-colors"
           >
-            View all
+            {t("common:viewAll")}
           </button>
         </div>
       </div>
@@ -202,6 +206,7 @@ interface ProfilePageProps {
 }
 
 export default function ProfilePage({ onBack }: ProfilePageProps) {
+  const { t } = useTranslation(["library", "common"]);
   const store = useStore();
   const { navigateToArtist } = useNavigation();
   const { showToast } = useToast();
@@ -235,7 +240,9 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
           if (getApiStatus(err) === 404) {
             setNotFound(true);
           } else {
-            setError(safeErrorMessage(err, "Failed to load profile"));
+            setError(
+              safeErrorMessage(err, i18n.t("library:profile.loadFailedDetail")),
+            );
           }
         }
       } finally {
@@ -285,10 +292,10 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <User size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Not signed in
+            {t("common:notSignedIn")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">
-            Sign in to view your profile.
+            {t("profile.signIn")}
           </p>
         </div>
       </div>
@@ -309,16 +316,16 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
         <div className="flex flex-col items-center gap-4 text-center px-8">
           <User size={48} className="text-th-text-disabled" />
           <p className="text-th-text-primary font-semibold text-lg">
-            Couldn't load profile
+            {t("profile.loadFailed")}
           </p>
           <p className="text-th-text-muted text-sm max-w-md">
-            {error ?? "Profile unavailable"}
+            {error ?? t("profile.unavailable")}
           </p>
           <button
             onClick={onBack}
             className="mt-2 px-6 py-2 bg-th-text-primary text-th-base rounded-full text-sm font-bold hover:scale-105 transition-transform"
           >
-            Go back
+            {t("common:goBack")}
           </button>
         </div>
       </div>
@@ -328,10 +335,7 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
   const { name, handle, bio, fanCount, publicPlaylists, artistId } = profile;
   const fansLabel =
     typeof fanCount === "number"
-      ? `${new Intl.NumberFormat("en", {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(fanCount)} fan${fanCount === 1 ? "" : "s"}`
+      ? t("common:count.fans", compactCount(fanCount))
       : null;
   const metaParts = [handle ? `@${handle}` : null, fansLabel].filter(Boolean);
 
@@ -342,9 +346,9 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
       await navigator.clipboard.writeText(
         `https://tidal.com/artist/${artistId}/u`,
       );
-      showToast("Copied share link to clipboard");
+      showToast(t("common:shareLinkCopied"));
     } catch {
-      showToast("Failed to copy share link");
+      showToast(t("action.shareLinkFailed"));
     }
   };
 
@@ -399,7 +403,7 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
         <PageContainer className="relative z-10 w-full">
           <div className="px-8 pb-6">
             <div className="max-w-[820px] min-w-0">
-              <h1 className="text-[56px] font-extrabold text-th-text-primary leading-[1.1] tracking-tight line-clamp-2 pb-1">
+              <h1 className="text-[56px] font-extrabold text-th-text-primary leading-[1.1] tracking-tight line-clamp-2 wrap-break-word pb-1">
                 {name}
               </h1>
               {metaParts.length > 0 && (
@@ -421,7 +425,7 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
                   onClick={() => setEditOpen(true)}
                   className="mt-3 inline-flex items-center px-4 py-1.5 rounded-full border border-dashed border-th-text-secondary text-[13px] font-semibold text-th-text-primary hover:bg-th-button/60 hover:border-th-text-primary hover:scale-[1.03] transition-[transform,background-color,border-color,color] duration-150"
                 >
-                  Add bio
+                  {t("profile.addBio")}
                 </button>
               )}
             </div>
@@ -430,14 +434,14 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
               {profile.artistId != null && (
                 <HeaderAction
                   icon={<Pencil size={22} />}
-                  label="Edit profile"
+                  label={t("profile.edit")}
                   onClick={() => setEditOpen(true)}
                 />
               )}
               {artistId != null && (
                 <HeaderAction
                   icon={<Share size={22} />}
-                  label="Share"
+                  label={t("common:share")}
                   onClick={handleShare}
                 />
               )}
@@ -463,11 +467,11 @@ export default function ProfilePage({ onBack }: ProfilePageProps) {
             if (profile.artistId == null) return;
             try {
               await deleteProfilePicture(profile.artistId);
-              showToast("Profile picture removed");
+              showToast(t("profile.pictureRemoved"));
               reloadProfile();
             } catch (err) {
               showToast(
-                safeErrorMessage(err, "Failed to remove picture"),
+                safeErrorMessage(err, t("profile.pictureRemoveFailed")),
                 "error",
               );
             }

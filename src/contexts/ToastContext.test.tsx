@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { tvModeAtom } from "../atoms/tv";
 import { setupTvTest } from "../components/tv/tvTestUtils";
@@ -10,14 +10,12 @@ setupTvTest();
 
 function Fire() {
   const { showToast } = useToast();
-  useEffect(
-    () =>
-      showToast("Update available", "info", 30000, {
-        label: "View release",
-        onClick: () => {},
-      }),
-    [showToast],
-  );
+  useEffect(() => {
+    showToast("Update available", "info", 30000, {
+      label: "View release",
+      onClick: () => {},
+    });
+  }, [showToast]);
   return null;
 }
 
@@ -50,4 +48,28 @@ it("keeps the action and close buttons on the desktop", () => {
   expect(document.querySelector(".sone-toasts")!.className).toContain(
     "z-[9900]",
   );
+});
+
+it("keeps a loading toast up until it is dismissed", () => {
+  vi.useFakeTimers();
+  let dismiss!: () => void;
+  function Load() {
+    const { showToast } = useToast();
+    useEffect(() => {
+      dismiss = showToast("Loading the rest", "loading");
+    }, [showToast]);
+    return null;
+  }
+  render(
+    <Provider store={createStore()}>
+      <ToastProvider>
+        <Load />
+      </ToastProvider>
+    </Provider>,
+  );
+  act(() => vi.advanceTimersByTime(60000));
+  expect(screen.getByText("Loading the rest")).toBeTruthy();
+  act(() => dismiss());
+  expect(screen.queryByText("Loading the rest")).toBeNull();
+  vi.useRealTimers();
 });

@@ -1,8 +1,10 @@
 import type { SignalPath } from "../../atoms/playback";
 import type { StreamInfo, Track } from "../../types";
+import i18n from "../../i18n";
+import { formatUpperCase } from "../../lib/localeFormat";
 import { signalSummary } from "../signal-path/flow";
 import { dacDisplayName } from "../signal-path/types";
-import { isSubscriptionPreview, PREVIEW_NOTE } from "../../lib/previewNotice";
+import { isSubscriptionPreview, previewNote } from "../../lib/previewNotice";
 import type {
   TvMenuItem,
   TvMenuSpec,
@@ -22,7 +24,6 @@ export function signalTone(sp: SignalPath | null): TvMenuTone {
 }
 
 const TONE = { pristine: "ok", lossy: "lossy", modified: "warn" } as const;
-const WORD = { pristine: "PRISTINE", lossy: "LOSSY", modified: "MODIFIED" };
 
 const join = (parts: (string | null | undefined)[]) =>
   parts.filter((v) => v && v !== "—").join(" · ");
@@ -38,38 +39,52 @@ function verdictFor(
   const tone = signalTone(sp);
   const facts = join([
     dacDisplayName(sp),
-    sp?.exclusiveMode ? "Exclusive" : "Shared",
-    sp?.bitPerfect ? "Bit-perfect" : null,
-    sp?.backend === "DirectAlsa" ? "ALSA direct" : sp?.osMixer?.server,
+    sp?.exclusiveMode
+      ? i18n.t("player:signalPath.mode.exclusive")
+      : i18n.t("tv:signalPath.shared"),
+    sp?.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
+    sp?.backend === "DirectAlsa"
+      ? i18n.t("player:signalPath.mode.alsaDirect")
+      : sp?.osMixer?.server,
   ]);
   if (!sp?.backend) {
-    return { tone, word: "IDLE", headline: "Nothing is playing" };
+    return {
+      tone,
+      word: formatUpperCase(i18n.t("tv:signalPath.idle")),
+      headline: i18n.t("tv:nothingPlaying"),
+    };
   }
   if (tone === "neutral") {
     return sp.dac?.state === "Closed"
       ? {
           tone,
-          word: "DAC INACTIVE",
-          headline: "Output may be routed elsewhere",
+          word: formatUpperCase(i18n.t("tv:signalPath.dacInactive")),
+          headline: i18n.t("tv:signalPath.dacInactiveHint"),
           facts,
         }
       : {
           tone,
-          word: "STARTING",
-          headline: "Starting the audio output",
+          word: formatUpperCase(i18n.t("tv:signalPath.starting")),
+          headline: i18n.t("tv:signalPath.startingHint"),
           facts,
         };
   }
   const summary = signalSummary(sp, streamInfo, null);
   return {
     tone,
-    word: WORD[summary.verdict],
+    word: formatUpperCase(
+      i18n.t(`player:signalPath.verdict.${summary.verdict}`),
+    ),
     count:
       summary.verdict === "pristine"
         ? undefined
         : join([
-            lossy ? `${lossy} lossy` : null,
-            altered ? `${altered} modified` : null,
+            lossy ? i18n.t("tv:signalPath.lossyCount", { count: lossy }) : null,
+            altered
+              ? i18n.t("player:signalPath.result.alsoModified", {
+                  count: altered,
+                })
+              : null,
           ]) || undefined,
     headline: summary.headline,
     facts,
@@ -81,7 +96,7 @@ function withPreviewNote(
   streamInfo: StreamInfo | null,
 ): TvMenuVerdict {
   return isSubscriptionPreview(streamInfo)
-    ? { ...verdict, note: PREVIEW_NOTE }
+    ? { ...verdict, note: previewNote() }
     : verdict;
 }
 
@@ -99,7 +114,7 @@ export function signalPathMenu(
   ]);
   if (!sp?.backend) {
     return {
-      title: "Signal path",
+      title: i18n.t("tv:signalPath.title"),
       subtitle,
       image,
       verdict: withPreviewNote(verdictFor(sp, streamInfo, 0, 0), streamInfo),
@@ -143,7 +158,7 @@ export function signalPathMenu(
     }
   });
   return {
-    title: "Signal path",
+    title: i18n.t("tv:signalPath.title"),
     subtitle,
     image,
     verdict: withPreviewNote(

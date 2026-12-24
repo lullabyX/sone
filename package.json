@@ -18,12 +18,13 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
+    "lint:i18n": "eslint -c eslint.i18n.config.js --quiet src/",
     "lint:rust": "cd src-tauri && cargo clippy -- -D warnings",
     "fmt:rust": "cd src-tauri && cargo fmt",
     "fmt:rust:check": "cd src-tauri && cargo fmt --check",
     "knip": "knip",
     "test": "vitest run",
-    "check": "eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cd src-tauri && cargo clippy -- -D warnings && cargo fmt --check && cd .. && knip"
+    "check": "pnpm lint:i18n && eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cd src-tauri && cargo clippy -- -D warnings && cargo fmt --check && cd .. && knip"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
@@ -32,12 +33,14 @@
     "@tauri-apps/plugin-deep-link": "2.4.9",
     "@tauri-apps/plugin-opener": "2.5.4",
     "hls.js": "^1.6.16",
+    "i18next": "27.2.16",
     "jotai": "^2.17.1",
     "lucide-react": "^0.563.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-easy-crop": "^6.0.2"
+    "react-easy-crop": "^6.0.2",
+    "react-i18next": "18.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.3",
@@ -51,6 +54,7 @@
     "autoprefixer": "^10.4.24",
     "eslint": "^9.39.3",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-i18next": "6.1.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "jsdom": "29.1.1",

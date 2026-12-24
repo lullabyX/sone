@@ -186,6 +186,15 @@ export function pressKey(
   return event;
 }
 
+/** Labels every control as another language would. */
+export function relabelControls(root: ParentNode = document): void {
+  for (const attr of ["title", "aria-label"]) {
+    root
+      .querySelectorAll(`[${attr}]`)
+      .forEach((el) => el.setAttribute(attr, `${el.getAttribute(attr)} (xx)`));
+  }
+}
+
 export function stubLayout(): () => void {
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
