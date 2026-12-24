@@ -6,8 +6,9 @@
 
 use super::{PcmFormat, WriterCommand};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Select, TryRecvError};
+use gstreamer as gst;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU32, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -317,6 +318,110 @@ fn generation_of(cmd: &WriterCommand) -> Option<u64> {
     }
 }
 
+/// How long the next track holds its audio back for the playing one's first.
+const OPEN_FMT_WAIT: Duration = Duration::from_secs(5);
+
+/// Bits a format carries. Float has no fixed depth; `holds` says what it can
+/// take in.
+pub(super) fn depth(format: &str) -> Option<u32> {
+    match format {
+        "S16LE" => Some(16),
+        "S24LE" | "S24_32LE" => Some(24),
+        "S32LE" => Some(32),
+        _ => None,
+    }
+}
+
+/// Whether a device open in `open` gets every bit of audio sent as `own`.
+/// Float holds 24-bit integers exactly.
+pub(super) fn holds(open: &str, own: &str) -> bool {
+    let room = if open == "F32LE" {
+        Some(24)
+    } else {
+        depth(open)
+    };
+    open == own || depth(own).is_some_and(|bits| room >= Some(bits))
+}
+
+/// The rate exclusive mode sends a track at: its own if the DAC has it, else
+/// the closest one.
+pub(super) fn own_rate(source: u32, dac_rates: &[u32]) -> u32 {
+    if dac_rates.contains(&source) {
+        return source;
+    }
+    dac_rates
+        .iter()
+        .copied()
+        .min_by_key(|&r| r.abs_diff(source))
+        .unwrap_or(48_000)
+}
+
+/// Whether exclusive may send a track that on its own would go out as `own`
+/// in the open format instead.
+pub(super) fn pin(own: &PcmFormat, open: &PcmFormat) -> bool {
+    own.sample_rate == open.sample_rate
+        && own.channels == open.channels
+        && holds(&open.gst_format, &own.gst_format)
+}
+
+/// The format the device is open in, waiting up to `limit` for the playing
+/// track's first audio. None when `closing` is set or time runs out.
+pub(super) fn wait_open_fmt(
+    shared: &DeckShared,
+    closing: &AtomicBool,
+    limit: Duration,
+) -> Option<PcmFormat> {
+    let deadline = Instant::now() + limit;
+    while !closing.load(Ordering::Acquire) {
+        let open = shared.open_fmt.lock().unwrap_or_else(|p| p.into_inner());
+        if open.is_some() {
+            return open.clone();
+        }
+        drop(open);
+        if Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    None
+}
+
+/// The open format, if the next track may go out in it to join; on its own it
+/// would be sent as `format`. Blocks its streaming thread until the playing
+/// track has had audio written.
+pub(super) fn format_to_join(
+    shared: &DeckShared,
+    format: &str,
+    source_rate: u32,
+    channels: u32,
+    dac_rates: &[u32],
+    closing: &AtomicBool,
+) -> Option<PcmFormat> {
+    let own = PcmFormat {
+        sample_rate: own_rate(source_rate, dac_rates),
+        channels,
+        gst_format: format.to_string(),
+        bytes_per_sample: match format {
+            "S16LE" => 2,
+            "S24LE" => 3,
+            _ => 4,
+        },
+    };
+    let open = wait_open_fmt(shared, closing, OPEN_FMT_WAIT)?;
+    let joins = pin(&own, &open);
+    log::info!("[audio] next track: {own:?} on its own, device open in {open:?}, joins={joins}");
+    joins.then_some(open)
+}
+
+pub(super) fn pinned_caps(fmt: &PcmFormat) -> gst::Caps {
+    gst::Caps::builder("audio/x-raw")
+        .field("format", fmt.gst_format.as_str())
+        .field("rate", fmt.sample_rate as i32)
+        .field("channels", fmt.channels as i32)
+        .field("layout", "interleaved")
+        .build()
+}
+
 #[cfg(test)]
 mod rules {
     use super::rig::{data, pcm_format};
@@ -554,5 +659,39 @@ mod rules {
         .join()
         .unwrap_err();
         assert!(shared.lock_slot(|| false).is_some());
+    }
+
+    #[test]
+    fn the_exclusive_join_table() {
+        let f = rig::pcm_format;
+        for (own, open, join) in [
+            (f("S16LE", 44_100), f("S16LE", 44_100), true), // same depth and rate
+            (f("S16LE", 96_000), f("S24LE", 96_000), true), // 24 then 16: padded
+            (f("S16LE", 96_000), f("S24_32LE", 96_000), true),
+            (f("S24LE", 96_000), f("S16LE", 96_000), false), // 16 then 24: joining would cut it
+            (f("S32LE", 48_000), f("S32LE", 48_000), true), // DAC only takes 32-bit: both are S32LE
+            (f("S24LE", 192_000), f("S24LE", 96_000), false), // rate changes
+            (f("S24LE", 96_000), f("S24LE", 96_000), true), // 192 resampled to 96 on its own: own already says 96
+            (f("S24_32LE", 48_000), f("S24LE", 48_000), true), // same bits, narrower slot
+            (f("S16LE", 48_000), f("F32LE", 48_000), true), // after AAC on a float DAC
+            (f("S24LE", 48_000), f("F32LE", 48_000), true),
+            (f("S32LE", 48_000), f("F32LE", 48_000), false),
+            (f("F32LE", 48_000), f("S32LE", 48_000), false), // AAC joins only into its own format
+            (f("F32LE", 48_000), f("F32LE", 48_000), true),
+        ] {
+            assert_eq!(pin(&own, &open), join, "{own:?} into {open:?}");
+        }
+        let six_channels = PcmFormat {
+            channels: 6,
+            ..f("S16LE", 44_100)
+        };
+        assert!(!pin(&f("S16LE", 44_100), &six_channels));
+    }
+
+    #[test]
+    fn a_rate_the_dac_lacks_goes_to_the_closest() {
+        assert_eq!(own_rate(192_000, &[44_100, 48_000, 96_000]), 96_000);
+        assert_eq!(own_rate(96_000, &[44_100, 48_000, 96_000]), 96_000);
+        assert_eq!(own_rate(44_100, &[48_000]), 48_000);
     }
 }

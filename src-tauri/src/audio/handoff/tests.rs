@@ -1,4 +1,5 @@
 use super::rig::*;
+use super::{wait_open_fmt, DeckShared};
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::dac::Dac;
 use crate::audio::{build_appsink_pipeline, configure_alsa_hwparams, PcmFormat, WriterCommand};
@@ -568,6 +569,7 @@ fn a_pipeline_being_closed_sends_nothing_more() {
             &[rate],
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(None)),
+            None,
         )
         .unwrap();
         pipe.set_state(gst::State::Playing).unwrap();
@@ -1130,4 +1132,214 @@ fn a_command_the_worker_is_handling_comes_before_the_switch() {
         assert_eq!(w.count("track-advanced"), 0, "seek={seek}");
         assert_eq!(armed_id(&w), Some(7), "seek={seek}");
     }
+}
+
+// The next track's pipeline.
+
+/// Each 16-bit sample as the top bytes of a wider one.
+fn padded(pcm: &[u8], zeros: usize) -> Vec<u8> {
+    pcm.chunks(2)
+        .flat_map(|s| [&[0, 0][..zeros], s].concat())
+        .collect()
+}
+
+#[test]
+fn a_16_bit_track_is_padded_to_join_a_24_bit_one() {
+    let a = clip(16, 48_000, 300, 200);
+    let open = pcm_format("S24LE", 48_000);
+    // On the second DAC a 16-bit track goes out padded whatever happens.
+    for dac in [&["S32LE", "S24LE", "S16LE"][..], &["S32LE", "S24LE"]] {
+        for dash in [false, true] {
+            let (formats, audio) = decoded(&a, dac, &[48_000], dash, false, Some(&open));
+            assert_eq!(formats, ["S24LE@48000"], "dash={dash} {dac:?}");
+            assert!(audio == padded(&a.pcm, 1), "dash={dash} {dac:?}");
+        }
+    }
+}
+
+#[test]
+fn a_24_bit_track_is_not_cut_to_join_a_16_bit_one() {
+    let a = clip(24, 48_000, 300, 201);
+    let open = pcm_format("S16LE", 48_000);
+    for dash in [false, true] {
+        let dac = ["S32LE", "S24LE", "S16LE"];
+        let (formats, audio) = decoded(&a, &dac, &[48_000], dash, false, Some(&open));
+        assert_eq!(formats, ["S24LE@48000"], "dash={dash}");
+        assert!(audio == a.pcm, "dash={dash}: samples changed");
+    }
+}
+
+#[test]
+fn a_track_is_resampled_to_join_when_the_dac_lacks_its_rate() {
+    let a = clip(16, 96_000, 300, 202);
+    let dac = ["S32LE", "S24LE", "S16LE"];
+    for (open, joined) in [("S16LE", "S16LE@48000"), ("S24LE", "S24LE@48000")] {
+        let open = pcm_format(open, 48_000);
+        for dash in [false, true] {
+            let (formats, _) = decoded(&a, &dac, &[48_000], dash, false, Some(&open));
+            assert_eq!(formats, [joined], "dash={dash}");
+        }
+    }
+}
+
+#[test]
+fn a_track_keeps_its_rate_when_the_dac_has_it() {
+    let a = clip(16, 96_000, 300, 203);
+    let open = pcm_format("S16LE", 48_000);
+    for dash in [false, true] {
+        let rates = [48_000, 96_000];
+        let (formats, audio) = decoded(&a, &["S16LE"], &rates, dash, false, Some(&open));
+        assert_eq!(formats, ["S16LE@96000"], "dash={dash}");
+        assert!(audio == a.pcm, "dash={dash}: samples changed");
+    }
+}
+
+#[test]
+fn bit_perfect_never_pins() {
+    let a = clip(16, 48_000, 300, 204);
+    let open = pcm_format("S24LE", 48_000);
+    for dash in [false, true] {
+        for open in [None, Some(&open)] {
+            let dac = ["S32LE", "S24LE", "S16LE"];
+            let (formats, audio) = decoded(&a, &dac, &[48_000], dash, true, open);
+            assert_eq!(formats, ["S16LE@48000"], "dash={dash} open={open:?}");
+            assert!(audio == a.pcm, "dash={dash} open={open:?}");
+        }
+    }
+}
+
+#[test]
+fn the_writer_is_told_only_of_formats_that_follow() {
+    let open = pcm_format("S24LE", 48_000);
+    // Padded to join, resampled to join, resampled on its own.
+    for (rate, open) in [(48_000, Some(&open)), (96_000, Some(&open)), (96_000, None)] {
+        let a = clip(16, rate, 300, 205);
+        for dash in [false, true] {
+            let sent = sent_by(&a, &["S24LE", "S16LE"], &[48_000], dash, false, open);
+            let audio = sent.iter().find_map(|cmd| match cmd {
+                WriterCommand::Data(chunk) => Some(chunk.format.clone()),
+                _ => None,
+            });
+            let hints: Vec<_> = sent
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    WriterCommand::FormatHint(fmt, _) => Some(fmt.clone()),
+                    _ => None,
+                })
+                .collect();
+            let audio = audio.expect("it has audio");
+            assert!(!hints.is_empty(), "{rate} open={open:?} dash={dash}");
+            assert!(
+                hints.iter().all(|hint| *hint == audio),
+                "{rate} open={open:?} dash={dash}: {hints:?}, then {audio:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn waiting_for_the_open_format_ends_when_the_pipeline_is_closed() {
+    let fmt = pcm_format("S24LE", 48_000);
+    let later = |f: Box<dyn FnOnce() + Send>| {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            f();
+        })
+    };
+    let limit = Duration::from_secs(5);
+
+    let (shared, closing) = (
+        DeckShared::new(Box::new(|| {})),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let start = Instant::now();
+    later({
+        let closing = Arc::clone(&closing);
+        Box::new(move || closing.store(true, Ordering::Release))
+    });
+    assert_eq!(wait_open_fmt(&shared, &closing, limit), None);
+    let took = start.elapsed();
+    assert!(took >= Duration::from_millis(100), "it did not wait");
+    assert!(took < Duration::from_secs(1), "took {took:?}");
+
+    let closing = AtomicBool::new(false);
+    let short = Duration::from_millis(50);
+    assert_eq!(wait_open_fmt(&shared, &closing, short), None);
+
+    later({
+        let (shared, fmt) = (Arc::clone(&shared), fmt.clone());
+        Box::new(move || {
+            shared.set_open_fmt(Some(&fmt));
+        })
+    });
+    assert_eq!(wait_open_fmt(&shared, &closing, limit), Some(fmt));
+}
+
+#[test]
+fn a_next_track_waiting_for_the_open_format_can_be_torn_down() {
+    let _turn = one_rig_at_a_time();
+    let a = clip(16, 48_000, 300, 206);
+    for dash in [false, true] {
+        let shared = DeckShared::new(Box::new(|| {}));
+        let closing = Arc::new(AtomicBool::new(false));
+        let next = NextPipeline {
+            dac_formats: &["S24LE", "S16LE"],
+            dac_rates: &[48_000],
+            dash,
+            bit_perfect: false,
+        };
+        let (pipe, rx) = next.build(&a, Some(shared), Arc::clone(&closing));
+        pipe.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(rx.is_empty(), "dash={dash}: it did not wait");
+        closing.store(true, Ordering::Release);
+        within(Duration::from_secs(2), move || {
+            pipe.set_state(gst::State::Null).unwrap();
+        });
+        assert!(rx.is_empty(), "dash={dash}");
+    }
+}
+
+#[test]
+fn a_next_track_ready_before_the_first_is_heard_still_joins_it() {
+    let _turn = one_rig_at_a_time();
+    let a = clip(16, 48_000, 300, 207);
+    for dash in [false, true] {
+        let shared = DeckShared::new(Box::new(|| {}));
+        let next = NextPipeline {
+            dac_formats: &["S24LE", "S16LE"],
+            dac_rates: &[48_000],
+            dash,
+            bit_perfect: false,
+        };
+        let closing = Arc::new(AtomicBool::new(false));
+        let (pipe, rx) = next.build(&a, Some(Arc::clone(&shared)), closing);
+        pipe.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        shared.set_open_fmt(Some(&pcm_format("S24LE", 48_000)));
+        run_to_the_end(&pipe);
+        let (formats, audio) = audio_of(rx.try_iter());
+        assert_eq!(formats, ["S24LE@48000"], "dash={dash}");
+        assert!(audio == padded(&a.pcm, 1), "dash={dash}: samples changed");
+    }
+}
+
+#[test]
+fn a_resampled_track_plays_in_exclusive() {
+    let rig = Rig::new(&["S16LE"], &[48_000]);
+    let a = clip(16, 44_100, 600, 208);
+    rig.player.play_url(&a.uri(), None).unwrap();
+    // Either way it is over; which of the two it was is checked below.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rig.count("track-finished") + rig.count("audio-error") == 0 {
+        assert!(Instant::now() < deadline, "{:?}", rig.events());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(rig.count("audio-error"), 0, "{:?}", rig.events());
+    let opens = opens(&rig.dac.log());
+    assert!(!opens.is_empty());
+    assert!(
+        opens.iter().all(|(_, _, rate)| *rate == 48_000),
+        "{opens:?}"
+    );
 }
