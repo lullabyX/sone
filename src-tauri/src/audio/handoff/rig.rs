@@ -234,6 +234,14 @@ impl Rig {
         self
     }
 
+    pub fn play(&self, uri: &str) {
+        self.player.play_url(uri, None).unwrap();
+    }
+
+    pub fn play_from(&self, uri: &str, secs: f32) {
+        self.player.play_url(uri, Some(secs)).unwrap();
+    }
+
     /// Arms `clip` as the next track.
     pub fn arm(&self, clip: &Clip, id: u64) {
         self.arm_with(&clip.uri(), id, 1.0, false);

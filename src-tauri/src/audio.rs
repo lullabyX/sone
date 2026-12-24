@@ -1870,68 +1870,6 @@ fn spawn_alsa_writer(
                 }
             }
 
-            /// Holds the ending of a track while `paused`, with the device
-            /// frozen if it can be: what it still has queued is this track's.
-            /// Returns on a resume, on `stop` or on a moved generation.
-            fn hold_while_paused(pcm: &Dac, stop: &AtomicBool, paused: &AtomicBool, writer_gen: &AtomicU64, generation: u64) {
-                let frozen = pcm.can_pause() && pcm.pause(true).is_ok();
-                while paused.load(Ordering::Acquire)
-                    && !stop.load(Ordering::Acquire)
-                    && generation >= writer_gen.load(Ordering::Acquire)
-                {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-                // On a stop it is closed as it is: resumed, it would be heard.
-                if frozen && !stop.load(Ordering::Acquire) { pcm.pause(false).ok(); }
-            }
-
-            /// How a wait at the end of a track ended.
-            enum Tail {
-                Played,
-                /// The generation moved.
-                Stale,
-                Stopped,
-                Fault,
-                /// `keep_going` said no.
-                Interrupted,
-            }
-
-            /// Writes one device buffer plus one period of silence, a period
-            /// at a time, so everything written before it has been played.
-            /// Holds instead while `paused`. Leaves early on `stop`, on a
-            /// moved generation, or when `keep_going` says no.
-            #[allow(clippy::too_many_arguments)]
-            fn play_out_tail(
-                pcm: &Dac,
-                silence_buf: &[u8],
-                fmt: &PcmFormat,
-                stop: &AtomicBool,
-                paused: &AtomicBool,
-                writer_gen: &AtomicU64,
-                generation: u64,
-                keep_going: &mut dyn FnMut() -> bool,
-            ) -> Tail {
-                let period = silence_buf.len() / (fmt.channels * fmt.bytes_per_sample) as usize;
-                let buffer = pcm.hw_params_current().and_then(|p| p.get_buffer_size()).unwrap_or(0);
-                let mut left = buffer as usize + period;
-                loop {
-                    if stop.load(Ordering::Acquire) { return Tail::Stopped; }
-                    if generation < writer_gen.load(Ordering::Acquire) { return Tail::Stale; }
-                    if paused.load(Ordering::Acquire) {
-                        hold_while_paused(pcm, stop, paused, writer_gen, generation);
-                        continue;
-                    }
-                    if !keep_going() { return Tail::Interrupted; }
-                    // Last, so that a pause or a seek during the last write counts.
-                    if left == 0 { return Tail::Played; }
-                    match write_silence(pcm, silence_buf, stop) {
-                        Ok(()) => left = left.saturating_sub(period),
-                        Err(WRITE_STOPPED) => return Tail::Stopped,
-                        Err(_) => return Tail::Fault,
-                    }
-                }
-            }
-
             /// Scale raw PCM samples in-place by a volume multiplier.
             fn apply_volume(data: &mut [u8], fmt: &PcmFormat, vol: f32) {
                 if (vol - 1.0).abs() < f32::EPSILON {
@@ -2001,6 +1939,68 @@ fn spawn_alsa_writer(
                 let silence_frames = (negotiated.sample_rate as usize * 50) / 1000;
                 *sbuf = vec![0u8; silence_frames * negotiated.channels as usize * negotiated.bytes_per_sample as usize];
                 Ok((pcm, negotiated))
+            }
+
+            /// Holds the ending of a track while `paused`, with the device
+            /// frozen if it can be: what it still has queued is this track's.
+            /// Returns on a resume, on `stop` or on a moved generation.
+            fn hold_while_paused(pcm: &Dac, stop: &AtomicBool, paused: &AtomicBool, writer_gen: &AtomicU64, generation: u64) {
+                let frozen = pcm.can_pause() && pcm.pause(true).is_ok();
+                while paused.load(Ordering::Acquire)
+                    && !stop.load(Ordering::Acquire)
+                    && generation >= writer_gen.load(Ordering::Acquire)
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                // On a stop it is closed as it is: resumed, it would be heard.
+                if frozen && !stop.load(Ordering::Acquire) { pcm.pause(false).ok(); }
+            }
+
+            /// How a wait at the end of a track ended.
+            enum Tail {
+                Played,
+                /// The generation moved.
+                Stale,
+                Stopped,
+                Fault,
+                /// `keep_going` said no.
+                Interrupted,
+            }
+
+            /// Writes one device buffer plus one period of silence, a period
+            /// at a time, so everything written before it has been played.
+            /// Holds instead while `paused`. Leaves early on `stop`, on a
+            /// moved generation, or when `keep_going` says no.
+            #[allow(clippy::too_many_arguments)]
+            fn play_out_tail(
+                pcm: &Dac,
+                silence_buf: &[u8],
+                fmt: &PcmFormat,
+                stop: &AtomicBool,
+                paused: &AtomicBool,
+                writer_gen: &AtomicU64,
+                generation: u64,
+                keep_going: &mut dyn FnMut() -> bool,
+            ) -> Tail {
+                let period = silence_buf.len() / (fmt.channels * fmt.bytes_per_sample) as usize;
+                let buffer = pcm.hw_params_current().and_then(|p| p.get_buffer_size()).unwrap_or(0);
+                let mut left = buffer as usize + period;
+                loop {
+                    if stop.load(Ordering::Acquire) { return Tail::Stopped; }
+                    if generation < writer_gen.load(Ordering::Acquire) { return Tail::Stale; }
+                    if paused.load(Ordering::Acquire) {
+                        hold_while_paused(pcm, stop, paused, writer_gen, generation);
+                        continue;
+                    }
+                    if !keep_going() { return Tail::Interrupted; }
+                    // Last, so that a pause or a seek during the last write counts.
+                    if left == 0 { return Tail::Played; }
+                    match write_silence(pcm, silence_buf, stop) {
+                        Ok(()) => left = left.saturating_sub(period),
+                        Err(WRITE_STOPPED) => return Tail::Stopped,
+                        Err(_) => return Tail::Fault,
+                    }
+                }
             }
 
             log::info!(
@@ -2539,8 +2539,9 @@ fn watch_direct_bus(
     writer_gen: Arc<AtomicU64>,
     eos_gen: Arc<AtomicU64>,
     cmd_tx: mpsc::Sender<AudioCommand>,
-    measured: bool,
+    uri: &str,
 ) {
+    let measured = !is_partial_stream(uri);
     let pipe_weak = pipe.downgrade();
     if let Some(bus) = pipe.bus() {
         std::thread::spawn(move || {
@@ -3608,7 +3609,7 @@ impl AudioPlayer {
                                         Arc::clone(&writer_gen),
                                         Arc::clone(&eos_gen),
                                         cmd_tx_worker.clone(),
-                                        !is_partial_stream(&uri),
+                                        &uri,
                                     );
 
                                     backend = Some(PlaybackBackend::DirectAlsa {

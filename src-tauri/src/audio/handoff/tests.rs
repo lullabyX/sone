@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 fn bit_perfect_sends_a_16_bit_file_untouched() {
     let rig = Rig::new(&["S32LE", "S16LE"], &[44_100, 48_000]).bit_perfect();
     let a = clip(16, 48_000, 600, 1);
-    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.play(&a.uri());
     rig.wait("track-finished");
     let log = rig.dac.log();
     let start = find(&written(&log), &a.pcm).expect("the samples changed");
@@ -38,7 +38,7 @@ fn bit_perfect_sends_a_16_bit_file_untouched() {
 fn a_dac_without_16_bit_gets_the_track_padded() {
     let rig = Rig::new(&["S32LE"], &[48_000]).bit_perfect();
     let a = clip(16, 48_000, 300, 2);
-    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.play(&a.uri());
     rig.wait("track-finished");
     let padded: Vec<u8> = a.pcm.chunks(2).flat_map(|s| [0, 0, s[0], s[1]]).collect();
     assert!(find(&written(&rig.dac.log()), &padded).is_some());
@@ -48,7 +48,7 @@ fn a_dac_without_16_bit_gets_the_track_padded() {
 fn a_rate_the_simulated_dac_lacks_is_refused_as_a_real_one_would() {
     let rig = Rig::new(&["S16LE"], &[44_100]).bit_perfect();
     let a = clip(16, 48_000, 300, 4);
-    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.play(&a.uri());
     let error = rig.wait("audio-error");
     assert_eq!(error["kind"], "format_change_failed");
     assert_eq!(error["message"]["message"]["code"], "audio.rateUnsupported");
@@ -267,7 +267,7 @@ fn within_gives_up_on_a_call_that_hangs() {
 fn the_end_of_a_track_is_heard_before_the_device_is_closed() {
     let rig = Rig::new(&["S16LE"], &[48_000]).bit_perfect();
     let a = clip(16, 48_000, 900, 10);
-    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.play(&a.uri());
     rig.wait("track-finished");
     rig.player.stop().unwrap(); // what the interface does next
     for entry in rig.dac.log() {
@@ -608,10 +608,10 @@ fn a_track_played_over_another_is_heard_whole() {
     let rig = Rig::new(&["S16LE"], &[48_000]).bit_perfect();
     let old = clip(16, 48_000, 3_000, 20);
     for seed in 30..32 {
-        rig.player.play_url(&old.uri(), None).unwrap();
+        rig.play(&old.uri());
         std::thread::sleep(Duration::from_millis(300));
         let new = clip(16, 48_000, 200, seed);
-        rig.player.play_url(&new.uri(), None).unwrap();
+        rig.play(&new.uri());
         rig.wait("track-finished");
         assert!(
             find(&written(&rig.dac.log()), &new.pcm).is_some(),
@@ -1474,7 +1474,7 @@ fn a_next_track_ready_before_the_first_is_heard_still_joins_it() {
 fn a_resampled_track_plays_in_exclusive() {
     let rig = Rig::new(&["S16LE"], &[48_000]);
     let a = clip(16, 44_100, 600, 208);
-    rig.player.play_url(&a.uri(), None).unwrap();
+    rig.play(&a.uri());
     // Either way it is over; which of the two it was is checked below.
     let deadline = Instant::now() + Duration::from_secs(10);
     while rig.count("track-finished") + rig.count("audio-error") == 0 {
@@ -1503,7 +1503,7 @@ fn split(seed: u32) -> (Clip, Clip, Vec<u8>) {
 }
 
 fn play(rig: &Rig, clip: &Clip) {
-    rig.player.play_url(&clip.uri(), None).unwrap();
+    rig.play(&clip.uri());
 }
 
 /// Where `audio` was written in one piece.
@@ -2135,7 +2135,10 @@ fn a_refused_next_track_does_not_disturb_the_one_playing() {
     assert_ends_after(&rig, 0);
     heard(&rig, &a.pcm);
     assert_only_silence_dropped(&rig.dac);
-    assert!(without_silence(&rig.dac) == a.pcm, "some of the refused track");
+    assert!(
+        without_silence(&rig.dac) == a.pcm,
+        "some of the refused track"
+    );
 }
 
 /// Sends `bytes` down the pipe and hangs up, as a stream that arrives at last.
@@ -2177,7 +2180,7 @@ fn a_slow_next_track_takes_over_after_the_first_and_plays_when_it_arrives() {
 }
 
 #[test]
-fn an_error_in_the_track_that_took_over_comes_after_its_announcement() {
+fn an_error_in_the_track_that_took_over_is_reported_for_it_at_position_0() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();
     let a = clip(16, 48_000, 1_600, 405);
     let dir = tempfile::tempdir().unwrap();
@@ -2326,7 +2329,7 @@ fn a_track_shorter_than_the_buffer_joins_and_ends() {
 }
 
 #[test]
-fn nothing_is_armed_for_a_track_that_already_ended() {
+fn a_track_armed_after_the_end_is_not_played() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();
     let (a, b) = (clip(16, 48_000, 600, 426), clip(16, 48_000, 500, 427));
     play(&rig, &a);

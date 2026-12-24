@@ -91,7 +91,7 @@ mod tests {
     fn real_32_bit_audio_is_refused_on_a_24_bit_dac() {
         let rig = Rig::new(&["S24_32LE", "S16LE"], &[48_000]).bit_perfect();
         let source = clip(32, 48_000, 400, 1);
-        rig.player.play_url(&source.uri(), None).unwrap();
+        rig.play(&source.uri());
         let error = rig.wait("audio-error");
         assert_eq!(error["message"], refusal());
         assert!(
@@ -127,7 +127,7 @@ mod tests {
             ("F32LE", as_float),
         ] {
             let rig = Rig::new(&[dac, "S16LE"], &[48_000]).bit_perfect();
-            rig.player.play_url(&padded.uri(), None).unwrap();
+            rig.play(&padded.uri());
             rig.wait("track-finished");
             assert_eq!(rig.count("audio-error"), 0, "{dac}");
             assert_eq!(rig.count("audio-bit-depth-changed"), 1, "{dac}");
@@ -143,7 +143,7 @@ mod tests {
         let source = clip(24, 48_000, 1_000, 6);
         let padded = clip_of(32, 48_000, in_32_bit_slots(&source.pcm));
         let rig = Rig::new(&["S24LE", "S16LE"], &[48_000]).bit_perfect();
-        rig.player.play_url(&padded.uri(), Some(0.5)).unwrap();
+        rig.play_from(&padded.uri(), 0.5);
         rig.wait("track-finished");
         let second_half = &source.pcm[source.pcm.len() / 2..];
         assert!(find(&written(&rig.dac.log()), second_half).is_some());
@@ -159,7 +159,7 @@ mod tests {
         pcm.extend_from_slice(&clip(32, 48_000, 200, 3).pcm);
         let source = clip_of(32, 48_000, pcm);
         let rig = Rig::new(&["S24_32LE"], &[48_000]).bit_perfect();
-        rig.player.play_url(&source.uri(), None).unwrap();
+        rig.play(&source.uri());
         let error = rig.wait("audio-error");
         assert_eq!(error["message"], refusal());
         let written = written(&rig.dac.log());
@@ -228,7 +228,7 @@ mod tests {
     fn a_32_bit_dac_plays_32_bit_audio_untouched() {
         let a = clip(32, 48_000, 300, 4);
         let rig = Rig::new(&["S32LE"], &[48_000]).bit_perfect();
-        rig.player.play_url(&a.uri(), None).unwrap();
+        rig.play(&a.uri());
         rig.wait("track-finished");
         assert!(find(&written(&rig.dac.log()), &a.pcm).is_some());
     }
@@ -237,7 +237,7 @@ mod tests {
     fn plain_exclusive_still_reduces_32_bit_audio() {
         let source = clip(32, 48_000, 300, 5);
         let rig = Rig::new(&["S24_32LE", "S16LE"], &[48_000]);
-        rig.player.play_url(&source.uri(), None).unwrap();
+        rig.play(&source.uri());
         rig.wait("track-finished");
         assert_eq!(rig.count("audio-error"), 0);
     }
