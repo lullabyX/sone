@@ -15,6 +15,7 @@ import { useToast } from "../../contexts/ToastContext";
 import { useEqShortcut, useToggledMessage } from "../../hooks/useEqShortcut";
 import { useEqualizer } from "../../hooks/useEqualizer";
 import { outputName, presetDetail, presetName } from "../equalizer/eqText";
+import { useFreshState } from "../equalizer/useFreshState";
 import { confirmMenu, type TvMenuItem } from "./tvMenu";
 import { useTvNav } from "./TvNavContext";
 import { TvSettingsRow } from "./TvSettingsParts";
@@ -66,6 +67,8 @@ export function TvEqualizerRows() {
 
   const output = outputOf(state);
   const isKnown = !!output?.key;
+  // Finding one is left to the first press.
+  useFreshState(isKnown);
   const isUnrecognized = !isKnown && !!(state?.next || output?.name);
   const problem =
     isSetBitPerfect || state?.status === "bitPerfect"
