@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -14,6 +15,8 @@ import { useContextMenu } from "../../hooks/useContextMenu";
 import MenuPortal from "../MenuPortal";
 
 const SHAPES: readonly Shape[] = ["peak", "lowShelf", "highShelf"];
+
+type KeyParts = "key" | "ctrlKey" | "altKey" | "metaKey" | "preventDefault";
 
 interface ShapePickerProps {
   shape: Shape;
@@ -41,16 +44,50 @@ export default function ShapePicker({
     if (next !== shape) onChange(next);
   };
 
-  // The focus stays on the button, so the list needs no keys of its own.
-  const onKeyDown = (e: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (e.key === "Tab") close();
-    if (!step || disabled || e.ctrlKey || e.altKey || e.metaKey) return;
-    e.preventDefault();
-    if (!active) return setActive(shape);
-    const next = SHAPES.indexOf(active) + step;
-    setActive(SHAPES[Math.max(0, Math.min(SHAPES.length - 1, next))]);
+  /** The next one with that first letter. */
+  const startingWith = (letter: string) => {
+    const at = SHAPES.indexOf(active ?? shape) + 1;
+    const others = [...SHAPES.slice(at), ...SHAPES.slice(0, at)];
+    return others.find((s) =>
+      t(`equalizer.shapes.${s}`).toLowerCase().startsWith(letter.toLowerCase()),
+    );
   };
+
+  const takeKey = (e: Pick<KeyboardEvent, KeyParts>) => {
+    if (disabled || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "Tab") return close();
+    // On the button, it is a click.
+    if (e.key === "Enter" && document.activeElement !== buttonRef.current) {
+      e.preventDefault();
+      return choose(active ?? shape);
+    }
+    const last = SHAPES.length - 1;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    let next: Shape | undefined;
+    if (e.key === "Home") next = SHAPES[0];
+    else if (e.key === "End") next = SHAPES[last];
+    else if (step && !active) next = shape;
+    else if (step && active)
+      next = SHAPES[Math.max(0, Math.min(last, SHAPES.indexOf(active) + step))];
+    // Space chooses on the button, and pauses elsewhere.
+    else if (e.key.length === 1 && e.key !== " ") next = startingWith(e.key);
+    else return;
+    // Not for a shortcut either.
+    e.preventDefault();
+    if (next) setActive(next);
+  };
+
+  // Opened with the mouse, the button doesn't have the focus.
+  const takeKeyRef = useRef(takeKey);
+  useLayoutEffect(() => {
+    takeKeyRef.current = takeKey;
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => takeKeyRef.current(e);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [isOpen]);
 
   return (
     <>
@@ -72,7 +109,9 @@ export default function ShapePicker({
           else if (e.detail === 0) choose(active);
           else close();
         }}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => {
+          if (!isOpen) takeKey(e);
+        }}
         onBlur={close}
         className={`flex w-full min-w-0 h-[30px] items-center justify-between gap-1 pl-2 pr-1.5 rounded-md bg-th-inset border border-th-border-subtle text-[13px] text-left outline-none focus-visible:border-th-accent ${
           disabled

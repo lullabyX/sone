@@ -22,6 +22,8 @@ interface CorrectionGraphProps {
   disabled: boolean;
   /** The output that plays. A drag ends when it changes. */
   playingOn: string;
+  /** Goes up when the dragged point isn't there any more. */
+  lostDrags: number;
   /** The pointer is near this point, or near none. */
   onPoint: (index: number | null) => void;
   /** Gives the adjustment as it is before. */
@@ -46,6 +48,9 @@ const NAMES: Partial<Record<number, string>> = {
 
 const xOf = ({ freq }: Band, w: number) =>
   freqToX(Math.max(LOWEST, Math.min(HIGHEST, freq)), w);
+/** The scale waits for the end of a drag, so a gain can be outside it. */
+const yOf = ({ gain }: Band, h: number, range: number) =>
+  dbToY(Math.max(-range, Math.min(range, gain)), h, range);
 
 interface Drag {
   index: number;
@@ -57,7 +62,7 @@ interface Drag {
 /** The sum of the adjustments in grey, with a point for each. What moves is
  *  drawn by hand, once per frame, so a drag needs no render. */
 export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
-  const { bands, marked, disabled, playingOn, onPoint } = props;
+  const { bands, marked, disabled, playingOn, lostDrags, onPoint } = props;
   const { t } = useTranslation("player");
   const [range, setRange] = useState(() => rangeFor(bands));
   const fitting = rangeFor(bands, range);
@@ -97,7 +102,7 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
       const point = pointRefs.current[i];
       if (!point) return;
       point.style.left = `${xOf(band, 100)}%`;
-      point.style.top = `${dbToY(band.gain, 100, range)}%`;
+      point.style.top = `${yOf(band, 100, range)}%`;
     });
   }, []);
 
@@ -118,7 +123,7 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
   // Its number could belong to another point now.
   useLayoutEffect(() => {
     dragRef.current?.end("drop");
-  }, [bands.length]);
+  }, [bands.length, lostDrags]);
   useEffect(() => () => dragRef.current?.end("commit"), []);
 
   /** The point nearest to the pointer, or null if none is within reach. */
@@ -132,7 +137,7 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
     const distances = bands.map((band) =>
       Math.hypot(
         x - xOf(band, box.clientWidth),
-        y - dbToY(band.gain, box.clientHeight, range),
+        y - yOf(band, box.clientHeight, range),
       ),
     );
     const nearest = Math.min(...distances);
