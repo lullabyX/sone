@@ -34,10 +34,13 @@
       "trialRunning": "L’essai d’un mode de rendu est encore en cours"
     },
     "scrobble": {
+      "addressCredentials": "L’adresse du serveur ne peut pas contenir de nom d’utilisateur ni de mot de passe",
       "invalidToken": "Jeton non valide",
       "noServer": "Aucune API ListenBrainz à l’adresse {{detail}}",
       "notAuthorized": "SONE n’a pas encore l’autorisation. Accordez-la dans votre navigateur, puis réessayez.",
-      "notConfigured": "Service non configuré : {{detail}}"
+      "notConfigured": "Service non configuré : {{detail}}",
+      "unreachable": "Impossible de joindre {{detail}}",
+      "unreachableViaProxy": "Impossible de joindre {{detail}}. Le proxy est activé : la requête est donc passée par lui."
     },
     "update": {
       "busy": "Une mise à jour est déjà en cours",

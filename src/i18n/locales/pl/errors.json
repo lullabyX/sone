@@ -34,10 +34,13 @@
       "trialRunning": "Test trybu renderowania jeszcze trwa"
     },
     "scrobble": {
+      "addressCredentials": "Adres serwera nie może zawierać nazwy użytkownika ani hasła",
       "invalidToken": "Nieprawidłowy token",
       "noServer": "Brak API ListenBrainz pod adresem {{detail}}",
       "notAuthorized": "SONE nie ma jeszcze dostępu. Zezwól na niego w przeglądarce i spróbuj ponownie.",
-      "notConfigured": "Nie skonfigurowano: {{detail}}"
+      "notConfigured": "Nie skonfigurowano: {{detail}}",
+      "unreachable": "Nie udało się połączyć z {{detail}}",
+      "unreachableViaProxy": "Nie udało się połączyć z {{detail}}. Serwer proxy jest włączony, więc żądanie zostało wysłane przez niego."
     },
     "update": {
       "busy": "Aktualizacja już trwa",

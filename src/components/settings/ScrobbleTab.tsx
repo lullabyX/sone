@@ -422,6 +422,8 @@ export default function ScrobbleTab() {
 
   const lbStatus = getStatus("listenbrainz");
   const lbConnected = lbStatus?.connected ?? false;
+  // The token for the user's own server comes from that server.
+  const lbOwnServer = listenbrainz.server.trim() !== "";
 
   return (
     <div>
@@ -540,7 +542,7 @@ export default function ScrobbleTab() {
 
             {!lbConnected && (
               <div className="mt-3 space-y-2">
-                {tvMode && (
+                {tvMode && !lbOwnServer && (
                   <>
                     <div className="flex">
                       <TvQrCode
@@ -598,7 +600,7 @@ export default function ScrobbleTab() {
                 <p className="text-[11px] text-th-text-muted">
                   {t("scrobble.serverHint")}
                 </p>
-                {!tvMode && (
+                {!tvMode && !lbOwnServer && (
                   <p className="text-[11px] text-th-text-muted">
                     <Trans
                       t={t}

@@ -205,7 +205,7 @@
     "invalidToken": "Ungültiges Token",
     "pasteToken": "Zum Verbinden Token einfügen",
     "userToken": "Benutzer-Token",
-    "serverUrl": "Server-URL (optional)",
+    "serverUrl": "URL eines eigenen ListenBrainz-Servers (optional)",
     "serverHint": "Lass das Feld für listenbrainz.org leer oder gib die Adresse deines eigenen ListenBrainz-kompatiblen Servers ein.",
     "tokenPage": "Dein Token findest du auf <page>listenbrainz.org/settings</page>",
     "tokenPageCode": "QR-Code für die ListenBrainz-Einstellungen",
