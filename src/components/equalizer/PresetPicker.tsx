@@ -1,0 +1,205 @@
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Search } from "lucide-react";
+import type { OutputView, Preset, Taste } from "../../api/equalizer";
+import { useEqActions } from "../../hooks/useEqualizer";
+import ListProblem from "./ListProblem";
+import PickRow, { ListMessage, MessageButton, RowArea } from "./PickRow";
+import PresetRow from "./PresetRow";
+import SearchCredit from "./SearchCredit";
+import type { HeadphoneSearch } from "./useHeadphoneSearch";
+import type { Picking } from "./usePicking";
+import { useUndoToast } from "./useUndoToast";
+
+const FLAT: Taste = [0, 0, 0, 0, 0];
+
+interface PresetPickerProps {
+  output: OutputView;
+  presets: Preset[];
+  search: HeadphoneSearch;
+  picking: Picking;
+  onPickModel: (modelId: string) => void;
+  onPaste: () => void;
+  /** Something else is in use now. */
+  onDone: () => void;
+}
+
+/** Your presets, and headphones to search for. */
+export default function PresetPicker({
+  output,
+  presets,
+  search,
+  picking,
+  onPickModel,
+  onPaste,
+  onDone,
+}: PresetPickerProps) {
+  const { t } = useTranslation("player");
+  const { usePreset: applyPreset } = useEqActions();
+  const offerUndo = useUndoToast();
+  const listId = useId();
+  const { query, hits, error } = search;
+  const isSearching = query.trim() !== "";
+  // As delivered, oldest first: the state doesn't say when one was last used.
+  const yours = presets.filter((p) => !p.trial);
+  const inUse = presets.find((p) => p.id === output.preset) ?? null;
+
+  const pickPreset = async (preset: Preset | null) => {
+    picking.supersede();
+    const token = await applyPreset(output.key, preset?.id ?? null);
+    if (token === null) return;
+    onDone();
+    // Only one of your own brings its dots, and takes them along.
+    const dots =
+      preset?.kind === "own"
+        ? (preset.taste ?? FLAT)
+        : !preset && inUse?.kind === "own"
+          ? FLAT
+          : output.taste;
+    if (dots.some((db, i) => db !== output.taste[i]))
+      offerUndo(
+        preset
+          ? t("equalizer.choose.dotsSaved")
+          : t("equalizer.choose.dotsCentered"),
+        token,
+      );
+  };
+
+  /** What Enter does in each row. */
+  const picks = isSearching
+    ? error === null
+      ? (hits ?? []).map(
+          ({ id }) =>
+            () =>
+              onPickModel(id),
+        )
+      : []
+    : [null, ...yours].map((preset) => () => void pickPreset(preset));
+
+  /** The row reached with the arrows, for as long as the text stays. */
+  const [reached, setReached] = useState({ query, row: -1 });
+  const first = isSearching ? 0 : -1;
+  const row = reached.query === query ? Math.max(first, reached.row) : first;
+  const active = Math.min(row, picks.length - 1);
+  const optionId = (i: number) => `${listId}-${i}`;
+  const option = (i: number) => ({ id: optionId(i), isActive: i === active });
+  const activeId = active >= 0 ? optionId(active) : undefined;
+  useEffect(() => {
+    if (activeId)
+      document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = active + (e.key === "ArrowDown" ? 1 : -1);
+      const last = picks.length - 1;
+      setReached({ query, row: Math.min(Math.max(next, first), last) });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (!isSearching || search.isCurrent) picks[active]?.();
+    }
+  };
+
+  const showsNoMatch = search.isCurrent && hits?.length === 0;
+
+  return (
+    <>
+      <div className="shrink-0 relative">
+        <Search
+          size={16}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-th-text-muted pointer-events-none"
+        />
+        <input
+          autoFocus
+          role="combobox"
+          aria-label={t("equalizer.choose.search")}
+          aria-expanded={picks.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={activeId}
+          aria-autocomplete="list"
+          autoComplete="off"
+          spellCheck={false}
+          value={query}
+          placeholder={t("equalizer.choose.placeholder")}
+          onChange={(e) => search.type(e.target.value)}
+          onKeyDown={onKeyDown}
+          className="w-full h-9 pl-9 pr-3 rounded-lg bg-th-inset border border-th-border-subtle text-[13px] text-th-text-primary placeholder:text-th-text-muted outline-none focus:border-th-accent"
+        />
+      </div>
+      <RowArea>
+        {!isSearching ? (
+          <>
+            <div id={listId} role="listbox" aria-label={t("equalizer.title")}>
+              <PickRow
+                title={t("equalizer.choose.none")}
+                isInUse={!inUse}
+                option={option(0)}
+                onPick={() => void pickPreset(null)}
+              />
+              {yours.length > 0 && (
+                <div role="group" aria-labelledby={`${listId}-yours`}>
+                  <p
+                    id={`${listId}-yours`}
+                    className="px-2.5 pt-2.5 pb-1 text-[11px] leading-4 font-semibold text-th-text-muted"
+                  >
+                    {t("equalizer.choose.yours")}
+                  </p>
+                  {yours.map((preset, i) => (
+                    <PresetRow
+                      key={preset.id}
+                      preset={preset}
+                      isInUse={preset === inUse}
+                      option={option(i + 1)}
+                      onPick={() => void pickPreset(preset)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+            {yours.length === 0 && (
+              <ListMessage title={t("equalizer.choose.which")}>
+                <p>{t("equalizer.choose.where")}</p>
+              </ListMessage>
+            )}
+          </>
+        ) : error !== null ? (
+          <ListProblem message={error} onRetry={() => void search.retry()} />
+        ) : search.isLoading ? (
+          <ListMessage isBusy>
+            <p>{t("equalizer.choose.loading")}</p>
+          </ListMessage>
+        ) : showsNoMatch ? (
+          <ListMessage
+            title={t("equalizer.choose.noMatch", { query: query.trim() })}
+          >
+            <p>{t("equalizer.choose.noMatchHint")}</p>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <MessageButton onClick={() => void pickPreset(null)}>
+                {t("equalizer.choose.shapeMyself")}
+              </MessageButton>
+              <MessageButton onClick={onPaste}>
+                {t("equalizer.paste.title")}
+              </MessageButton>
+            </div>
+          </ListMessage>
+        ) : (
+          <div id={listId} role="listbox" aria-label={t("equalizer.title")}>
+            {hits?.map(({ id, name }, i) => (
+              <PickRow
+                key={id}
+                title={name}
+                isInUse={inUse?.kind === "headphones" && inUse.name === name}
+                isWaiting={picking.waitingFor === id}
+                option={option(i)}
+                onPick={() => onPickModel(id)}
+              />
+            ))}
+          </div>
+        )}
+      </RowArea>
+      <SearchCredit onPaste={showsNoMatch ? undefined : onPaste} />
+    </>
+  );
+}

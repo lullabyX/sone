@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { claimKey } from "../../lib/keyClaim";
 
 let isByKeyboard = false;
@@ -45,4 +45,17 @@ export function clickWithoutFocus(e: MouseEvent): void {
 export function keepSpaceOnButtons(e: KeyboardEvent): void {
   if (e.key === " " && (e.target as Element).closest("button"))
     claimKey(e.nativeEvent);
+}
+
+/** For a button that opens something in its place: gives it the focus back
+ *  afterwards, as `isFocusByKeyboard` allows. */
+export function useFocusBack(isOpen: boolean) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(isOpen);
+  useEffect(() => {
+    if (wasOpenRef.current && !isOpen && isFocusByKeyboard())
+      ref.current?.focus();
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+  return ref;
 }

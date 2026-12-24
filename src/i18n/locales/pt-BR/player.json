@@ -85,7 +85,7 @@
     "update": "Atualizar “<name>{{name}}</name>”",
     "presetName": "Nome da predefinição",
     "reset": "Redefinir",
-    "resetDone": "Ajustes redefinidos",
+    "resetDone": "Alterações removidas",
     "undoGone": "Não é mais possível desfazer",
     "hold": "Segurar para ouvir o original",
     "editCorrection": "Editar correção",
@@ -100,7 +100,50 @@
     "video": "O equalizador não altera o som dos vídeos",
     "sharedByAll": "O SONE não consegue diferenciar suas saídas, então isto vale para todas",
     "sharedPorts": "Na saída exclusiva, isto vale para os alto-falantes e os fones deste dispositivo",
-    "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível"
+    "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível",
+    "choose": {
+      "placeholder": "Digite o modelo, como HD 650",
+      "search": "Buscar fones de ouvido",
+      "none": "Sem predefinição",
+      "yours": "Suas predefinições",
+      "inUse": "Em uso",
+      "which": "Quais são os seus fones de ouvido?",
+      "where": "Digite o nome acima. Ele costuma estar nos fones ou no estojo.",
+      "loading": "Carregando a lista de fones de ouvido…",
+      "offline": "Verifique sua conexão com a internet. O som continua como está.",
+      "tryAgain": "Tentar de novo",
+      "noMatch": "Nada encontrado para “{{query}}”",
+      "noMatchHint": "Tente só o número do modelo. Se ele não estiver na lista, molde o som por conta própria ou cole uma predefinição.",
+      "shapeMyself": "Moldar por conta própria",
+      "rename": "Renomear {{name}}",
+      "remove": "Remover {{name}}",
+      "removed": "“{{name}}” removida",
+      "dotsSaved": "Os pontos voltaram para onde foram salvos",
+      "dotsCentered": "Os pontos voltaram para o centro",
+      "makers": "Predefinições de <oratory>oratory1990</oratory> e <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA é uma coleção aberta e comunitária de predefinições para fones de ouvido. <more>Saiba mais</more>"
+    },
+    "question": {
+      "title": "Qual é a sua versão?",
+      "hint": "O som de {{name}} muda conforme a versão. Escolha a que corresponde aos seus.",
+      "notSure": "Não sei",
+      "notSureHint": "O SONE escolhe uma. Dá para trocar depois."
+    },
+    "versions": {
+      "hint": "Cada uma soa um pouco diferente. Clique para ouvir. A última escolhida continua ativa.",
+      "only": "Esta é a única versão para estes fones de ouvido.",
+      "recommended": "Recomendada",
+      "reduced": "Menos precisas",
+      "reducedHint": "Feitas para equalizadores mais simples ou medidas com os fones mal encaixados"
+    },
+    "paste": {
+      "title": "Colar uma predefinição",
+      "hint": "Funciona com texto do AutoEq e do Equalizer APO.",
+      "level": "O SONE regula o nível sozinho, então o preamp do texto não é usado.",
+      "text": "Texto da predefinição",
+      "use": "Usar esta predefinição"
+    },
+    "movedAway": "O SONE agora toca em {{output}}, então você não vai ouvir as mudanças feitas aqui."
   },
   "video": {
     "play": "Tocar vídeo",

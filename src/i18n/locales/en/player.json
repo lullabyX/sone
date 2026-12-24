@@ -100,7 +100,50 @@
     "video": "The equalizer doesn't change video sound",
     "sharedByAll": "SONE can't tell your outputs apart, so this applies to all of them",
     "sharedPorts": "In exclusive mode, this applies to both the speakers and the headphones of this device",
-    "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available"
+    "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available",
+    "choose": {
+      "placeholder": "Type your model, like HD 650",
+      "search": "Search headphones",
+      "none": "No preset",
+      "yours": "Your presets",
+      "inUse": "In use",
+      "which": "Which headphones do you have?",
+      "where": "Type their name above. It's usually printed on the headphones or their case.",
+      "loading": "Loading the headphone list…",
+      "offline": "Check your internet connection. Your sound stays as it is.",
+      "tryAgain": "Try again",
+      "noMatch": "No match for \"{{query}}\"",
+      "noMatchHint": "Try just the model number. If yours isn't listed, shape the sound yourself or paste a preset.",
+      "shapeMyself": "Shape it myself",
+      "rename": "Rename {{name}}",
+      "remove": "Remove {{name}}",
+      "removed": "Removed \"{{name}}\"",
+      "dotsSaved": "The dots are back where you saved them",
+      "dotsCentered": "The dots are centered again",
+      "makers": "Presets by <oratory>oratory1990</oratory> and <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA is an open, community-run collection of headphone presets. <more>Learn more</more>"
+    },
+    "question": {
+      "title": "Which version do you have?",
+      "hint": "{{name}} sounds different depending on this. Pick what matches yours.",
+      "notSure": "Not sure",
+      "notSureHint": "SONE picks one. You can change it later."
+    },
+    "versions": {
+      "hint": "Each one sounds a little different. Click to listen. Your last choice stays on.",
+      "only": "This is the only version for these headphones.",
+      "recommended": "Recommended",
+      "reduced": "Less accurate",
+      "reducedHint": "Made for simpler equalizers, or measured with a poor fit"
+    },
+    "paste": {
+      "title": "Paste a preset",
+      "hint": "Works with text from AutoEq and Equalizer APO.",
+      "level": "SONE sets the level itself, so the preamp in the text isn't used.",
+      "text": "Preset text",
+      "use": "Use this preset"
+    },
+    "movedAway": "SONE now plays on {{output}}, so you won't hear changes made here."
   },
   "video": {
     "play": "Play video",

@@ -623,14 +623,8 @@ describe("the preset", () => {
 
   it("offers nothing that isn't there yet", async () => {
     await setup({ presets: [headphones()] });
-    for (const name of [
-      "Change",
-      "Other versions",
-      "Advanced editor",
-      "Edit correction",
-    ])
+    for (const name of ["Advanced editor", "Edit correction"])
       expect(button(name)).toBeNull();
-    expect(panel()!.textContent).not.toContain("Choose");
   });
 });
 

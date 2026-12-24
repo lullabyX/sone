@@ -237,13 +237,19 @@ function createActions(
     usePreset: (output: string, id: string | null) =>
       forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
     /** False if it failed, or if something newer was chosen meanwhile. It can
-     *  take a download, so the changes after it don't wait for it. */
-    async pick(output: string, versionId: string, trial: boolean) {
+     *  take a download, so the changes after it don't wait for it. A failure is
+     *  only shown if it `isWanted` by then. */
+    async pick(
+      output: string,
+      versionId: string,
+      trial: boolean,
+      isWanted = () => true,
+    ) {
       if (output === "") return false;
       try {
         return await changes.start(() => eqPick(output, versionId, trial));
       } catch (err) {
-        onError(err);
+        if (isWanted()) onError(err);
         return false;
       }
     },
@@ -275,12 +281,12 @@ function createActions(
     undo: (token: UndoToken) => change(() => eqUndo(token), false),
     /** For the output playing now. Null if it failed. */
     toggle: () => change(eqToggle, null),
-    /** Null if it failed. */
-    async findModel(modelId: string) {
+    /** Null if it failed, which is only shown if it `isWanted` by then. */
+    async findModel(modelId: string, isWanted = () => true) {
       try {
         return await eqModel(modelId);
       } catch (err) {
-        onError(err);
+        if (isWanted()) onError(err);
         return null;
       }
     },

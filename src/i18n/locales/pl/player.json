@@ -100,7 +100,50 @@
     "video": "Korektor nie zmienia dźwięku wideo",
     "sharedByAll": "SONE nie rozróżnia Twoich wyjść, więc to ustawienie dotyczy wszystkich",
     "sharedPorts": "W trybie exclusive to ustawienie dotyczy głośników i słuchawek tego urządzenia",
-    "notRecognized": "SONE nie rozpoznaje tego wyjścia, więc korektor jest niedostępny"
+    "notRecognized": "SONE nie rozpoznaje tego wyjścia, więc korektor jest niedostępny",
+    "choose": {
+      "placeholder": "Wpisz model, np. HD 650",
+      "search": "Szukaj słuchawek",
+      "none": "Bez presetu",
+      "yours": "Twoje presety",
+      "inUse": "W użyciu",
+      "which": "Jakie masz słuchawki?",
+      "where": "Wpisz nazwę powyżej. Zwykle jest na słuchawkach lub na etui.",
+      "loading": "Wczytywanie listy słuchawek…",
+      "offline": "Sprawdź połączenie z internetem. Dźwięk pozostaje bez zmian.",
+      "tryAgain": "Spróbuj ponownie",
+      "noMatch": "Brak wyników dla „{{query}}”",
+      "noMatchHint": "Wpisz sam numer modelu. Jeśli nie ma go na liście, ukształtuj brzmienie samodzielnie lub wklej preset.",
+      "shapeMyself": "Ukształtuj samodzielnie",
+      "rename": "Zmień nazwę: {{name}}",
+      "remove": "Usuń: {{name}}",
+      "removed": "Usunięto „{{name}}”",
+      "dotsSaved": "Punkty wróciły na zapisane miejsca",
+      "dotsCentered": "Punkty wróciły na środek",
+      "makers": "Autorzy presetów: <oratory>oratory1990</oratory> i <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA to otwarty, społecznościowy zbiór presetów do słuchawek. <more>Dowiedz się więcej</more>"
+    },
+    "question": {
+      "title": "Którą wersję masz?",
+      "hint": "{{name}}: od tego zależy brzmienie. Wybierz to, co pasuje do Twoich słuchawek.",
+      "notSure": "Nie wiem",
+      "notSureHint": "SONE wybierze jedną. Możesz ją później zmienić."
+    },
+    "versions": {
+      "hint": "Każda brzmi trochę inaczej. Kliknij, aby posłuchać. Ostatnio wybrana zostanie włączona.",
+      "only": "To jedyna wersja dla tych słuchawek.",
+      "recommended": "Zalecana",
+      "reduced": "Mniej dokładne",
+      "reducedHint": "Przygotowane dla prostszych korektorów lub zmierzone przy złym dopasowaniu"
+    },
+    "paste": {
+      "title": "Wklej preset",
+      "hint": "Działa z tekstem z AutoEq i Equalizer APO.",
+      "level": "SONE sam ustawia poziom, więc wartość preamp z tekstu nie jest używana.",
+      "text": "Tekst presetu",
+      "use": "Użyj tego presetu"
+    },
+    "movedAway": "SONE używa teraz wyjścia {{output}}, więc nie usłyszysz zmian wprowadzonych tutaj."
   },
   "video": {
     "play": "Odtwórz wideo",

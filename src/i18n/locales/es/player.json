@@ -85,7 +85,7 @@
     "update": "Actualizar “<name>{{name}}</name>”",
     "presetName": "Nombre del preajuste",
     "reset": "Restablecer",
-    "resetDone": "Ajustes restablecidos",
+    "resetDone": "Se quitaron los cambios",
     "undoGone": "Ya no se puede deshacer",
     "hold": "Mantener para oír el original",
     "editCorrection": "Editar corrección",
@@ -100,7 +100,50 @@
     "video": "El ecualizador no cambia el sonido de los videos",
     "sharedByAll": "SONE no puede distinguir las salidas, así que esto vale para todas",
     "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
-    "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible"
+    "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible",
+    "choose": {
+      "placeholder": "Escribir el modelo, como HD 650",
+      "search": "Buscar auriculares",
+      "none": "Sin preajuste",
+      "yours": "Tus preajustes",
+      "inUse": "En uso",
+      "which": "¿Cuáles son tus auriculares?",
+      "where": "Escribir el nombre arriba. Suele estar en los auriculares o en el estuche.",
+      "loading": "Cargando la lista de auriculares…",
+      "offline": "Revisar la conexión a internet. El sonido queda como está.",
+      "tryAgain": "Intentar de nuevo",
+      "noMatch": "Sin resultados para “{{query}}”",
+      "noMatchHint": "Probar solo con el número de modelo. Si no está en la lista, se puede dar forma al sonido a mano o pegar un preajuste.",
+      "shapeMyself": "Dar forma a mano",
+      "rename": "Cambiar el nombre de {{name}}",
+      "remove": "Quitar {{name}}",
+      "removed": "Se quitó “{{name}}”",
+      "dotsSaved": "Los puntos volvieron a la posición guardada",
+      "dotsCentered": "Los puntos volvieron al centro",
+      "makers": "Preajustes de <oratory>oratory1990</oratory> y <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA es una colección abierta y comunitaria de preajustes para auriculares. <more>Más información</more>"
+    },
+    "question": {
+      "title": "¿Qué versión es?",
+      "hint": "{{name}} suena distinto según la versión. Elegir la que corresponda.",
+      "notSure": "No lo sé",
+      "notSureHint": "SONE elige una. Se puede cambiar después."
+    },
+    "versions": {
+      "hint": "Cada una suena un poco distinta. Hacer clic para escucharla. Queda la última elegida.",
+      "only": "Es la única versión para estos auriculares.",
+      "recommended": "Recomendada",
+      "reduced": "Menos precisas",
+      "reducedHint": "Hechas para ecualizadores más simples o medidas con los auriculares mal colocados"
+    },
+    "paste": {
+      "title": "Pegar un preajuste",
+      "hint": "Funciona con texto de AutoEq y Equalizer APO.",
+      "level": "SONE regula el nivel por su cuenta, así que el preamp del texto no se usa.",
+      "text": "Texto del preajuste",
+      "use": "Usar este preajuste"
+    },
+    "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan."
   },
   "video": {
     "play": "Reproducir video",

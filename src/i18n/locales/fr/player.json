@@ -100,7 +100,50 @@
     "video": "L’égaliseur ne modifie pas le son des vidéos",
     "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
     "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
-    "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible"
+    "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible",
+    "choose": {
+      "placeholder": "Saisissez votre modèle, comme HD 650",
+      "search": "Rechercher un casque",
+      "none": "Aucun préréglage",
+      "yours": "Vos préréglages",
+      "inUse": "Utilisé",
+      "which": "Quel est votre casque ?",
+      "where": "Saisissez son nom ci-dessus. Il est souvent inscrit sur le casque ou sur son étui.",
+      "loading": "Chargement de la liste des casques…",
+      "offline": "Vérifiez votre connexion internet. Le son reste tel quel.",
+      "tryAgain": "Réessayer",
+      "noMatch": "Aucun résultat pour « {{query}} »",
+      "noMatchHint": "Essayez avec le seul numéro du modèle. S’il n’est pas dans la liste, façonnez le son vous-même ou collez un préréglage.",
+      "shapeMyself": "Façonner moi-même",
+      "rename": "Renommer {{name}}",
+      "remove": "Retirer {{name}}",
+      "removed": "« {{name}} » retiré",
+      "dotsSaved": "Les points sont revenus à la position enregistrée",
+      "dotsCentered": "Les points sont revenus au centre",
+      "makers": "Préréglages d’<oratory>oratory1990</oratory> et d’<autoeq>AutoEq</autoeq>",
+      "opra": "OPRA est une collection ouverte et communautaire de préréglages pour casques. <more>En savoir plus</more>"
+    },
+    "question": {
+      "title": "Quelle version avez-vous ?",
+      "hint": "Le son de {{name}} en dépend. Choisissez ce qui correspond au vôtre.",
+      "notSure": "Je ne sais pas",
+      "notSureHint": "SONE en choisit une. Vous pourrez la changer plus tard."
+    },
+    "versions": {
+      "hint": "Chacune sonne un peu différemment. Cliquez pour écouter. La dernière choisie reste active.",
+      "only": "C’est la seule version pour ce casque.",
+      "recommended": "Recommandée",
+      "reduced": "Moins précises",
+      "reducedHint": "Faites pour des égaliseurs plus simples, ou mesurées avec un casque mal ajusté"
+    },
+    "paste": {
+      "title": "Coller un préréglage",
+      "hint": "Fonctionne avec le texte d’AutoEq et d’Equalizer APO.",
+      "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
+      "text": "Texte du préréglage",
+      "use": "Utiliser ce préréglage"
+    },
+    "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici."
   },
   "video": {
     "play": "Lire la vidéo",

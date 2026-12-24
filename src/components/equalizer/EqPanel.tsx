@@ -9,7 +9,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom, useSetAtom } from "jotai";
-import { eqGetState, type OutputView } from "../../api/equalizer";
+import {
+  eqGetState,
+  type FoundModel,
+  type OutputView,
+  type Preset,
+} from "../../api/equalizer";
 import { eqWindowAtom, receiveEqStateAtom } from "../../atoms/equalizer";
 import { useEqualizer } from "../../hooks/useEqualizer";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
@@ -21,6 +26,14 @@ import {
   keepSpaceOnButtons,
 } from "./focus";
 import MainView, { Heading, type EqView } from "./MainView";
+import { outputName } from "./eqText";
+import PasteView from "./PasteView";
+import PresetPicker from "./PresetPicker";
+import QuestionView from "./QuestionView";
+import SubView from "./SubView";
+import { useHeadphoneSearch } from "./useHeadphoneSearch";
+import { usePicking } from "./usePicking";
+import VersionsView from "./VersionsView";
 
 /** A click there leaves the panel open. It is part of the player bar itself. */
 const STAYS_OPEN = ".player-bar, .sone-toasts, [data-menu-portal]";
@@ -29,7 +42,18 @@ const STAYS_OPEN = ".player-bar, .sone-toasts, [data-menu-portal]";
 const WAIT_FOR_OUTPUT_MS = 300;
 
 /** What can be opened from the main view. Its controls show only for these. */
-const READY: readonly (EqView | "editor")[] = [];
+const READY: readonly (EqView | "editor")[] = ["change", "versions"];
+
+/** A view other than the main one. */
+interface Opened {
+  view: Exclude<EqView, "main">;
+  /** What it was opened for, as last seen. SONE can play elsewhere by now. */
+  output: OutputView;
+  /** The headphones whose versions are shown. */
+  preset: Preset | null;
+  /** The headphones to ask about. */
+  model: FoundModel | null;
+}
 
 interface EqPanelProps {
   /** Gets the focus back. */
@@ -80,17 +104,43 @@ function OpenPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const hasFocusRef = useRef(false);
   const hasWaited = useHasWaited(WAIT_FOR_OUTPUT_MS);
-  const [{ view }, setOpened] = useState<{
-    view: EqView;
-    /** The output a view other than "main" was opened for. */
-    viewOutput: OutputView | null;
-  }>({ view: "main", viewOutput: null });
+  const [opened, setOpened] = useState<Opened | null>(null);
+  /** The view left last, until something other than its button is focused. */
+  const leftRef = useRef<EqView | null>(null);
+  const viewRef = useRef<EqView>("main");
+  useLayoutEffect(() => {
+    viewRef.current = opened?.view ?? "main";
+  });
+  const search = useHeadphoneSearch();
+  const picking = usePicking();
   useFreshState();
+
+  const isBitPerfect = state?.status === "bitPerfect";
+  const isKnown = !!state && state.current.key !== "";
+  const isShown =
+    isBitPerfect || isKnown || hasWaited || !!opened || !!state?.current.name;
+
+  const seen =
+    opened &&
+    state &&
+    [state.current, state.next].find((o) => o?.key === opened.output.key);
+  if (seen && seen !== opened.output) setOpened({ ...opened, output: seen });
+
+  const toMain = () => {
+    leftRef.current = opened?.view === "versions" ? "versions" : "change";
+    search.type("");
+    setOpened(null);
+  };
+  const back = () => {
+    if (opened?.view === "question" || opened?.view === "paste")
+      setOpened({ ...opened, view: "change" });
+    else toMain();
+  };
 
   useEscapeDismiss(
     true,
     () => {
-      if (view !== "main") return setOpened({ view: "main", viewOutput: null });
+      if (opened && !isBitPerfect) return back();
       if (
         isFocusByKeyboard() &&
         panelRef.current?.contains(document.activeElement)
@@ -120,10 +170,6 @@ function OpenPanel({
     };
   }, [onClose]);
 
-  const isBitPerfect = state?.status === "bitPerfect";
-  const isKnown = !!state && state.current.key !== "";
-  const isShown = isBitPerfect || isKnown || hasWaited || !!state?.current.name;
-
   // A mouse click never focuses the button, so it was the keyboard.
   useLayoutEffect(() => {
     if (!isShown || document.activeElement !== buttonRef.current) return;
@@ -134,11 +180,16 @@ function OpenPanel({
   // What had the focus can go away with its state.
   useLayoutEffect(() => {
     if (
-      hasFocusRef.current &&
-      document.activeElement === document.body &&
-      isFocusByKeyboard()
+      !hasFocusRef.current ||
+      document.activeElement !== document.body ||
+      !isFocusByKeyboard()
     )
-      panelRef.current?.focus({ preventScroll: true });
+      return;
+    const panel = panelRef.current;
+    const opener = panel?.querySelector<HTMLElement>(
+      `[data-opens="${leftRef.current}"]`,
+    );
+    (opener ?? panel)?.focus({ preventScroll: true });
   });
 
   if (!isShown) return null;
@@ -147,8 +198,91 @@ function OpenPanel({
     if (!READY.includes(to) || !isKnown) return undefined;
     return () => {
       if (to === "editor") setEqWindow("editor");
-      else setOpened({ view: to, viewOutput: state.current });
+      else {
+        const { current, presets } = state;
+        const preset = presets.find((p) => p.id === current.preset) ?? null;
+        setOpened({ view: to, output: current, preset, model: null });
+      }
     };
+  };
+
+  const pickModel = async (output: string, modelId: string) => {
+    const result = await picking.pickModel(output, modelId);
+    if (!result) return;
+    // Someone may have gone elsewhere while it was downloaded.
+    if (viewRef.current !== "change") return;
+    if (result === "used") toMain();
+    else setOpened((o) => o && { ...o, view: "question", model: result });
+  };
+  const pickVersion = async (output: string, versionId: string) => {
+    const isUsed = await picking.pickVersion(output, versionId, false);
+    if (isUsed && viewRef.current === "question") toMain();
+  };
+
+  const subView = () => {
+    if (!opened || !state) return null;
+    const { view, output, preset, model } = opened;
+    const { current, presets, delayMs, canHold, quieterDb } = state;
+    const hasMoved = current.key !== "" && current.key !== output.key;
+    const title = {
+      change: presets.length
+        ? t("equalizer.choosePreset")
+        : t("equalizer.chooseHeadphones"),
+      question: t("equalizer.question.title"),
+      paste: t("equalizer.paste.title"),
+      versions: t("equalizer.otherVersions"),
+    }[view];
+    return (
+      <SubView
+        title={title}
+        output={output}
+        movedTo={hasMoved && outputName(current) ? current : null}
+        onBack={back}
+      >
+        {view === "change" && (
+          <PresetPicker
+            output={output}
+            presets={presets}
+            search={search}
+            picking={picking}
+            onPickModel={(id) => void pickModel(output.key, id)}
+            onPaste={() => setOpened({ ...opened, view: "paste" })}
+            onDone={toMain}
+          />
+        )}
+        {view === "question" && model && (
+          <QuestionView
+            found={model}
+            waitingFor={picking.waitingFor}
+            onPick={(id) => void pickVersion(output.key, id)}
+          />
+        )}
+        {view === "paste" && (
+          <PasteView
+            output={output.key}
+            onUse={picking.supersede}
+            onDone={toMain}
+          />
+        )}
+        {view === "versions" && preset && (
+          <VersionsView
+            output={output}
+            preset={preset}
+            hasMoved={hasMoved}
+            hold={{
+              delayMs,
+              disabled: hasMoved || !canHold,
+              isShortGap: !hasMoved && current.on && quieterDb > 0,
+            }}
+            onTried={(id) =>
+              setOpened(
+                (o) => o && { ...o, output: { ...o.output, preset: id } },
+              )
+            }
+          />
+        )}
+      </SubView>
+    );
   };
 
   return (
@@ -159,8 +293,11 @@ function OpenPanel({
       tabIndex={-1}
       onMouseDown={clickWithoutFocus}
       onKeyDown={keepSpaceOnButtons}
-      onFocus={() => {
+      onFocus={(e) => {
         hasFocusRef.current = true;
+        const target = e.target as HTMLElement;
+        if (target !== panelRef.current && !target.dataset.opens)
+          leftRef.current = null;
       }}
       onBlur={() => {
         hasFocusRef.current = false;
@@ -170,6 +307,8 @@ function OpenPanel({
     >
       {isBitPerfect ? (
         <BitPerfectNotice heading={<Heading output={state.current} />} />
+      ) : opened ? (
+        subView()
       ) : !isKnown ? (
         <>
           <Heading />
@@ -180,7 +319,7 @@ function OpenPanel({
           </p>
         </>
       ) : (
-        view === "main" && <MainView state={state} opener={opener} />
+        <MainView state={state} opener={opener} />
       )}
     </div>
   );

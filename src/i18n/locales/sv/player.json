@@ -85,7 +85,7 @@
     "update": "Uppdatera ”<name>{{name}}</name>”",
     "presetName": "Förinställningens namn",
     "reset": "Återställ",
-    "resetDone": "Justeringarna är återställda",
+    "resetDone": "Ändringarna är borttagna",
     "undoGone": "Det går inte att ångra längre",
     "hold": "Håll in för original",
     "editCorrection": "Redigera korrigering",
@@ -100,7 +100,50 @@
     "video": "Equalizern ändrar inte ljudet i videor",
     "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
     "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
-    "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig"
+    "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig",
+    "choose": {
+      "placeholder": "Skriv din modell, till exempel HD 650",
+      "search": "Sök hörlurar",
+      "none": "Ingen förinställning",
+      "yours": "Dina förinställningar",
+      "inUse": "Används",
+      "which": "Vilka hörlurar har du?",
+      "where": "Skriv namnet ovan. Det står oftast på hörlurarna eller på fodralet.",
+      "loading": "Laddar listan med hörlurar…",
+      "offline": "Kontrollera internetanslutningen. Ljudet är oförändrat.",
+      "tryAgain": "Försök igen",
+      "noMatch": "Inga träffar på ”{{query}}”",
+      "noMatchHint": "Prova med bara modellnumret. Finns den inte i listan kan du forma ljudet själv eller klistra in en förinställning.",
+      "shapeMyself": "Forma själv",
+      "rename": "Byt namn på {{name}}",
+      "remove": "Ta bort {{name}}",
+      "removed": "”{{name}}” har tagits bort",
+      "dotsSaved": "Punkterna är tillbaka där du sparade dem",
+      "dotsCentered": "Punkterna är tillbaka i mitten",
+      "makers": "Förinställningar av <oratory>oratory1990</oratory> och <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA är en öppen samling förinställningar för hörlurar som drivs av användarna. <more>Läs mer</more>"
+    },
+    "question": {
+      "title": "Vilken version har du?",
+      "hint": "{{name}} låter olika beroende på detta. Välj det som stämmer med dina.",
+      "notSure": "Vet inte",
+      "notSureHint": "SONE väljer en. Du kan byta senare."
+    },
+    "versions": {
+      "hint": "Alla låter lite olika. Klicka för att lyssna. Den du väljer sist ligger kvar.",
+      "only": "Det här är den enda versionen för hörlurarna.",
+      "recommended": "Rekommenderas",
+      "reduced": "Mindre exakta",
+      "reducedHint": "Gjorda för enklare equalizrar eller uppmätta med dålig passform"
+    },
+    "paste": {
+      "title": "Klistra in en förinställning",
+      "hint": "Fungerar med text från AutoEq och Equalizer APO.",
+      "level": "SONE ställer in nivån själv, så textens preamp används inte.",
+      "text": "Förinställningens text",
+      "use": "Använd förinställningen"
+    },
+    "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här."
   },
   "video": {
     "play": "Spela videon",

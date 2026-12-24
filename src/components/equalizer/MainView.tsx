@@ -8,6 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
+import { knownModelsAtom } from "../../atoms/equalizer";
 import { currentVideoAtom } from "../../atoms/video";
 import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
@@ -63,6 +64,9 @@ export default function MainView({ state, opener }: MainViewProps) {
   const { current, presets, canTellOutputs, sharedPorts } = state;
   const { key, on } = current;
   const preset = presets.find((p) => p.id === current.preset) ?? null;
+  const known = useAtomValue(knownModelsAtom);
+  const isOnlyVersion =
+    !!preset && known[preset.id]?.model.versions.length === 1;
   const [slotRef, curvePx] = useCurveHeight();
   const [isOriginal, setIsOriginal] = useState(false);
   const statusText = useStatusText(state);
@@ -107,7 +111,9 @@ export default function MainView({ state, opener }: MainViewProps) {
         hasPresets={presets.length > 0}
         onChange={opener("change")}
         onVersions={
-          preset?.kind === "headphones" ? opener("versions") : undefined
+          preset?.kind === "headphones" && !isOnlyVersion
+            ? opener("versions")
+            : undefined
         }
       />
       <div
@@ -161,14 +167,19 @@ export default function MainView({ state, opener }: MainViewProps) {
   );
 }
 
-/** "Equalizer" and the output it is for, if known. */
-export function Heading({ output }: { output?: OutputView }) {
+interface HeadingProps {
+  title?: string;
+  output?: OutputView;
+}
+
+/** "Equalizer", or another title, and the output it is for, if known. */
+export function Heading({ title, output }: HeadingProps) {
   const { t } = useTranslation("player");
   const name = output && outputName(output);
   return (
     <div className="min-w-0">
       <h2 className="text-[15px] leading-5 font-semibold text-th-text-primary">
-        {t("equalizer.title")}
+        {title ?? t("equalizer.title")}
       </h2>
       {name && (
         <p

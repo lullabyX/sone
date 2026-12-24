@@ -1,5 +1,5 @@
 import i18n from "../../i18n";
-import type { OutputView, Preset } from "../../api/equalizer";
+import type { Credit, OutputView, Preset } from "../../api/equalizer";
 import { formatFixed } from "../../lib/localeFormat";
 
 // Components that call these need `useTranslation`, to follow the language.
@@ -14,3 +14,27 @@ export const outputName = ({ key, name }: Pick<OutputView, "key" | "name">) =>
 /** 3.5 → "+3.5 dB" */
 export const formatGain = (db: number) =>
   `${db > 0 ? "+" : ""}${formatFixed(db, 1)} dB`;
+
+/** A version's label without what its credit says already. */
+export function versionDetail(
+  label: string | null,
+  credit: Credit | null,
+): string | null {
+  const { maker, measuredBy } = credit ?? {};
+  if (!label || label === maker || label === measuredBy) return null;
+  const said = [`${measuredBy} • `, `${measuredBy}/`];
+  const prefix = said.find((p) => label.startsWith(p)) ?? "";
+  return label.slice(prefix.length);
+}
+
+/** "Harman Target • pleather earpads" → "Pleather earpads": what people can
+ *  tell from their headphones, without the target. */
+export function optionName(label: string): string {
+  const [target, ...rest] = label.split(" • ");
+  const name = (rest.join(", ") || target).replace(/ _ /g, ", ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Someone changed the adjustments of a headphone preset. */
+export const isEdited = ({ kind, bands, original }: Preset) =>
+  kind === "headphones" && JSON.stringify(bands) !== JSON.stringify(original);

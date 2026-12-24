@@ -1,21 +1,21 @@
 import { Trans, useTranslation } from "react-i18next";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import type { Preset } from "../../api/equalizer";
+import type { Credit, Preset } from "../../api/equalizer";
+import { isEdited } from "./eqText";
+import OutLink from "./OutLink";
 
-const isEdited = ({ kind, bands, original }: Preset) =>
-  kind === "headphones" && JSON.stringify(bands) !== JSON.stringify(original);
+interface CreditLineProps {
+  credit: Credit;
+  /** The preset it was made from, for one of your own. */
+  basedOn?: string | null;
+  /** Without the link. */
+  isPlain?: boolean;
+}
 
-/** Who made a preset. Nothing for one made from scratch. */
-export default function PresetCredit({ preset }: { preset: Preset }) {
+/** Who made it, and who measured the headphones. */
+export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
   const { t } = useTranslation("player");
-  const { kind, credit, basedOn } = preset;
-  const isBuiltOn = kind === "own" && basedOn !== null;
-
-  if (!credit)
-    return isBuiltOn ? t("equalizer.credit.basedOn", { name: basedOn }) : null;
-
   const { maker, measuredBy, link, viaOpra } = credit;
-  const sentence = isBuiltOn
+  const sentence = basedOn
     ? measuredBy
       ? "equalizer.credit.basedOnMeasured"
       : "equalizer.credit.basedOnMaker"
@@ -30,15 +30,12 @@ export default function PresetCredit({ preset }: { preset: Preset }) {
         i18nKey={sentence}
         values={{ maker, person: measuredBy, name: basedOn }}
         components={{
-          maker: link ? (
-            <button
-              role="link"
-              onClick={() => openUrl(link).catch(() => {})}
-              className="text-th-text-secondary underline underline-offset-2 hover:text-th-text-primary"
-            />
-          ) : (
-            <span className="text-th-text-secondary" />
-          ),
+          maker:
+            link && !isPlain ? (
+              <OutLink href={link} />
+            ) : (
+              <span className={isPlain ? "" : "text-th-text-secondary"} />
+            ),
         }}
       />
       {viaOpra && (
@@ -47,6 +44,21 @@ export default function PresetCredit({ preset }: { preset: Preset }) {
           {t("equalizer.credit.viaOpra")}
         </span>
       )}
+    </>
+  );
+}
+
+/** Who made a preset. Nothing for one made from scratch. */
+export default function PresetCredit({ preset }: { preset: Preset }) {
+  const { t } = useTranslation("player");
+  const { kind, credit } = preset;
+  const basedOn = kind === "own" ? preset.basedOn : null;
+
+  if (!credit)
+    return basedOn ? t("equalizer.credit.basedOn", { name: basedOn }) : null;
+  return (
+    <>
+      <CreditLine credit={credit} basedOn={basedOn} />
       {isEdited(preset) && (
         <span className="block">{t("equalizer.credit.edited")}</span>
       )}

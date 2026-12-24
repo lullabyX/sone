@@ -100,7 +100,50 @@
     "video": "Der Equalizer ändert den Ton von Videos nicht",
     "sharedByAll": "SONE kann deine Ausgabegeräte nicht unterscheiden, daher gilt dies für alle",
     "sharedPorts": "Bei exklusiver Ausgabe gilt dies für Lautsprecher und Kopfhörer dieses Geräts",
-    "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar"
+    "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar",
+    "choose": {
+      "placeholder": "Modell eingeben, z. B. HD 650",
+      "search": "Kopfhörer suchen",
+      "none": "Kein Preset",
+      "yours": "Deine Presets",
+      "inUse": "Wird verwendet",
+      "which": "Welchen Kopfhörer hast du?",
+      "where": "Gib oben den Namen ein. Meist steht er auf dem Kopfhörer oder auf der Hülle.",
+      "loading": "Kopfhörerliste wird geladen…",
+      "offline": "Prüfe deine Internetverbindung. Der Klang bleibt, wie er ist.",
+      "tryAgain": "Erneut versuchen",
+      "noMatch": "Nichts gefunden für „{{query}}“",
+      "noMatchHint": "Versuch es nur mit der Modellnummer. Steht deiner nicht in der Liste, forme den Klang selbst oder füge ein Preset ein.",
+      "shapeMyself": "Selbst formen",
+      "rename": "{{name}} umbenennen",
+      "remove": "{{name}} entfernen",
+      "removed": "„{{name}}“ entfernt",
+      "dotsSaved": "Die Punkte stehen wieder wie gespeichert",
+      "dotsCentered": "Die Punkte stehen wieder in der Mitte",
+      "makers": "Presets von <oratory>oratory1990</oratory> und <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA ist eine offene, gemeinschaftlich gepflegte Sammlung von Kopfhörer-Presets. <more>Mehr erfahren</more>"
+    },
+    "question": {
+      "title": "Welche Version hast du?",
+      "hint": "{{name}} klingt je nachdem anders. Wähle, was auf deinen zutrifft.",
+      "notSure": "Weiß nicht",
+      "notSureHint": "SONE wählt eine aus. Du kannst sie später ändern."
+    },
+    "versions": {
+      "hint": "Jede klingt etwas anders. Klicke zum Anhören. Die zuletzt gewählte bleibt an.",
+      "only": "Für diesen Kopfhörer gibt es nur diese Version.",
+      "recommended": "Empfohlen",
+      "reduced": "Weniger genau",
+      "reducedHint": "Für einfachere Equalizer gemacht oder bei schlechtem Sitz gemessen"
+    },
+    "paste": {
+      "title": "Preset einfügen",
+      "hint": "Funktioniert mit Text von AutoEq und Equalizer APO.",
+      "level": "SONE regelt den Pegel selbst. Der Preamp-Wert im Text wird nicht verwendet.",
+      "text": "Text des Presets",
+      "use": "Dieses Preset verwenden"
+    },
+    "movedAway": "SONE spielt jetzt über {{output}}. Änderungen hier hörst du gerade nicht."
   },
   "video": {
     "play": "Video abspielen",

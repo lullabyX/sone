@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
-import type { EqState, OutputView, Taste } from "../api/equalizer";
+import type { EqState, FoundModel, OutputView, Taste } from "../api/equalizer";
 
 /** What the backend said last. Null until it has. */
 export const eqStateAtom = atom<EqState | null>(null);
@@ -54,3 +54,19 @@ export const shownEqStateAtom = selectAtom(
 
 export type EqWindow = "closed" | "panel" | "editor";
 export const eqWindowAtom = atom<EqWindow>("closed");
+
+/** Version → its headphones, for those looked up since SONE started. */
+export const knownModelsAtom = atom<Partial<Record<string, FoundModel>>>({});
+export const rememberModelAtom = atom(null, (_get, set, found: FoundModel) =>
+  set(knownModelsAtom, (known) => ({
+    ...known,
+    ...Object.fromEntries(found.model.versions.map((v) => [v.id, found])),
+  })),
+);
+
+/** People copy from a browser, so this outlives the panel. Without a name of
+ *  its own the suggested one is shown. */
+export const pasteDraftAtom = atom<{ name: string | null; text: string }>({
+  name: null,
+  text: "",
+});
