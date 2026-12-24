@@ -5,7 +5,7 @@
   <p>A native Linux desktop client for <a href="https://tidal.com">TIDAL</a>. Lossless FLAC and Hi-Res up to 24-bit/192 kHz, at each track's own sample rate — your DAC, not your browser's resampler.</p>
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
-[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-yellow.svg)]()
+![Platform: Linux](https://img.shields.io/badge/Platform-Linux-yellow.svg)
 [![Built with Tauri 2](https://img.shields.io/badge/Built_with-Tauri_2-orange.svg)](https://v2.tauri.app/)
 
   <p>
@@ -35,9 +35,9 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 
 - **Full TIDAL audio quality** — Chrome-based browsers and Electron apps [play everything at one fixed rate](https://chromium.googlesource.com/chromium/src/+/7d9688b0c09663a748da2d66891b5e735570ea4b/media/audio/pulse/audio_manager_pulse.cc#250), usually 48 kHz. SONE plays each track at its own rate, up to 192 kHz.
 - **Straight to your DAC** — exclusive and bit-perfect modes skip the system mixer. Bit-perfect sends the audio untouched, and MQA passes through to MQA-capable DACs.
-- **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: a miniplayer, TV mode, custom themes, scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
+- **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
 - **Feels familiar** — a layout that works like the streaming apps you already use.
-- **Private** — no telemetry, and your login, settings and cache are encrypted on disk. Plays are reported to TIDAL for Recently Played; turn that off in Settings → Scrobbling.
+- **Private** — no telemetry, and your login, settings and cache are encrypted on disk. Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
 
 ## Features
 
@@ -61,6 +61,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 - **Your TIDAL library** — playlists and folders, albums, artists, mixes, Loved Tracks, search and Explore.
 - **Feed** — new albums and singles, grouped by time period.
 - **Multi-select tracks** — Ctrl-click, Shift-click or Ctrl+A, then play next, add to queue or playlist, favorite or unfavorite, or remove from a playlist (with undo).
+- **Edit your playlists** — drag tracks into place, **Move to top** / **Move to bottom**, or Alt+↑ / Alt+↓, with undo; change or remove a playlist's cover.
 - **Save for Later** — a separate list for tracks, albums, artists, playlists, mixes and videos, in the sidebar.
 - **Queue persistence** — the queue and position come back after a restart.
 - **Lyrics** — synced; click a line to jump to it.
@@ -76,6 +77,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Interface
 
+- **Eight languages** — English, German, Spanish, Brazilian Portuguese, Polish, French, Italian and Swedish. SONE follows your system language; change it in **Settings → General**.
 - **Custom themes** — 15 light and dark presets plus a color picker, or a [theme file](#custom-theme-file).
 - **Miniplayer** — a small floating window that adapts as you resize it.
 - **Fullscreen player** — cover art or lyrics with auto-hiding controls.
@@ -83,7 +85,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 - **MPRIS and system tray** — media keys, desktop widgets, tray controls and close-to-tray.
 - **Keyboard shortcuts** — rebindable, with a built-in overview.
 - **Stays awake while playing** — blocks suspend during playback; keeps the screen on only in the fullscreen player, TV mode or a video.
-- **Rendering choice** — Auto, GPU or CPU, with a trial that [reverts on its own](#rendering).
+- **Rendering choice** — Auto, GPU or CPU, with a trial that [reverts on its own](#rendering). The [AppImage](#appimage) with GPU rendering follows your monitor's refresh rate instead of stopping at 60 fps, thanks to its patched WebKitGTK and GTK 3.
 
 ### Integrations
 
@@ -125,7 +127,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Privacy
 
-- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in Settings → General.
+- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**.
 - **Encrypted at rest** — login, settings and cache, with AES-256-GCM.
 - **Native and open source** — Rust, GStreamer and WebKitGTK; no Electron or bundled Chromium. GPL-3.0.
 
@@ -239,9 +241,9 @@ You should see `Signature and comment signature verified`, `Trusted comment: son
 
 **Self-updating:** SONE offers a new release in a notification. **Settings → General → Updates** has **Check now** and a **Check for updates on launch** switch. The updater installs only downloads that match the release's signed checksums, and **Restart now** starts the new version.
 
-**Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_<version>_x86_64.AppImage.config/`. SONE then keeps its settings there instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. The folder also holds your login, encrypted, and can hold the key that unlocks it, so keep it private.
+**Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_<version>_x86_64.AppImage.config/`. SONE then keeps its settings in a `sone` folder inside it instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. The folder also holds your login, encrypted, and can hold the key that unlocks it, so keep it private.
 
-**Bundled WebKitGTK:** the AppImage bundles WebKitGTK (LGPL) 2.54.4 with two upstream fixes backported ([WebKit bugs 324546](https://bugs.webkit.org/show_bug.cgi?id=324546) and [199376](https://bugs.webkit.org/show_bug.cgi?id=199376)) and a fix for a scrolling deadlock; its source is the release tarball plus `build-scripts/build/patches/`, built by `build-scripts/build/webkit.sh`.
+**Bundled WebKitGTK:** the AppImage bundles WebKitGTK (LGPL) 2.54.4 with two upstream fixes backported ([WebKit bugs 324546](https://bugs.webkit.org/show_bug.cgi?id=324546) and [199376](https://bugs.webkit.org/show_bug.cgi?id=199376)) and a fix for a scrolling deadlock, plus GTK 3 and at-spi2-core (LGPL) builds with SONE's own patches for the refresh rate and a startup crash. Their sources are the release tarballs plus `build-scripts/build/patches/`; WebKitGTK is built by `build-scripts/build/webkit.sh`, GTK 3 and at-spi2-core by `build-scripts/build/Dockerfile.appimage`.
 
 </details>
 
@@ -478,7 +480,7 @@ A sandboxed SONE cannot read `~/.config/sone/`, so tools that write the theme ne
 <details>
 <summary>Is SONE free and open source?</summary>
 
-Yes. GPL-3.0, with no telemetry or tracking. Your plays are reported to TIDAL so Recently Played works; disable that in Settings → Scrobbling.
+Yes. GPL-3.0, with no telemetry or tracking. Your plays are reported to TIDAL so Recently Played works; disable that in **Settings → Scrobbling**.
 
 </details>
 
@@ -492,7 +494,7 @@ Yes. SONE is a client for TIDAL and requires an active paid TIDAL subscription. 
 <details>
 <summary>Which platforms, distributions and CPU architectures are supported?</summary>
 
-Linux only (no Windows or macOS builds), on Wayland or X11 and any modern distribution: Flathub, Snap Store, AppImage, `.deb` (Debian/Ubuntu), `.rpm` (Fedora, openSUSE), AUR (Arch Linux) and a Nix flake. All of them target `x86_64` (`amd64`); Flathub also publishes `aarch64`. See [Installation](#installation).
+Linux only (no Windows or macOS builds), on Wayland or X11 and any modern distribution: Flathub, Snap Store, AppImage, `.deb` (Debian/Ubuntu), `.rpm` (Fedora, openSUSE), AUR (Arch Linux), nixpkgs and a Nix flake. All of them target `x86_64` (`amd64`); Flathub also publishes `aarch64`. See [Installation](#installation).
 
 </details>
 
@@ -527,7 +529,7 @@ Yes. [TV mode](#tv-mode) is a fullscreen interface for a TV remote, a gamepad or
 <details>
 <summary>How do I stop SONE from scrobbling or reporting plays for a while?</summary>
 
-Turn on a [private session](#private-session) in Settings → Scrobbling.
+Turn on a [private session](#private-session) in **Settings → Scrobbling**.
 
 </details>
 
@@ -712,6 +714,8 @@ Output goes to `dist/<format>/`. Pass `--no-cache` to force a clean Docker build
 ## Contributing
 
 Issues and pull requests are welcome on [GitHub](https://github.com/lullabyX/sone). To set up a development environment, follow [Building from source](#building-from-source). AI-assisted contributions are welcome, as long as they're reviewed and manually tested.
+
+**Reporting a bug?** In **Settings → Utilities**, copy **System info** into the issue. If you can, turn on **Write logs to disk**, reproduce the problem and attach the log; the **Log folder** row shows where it is.
 
 If you find SONE useful, a star on the repository helps others find it.
 
