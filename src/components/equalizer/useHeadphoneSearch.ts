@@ -12,14 +12,21 @@ export type HeadphoneSearch = ReturnType<typeof useHeadphoneSearch>;
  *  letter, and after an error only when asked. */
 export function useHeadphoneSearch() {
   const [query, setQuery] = useState("");
-  const [lists, setLists] = useState<"none" | "loading" | "ready">("none");
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<{
     query: string;
     hits: ModelHit[];
   } | null>(null);
+  // Letters can arrive before the next render.
+  const listsRef = useRef<"none" | "loading" | "ready" | "failed">("none");
   const queryRef = useRef("");
   const newestRef = useRef(0);
+
+  const fail = useCallback((err: unknown) => {
+    listsRef.current = "failed";
+    setError(eqErrorText(err));
+  }, []);
 
   const search = useCallback(async () => {
     const number = ++newestRef.current;
@@ -29,32 +36,32 @@ export function useHeadphoneSearch() {
       const hits = await eqSearch(wanted);
       if (newestRef.current === number) setFound({ query: wanted, hits });
     } catch (err) {
-      if (newestRef.current === number) setError(eqErrorText(err));
+      if (newestRef.current === number) fail(err);
     }
-  }, []);
+  }, [fail]);
 
   const load = useCallback(async () => {
+    listsRef.current = "loading";
     setError(null);
-    setLists("loading");
+    setIsLoading(true);
     try {
       await eqLoadLists();
-      setLists("ready");
-      await search();
+      listsRef.current = "ready";
     } catch (err) {
-      setLists("ready");
-      setError(eqErrorText(err));
+      fail(err);
     }
-  }, [search]);
+    setIsLoading(false);
+    if (listsRef.current === "ready") await search();
+  }, [search, fail]);
 
   const type = useCallback(
     (text: string) => {
       setQuery(text);
       queryRef.current = text;
-      if (error !== null || lists === "loading") return;
-      if (lists === "ready") void search();
-      else if (text.trim()) void load();
+      if (listsRef.current === "ready") void search();
+      else if (listsRef.current === "none" && text.trim()) void load();
     },
-    [error, lists, search, load],
+    [search, load],
   );
 
   const wanted = query.trim();
@@ -64,11 +71,11 @@ export function useHeadphoneSearch() {
       type,
       retry: load,
       error,
-      isLoading: lists === "loading",
+      isLoading,
       /** Of an older text for as long as the newest is being looked up. */
       hits: wanted && found ? found.hits : null,
       isCurrent: found?.query === wanted,
     }),
-    [query, wanted, type, load, error, lists, found],
+    [query, wanted, type, load, error, isLoading, found],
   );
 }
