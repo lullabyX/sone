@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Trascina un punto o scrivi valori esatti.",
-      "dotsApply": "I tuoi cinque punti del suono si sommano sempre.",
+      "dotsApply": "I tuoi cinque punti dell’equalizzatore si sommano sempre.",
       "graph": "Curva di correzione",
       "shape": "Forma",
       "shapeOf": "Forma {{number}}",

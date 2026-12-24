@@ -159,7 +159,7 @@
     },
     "editor": {
       "hint": "Przeciągnij punkt lub wpisz dokładne wartości.",
-      "dotsApply": "Twoje pięć punktów brzmienia nadal działa dodatkowo.",
+      "dotsApply": "Twoje pięć punktów korektora nadal działa dodatkowo.",
       "graph": "Krzywa korekcji",
       "shape": "Kształt",
       "shapeOf": "Kształt {{number}}",
