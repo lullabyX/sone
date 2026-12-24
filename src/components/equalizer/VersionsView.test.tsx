@@ -80,6 +80,7 @@ const row = (name: string) =>
   [...panel()!.querySelectorAll<HTMLElement>("[data-row]")].find(
     (r) => nameOf(r) === name,
   )!;
+const RECOMMENDED = "Preset by oratory1990 via OPRA Harman Target";
 const CRINACLE = "Preset by AutoEq, measured by crinacle 711";
 
 it("lists all versions of the headphones, with their makers", async () => {
@@ -89,7 +90,7 @@ it("lists all versions of the headphones, with their makers", async () => {
     ["eq_model_of", { presetId: "opra:hd650" }],
   ]);
   expect(rows()).toEqual([
-    "Preset by oratory1990 via OPRA Harman Target",
+    RECOMMENDED,
     "Preset by AutoEq, measured by oratory1990",
     CRINACLE,
     "Preset by oratory1990 via OPRA Harman Target • 10 band graphic EQ",
@@ -201,7 +202,7 @@ it("tries a version on click and marks the one in use", async () => {
   const { becomes } = await openVersions();
   const inUse = () =>
     rows().filter((r) => row(r).getAttribute("aria-current") === "true");
-  expect(inUse()).toEqual(["Preset by oratory1990 via OPRA Harman Target"]);
+  expect(inUse()).toEqual([RECOMMENDED]);
   await click(row(CRINACLE));
   expect(sentBy("eq_pick")).toEqual([
     { output: "usb:dac", versionId: "autoeq:crinacle", trial: true },
@@ -237,6 +238,33 @@ it("shows the download of the newest click only", async () => {
   await settle();
   expect(busy()).toEqual(["Preset by AutoEq, measured by oratory1990"]);
   expect(document.querySelector(".sone-toasts")).toBeNull();
+});
+
+it("says in its row that a version couldn't be downloaded", async () => {
+  const FAILED = "Couldn't download this preset. Your sound stays as it is.";
+  answers.eq_pick = () => Promise.reject({ kind: "presetUnavailable" });
+  await openVersions();
+  await click(row(CRINACLE));
+  await settle(60_000);
+  const said = inPanel().getByText(FAILED).closest(".group")!;
+  expect(said.contains(row(CRINACLE))).toBe(true);
+  expect(document.querySelector(".sone-toasts")).toBeNull();
+  answers.eq_pick = true;
+  await click(row("Preset by AutoEq, measured by oratory1990"));
+  expect(text()).not.toContain(FAILED);
+});
+
+it("says in a message what failed after the view was left", async () => {
+  const late = later<boolean>();
+  answers.eq_pick = late.promise;
+  await openVersions();
+  await click(row(CRINACLE));
+  await key("Escape");
+  late.reject({ kind: "presetUnavailable" });
+  await settle();
+  expect(document.querySelector(".sone-toasts")!.textContent).toContain(
+    "Couldn't download this preset",
+  );
 });
 
 it("can be compared with the original", async () => {
@@ -476,9 +504,7 @@ it.each<[string, () => void]>([
   answers.eq_model_of = HD650;
   await pressKeyOn(button("Try again"));
   await settle();
-  expect(document.activeElement).toBe(
-    row("Preset by oratory1990 via OPRA Harman Target"),
-  );
+  expect(document.activeElement).toBe(row(RECOMMENDED));
 });
 
 it("is offered unless it is known that there are none", async () => {
@@ -500,9 +526,7 @@ it("can be walked through with the arrow keys", async () => {
   await openPanel(CHOSEN);
   await pressKeyOn(button("Other versions"));
   await settle();
-  expect(document.activeElement).toBe(
-    row("Preset by oratory1990 via OPRA Harman Target"),
-  );
+  expect(document.activeElement).toBe(row(RECOMMENDED));
   await key("ArrowDown");
   await key("ArrowDown");
   expect(document.activeElement).toBe(row(CRINACLE));

@@ -237,7 +237,7 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
         {view === "question" && model && (
           <QuestionView
             found={model}
-            waitingFor={picking.waitingFor}
+            picking={picking}
             onPick={(id) => void pickVersion(output.key, id)}
           />
         )}

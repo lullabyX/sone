@@ -8,7 +8,7 @@ import PickRow, { ListMessage, MessageButton, RowArea } from "./PickRow";
 import PresetRow from "./PresetRow";
 import SearchCredit from "./SearchCredit";
 import type { HeadphoneSearch } from "./useHeadphoneSearch";
-import type { Picking } from "./usePicking";
+import { usePickRows, type Picking } from "./usePicking";
 import { useUndoToast } from "./useUndoToast";
 
 const FLAT: Taste = [0, 0, 0, 0, 0];
@@ -95,6 +95,7 @@ export default function PresetPicker({
   const active = isNamed ? -1 : at;
   const type = (text: string) => {
     search.type(text);
+    picking.forgetProblem();
     // The form would come back with the presets and take the cursor.
     if (text.trim() !== "") setNamingId(null);
   };
@@ -105,6 +106,11 @@ export default function PresetPicker({
     if (activeId)
       document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
+
+  usePickRows(
+    picking,
+    isSearching && error === null ? (hits ?? []).map(({ id }) => id) : [],
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
@@ -254,6 +260,7 @@ export default function PresetPicker({
                 title={name}
                 isInUse={inUse?.kind === "headphones" && inUse.name === name}
                 isWaiting={picking.waitingFor === id}
+                problem={picking.problemOf(id)}
                 option={option(i)}
                 onPick={() => onPickModel(id)}
               />

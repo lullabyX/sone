@@ -11,7 +11,7 @@ import ListProblem from "./ListProblem";
 import OutLink from "./OutLink";
 import PickRow, { ListMessage, RowArea, rowButtonClass } from "./PickRow";
 import { CreditLine, ViaOpra } from "./PresetCredit";
-import { usePicking } from "./usePicking";
+import { usePicking, usePickRows } from "./usePicking";
 import { useVersions } from "./useVersions";
 
 const ignore = () => {};
@@ -73,7 +73,7 @@ export default function VersionsView({
   const { t } = useTranslation("player");
   const { endTrial } = useEqActions();
   const { found, problem, isLoading, retry } = useVersions(preset);
-  const { waitingFor, pickVersion } = usePicking();
+  const picking = usePicking();
   const id = useId();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -92,10 +92,14 @@ export default function VersionsView({
   }, [found]);
 
   const tryOut = async (id: string) => {
-    if (await pickVersion(output.key, id, true)) onTried(id);
+    if (await picking.pickVersion(output.key, id, true)) onTried(id);
   };
 
   const { versions = [] } = found?.model ?? {};
+  usePickRows(
+    picking,
+    versions.map((v) => v.id),
+  );
   const recommended =
     found && "use" in found.choice && versions.length > 1
       ? found.choice.use
@@ -126,7 +130,8 @@ export default function VersionsView({
           id === recommended ? t("equalizer.versions.recommended") : undefined
         }
         isInUse={id === output.preset}
-        isWaiting={id === waitingFor}
+        isWaiting={id === picking.waitingFor}
+        problem={picking.problemOf(id)}
         onPick={() => void tryOut(id)}
       >
         {!isMixed && link && !isGeneralPage(link) && (

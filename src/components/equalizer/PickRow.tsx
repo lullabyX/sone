@@ -1,6 +1,12 @@
-import { useId, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Loader2 } from "lucide-react";
 
 interface PickRowProps {
   title: ReactNode;
@@ -11,6 +17,8 @@ interface PickRowProps {
   tag?: string;
   isInUse: boolean;
   isWaiting?: boolean;
+  /** Why it couldn't be used. */
+  problem?: string | null;
   onPick: () => void;
   /** In a list that is walked through from a field. */
   option?: { id: string; isActive: boolean };
@@ -31,12 +39,22 @@ export default function PickRow({
   tag,
   isInUse,
   isWaiting = false,
+  problem,
   onPick,
   option,
   children,
 }: PickRowProps) {
   const { t } = useTranslation("player");
   const id = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) rowRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [problem]);
+  const ids = (...parts: (string | false | null | undefined)[]) =>
+    parts
+      .filter(Boolean)
+      .map((part) => `${id}-${part}`)
+      .join(" ") || undefined;
   const asOption = option && {
     id: option.id,
     role: "option",
@@ -45,6 +63,7 @@ export default function PickRow({
   };
   return (
     <div
+      ref={rowRef}
       role="presentation"
       className={`group relative flex items-center gap-2 min-h-10 px-2.5 py-1.5 rounded-lg ${
         option?.isActive ? "bg-th-hl-med" : "hover:bg-th-hl-faint"
@@ -53,8 +72,11 @@ export default function PickRow({
       <button
         type="button"
         data-row
-        aria-labelledby={name ? `${id}-name` : `${id}-title`}
-        aria-describedby={detail && !name ? `${id}-detail` : undefined}
+        aria-labelledby={ids(name ? "name" : "title")}
+        aria-describedby={ids(
+          !!detail && !name && "detail",
+          problem && "problem",
+        )}
         aria-busy={isWaiting}
         aria-current={!option && isInUse ? "true" : undefined}
         onClick={onPick}
@@ -81,6 +103,15 @@ export default function PickRow({
           >
             {detail}
           </div>
+        )}
+        {problem && (
+          <p
+            role="alert"
+            className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-4 text-th-text-primary"
+          >
+            <AlertCircle size={14} className="shrink-0 mt-px text-th-error" />
+            <span id={`${id}-problem`}>{problem}</span>
+          </p>
         )}
       </div>
       {children && (

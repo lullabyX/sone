@@ -1,7 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSetAtom } from "jotai";
-import type { FoundModel } from "../../api/equalizer";
+import { eqErrorText, type FoundModel } from "../../api/equalizer";
 import { rememberModelAtom } from "../../atoms/equalizer";
+import { useToast } from "../../contexts/ToastContext";
 import { useEqActions } from "../../hooks/useEqualizer";
 
 export type Picking = ReturnType<typeof usePicking>;
@@ -14,37 +22,56 @@ interface Click {
 }
 
 /** Picks headphones and versions. That can take a download, so only the newest
- *  click counts: it is the one shown as waiting, and only its failure is told.
- *  Another click on what is waiting gets the same answer. */
+ *  click counts: it is the one shown as waiting, and only its failure is told,
+ *  in its row or, once that is gone, in a message. Another click on what is
+ *  waiting gets the same answer. */
 export function usePicking() {
   const { pick, findModel, choices } = useEqActions();
   const remember = useSetAtom(rememberModelAtom);
   const newestRef = useRef<Click | null>(null);
   /** The id of what was clicked. */
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  const { showToast } = useToast();
+  const [failed, setFailed] = useState<{ id: string; err: unknown } | null>(
+    null,
+  );
+  const forgetProblem = useCallback(() => setFailed(null), []);
+  /** The ids on display. */
+  const rowsRef = useRef<string[]>([]);
+  const showRows = useCallback((ids: string[]) => {
+    rowsRef.current = ids;
+  }, []);
 
   const begin = useCallback(
     (id: string) => {
       const click: Click = { choices: choices(), isRepeated: false };
       newestRef.current = click;
       setWaitingFor(id);
+      forgetProblem();
       return click;
     },
-    [choices],
+    [choices, forgetProblem],
   );
   /** For choosing something that needs no download. */
   const supersede = useCallback(() => {
     newestRef.current = null;
     setWaitingFor(null);
-  }, []);
+    forgetProblem();
+  }, [forgetProblem]);
   /** False if it wasn't the newest any more. */
-  const end = useCallback(
-    (click: Click) => {
-      if (newestRef.current !== click) return false;
-      supersede();
-      return true;
+  const end = useCallback((click: Click) => {
+    if (newestRef.current !== click) return false;
+    newestRef.current = null;
+    setWaitingFor(null);
+    return true;
+  }, []);
+  const fail = useCallback(
+    (click: Click, id: string, err: unknown) => {
+      if (newestRef.current !== click) return;
+      if (rowsRef.current.includes(id)) setFailed({ id, err });
+      else showToast(eqErrorText(err), "error");
     },
-    [supersede],
+    [showToast],
   );
   const canWin = useCallback(
     (click: Click) =>
@@ -56,13 +83,16 @@ export function usePicking() {
   const send = useCallback(
     async (
       click: Click,
+      /** What was clicked. */
+      row: string,
       output: string,
       versionId: string,
       trial: boolean,
     ): Promise<boolean> => {
       const ask = () => {
-        const isNewest = () => newestRef.current === click;
-        const answer = pick(output, versionId, trial, isNewest);
+        const answer = pick(output, versionId, trial, (err) =>
+          fail(click, row, err),
+        );
         click.choices = choices();
         return answer;
       };
@@ -71,7 +101,7 @@ export function usePicking() {
       const isMeant = isUsed === false && click.isRepeated && canWin(click);
       return (isMeant ? await ask() : isUsed) === true;
     },
-    [pick, choices, canWin],
+    [pick, choices, canWin, fail],
   );
 
   /** True if it is used now. */
@@ -85,7 +115,7 @@ export function usePicking() {
         versionId: string,
         trial: boolean,
       ) => {
-        const isUsed = await send(click, output, versionId, trial);
+        const isUsed = await send(click, versionId, output, versionId, trial);
         return end(click) && isUsed;
       },
       [send, end],
@@ -103,26 +133,58 @@ export function usePicking() {
         output: string,
         modelId: string,
       ): Promise<"used" | FoundModel | null> => {
-        const isNewest = () => newestRef.current === click;
-        const found = await findModel(modelId, isNewest);
-        if (!isNewest()) return null;
+        const found = await findModel(modelId, (err) =>
+          fail(click, modelId, err),
+        );
+        if (newestRef.current !== click) return null;
         if (found) remember(found);
         const isUsed =
           found !== null &&
           "use" in found.choice &&
-          (await send(click, output, found.choice.use, false));
+          (await send(click, modelId, output, found.choice.use, false));
         if (!end(click)) return null;
         if (isUsed) return "used";
         return found && "ask" in found.choice ? found : null;
       },
-      [findModel, remember, send, end],
+      [findModel, remember, send, end, fail],
     ),
   );
 
   return useMemo(
-    () => ({ waitingFor, pickVersion, pickModel, supersede }),
-    [waitingFor, pickVersion, pickModel, supersede],
+    () => ({
+      waitingFor,
+      /** Why the last click on this row came to nothing. */
+      problemOf: (id: string) =>
+        failed?.id === id ? eqErrorText(failed.err) : null,
+      forgetProblem,
+      showRows,
+      pickVersion,
+      pickModel,
+      supersede,
+    }),
+    [
+      waitingFor,
+      failed,
+      forgetProblem,
+      showRows,
+      pickVersion,
+      pickModel,
+      supersede,
+    ],
   );
+}
+
+/** For a list of what can be picked, with the ids of its rows. A failure is
+ *  forgotten when the list goes. */
+export function usePickRows(
+  { showRows, forgetProblem }: Picking,
+  ids: string[],
+) {
+  useLayoutEffect(() => {
+    showRows(ids);
+    return () => showRows([]);
+  });
+  useEffect(() => forgetProblem, [forgetProblem]);
 }
 
 /** While the newest call can still win, the same one again shares its answer. */
