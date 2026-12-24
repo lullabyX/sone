@@ -626,6 +626,24 @@ fn audio_rs_production_source() -> String {
     }
 }
 
+/// The production half of `src/audio/<name>.rs`, comments removed: everything
+/// above its inline test module. Not above the first `#[cfg(test)]`, which in
+/// these files is an attribute near the top.
+fn audio_module_production_source(name: &str) -> String {
+    let path = format!("src/audio/{name}.rs");
+    let body = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+    let tests: Vec<usize> = body
+        .match_indices("#[cfg(test)]\nmod ")
+        .map(|(at, _)| at)
+        .filter(|&at| {
+            let declaration = body[at..].lines().nth(1).unwrap();
+            declaration.trim_end().ends_with('{')
+        })
+        .collect();
+    assert!(tests.len() <= 1, "{path} has {} test modules", tests.len());
+    without_comments(&body[..tests.first().copied().unwrap_or(body.len())])
+}
+
 /// `body` with its comments removed — `//` to end of line, and `/* … */`
 /// blocks entire.
 ///
@@ -731,16 +749,46 @@ fn uridecodebin_is_built_in_one_place() {
     );
 }
 
-/// By the time the writer handles a Flush its queue can hold the next track's
-/// first audio, its end, or a Shutdown. Emptying it lost all three.
+/// The modules beside `audio.rs` are outside the counts above: what those pin
+/// to one place must not turn up here.
 #[test]
-fn the_writer_never_empties_its_queue() {
-    let body = audio_rs_production_source();
-    assert_eq!(
-        body.matches("drain_writer_rx").count(),
-        0,
-        "stale commands are told by their generation, never thrown out unread"
-    );
+fn the_audio_modules_build_and_send_nothing_behind_the_guards() {
+    for name in ["handoff", "dac", "depth"] {
+        let body = audio_module_production_source(name);
+        assert!(body.contains("pub(super) fn "), "{name}.rs: nothing to read");
+        for needle in [
+            "gst::Pipeline::new()",
+            "ElementFactory::make(\"uridecodebin\")",
+            ".send(WriterCommand::Data(",
+        ] {
+            assert!(
+                !body.contains(needle),
+                "src/audio/{name}.rs contains `{needle}`: it belongs in audio.rs, \
+                 where its guards count it"
+            );
+        }
+    }
+}
+
+/// By the time the writer handles a Flush its queue can hold the next track's
+/// first audio, its end, or a Shutdown. Emptying it lost all three: stale
+/// commands are told by their generation, so every command taken out has to
+/// reach a `match` that looks at it.
+#[test]
+fn the_writer_takes_commands_only_where_it_acts_on_them() {
+    let body = without_comments(&audio_rs_production_source());
+    let start = body.find("fn spawn_alsa_writer(").expect("writer present");
+    let end = body.find("fn claim_end_of_track(").expect("its end present");
+    let writer = &body[start..end];
+    for (needle, want) in [
+        ("let received = inbox.recv_timeout(", 1), // main loop
+        ("let received = inbox.try_recv()", 1),    // idle loop
+        ("match received {", 2),
+        ("recv", 2), // no other take
+        ("Inbox::new(rx)", 1),
+    ] {
+        assert_eq!(writer.matches(needle).count(), want, "`{needle}`");
+    }
 }
 
 /// A blocking send from the appsink callback holds the sink's preroll lock,
@@ -756,9 +804,10 @@ fn the_appsink_never_blocks_on_the_writer() {
     );
 }
 
-/// Both DirectAlsa teardowns (track change and Stop) must tell the appsink to
-/// stop waiting on the writer before `set_state(Null)`, or a writer that is
-/// not reading freezes the worker there.
+/// Every DirectAlsa teardown must tell the appsink to stop waiting on the
+/// writer before `set_state(Null)`, or a writer that is not reading freezes it
+/// there. A new track and Stop do so in `audio.rs`; a dropped next track and
+/// one that was followed go through `handoff::close_pipeline`.
 #[test]
 fn every_exclusive_teardown_closes_the_sink_first() {
     let body = without_comments(&audio_rs_production_source());
@@ -766,6 +815,23 @@ fn every_exclusive_teardown_closes_the_sink_first() {
         body.matches("sink_closing.store(true").count(),
         2,
         "set sink_closing before each DirectAlsa set_state(Null)"
+    );
+
+    let handoff = audio_module_production_source("handoff");
+    let (_, _, close) = functions(&handoff)
+        .into_iter()
+        .find(|(name, ..)| name == "close_pipeline")
+        .expect("close_pipeline present");
+    let closed = close.find("sink_closing.store(true");
+    let torn_down = close.find("set_state(gst::State::Null)");
+    assert!(
+        matches!((closed, torn_down), (Some(closed), Some(null)) if closed < null),
+        "close_pipeline: set sink_closing before set_state(Null)"
+    );
+    assert_eq!(
+        handoff.matches("gst::State::Null").count(),
+        1,
+        "handoff.rs: take pipelines down through close_pipeline"
     );
 }
 
