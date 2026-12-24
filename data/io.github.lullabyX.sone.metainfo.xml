@@ -111,7 +111,7 @@
   <content_rating type="oars-1.1" />
 
   <releases>
-    <release version="0.25.0" date="2026-12-24">
+    <release version="0.25.1" date="2026-12-24">
       <description>
         <p>Languages</p>
         <ul>
@@ -144,6 +144,7 @@
           <li>Favoriting or saving an item right after launch now sticks</li>
           <li>Profile picture cropping saves the chosen area at any zoom level</li>
           <li>The AppImage no longer crashes at startup when the accessibility bus is unreachable</li>
+          <li>Covers no longer turn black and flicker with GPU rendering on laptops with NVIDIA and a second GPU</li>
           <li>Error messages no longer contain login tokens or request addresses</li>
         </ul>
       </description>
