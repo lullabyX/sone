@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import type { EqState } from "../api/equalizer";
 import { receiveEqStateAtom } from "../atoms/equalizer";
 import { eqState, outputView } from "../components/equalizer/testState";
+import { useUndoToast } from "../components/equalizer/useUndoToast";
 import { ToastProvider } from "../contexts/ToastContext";
 import { useEqShortcut } from "./useEqShortcut";
 
@@ -56,13 +57,18 @@ function setup(state: Partial<EqState> = {}) {
       <ToastProvider>{children}</ToastProvider>
     </Provider>
   );
-  const { result } = renderHook(() => useEqShortcut(), { wrapper });
+  const { result } = renderHook(
+    () => ({ press: useEqShortcut(), offerUndo: useUndoToast() }),
+    { wrapper },
+  );
   return {
     receives: (over: Partial<EqState>) => act(async () => receive(over)),
     watching: () => watching,
-    toggle: () => result.current(),
+    toggle: () => result.current.press(),
+    offerUndo: (message: string) =>
+      act(() => result.current.offerUndo(message, 1)),
     press: (isWanted?: () => boolean) =>
-      act(async () => void result.current(isWanted)),
+      act(async () => void result.current.press(isWanted)),
   };
 }
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -79,6 +85,15 @@ describe("the equalizer's shortcut", () => {
     expect(says("Equalizer on")).toBe(0);
     await press();
     expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
+  });
+
+  it("leaves an Undo that still works", async () => {
+    const { press, offerUndo } = setup();
+    offerUndo("Changes reset");
+    answers = ["on"];
+    await press();
+    expect(says("Equalizer on")).toBe(1);
+    expect(says("Changes reset")).toBe(1);
   });
 
   it("says when it starts with the next track", async () => {
