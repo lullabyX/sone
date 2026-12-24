@@ -127,11 +127,13 @@ const resumed = (id: string | null, output = "usb:dac") => [
   "eq_resume_preset",
   { output, id },
 ];
+const calls = () =>
+  vi.mocked(invoke).mock.calls.map(([cmd, args]) => [cmd, args]);
+const asked = () => calls().filter(([cmd]) => cmd === "eq_get_state");
 const sent = () =>
-  vi
-    .mocked(invoke)
-    .mock.calls.filter(([cmd]) => cmd.startsWith("eq_"))
-    .map(([cmd, args]) => [cmd, args]);
+  calls().filter(
+    ([cmd]) => `${cmd}`.startsWith("eq_") && cmd !== "eq_get_state",
+  );
 const messages = () =>
   [...document.querySelectorAll(".sone-toasts span")].map((e) => e.textContent);
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -779,6 +781,25 @@ describe("bit-perfect on TV", () => {
   });
 });
 
+describe("an output that is known already", () => {
+  it("can have changed while SONE was paused, so it is asked for", async () => {
+    let state = eqState({ rev: 9, ...on() });
+    backend.eq_get_state = () => state;
+    setup(on());
+    expect(asked()).toEqual([["eq_get_state", { watch: true }]]);
+    state = eqState({ rev: 10, presets: PRESETS, current: SPEAKERS });
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(asked()).toHaveLength(2);
+    expect(eqRow().textContent).toContain("Speakers");
+    await press(eqRow());
+    expect(sent()).toEqual([
+      ["eq_set_on", { output: SPEAKERS.key, on: false }],
+    ]);
+  });
+});
+
 describe("the first use on TV", () => {
   const found = { current: outputView() };
 
@@ -787,7 +808,7 @@ describe("the first use on TV", () => {
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
-    expect(sent()).toEqual([]);
+    expect([...asked(), ...sent()]).toEqual([]);
     expect(eqRow().textContent).toBe("Equalizer");
     // As a new output has it.
     expect(isOn()).toBe(true);
@@ -816,11 +837,11 @@ describe("the first use on TV", () => {
   it("finds it for the list", async () => {
     const { receives } = setup({ current: unknown, presets: PRESETS });
     await press(presetRow());
-    expect(sent()).toEqual([["eq_get_state", { watch: true }]]);
+    expect(asked()).toEqual([["eq_get_state", { watch: true }]]);
     expect(entries()).toEqual([]);
     await receives({ ...found, presets: PRESETS });
     await choose("Late nights");
-    expect(sent()[1]).toEqual([
+    expect(sent()[0]).toEqual([
       "eq_use_preset",
       { output: "usb:dac", id: LATE.id },
     ]);
@@ -841,7 +862,7 @@ describe("the first use on TV", () => {
     const { receives } = setup({ current: unknown, presets: PRESETS });
     for (let i = 0; i < 3; i++) await press(presetRow());
     await later(2100);
-    expect(sent()).toHaveLength(1);
+    expect(asked()).toHaveLength(1);
     expect(messages()).toEqual([NONE]);
 
     // It can be tried again.
