@@ -27,6 +27,7 @@ import {
   shuffleAtom,
   repeatAtom,
   bitPerfectAtom,
+  exclusiveModeAtom,
   volumeNormalizationAtom,
   bitPerfectPreviousStateAtom,
   consecutiveFailCountAtom,
@@ -391,6 +392,12 @@ export function usePlaybackActions() {
         store.set(videoExpandedAtom, false);
       }
       store.set(userPausedAtom, false);
+      // The playing track may end while this one's stream is looked up; joining
+      // the armed one then would leave its title over this track. Before the
+      // title is set, so a join that just happened is overwritten by the click.
+      const exclusiveOutput =
+        store.get(exclusiveModeAtom) || store.get(bitPerfectAtom);
+      if (exclusiveOutput) await invoke("clear_next_track").catch(() => {});
       const generation = ++playGenerationRef.current;
       const stamped = ensureQid(normalizeTrack(track));
       preloadImage(getTidalImageUrl(stamped.album?.cover, 640));
@@ -431,6 +438,8 @@ export function usePlaybackActions() {
         if (generation !== playGenerationRef.current) {
           return { ok: false, reason: "transient" };
         }
+        if (exclusiveOutput)
+          window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
         store.set(streamInfoAtom, info);
         store.set(isPlayingAtom, true);
         store.set(consecutiveFailCountAtom, 0);

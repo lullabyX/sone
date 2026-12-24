@@ -21,6 +21,7 @@ import {
   allowAiAtom,
   queueEpochAtom,
   bitPerfectAtom,
+  exclusiveModeAtom,
   volumeAtom,
   isPlayingAtom,
 } from "../atoms/playback";
@@ -1183,5 +1184,77 @@ describe("a play that waited for a busy device", () => {
       await result.current.playTrack(track());
     });
     expect(onRearm).not.toHaveBeenCalled();
+  });
+});
+
+describe("a click while the next track is armed", () => {
+  let events: string[] = [];
+  const onRearm = () => events.push("rearm");
+
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    events = [];
+    vi.mocked(invoke).mockClear();
+    playResult = async () => {
+      events.push("played");
+      return {};
+    };
+    window.addEventListener(GAPLESS_REARM_EVENT, onRearm);
+  });
+
+  afterEach(() => {
+    window.removeEventListener(GAPLESS_REARM_EVENT, onRearm);
+    playResult = () => Promise.resolve({});
+  });
+
+  const slotCommands = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.map(([cmd]) => cmd)
+      .filter(
+        (cmd) => cmd === "clear_next_track" || cmd === "play_tidal_track",
+      );
+
+  it.each([
+    ["exclusive", exclusiveModeAtom],
+    ["bit-perfect", bitPerfectAtom],
+  ])("%s: disarms it before the play, re-arms after", async (_, modeAtom) => {
+    const { store, result } = setup();
+    store.set(modeAtom, true);
+    await act(() => result.current.playSingle(track({ id: 3 })));
+    expect(slotCommands()).toEqual(["clear_next_track", "play_tidal_track"]);
+    expect(events).toEqual(["played", "rearm"]);
+  });
+
+  it("exclusive: plays even if the disarm fails", async () => {
+    const { store, result } = setup();
+    store.set(exclusiveModeAtom, true);
+    vi.mocked(invoke).mockImplementationOnce(() => Promise.reject("busy"));
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    expect(slotCommands()).toEqual(["clear_next_track", "play_tidal_track"]);
+    expect(store.get(currentTrackAtom)?.id).toBe(3);
+  });
+
+  it("exclusive: keeps the clicked title when the join came just before", async () => {
+    const { store, result } = setup();
+    store.set(exclusiveModeAtom, true);
+    store.set(currentTrackAtom, track({ id: 1 }));
+    vi.mocked(invoke).mockImplementationOnce(async () => {
+      result.current.advanceToTrack(track({ id: 2 }), {} as never);
+    });
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    expect(slotCommands()[0]).toBe("clear_next_track");
+    expect(store.get(currentTrackAtom)?.id).toBe(3);
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("notify_track_started", {
+      payload: expect.objectContaining({ trackId: 3 }),
+    });
+  });
+
+  it("normal mode: neither disarms nor re-arms", async () => {
+    const { result } = setup();
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    expect(slotCommands()).toEqual(["play_tidal_track"]);
+    expect(events).toEqual(["played"]);
   });
 });
