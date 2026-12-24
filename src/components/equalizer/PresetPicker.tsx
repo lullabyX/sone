@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
 import type { OutputView, Preset, Taste } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
+import { shorten } from "./eqText";
 import ListProblem from "./ListProblem";
 import PickRow, { ListMessage, MessageButton, RowArea } from "./PickRow";
 import PresetRow from "./PresetRow";
@@ -12,6 +13,8 @@ import { usePickRows, type Picking } from "./usePicking";
 import { useUndoToast } from "./useUndoToast";
 
 const FLAT: Taste = [0, 0, 0, 0, 0];
+/** Two or three lines of the message that quotes it. */
+const MAX_QUOTED = 60;
 
 interface PresetPickerProps {
   output: OutputView;
@@ -107,6 +110,13 @@ export default function PresetPicker({
       document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isSearching)
+      listRef.current
+        ?.querySelector("[aria-selected=true]")
+        ?.scrollIntoView?.({ block: "nearest" });
+  }, [isSearching]);
   usePickRows(
     picking,
     isSearching && error === null ? (hits ?? []).map(({ id }) => id) : [],
@@ -176,7 +186,12 @@ export default function PresetPicker({
       <RowArea>
         {!isSearching ? (
           <>
-            <div id={listId} role="listbox" aria-label={t("equalizer.title")}>
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label={t("equalizer.title")}
+            >
               <PickRow
                 title={t("equalizer.choose.none")}
                 isInUse={!inUse}
@@ -230,7 +245,9 @@ export default function PresetPicker({
             title={
               search.isIncomplete
                 ? t("equalizer.choose.incomplete")
-                : t("equalizer.choose.noMatch", { query: query.trim() })
+                : t("equalizer.choose.noMatch", {
+                    query: shorten(query.trim(), MAX_QUOTED),
+                  })
             }
           >
             <p>
