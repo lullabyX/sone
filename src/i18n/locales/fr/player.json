@@ -96,6 +96,12 @@
       "turnOff": "Désactiver bit-perfect"
     },
     "afterTrack": "Actif à partir du prochain titre",
+    "toggled": {
+      "on": "Égaliseur activé",
+      "onAfterTrack": "Égaliseur activé à partir du prochain titre",
+      "off": "Égaliseur désactivé",
+      "bitPerfect": "L’égaliseur est indisponible en mode bit-perfect"
+    },
     "nextOutput": "À partir du prochain titre : {{output}}",
     "video": "L’égaliseur ne modifie pas le son des vidéos",
     "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
@@ -247,6 +253,7 @@
       "resampledBy": "Rééchantillonné par {{server}} : {{from}} → {{to}}",
       "fallback": "{{from}} refusé par le DAC, remplacé par {{to}}",
       "bitDepthReduced": "Profondeur de bits réduite : {{from}} → {{to}}",
+      "eq": "Son façonné par l’égaliseur",
       "bitDepthReducedBy": "Bits réduits par {{server}} : {{from}} → {{to}}",
       "volumeAndGain": "Signal modifié par le volume et ReplayGain",
       "gain": "ReplayGain appliqué · {{gain}}",
@@ -262,6 +269,7 @@
       "containerRepack": "Conteneur réorganisé",
       "mixConversion": "Conversion du mixeur",
       "formatFallback": "Format de repli",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "Son système coupé",
@@ -278,7 +286,9 @@
       "sinkMuted": "sortie {{server}} coupée",
       "virtualSinks_one": "{{count}} sortie virtuelle",
       "virtualSinks_many": "{{count}} de sorties virtuelles",
-      "virtualSinks_other": "{{count}} sorties virtuelles"
+      "virtualSinks_other": "{{count}} sorties virtuelles",
+      "eq": "{{name}}, {{db}} dB de moins",
+      "eqOwn": "Vos propres changements"
     },
     "reason": {
       "resampled": "Le DAC n’accepte pas la fréquence de la source dans le mode exclusif choisi",
@@ -288,6 +298,7 @@
       "mixResampled": "{{server}} a rééchantillonné le flux à sa fréquence de mixage interne",
       "mixReduced": "{{server}} a réduit la profondeur de bits en convertissant le flux dans son format de mixage interne",
       "formatFallback": "Le DAC a refusé le format demandé : le format accepté le plus proche est utilisé",
+      "eq": "L’égaliseur de SONE façonne le son avant la sortie",
       "volume": "Le volume logiciel modifie l’amplitude des échantillons dans le thread d’écriture",
       "replayGain": "La normalisation du volume modifie l’amplitude des échantillons avant la sortie",
       "osMuted": "Le son est coupé dans le mixeur du système : les échantillons sont mis à zéro avant d’atteindre le DAC",
@@ -312,6 +323,7 @@
       "osMuted": "OS muet",
       "osVolume": "vol OS {{gain}}",
       "virtualRouting": "routage virtuel",
+      "eq": "EQ",
       "routeResample": "route rééch.",
       "osLayerConversion": "conversion système",
       "gainApplied": "gain actif",

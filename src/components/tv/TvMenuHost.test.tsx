@@ -284,7 +284,7 @@ it("draws the Signal path as read-only rows on a cable, focus on the panel", () 
   );
   // A change is a pill on the cable: its numbers, without the reason.
   const pill = screen.getByText("MIX CONVERSION").parentElement!;
-  expect(pill.className).toContain("rounded-full");
+  expect(pill.className).toContain("rounded-[0.9rem]");
   expect(pill.className).toContain("bg-red-400/15");
   expect(pill.textContent).toContain("S16LE/44.1 kHz → S32LE/48 kHz");
   expect(screen.queryByText("PipeWire resampled the stream")).toBeNull();

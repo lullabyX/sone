@@ -13,6 +13,19 @@ use serde::Serialize;
 use std::sync::Mutex;
 use tauri::Emitter;
 
+use crate::eq::store::Unnamed;
+
+/// The equalizer, while it changes the sound that plays.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EqPath {
+    /// The preset's. `None` without a preset, or for one nobody named.
+    pub name: Option<String>,
+    pub unnamed: Option<Unnamed>,
+    /// Estimated loudness it takes away, in whole dB: a drag would be an event per step otherwise.
+    pub quieter_db: f64,
+}
+
 /// Snapshot of the runtime signal path. Sent to the frontend as the payload
 /// of `signal-path-changed` events and as the return of `get_signal_path`.
 #[derive(Debug, Clone, Serialize, Default)]
@@ -63,6 +76,24 @@ pub struct SignalPath {
     /// OS-mixer info (PulseAudio/PipeWire). None when probe failed or
     /// pactl is unavailable.
     pub os_mixer: Option<crate::pipeline_probe::OsMixerInfo>,
+
+    pub eq: Option<EqPath>,
+    /// The equalizer's `rev` that `eq` is from.
+    #[serde(skip)]
+    eq_rev: u64,
+}
+
+impl SignalPath {
+    /// False if nothing changed. The equalizer's states can come out of order.
+    fn take_eq(&mut self, rev: u64, eq: Option<EqPath>) -> bool {
+        if rev < self.eq_rev {
+            return false;
+        }
+        self.eq_rev = rev;
+        let changed = self.eq != eq;
+        self.eq = eq;
+        changed
+    }
 }
 
 pub struct SignalPathTracker {
@@ -254,6 +285,18 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
+    /// Stays over a change of track, as the equalizer does: it reports every end itself.
+    pub fn set_eq(&self, rev: u64, eq: Option<EqPath>) {
+        let snap = {
+            let mut s = self.state.lock().unwrap();
+            if !s.take_eq(rev, eq) {
+                return;
+            }
+            s.clone()
+        };
+        self.emit(snap);
+    }
+
     /// One refresh's probe results, published as one event so the UI never
     /// pairs new caps with a stale mixer or DAC.
     pub fn apply_probe(
@@ -293,5 +336,47 @@ impl SignalPathTracker {
             s.clone()
         };
         self.emit(snap);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eq(name: &str) -> Option<EqPath> {
+        Some(EqPath {
+            name: Some(name.into()),
+            unnamed: None,
+            quieter_db: 5.0,
+        })
+    }
+
+    #[test]
+    fn an_older_state_of_the_equalizer_never_comes_back() {
+        let mut path = SignalPath::default();
+        assert!(path.take_eq(3, eq("HD 650")));
+        assert!(path.take_eq(5, None));
+        assert!(!path.take_eq(4, eq("HD 650")));
+        assert_eq!(path.eq, None);
+        assert!(path.take_eq(6, eq("HD 800")));
+        assert_eq!(path.eq, eq("HD 800"));
+    }
+
+    #[test]
+    fn the_same_again_is_nothing_new() {
+        let mut path = SignalPath::default();
+        assert!(!path.take_eq(1, None));
+        assert!(path.take_eq(2, eq("HD 650")));
+        assert!(!path.take_eq(3, eq("HD 650")));
+        // It is still newer than what came before.
+        assert!(!path.take_eq(2, None));
+        assert_eq!(path.eq, eq("HD 650"));
+    }
+
+    #[test]
+    fn the_interface_gets_null_without_an_equalizer() {
+        let json = serde_json::to_value(SignalPath::default()).unwrap();
+        assert_eq!(json.get("eq"), Some(&serde_json::Value::Null));
+        assert_eq!(json.get("eqRev"), None);
     }
 }

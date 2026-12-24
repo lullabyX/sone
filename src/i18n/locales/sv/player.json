@@ -96,6 +96,12 @@
       "turnOff": "Stäng av bitperfekt läge"
     },
     "afterTrack": "Gäller från nästa låt",
+    "toggled": {
+      "on": "Equalizern är på",
+      "onAfterTrack": "Equalizern är på – gäller från nästa låt",
+      "off": "Equalizern är av",
+      "bitPerfect": "Equalizern är inte tillgänglig i bitperfekt läge"
+    },
     "nextOutput": "{{output}} används från nästa låt",
     "video": "Equalizern ändrar inte ljudet i videor",
     "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
@@ -243,6 +249,7 @@
       "resampledBy": "Omsamplad {{from}} → {{to}} av {{server}}",
       "fallback": "DAC:en nekade {{from}} – {{to}} används i stället",
       "bitDepthReduced": "Sänkt bitdjup {{from}} → {{to}}",
+      "eq": "Equalizern formar ljudet",
       "bitDepthReducedBy": "Sänkt bitdjup {{from}} → {{to}} av {{server}}",
       "volumeAndGain": "Volymreglaget och ReplayGain ändrar nivån",
       "gain": "ReplayGain används · {{gain}}",
@@ -258,6 +265,7 @@
       "containerRepack": "Ompackat format",
       "mixConversion": "Konverterad i mixern",
       "formatFallback": "Reservformat",
+      "eq": "EQ",
       "volume": "Volym",
       "replayGain": "ReplayGain",
       "osMuted": "Systemljud avstängt",
@@ -273,7 +281,9 @@
       "mixerToDevice": "mixer {{from}} → enhet {{to}}",
       "sinkMuted": "{{server}}: ljudet är av",
       "virtualSinks_one": "{{count}} virtuell utgång",
-      "virtualSinks_other": "{{count}} virtuella utgångar"
+      "virtualSinks_other": "{{count}} virtuella utgångar",
+      "eq": "{{name}}, {{db}} dB tystare",
+      "eqOwn": "Dina egna ändringar"
     },
     "reason": {
       "resampled": "DAC:en accepterar inte källans samplingsfrekvens i det valda exklusiva läget",
@@ -283,6 +293,7 @@
       "mixResampled": "{{server}} har samplat om strömmen till sin interna samplingsfrekvens",
       "mixReduced": "{{server}} har sänkt bitdjupet vid konverteringen till sitt interna mixerformat",
       "formatFallback": "DAC:en nekade det begärda formatet – närmaste format som den accepterar används",
+      "eq": "SONEs equalizer formar ljudet före utgången",
       "volume": "Programvaruvolymen skalar samplingarna i skrivtråden",
       "replayGain": "Volymnormaliseringen skalar samplingarna före utgången",
       "osMuted": "Ljudet är avstängt i systemets mixer – samplingarna nollställs innan de når DAC:en",
@@ -307,6 +318,7 @@
       "osMuted": "ljud av",
       "osVolume": "OS-vol {{gain}}",
       "virtualRouting": "virt. routing",
+      "eq": "EQ",
       "routeResample": "omsampling",
       "osLayerConversion": "OS-konvertering",
       "gainApplied": "ändrad nivå",

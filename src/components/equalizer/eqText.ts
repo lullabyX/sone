@@ -4,7 +4,10 @@ import { formatFixed } from "../../lib/localeFormat";
 
 // Components that call these need `useTranslation`, to follow the language.
 
-export function presetName({ name, unnamed }: Preset): string {
+export function presetName({
+  name,
+  unnamed,
+}: Pick<Preset, "name" | "unnamed">): string {
   return unnamed ? i18n.t(`player:equalizer.unnamed.${unnamed}`) : name;
 }
 

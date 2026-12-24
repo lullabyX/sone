@@ -96,6 +96,12 @@
       "turnOff": "Desativar bit-perfect"
     },
     "afterTrack": "Vale a partir da próxima música",
+    "toggled": {
+      "on": "Equalizador ativado",
+      "onAfterTrack": "Equalizador ativado — vale a partir da próxima música",
+      "off": "Equalizador desativado",
+      "bitPerfect": "O equalizador está indisponível no modo bit-perfect"
+    },
     "nextOutput": "A partir da próxima música: {{output}}",
     "video": "O equalizador não altera o som dos vídeos",
     "sharedByAll": "O SONE não consegue diferenciar suas saídas, então isto vale para todas",
@@ -247,6 +253,7 @@
       "resampledBy": "Reamostrado por {{server}}: {{from}} → {{to}}",
       "fallback": "O DAC recusou {{from}} — usando {{to}}",
       "bitDepthReduced": "Profundidade de bits reduzida: {{from}} → {{to}}",
+      "eq": "O equalizador molda o som",
       "bitDepthReducedBy": "Bits reduzidos por {{server}}: {{from}} → {{to}}",
       "volumeAndGain": "Volume e ReplayGain alteram as amostras",
       "gain": "ReplayGain aplicado · {{gain}}",
@@ -262,6 +269,7 @@
       "containerRepack": "Bytes reorganizados",
       "mixConversion": "Conversão no mixer",
       "formatFallback": "Formato alternativo",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "Sistema silenciado",
@@ -278,7 +286,9 @@
       "sinkMuted": "saída silenciada: {{server}}",
       "virtualSinks_one": "{{count}} saída virtual",
       "virtualSinks_many": "{{count}} de saídas virtuais",
-      "virtualSinks_other": "{{count}} saídas virtuais"
+      "virtualSinks_other": "{{count}} saídas virtuais",
+      "eq": "{{name}}, {{db}} dB mais baixo",
+      "eqOwn": "Suas próprias alterações"
     },
     "reason": {
       "resampled": "O DAC não aceita a taxa de amostragem da fonte no modo exclusivo escolhido",
@@ -288,6 +298,7 @@
       "mixResampled": "{{server}} reamostrou o fluxo para a taxa interna do mixer",
       "mixReduced": "{{server}} reduziu a profundidade de bits ao converter para o formato interno do mixer",
       "formatFallback": "O DAC recusou o formato pedido — foi usado o mais próximo que ele aceita",
+      "eq": "O equalizador do SONE molda o som antes da saída",
       "volume": "O volume por software altera as amostras na thread de escrita",
       "replayGain": "A normalização de volume altera as amostras antes da saída",
       "osMuted": "O mixer do sistema está silenciado — as amostras são zeradas antes de chegar ao DAC",
@@ -312,6 +323,7 @@
       "osMuted": "SO mudo",
       "osVolume": "vol SO {{gain}}",
       "virtualRouting": "rota virtual",
+      "eq": "EQ",
       "routeResample": "reamost. rota",
       "osLayerConversion": "conversão no SO",
       "gainApplied": "com ganho",

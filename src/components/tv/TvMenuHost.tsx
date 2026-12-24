@@ -1629,7 +1629,7 @@ function PathRow({ item }: { item: TvMenuItem }) {
         // the numbers it changed, nothing a stage row would show.
         <span className="relative z-10 col-span-2 -ml-[2.4rem] -mr-[0.6rem] flex min-w-0">
           <span
-            className={`inline-flex min-w-0 items-center gap-[0.4rem] rounded-full py-[0.25rem] pl-[0.33rem] pr-[0.6rem] ${
+            className={`inline-flex min-w-0 items-center gap-[0.4rem] rounded-[0.9rem] py-[0.25rem] pl-[0.33rem] pr-[0.6rem] ${
               lossy ? "bg-red-400/15" : "bg-amber-400/15"
             }`}
           >

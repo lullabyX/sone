@@ -96,6 +96,12 @@
       "turnOff": "Turn off bit-perfect"
     },
     "afterTrack": "Starts with the next track",
+    "toggled": {
+      "on": "Equalizer on",
+      "onAfterTrack": "Equalizer on — starts with the next track",
+      "off": "Equalizer off",
+      "bitPerfect": "The equalizer isn't available in bit-perfect mode"
+    },
     "nextOutput": "{{output}} starts with the next track",
     "video": "The equalizer doesn't change video sound",
     "sharedByAll": "SONE can't tell your outputs apart, so this applies to all of them",
@@ -243,6 +249,7 @@
       "resampledBy": "Resampled {{from}} → {{to}} by {{server}}",
       "fallback": "DAC refused {{from}} — fell back to {{to}}",
       "bitDepthReduced": "Bit-depth reduced {{from}} → {{to}}",
+      "eq": "Sound shaped by the equalizer",
       "bitDepthReducedBy": "Bit depth reduced {{from}} → {{to}} by {{server}}",
       "volumeAndGain": "Samples scaled by volume slider and ReplayGain",
       "gain": "ReplayGain applied · {{gain}}",
@@ -258,6 +265,7 @@
       "containerRepack": "Container repack",
       "mixConversion": "Mix conversion",
       "formatFallback": "Format fallback",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "OS muted",
@@ -273,7 +281,9 @@
       "mixerToDevice": "mixer {{from}} → device {{to}}",
       "sinkMuted": "{{server}} sink is muted",
       "virtualSinks_one": "{{count}} virtual sink",
-      "virtualSinks_other": "{{count}} virtual sinks"
+      "virtualSinks_other": "{{count}} virtual sinks",
+      "eq": "{{name}}, {{db}} dB quieter",
+      "eqOwn": "Your own changes"
     },
     "reason": {
       "resampled": "DAC does not accept the source rate at the chosen exclusive mode",
@@ -283,6 +293,7 @@
       "mixResampled": "{{server}} resampled the stream to its internal mix rate",
       "mixReduced": "{{server}} reduced bit depth converting into its internal mix format",
       "formatFallback": "DAC rejected requested format — fell back to nearest accepted",
+      "eq": "SONE's equalizer shapes the sound before output",
       "volume": "Software volume scales samples in the writer thread",
       "replayGain": "Loudness normalization scales samples before output",
       "osMuted": "OS mixer is muted — samples are zeroed before reaching the DAC",
@@ -307,6 +318,7 @@
       "osMuted": "OS muted",
       "osVolume": "OS vol {{gain}}",
       "virtualRouting": "virtual routing",
+      "eq": "EQ",
       "routeResample": "route resample",
       "osLayerConversion": "OS-layer conversion",
       "gainApplied": "gain applied",
