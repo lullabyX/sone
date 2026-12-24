@@ -54,7 +54,7 @@ function RenameFolderModal({
     }
   }, []);
 
-  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu);
+  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu + 1);
 
   const canSave = name.trim().length > 0 && name.trim() !== currentName;
 
@@ -155,6 +155,11 @@ export default function FolderContextMenu({
 
   const [showRename, setShowRename] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  useEscapeDismiss(
+    showDeleteConfirm,
+    () => setShowDeleteConfirm(false),
+    DISMISS_PRIORITY.modal,
+  );
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
