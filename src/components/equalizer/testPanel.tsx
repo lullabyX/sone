@@ -6,6 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { Profiler } from "react";
 import { createStore, Provider } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { vi } from "vitest";
@@ -24,6 +25,8 @@ export let answers: Record<string, Answer>;
 /** The commands sent, without reading the state. */
 export let sent: [string, Args][];
 export const playPause = vi.fn();
+/** React commits in the player bar with its equalizer windows. */
+export const commits = { count: 0 };
 
 export const sentBy = (cmd: string) =>
   sent.filter(([c]) => c === cmd).map(([, args]) => args);
@@ -101,17 +104,22 @@ export async function openPanel(over: Partial<EqState> = {}) {
     <Provider store={store}>
       <ToastProvider>
         <main>elsewhere</main>
-        <PlayerBar />
+        <Profiler id="bar" onRender={() => void commits.count++}>
+          <PlayerBar />
+        </Profiler>
       </ToastProvider>
     </Provider>,
   );
-  const becomes = (next: Partial<EqState>) =>
-    act(async () => {
-      state = { ...state, ...next, rev: state.rev + 1 };
-      store.set(receiveEqStateAtom, state);
-    });
+  /** For a command, which runs in `act` already. The event can come later. */
+  const tell = (next: Partial<EqState>, eventMs = 0) => {
+    const known = (state = { ...state, ...next, rev: state.rev + 1 });
+    const send = () => store.set(receiveEqStateAtom, known);
+    if (eventMs) setTimeout(send, eventMs);
+    else send();
+  };
+  const becomes = (next: Partial<EqState>) => act(async () => tell(next));
   await click(eqButton());
-  return { ...view, store, becomes };
+  return { ...view, store, becomes, tell };
 }
 
 /** As a browser does it: the focus moves unless mousedown is prevented. */

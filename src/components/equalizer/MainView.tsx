@@ -6,9 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useAtomValue } from "jotai";
 import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
-import { currentVideoAtom } from "../../atoms/video";
 import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
 import EqCurve from "./EqCurve";
@@ -16,6 +14,7 @@ import { outputName } from "./eqText";
 import HoldButton from "./HoldButton";
 import PresetCard from "./PresetCard";
 import TasteActions from "./TasteActions";
+import { useStatusText } from "./useStatusText";
 
 export type EqView = "main" | "change" | "versions" | "question" | "paste";
 
@@ -46,17 +45,6 @@ function useCurveHeight(): [RefObject<HTMLDivElement | null>, number] {
   return [ref, height];
 }
 
-/** One line about what is heard, or nothing. */
-function useStatusText({ status, next, quieterDb }: EqState): string | null {
-  const { t } = useTranslation("player");
-  const hasVideo = useAtomValue(currentVideoAtom) !== null;
-  if (hasVideo) return t("equalizer.video");
-  if (status === "afterTrack") return t("equalizer.afterTrack");
-  if (next) return t("equalizer.nextOutput", { output: outputName(next) });
-  const db = Math.round(quieterDb);
-  return db >= 1 ? t("equalizer.quieter", { db }) : null;
-}
-
 export default function MainView({ state, opener }: MainViewProps) {
   const { t } = useTranslation("player");
   const { setOn, dragTaste, setTaste, flushTaste } = useEqActions();
@@ -84,16 +72,7 @@ export default function MainView({ state, opener }: MainViewProps) {
     <>
       <div className="shrink-0 flex items-center justify-between gap-3">
         <Heading output={current} />
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={t("equalizer.title")}
-          onClick={() => void setOn(key, !on)}
-          className="shrink-0 rounded-full"
-        >
-          <Toggle on={on} />
-        </button>
+        <OnSwitch on={on} onChange={(isOn) => void setOn(key, isOn)} />
       </div>
       {(!canTellOutputs || sharedPorts) && (
         <p className="shrink-0 -mt-2 text-[12px] leading-4 text-th-text-muted">
@@ -150,6 +129,7 @@ export default function MainView({ state, opener }: MainViewProps) {
         {openEditor && (
           <button
             type="button"
+            data-opens="editor"
             onClick={openEditor}
             className="shrink-0 text-[12px] font-semibold text-th-accent hover:underline"
           >
@@ -160,6 +140,28 @@ export default function MainView({ state, opener }: MainViewProps) {
         )}
       </div>
     </>
+  );
+}
+
+interface OnSwitchProps {
+  on: boolean;
+  onChange: (isOn: boolean) => void;
+}
+
+/** The equalizer on one output. */
+export function OnSwitch({ on, onChange }: OnSwitchProps) {
+  const { t } = useTranslation("player");
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={t("equalizer.title")}
+      onClick={() => onChange(!on)}
+      className="shrink-0 rounded-full"
+    >
+      <Toggle on={on} />
+    </button>
   );
 }
 

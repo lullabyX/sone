@@ -151,6 +151,33 @@
       "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
       "text": "Texte du préréglage",
       "use": "Utiliser ce préréglage"
+    },
+    "shapes": {
+      "peak": "Cloche",
+      "lowShelf": "Plateau grave",
+      "highShelf": "Plateau aigu"
+    },
+    "editor": {
+      "hint": "Déplacez un point ou saisissez des valeurs exactes.",
+      "dotsApply": "Vos cinq points de réglage du son s’ajoutent toujours.",
+      "graph": "Courbe de correction",
+      "shape": "Forme",
+      "shapeOf": "Forme {{number}}",
+      "frequency": "Fréquence {{number}}",
+      "gain": "Gain {{number}}",
+      "remove": "Retirer l’ajustement {{number}}",
+      "empty": "Rien pour l’instant. Ajoutez votre premier ajustement.",
+      "add": "Ajouter",
+      "undoAll": "Tout annuler",
+      "undone": "Toutes les modifications sont annulées",
+      "alsoUsedOn": "Également utilisé sur {{outputs}}",
+      "done": "Terminé",
+      "notNumber": "Saisissez un nombre",
+      "range": {
+        "freq": "La fréquence doit être comprise entre {{min}} et {{max}} Hz",
+        "gain": "Le gain doit être compris entre {{min}} et +{{max}} dB",
+        "q": "Q doit être compris entre {{min}} et {{max}}"
+      }
     }
   },
   "video": {

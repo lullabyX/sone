@@ -151,6 +151,33 @@
       "level": "SONE sets the level itself, so the preamp in the text isn't used.",
       "text": "Preset text",
       "use": "Use this preset"
+    },
+    "shapes": {
+      "peak": "Peak",
+      "lowShelf": "Low shelf",
+      "highShelf": "High shelf"
+    },
+    "editor": {
+      "hint": "Drag a point or type exact values.",
+      "dotsApply": "Your five dots still apply on top.",
+      "graph": "Correction curve",
+      "shape": "Shape",
+      "shapeOf": "Shape {{number}}",
+      "frequency": "Frequency {{number}}",
+      "gain": "Gain {{number}}",
+      "remove": "Remove adjustment {{number}}",
+      "empty": "Nothing here yet. Add your first adjustment.",
+      "add": "Add",
+      "undoAll": "Undo all edits",
+      "undone": "All edits undone",
+      "alsoUsedOn": "Also used on {{outputs}}",
+      "done": "Done",
+      "notNumber": "Enter a number",
+      "range": {
+        "freq": "Frequency must be between {{min}} and {{max}} Hz",
+        "gain": "Gain must be between {{min}} and +{{max}} dB",
+        "q": "Q must be between {{min}} and {{max}}"
+      }
     }
   },
   "video": {

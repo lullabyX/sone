@@ -93,13 +93,16 @@ function createChanges(store: Store) {
     try {
       await eqSetTaste(output, taste);
     } catch (err) {
-      // A drag can fail many times a second.
-      if (performance.now() - complainedAt >= SAME_ERROR_MS) {
-        complainedAt = performance.now();
-        onError(err);
-      }
+      complain(err, onError);
     }
     void settle(output, taste);
+  }
+
+  /** A drag can fail many times a second. */
+  function complain(err: unknown, onError: (err: unknown) => void) {
+    if (performance.now() - complainedAt < SAME_ERROR_MS) return;
+    complainedAt = performance.now();
+    onError(err);
   }
 
   /** Hands the dots back to the backend's state, unless they moved again. The
@@ -129,6 +132,7 @@ function createChanges(store: Store) {
   }
 
   return {
+    complain,
     /** How often something was chosen that can end a waiting pick. */
     choices: () => choices,
     /** Makes `act` count as such. */
@@ -280,18 +284,29 @@ function createActions(
         return eqErrorText(err);
       }
     }),
+    /** The id of the new preset, null if it failed. */
     saveOwn: choice((output: string, name: string) =>
-      forOutput(output, () => succeeds(() => eqSaveOwn(output, name)), false),
+      forOutput(
+        output,
+        () => change(() => eqSaveOwn(output, name), null),
+        null,
+      ),
     ),
     updateOwn: choice((output: string) =>
       forOutput(output, () => succeeds(() => eqUpdateOwn(output)), false),
     ),
-    editBands: choice((output: string, bands: Band[]) =>
-      forOutput(
-        output,
-        () => succeeds(() => eqEditBands(output, bands)),
-        false,
-      ),
+    /** The id of the edited preset, which is a new one without `preset`. Null
+     *  if the output uses another one by now, false if it failed. */
+    editBands: choice(
+      async (output: string, preset: string | null, bands: Band[]) => {
+        if (output === "") return false;
+        try {
+          return await changes.add(() => eqEditBands(output, preset, bands));
+        } catch (err) {
+          changes.complain(err, onError);
+          return false;
+        }
+      },
     ),
     undoEdits: choice((id: string) => undoable(() => eqUndoEdits(id))),
     rename: (id: string, name: string) => succeeds(() => eqRename(id, name)),

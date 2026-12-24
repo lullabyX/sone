@@ -151,6 +151,33 @@
       "level": "SONE regola il livello da sé, quindi il preamp del testo non viene usato.",
       "text": "Testo del preset",
       "use": "Usa questo preset"
+    },
+    "shapes": {
+      "peak": "Picco",
+      "lowShelf": "Shelf bassi",
+      "highShelf": "Shelf alti"
+    },
+    "editor": {
+      "hint": "Trascina un punto o scrivi valori esatti.",
+      "dotsApply": "I tuoi cinque punti del suono si sommano sempre.",
+      "graph": "Curva di correzione",
+      "shape": "Forma",
+      "shapeOf": "Forma {{number}}",
+      "frequency": "Frequenza {{number}}",
+      "gain": "Guadagno {{number}}",
+      "remove": "Rimuovi regolazione {{number}}",
+      "empty": "Ancora niente qui. Aggiungi la prima regolazione.",
+      "add": "Aggiungi",
+      "undoAll": "Annulla tutto",
+      "undone": "Tutte le modifiche annullate",
+      "alsoUsedOn": "Usato anche su {{outputs}}",
+      "done": "Fine",
+      "notNumber": "Scrivi un numero",
+      "range": {
+        "freq": "La frequenza deve essere tra {{min}} e {{max}} Hz",
+        "gain": "Il guadagno deve essere tra {{min}} e +{{max}} dB",
+        "q": "Q deve essere tra {{min}} e {{max}}"
+      }
     }
   },
   "video": {

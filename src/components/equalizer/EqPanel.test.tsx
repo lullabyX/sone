@@ -49,7 +49,7 @@ const offs: (() => void)[] = [];
 beforeEach(() => {
   vi.useFakeTimers();
   sent = [];
-  answers = {};
+  answers = { eq_save_own: "own:9" };
   backend = eqState();
   vi.mocked(invoke).mockImplementation((cmd, args) => {
     if (cmd === "eq_get_state") {
@@ -621,10 +621,10 @@ describe("the preset", () => {
     expect(panel()!.textContent).toContain("Your own preset");
   });
 
-  it("offers nothing that isn't there yet", async () => {
+  it("leads to the editor, called after what is there", async () => {
     await setup({ presets: [headphones()] });
-    for (const name of ["Advanced editor", "Edit correction"])
-      expect(button(name)).toBeNull();
+    expect(button("Advanced editor")).toBeTruthy();
+    expect(button("Edit correction")).toBeNull();
   });
 });
 

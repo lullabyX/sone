@@ -1,6 +1,12 @@
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
-import type { EqState, FoundModel, OutputView, Taste } from "../api/equalizer";
+import type {
+  Band,
+  EqState,
+  FoundModel,
+  OutputView,
+  Taste,
+} from "../api/equalizer";
 
 /** What the backend said last. Null until it has. */
 export const eqStateAtom = atom<EqState | null>(null);
@@ -19,8 +25,30 @@ export const dragAtom = atom<
   (Pick<OutputView, "key" | "taste"> & Pick<EqState, "quieterDb">) | null
 >(null);
 
-const withPendingAtom = atom((get) => {
+export interface BandEdit {
+  /** Null while there is no preset for them yet. */
+  preset: string | null;
+  bands: Band[];
+  /** During a drag, as it was before; the bands are too. */
+  quieterDb: number | null;
+}
+/** Adjustments the backend hasn't confirmed yet. */
+export const bandEditAtom = atom<BandEdit | null>(null);
+
+const withBandsAtom = atom((get) => {
   const state = get(eqStateAtom);
+  const edit = get(bandEditAtom);
+  if (!state || !edit) return state;
+  const { preset, bands, quieterDb } = edit;
+  return {
+    ...state,
+    quieterDb: quieterDb ?? state.quieterDb,
+    presets: state.presets.map((p) => (p.id === preset ? { ...p, bands } : p)),
+  };
+});
+
+const withPendingAtom = atom((get) => {
+  const state = get(withBandsAtom);
   const pending = get(pendingTasteAtom);
   if (!state) return null;
   const show = (o: OutputView) =>
@@ -45,7 +73,7 @@ const duringDragAtom = atom((get) => {
 const content = (state: EqState | null) =>
   JSON.stringify({ ...state, rev: undefined });
 
-/** The state with those dots in it. The same object while only `rev` changes. */
+/** The state with those dots and adjustments in it. The same object while only `rev` changes. */
 export const shownEqStateAtom = selectAtom(
   duringDragAtom,
   (state) => state,

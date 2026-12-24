@@ -30,7 +30,9 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
       <NameForm
         suggested={suggested}
         // Without a name it is called the same, but in any language.
-        onSave={(name) => saveOwn(output.key, name === suggested ? "" : name)}
+        onSave={async (name) =>
+          (await saveOwn(output.key, name === suggested ? "" : name)) !== null
+        }
         onClose={() => setIsNaming(false)}
       />
     );

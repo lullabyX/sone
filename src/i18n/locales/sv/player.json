@@ -151,6 +151,33 @@
       "level": "SONE ställer in nivån själv, så textens preamp används inte.",
       "text": "Förinställningens text",
       "use": "Använd förinställningen"
+    },
+    "shapes": {
+      "peak": "Peak",
+      "lowShelf": "Low shelf",
+      "highShelf": "High shelf"
+    },
+    "editor": {
+      "hint": "Dra i en punkt eller skriv exakta värden.",
+      "dotsApply": "Dina fem ljudpunkter gäller fortfarande utöver det här.",
+      "graph": "Korrigeringskurva",
+      "shape": "Form",
+      "shapeOf": "Form {{number}}",
+      "frequency": "Frekvens {{number}}",
+      "gain": "Förstärkning {{number}}",
+      "remove": "Ta bort justering {{number}}",
+      "empty": "Inget här än. Lägg till din första justering.",
+      "add": "Lägg till",
+      "undoAll": "Ångra allt",
+      "undone": "Alla ändringar är ångrade",
+      "alsoUsedOn": "Används också på {{outputs}}",
+      "done": "Klar",
+      "notNumber": "Skriv ett tal",
+      "range": {
+        "freq": "Frekvensen måste vara mellan {{min}} och {{max}} Hz",
+        "gain": "Förstärkningen måste vara mellan {{min}} och +{{max}} dB",
+        "q": "Q måste vara mellan {{min}} och {{max}}"
+      }
     }
   },
   "video": {

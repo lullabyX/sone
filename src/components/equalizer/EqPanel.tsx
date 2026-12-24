@@ -4,26 +4,22 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom, useSetAtom } from "jotai";
-import {
-  eqGetState,
-  type FoundModel,
-  type OutputView,
-  type Preset,
-} from "../../api/equalizer";
-import { eqWindowAtom, receiveEqStateAtom } from "../../atoms/equalizer";
+import type { FoundModel, OutputView, Preset } from "../../api/equalizer";
+import { eqWindowAtom } from "../../atoms/equalizer";
 import { useEqualizer } from "../../hooks/useEqualizer";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
-import { usePlaybackActions } from "../../hooks/usePlaybackActions";
-import { DISMISS_PRIORITY, onLayerOpen } from "../../lib/dismissStack";
+import { DISMISS_PRIORITY } from "../../lib/dismissStack";
+import BitPerfectNotice from "./BitPerfectNotice";
+import EqEditor from "./EqEditor";
 import {
   clickWithoutFocus,
   isFocusByKeyboard,
   keepSpaceOnButtons,
+  useKeptFocus,
 } from "./focus";
 import MainView, { Heading, type EqView } from "./MainView";
 import { outputName } from "./eqText";
@@ -31,6 +27,8 @@ import PasteView from "./PasteView";
 import PresetPicker from "./PresetPicker";
 import QuestionView from "./QuestionView";
 import SubView from "./SubView";
+import { useClosedByLayers } from "./useClosedByLayers";
+import { useFreshState } from "./useFreshState";
 import { useHeadphoneSearch } from "./useHeadphoneSearch";
 import { usePicking } from "./usePicking";
 import VersionsView from "./VersionsView";
@@ -42,7 +40,7 @@ const STAYS_OPEN = ".player-bar, .sone-toasts, [data-menu-portal]";
 const WAIT_FOR_OUTPUT_MS = 300;
 
 /** What can be opened from the main view. Its controls show only for these. */
-const READY: readonly (EqView | "editor")[] = ["change", "versions"];
+const READY: readonly (EqView | "editor")[] = ["change", "versions", "editor"];
 
 /** A view other than the main one. */
 interface Opened {
@@ -67,24 +65,18 @@ export default function EqPanel({ buttonRef }: EqPanelProps) {
   const close = useCallback(() => setEqWindow("closed"), [setEqWindow]);
   // TV mode has no player bar, and the panel shouldn't be open after it.
   useEffect(() => close, [close]);
+  const toPanel = useCallback(() => setEqWindow("panel"), [setEqWindow]);
+  const [lastWindow, setLastWindow] = useState(eqWindow);
+  const [isBack, setIsBack] = useState(false);
+  if (eqWindow !== lastWindow) {
+    setLastWindow(eqWindow);
+    setIsBack(lastWindow === "editor");
+  }
+  if (eqWindow === "editor")
+    return <EqEditor onBack={toPanel} onClose={close} />;
   return eqWindow === "panel" ? (
-    <OpenPanel buttonRef={buttonRef} onClose={close} />
+    <OpenPanel buttonRef={buttonRef} isBack={isBack} onClose={close} />
   ) : null;
-}
-
-/** Asks for the state now and whenever the window gets the focus: a paused
- *  SONE isn't told when it is moved to another output. */
-function useFreshState() {
-  const receive = useSetAtom(receiveEqStateAtom);
-  useEffect(() => {
-    const ask = () =>
-      void eqGetState(true)
-        .then(receive)
-        .catch(() => {});
-    ask();
-    window.addEventListener("focus", ask);
-    return () => window.removeEventListener("focus", ask);
-  }, [receive]);
 }
 
 function useHasWaited(ms: number): boolean {
@@ -96,19 +88,21 @@ function useHasWaited(ms: number): boolean {
   return hasWaited;
 }
 
-function OpenPanel({
-  buttonRef,
-  onClose,
-}: EqPanelProps & { onClose: () => void }) {
+interface OpenPanelProps extends EqPanelProps {
+  /** Coming back from the editor. */
+  isBack: boolean;
+  onClose: () => void;
+}
+
+function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
   const { t } = useTranslation(["player", "errors"]);
   const { state } = useEqualizer();
   const setEqWindow = useSetAtom(eqWindowAtom);
   const panelRef = useRef<HTMLDivElement>(null);
-  const hasFocusRef = useRef(false);
   const hasWaited = useHasWaited(WAIT_FOR_OUTPUT_MS);
   const [opened, setOpened] = useState<Opened | null>(null);
   /** The view left last, until something other than its button is focused. */
-  const leftRef = useRef<EqView | null>(null);
+  const leftRef = useRef<EqView | "editor" | null>(isBack ? "editor" : null);
   const stepRef = useRef(0);
   const open = (next: Omit<Opened, "step">) =>
     setOpened({ ...next, step: ++stepRef.current });
@@ -168,19 +162,9 @@ function OpenPanel({
       if (!(e.target as Element).closest(STAYS_OPEN)) onClose();
     };
     document.addEventListener("mousedown", onMouseDown);
-    const off = onLayerOpen((priority) => {
-      // Dialogs opened from a menu are just above it.
-      if (
-        priority >= DISMISS_PRIORITY.overlay &&
-        priority !== DISMISS_PRIORITY.contextMenu
-      )
-        onClose();
-    });
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown);
-      off();
-    };
+    return () => document.removeEventListener("mousedown", onMouseDown);
   }, [onClose]);
+  useClosedByLayers(onClose);
 
   // A mouse click never focuses the button, so it was the keyboard.
   useLayoutEffect(() => {
@@ -189,20 +173,11 @@ function OpenPanel({
     (panel?.querySelector<HTMLElement>("button") ?? panel)?.focus();
   }, [isShown, buttonRef]);
 
-  // What had the focus can go away with its state.
-  useLayoutEffect(() => {
-    if (
-      !hasFocusRef.current ||
-      document.activeElement !== document.body ||
-      !isFocusByKeyboard()
-    )
-      return;
-    const panel = panelRef.current;
-    const next = panel?.querySelector<HTMLElement>(
-      `[data-opens="${leftRef.current}"], [role="combobox"]`,
-    );
-    (next ?? panel)?.focus({ preventScroll: true });
-  });
+  const keptFocus = useKeptFocus(
+    panelRef,
+    () => `[data-opens="${leftRef.current}"], [role="combobox"]`,
+    isBack,
+  );
 
   if (!isShown) return null;
 
@@ -303,14 +278,12 @@ function OpenPanel({
       onMouseDown={clickWithoutFocus}
       onKeyDown={keepSpaceOnButtons}
       onFocus={(e) => {
-        hasFocusRef.current = true;
+        keptFocus.onFocus();
         const target = e.target as HTMLElement;
         if (target !== panelRef.current && !target.dataset.opens)
           leftRef.current = null;
       }}
-      onBlur={() => {
-        hasFocusRef.current = false;
-      }}
+      onBlur={keptFocus.onBlur}
       // The 40px keep the window's own buttons free.
       className="fixed right-4 bottom-[98px] w-[400px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col gap-3 p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn"
     >
@@ -331,30 +304,5 @@ function OpenPanel({
         <MainView state={state} opener={opener} />
       )}
     </div>
-  );
-}
-
-function BitPerfectNotice({ heading }: { heading: ReactNode }) {
-  const { t } = useTranslation("player");
-  const { setBitPerfect } = usePlaybackActions();
-  return (
-    <>
-      {heading}
-      <div className="flex flex-col items-center gap-1 px-2 py-4 text-center">
-        <p className="text-[14px] font-semibold text-th-text-primary">
-          {t("equalizer.bitPerfect.title")}
-        </p>
-        <p className="text-[12px] text-th-text-muted">
-          {t("equalizer.bitPerfect.reason")}
-        </p>
-        <button
-          type="button"
-          onClick={() => void setBitPerfect(false)}
-          className="mt-3 h-9 px-4 rounded-lg text-[13px] font-medium bg-th-button text-th-text-primary hover:bg-th-button-hover transition-colors duration-150"
-        >
-          {t("equalizer.bitPerfect.turnOff")}
-        </button>
-      </div>
-    </>
   );
 }

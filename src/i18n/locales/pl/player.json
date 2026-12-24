@@ -151,6 +151,33 @@
       "level": "SONE sam ustawia poziom, więc wartość preamp z tekstu nie jest używana.",
       "text": "Tekst presetu",
       "use": "Użyj tego presetu"
+    },
+    "shapes": {
+      "peak": "Dzwon",
+      "lowShelf": "Półka dolna",
+      "highShelf": "Półka górna"
+    },
+    "editor": {
+      "hint": "Przeciągnij punkt lub wpisz dokładne wartości.",
+      "dotsApply": "Twoje pięć punktów brzmienia nadal działa dodatkowo.",
+      "graph": "Krzywa korekcji",
+      "shape": "Kształt",
+      "shapeOf": "Kształt {{number}}",
+      "frequency": "Częstotliwość {{number}}",
+      "gain": "Wzmocnienie {{number}}",
+      "remove": "Usuń korektę {{number}}",
+      "empty": "Jeszcze nic tu nie ma. Dodaj pierwszą korektę.",
+      "add": "Dodaj",
+      "undoAll": "Cofnij wszystko",
+      "undone": "Cofnięto wszystkie zmiany",
+      "alsoUsedOn": "Używany też na: {{outputs}}",
+      "done": "Gotowe",
+      "notNumber": "Wpisz liczbę",
+      "range": {
+        "freq": "Częstotliwość musi być między {{min}} a {{max}} Hz",
+        "gain": "Wzmocnienie musi być między {{min}} a +{{max}} dB",
+        "q": "Q musi być między {{min}} a {{max}}"
+      }
     }
   },
   "video": {

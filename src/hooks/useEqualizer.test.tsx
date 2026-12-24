@@ -332,8 +332,8 @@ describe("other changes", () => {
       void eq().setOn(DAC, true);
       void eq().usePreset(DAC, "own:1");
       eq().setTaste(DAC, dots(2));
-      void eq().editBands(DAC, []);
-      void eq().editBands(DAC, []);
+      void eq().editBands(DAC, "own:1", []);
+      void eq().editBands(DAC, "own:1", []);
       void eq().undo(7);
     });
     // The dots don't keep the switch waiting for a frame.
@@ -531,7 +531,7 @@ it("counts what can end a waiting pick", async () => {
     () => e.paste(DAC, "", "x"),
     () => e.saveOwn(DAC, ""),
     () => e.updateOwn(DAC),
-    () => e.editBands(DAC, []),
+    () => e.editBands(DAC, null, []),
     () => e.undoEdits("own:1"),
     () => e.remove("own:1"),
     () => e.undo(1),

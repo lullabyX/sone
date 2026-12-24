@@ -9,7 +9,7 @@ const NAMES = [
   "[Ff]acebook|[Ii]nstagram|[Tt]ik[Tt]ok|[Ss]napchat|[Xx]",
   "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|EP",
   "Hi-Res|HI-RES|Lossless|LOSSLESS|High|HIGH|LOW",
-  "kHz|KHZ|Hz|kbps|dB|\\d+-bit|-BIT|v",
+  "kHz|KHZ|Hz|kbps|dB|Q|\\d+-bit|-BIT|v",
   "Ctrl|Alt|Shift|Enter|Escape|Esc|Tab|Space|Backspace|Del|End|PgUp|PgDn|Num|Numpad",
 ].join("|");
 

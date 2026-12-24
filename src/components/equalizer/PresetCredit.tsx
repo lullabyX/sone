@@ -48,8 +48,14 @@ export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
   );
 }
 
+interface PresetCreditProps {
+  preset: Preset;
+  /** All in one line. */
+  isInline?: boolean;
+}
+
 /** Who made a preset. Nothing for one made from scratch. */
-export default function PresetCredit({ preset }: { preset: Preset }) {
+export default function PresetCredit({ preset, isInline }: PresetCreditProps) {
   const { t } = useTranslation("player");
   const { kind, credit } = preset;
   const basedOn = kind === "own" ? preset.basedOn : null;
@@ -60,7 +66,10 @@ export default function PresetCredit({ preset }: { preset: Preset }) {
     <>
       <CreditLine credit={credit} basedOn={basedOn} />
       {isEdited(preset) && (
-        <span className="block">{t("equalizer.credit.edited")}</span>
+        <span className={isInline ? "" : "block"}>
+          {isInline && " · "}
+          {t("equalizer.credit.edited")}
+        </span>
       )}
     </>
   );
