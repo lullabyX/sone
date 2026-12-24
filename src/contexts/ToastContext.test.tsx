@@ -4,14 +4,19 @@ import { act, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { eqWindowAtom } from "../atoms/equalizer";
 import { tvModeAtom } from "../atoms/tv";
-import { maximizedPlayerAtom } from "../atoms/ui";
+import { maximizedPlayerAtom, selectionPillsAtom } from "../atoms/ui";
 import { setupTvTest } from "../components/tv/tvTestUtils";
 import { ToastProvider, useToast } from "./ToastContext";
 
 setupTvTest();
 
+let fire: ReturnType<typeof useToast>["showToast"];
+
 function Fire() {
   const { showToast } = useToast();
+  useEffect(() => {
+    fire = showToast;
+  }, [showToast]);
   useEffect(() => {
     showToast("Update available", "info", 30000, {
       label: "View release",
@@ -125,6 +130,8 @@ describe("beside other windows", () => {
     act(() => store.set(eqWindowAtom, "panel"));
     // The panel starts at 384.
     expect(end()).toBe(376);
+    // Its right end there, counted from the middle.
+    expect(toasts().style.translate).toBe("min(-50%, calc(-24px - 100%))");
     act(() => store.set(eqWindowAtom, "editor"));
     // The table starts at 395.
     expect(end()).toBe(387);
@@ -133,6 +140,60 @@ describe("beside other windows", () => {
     expect(end()).toBeGreaterThan(780);
     act(() => store.set(eqWindowAtom, "closed"));
     expect(toasts().style.maxWidth).toBe("");
+    expect(toasts().style.translate).toBeFalsy();
+  });
+
+  it("follows the zoom", async () => {
+    setWindow(1280);
+    const store = setup();
+    act(() => store.set(eqWindowAtom, "panel"));
+    const width = parseInt(toasts().style.maxWidth);
+    await act(async () => setWindow(1280, 1.5));
+    expect(parseInt(toasts().style.maxWidth)).toBeLessThan(width);
+    await act(async () => setWindow(1280, 2));
+    expect(isAtTheTop()).toBe(true);
+    await act(async () => setWindow(1280));
+    expect(parseInt(toasts().style.maxWidth)).toBe(width);
+  });
+
+  describe("with several messages", () => {
+    const show = (text: string) => act(() => void fire(text, "info", 30000));
+    const texts = () =>
+      [...toasts().children].map((c) => c.querySelector("span")!.textContent);
+
+    it("shows the newest alone in the editor, low over the pill", () => {
+      setWindow(1280);
+      const store = setup();
+      show("One");
+      show("Two");
+      act(() => store.set(eqWindowAtom, "panel"));
+      expect(texts()).toEqual(["Update available", "One", "Two"]);
+      const low = toasts().className;
+      act(() => store.set(selectionPillsAtom, 1));
+      expect(toasts().className).not.toBe(low);
+      act(() => store.set(eqWindowAtom, "editor"));
+      expect(texts()).toEqual(["Two"]);
+      expect(toasts().className).toBe(low);
+    });
+
+    it("shows the newest alone on the title bar", () => {
+      setWindow(800, 1.5);
+      const store = setup();
+      show("One");
+      act(() => store.set(eqWindowAtom, "panel"));
+      expect(texts()).toEqual(["One"]);
+    });
+
+    it("replaces the one before in the same slot, and no other", () => {
+      setup();
+      const say = (text: string, slot?: string) =>
+        act(() => void fire(text, "info", 30000, undefined, slot));
+      say("On", "a");
+      say("Other");
+      say("Off", "a");
+      say("Third", "b");
+      expect(texts()).toEqual(["Update available", "Other", "Off", "Third"]);
+    });
   });
 
   it("goes to the title bar if there is no room at that zoom", () => {
