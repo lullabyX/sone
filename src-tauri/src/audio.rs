@@ -1727,6 +1727,7 @@ fn spawn_alsa_writer(
     shared.set_open_fmt(None);
 
     let signal_path_thread = Arc::clone(&signal_path);
+    let dac_rates = supported_rates.clone();
     // One capture, so a thread that never starts still closes the device
     // before handing the card back (tuple fields drop in order).
     let opened = (pcm, reservation);
@@ -2187,7 +2188,8 @@ fn spawn_alsa_writer(
                         // `track-finished` by closing the device, which drops
                         // what has not been played.
                         let mut heard = false;
-                        // The deck whose format the device turned down.
+                        // The deck whose format the device turned down, or
+                        // whose rate it lacks.
                         let mut refused = None;
                         let finish = || {
                             played_out_gen.store(generation, Ordering::Release);
@@ -2258,6 +2260,12 @@ fn spawn_alsa_writer(
                                 }
                                 handoff::Step::Reopen(id, next_fmt) => {
                                     drop(slot);
+                                    // Its own start will report it.
+                                    if bit_perfect && !dac_rates.is_empty() && !dac_rates.contains(&next_fmt.sample_rate) {
+                                        log::info!("[alsa-writer] the DAC lacks the next track's {}Hz", next_fmt.sample_rate);
+                                        refused = Some(id);
+                                        continue;
+                                    }
                                     log::info!("[alsa-writer] format change for the next track: {current_fmt:?} -> {next_fmt:?}");
                                     // Not `current_sample_rate`: until the switch the
                                     // worker counts this track's position with it.
