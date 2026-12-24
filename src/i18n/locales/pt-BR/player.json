@@ -154,8 +154,8 @@
     },
     "shapes": {
       "peak": "Pico",
-      "lowShelf": "Shelf de graves",
-      "highShelf": "Shelf de agudos"
+      "lowShelf": "Shelf baixo",
+      "highShelf": "Shelf alto"
     },
     "editor": {
       "hint": "Arraste um ponto ou digite valores exatos.",

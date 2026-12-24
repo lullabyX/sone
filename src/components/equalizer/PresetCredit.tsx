@@ -50,7 +50,7 @@ export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
 
 interface PresetCreditProps {
   preset: Preset;
-  /** All in one line. */
+  /** All in one text, which doesn't grow with the first edit. */
   isInline?: boolean;
 }
 
@@ -65,11 +65,15 @@ export default function PresetCredit({ preset, isInline }: PresetCreditProps) {
   return (
     <>
       <CreditLine credit={credit} basedOn={basedOn} />
-      {isEdited(preset) && (
-        <span className={isInline ? "" : "block"}>
-          {isInline && " · "}
+      {isInline && kind === "headphones" ? (
+        <span className={isEdited(preset) ? "" : "invisible"}>
+          {" · "}
           {t("equalizer.credit.edited")}
         </span>
+      ) : (
+        isEdited(preset) && (
+          <span className="block">{t("equalizer.credit.edited")}</span>
+        )
       )}
     </>
   );
