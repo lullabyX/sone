@@ -300,19 +300,23 @@ fn pause_and_see_it_stand_still(w: &WriterRig) -> usize {
 #[test]
 fn a_pause_in_the_last_moment_freezes_a_dac_that_can_pause() {
     let (w, fmt) = pausing_writer();
-    w.tx.send(data(&clip(16, 48_000, 400, 22).pcm, &fmt, 0))
-        .unwrap();
+    let a = clip(16, 48_000, 400, 22).pcm;
+    w.tx.send(data(&a, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();
     std::thread::sleep(Duration::from_millis(150));
-    pause_and_see_it_stand_still(&w);
+    let held = pause_and_see_it_stand_still(&w);
     assert_eq!(w.count("track-finished"), 0);
+    let log = written(&w.dac.log());
+    // The track and its 550 ms tail are all in the device once all but its
+    // 500 ms buffer has been played.
+    let due = find(&log, &a).unwrap() + a.len() + bytes_in(50);
+    let left = due.saturating_sub(log.len() - held) / bytes_in(1);
     let resumed = Instant::now();
     w.paused.store(false, Ordering::Release);
     w.wait("track-finished");
-    // Of the 950 ms of track and tail, 300 at most had been played.
     assert!(
-        resumed.elapsed() > Duration::from_millis(300),
-        "ended {:?} after the resume",
+        resumed.elapsed() + Duration::from_millis(5) >= Duration::from_millis(left as u64),
+        "ended {:?} after the resume with {left} ms still to play",
         resumed.elapsed()
     );
 }
@@ -621,6 +625,11 @@ fn accepted_at(w: &WriterRig, event: &str, nth: usize) -> usize {
         .2
 }
 
+/// Blocks until the writer has played `last` and is waiting behind it.
+fn wait_for_the_tail(w: &WriterRig, last: &[u8]) {
+    w.wait_written(&[last, &vec![0; bytes_in(50)]].concat());
+}
+
 fn armed_id(w: &WriterRig) -> Option<u64> {
     w.shared.slot.lock().unwrap().armed.as_ref().map(|d| d.id)
 }
@@ -658,6 +667,11 @@ fn two_tracks_in_one_format_join_with_nothing_between() {
             b.pcm.len() / 4
         );
         assert_eq!(w.shared.slot.lock().unwrap().promoted, Some(7));
+        assert_eq!(
+            w.wakes.load(Ordering::Relaxed),
+            1,
+            "the worker was not told"
+        );
     }
 }
 
@@ -754,7 +768,7 @@ fn a_slow_next_track_takes_over_the_moment_its_audio_is_there() {
     let (deck, _) = w.arm(7, 0, 1.0);
     w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();
-    w.wait_written(&[a.pcm.as_slice(), &[0; 9_600]].concat()); // its tail has begun
+    wait_for_the_tail(&w, &a.pcm);
     deck.send(data(&b.pcm, &fmt, 0)).unwrap();
     w.wait_written(&b.pcm);
     let all = written(&w.dac.log());
@@ -865,17 +879,25 @@ fn a_late_end_of_the_first_track_does_not_end_the_second() {
 fn normalization_changes_on_the_first_sample_of_the_next_track() {
     let (w, fmt) = switching_writer(false);
     let (a, b) = (clip(16, 48_000, 700, 120), clip(16, 48_000, 300, 121));
+    // The user's volume is a half; only the second track has a gain of its own.
+    w.shared
+        .user_amp
+        .store(0.5_f32.to_bits(), Ordering::Relaxed);
+    w.combined_vol.store(0.5_f32.to_bits(), Ordering::Relaxed);
     let (deck, _) = w.arm(7, 0, 0.5);
     deck.send(data(&b.pcm, &fmt, 0)).unwrap();
-    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    for piece in a.pcm.chunks(bytes_in(50)) {
+        w.tx.send(data(piece, &fmt, 0)).unwrap();
+    }
     w.tx.send(end_of_track(0)).unwrap();
-    let halved = b.pcm.chunks(2).flat_map(|s| {
-        let s = i16::from_le_bytes([s[0], s[1]]);
-        ((s as f32 * 0.5).round() as i16).to_le_bytes()
-    });
-    let expected: Vec<u8> = a.pcm.iter().copied().chain(halved).collect();
-    w.wait_written(&expected);
-    assert_eq!(f32::from_bits(w.combined_vol.load(Ordering::Relaxed)), 0.5);
+    let scaled = |pcm: &[u8], by: f32| -> Vec<u8> {
+        let samples = pcm.chunks(2).map(|s| i16::from_le_bytes([s[0], s[1]]));
+        samples
+            .flat_map(|s| ((s as f32 * by).round() as i16).to_le_bytes())
+            .collect()
+    };
+    w.wait_written(&[scaled(&a.pcm, 0.5), scaled(&b.pcm, 0.25)].concat());
+    assert_eq!(f32::from_bits(w.combined_vol.load(Ordering::Relaxed)), 0.25);
 }
 
 #[test]
@@ -924,7 +946,7 @@ fn a_seek_while_waiting_for_the_next_track_does_not_switch() {
     let (deck, _) = w.arm(7, 0, 1.0);
     w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();
-    std::thread::sleep(Duration::from_millis(100));
+    wait_for_the_tail(&w, &a.pcm);
     w.writer_gen.store(1, Ordering::Release);
     deck.send(data(&b.pcm, &fmt, 0)).unwrap();
     std::thread::sleep(Duration::from_secs(1));
@@ -938,6 +960,42 @@ fn a_seek_while_waiting_for_the_next_track_does_not_switch() {
     w.tx.send(end_of_track(1)).unwrap();
     w.wait("track-advanced");
     w.wait_written(&[rest.pcm.as_slice(), b.pcm.as_slice()].concat());
+}
+
+#[test]
+fn a_seek_while_waiting_for_the_next_track_is_answered_at_once() {
+    let (w, fmt) = switching_writer(true);
+    let (a, rest) = (clip(16, 48_000, 700, 145), clip(16, 48_000, 300, 146));
+    let (_deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    wait_for_the_tail(&w, &a.pcm);
+    w.writer_gen.store(1, Ordering::Release);
+    w.tx.send(WriterCommand::SeekFlush).unwrap();
+    w.tx.send(data(&rest.pcm, &fmt, 1)).unwrap();
+    w.wait_written(&rest.pcm);
+    let all = written(&w.dac.log());
+    let a_end = find(&all, &a.pcm).unwrap() + a.pcm.len();
+    let gap = find(&all, &rest.pcm).unwrap() - a_end;
+    assert!(gap < bytes_in(400), "{gap} bytes of silence came first");
+}
+
+#[test]
+fn a_bit_depth_note_of_the_first_track_is_not_told_of_the_next() {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, 147), clip(16, 48_000, 300, 148));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(WriterCommand::PendingPromotion {
+        from: "S24LE".into(),
+        generation: 0,
+    })
+    .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    w.wait_written(&b.pcm);
+    assert_eq!(w.count("audio-bit-depth-changed"), 0);
 }
 
 #[test]
@@ -1008,7 +1066,7 @@ fn a_next_track_replaced_or_cleared_during_the_tail_is_not_played() {
     deck.send(data(&b.pcm, &fmt96, 0)).unwrap();
     w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();
-    w.wait_written(&[a.pcm.as_slice(), &[0; 9_600]].concat());
+    wait_for_the_tail(&w, &a.pcm);
     let (deck, _) = w.arm(8, 0, 1.0);
     deck.send(data(&c.pcm, &fmt, 0)).unwrap();
     assert_eq!(w.wait("track-advanced")["trackId"], 8);
@@ -1018,7 +1076,7 @@ fn a_next_track_replaced_or_cleared_during_the_tail_is_not_played() {
     let (gone, _) = w.arm(9, 0, 1.0);
     gone.send(data(&b.pcm, &fmt96, 0)).unwrap();
     deck.send(end_of_track(0)).unwrap();
-    w.wait_written(&[c.pcm.as_slice(), &[0; 9_600]].concat());
+    wait_for_the_tail(&w, &c.pcm);
     w.shared.slot.lock().unwrap().armed = None;
     w.wait("track-finished");
     assert_eq!(w.count("track-advanced"), 1);

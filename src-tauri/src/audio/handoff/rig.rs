@@ -265,6 +265,8 @@ pub struct WriterRig {
     pub combined_vol: Arc<AtomicU32>,
     pub frames_written: Arc<AtomicU64>,
     pub shared: Arc<DeckShared>,
+    /// How often the writer has woken the worker.
+    pub wakes: Arc<AtomicU64>,
     events: Arc<Events>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -286,7 +288,13 @@ impl WriterRig {
         let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
         let frames_written = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let shared = DeckShared::new(Box::new(|| {}));
+        let wakes = Arc::new(AtomicU64::new(0));
+        let shared = DeckShared::new({
+            let wakes = Arc::clone(&wakes);
+            Box::new(move || {
+                wakes.fetch_add(1, Ordering::Relaxed);
+            })
+        });
         let (tx, thread, ..) = spawn_alsa_writer(
             &device,
             open,
@@ -314,6 +322,7 @@ impl WriterRig {
             combined_vol,
             frames_written,
             shared,
+            wakes,
             events,
             stop,
             thread: Some(thread),
