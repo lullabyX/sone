@@ -147,6 +147,10 @@ export const eqUndoEdits = (id: string) =>
   invoke<UndoToken>("eq_undo_edits", { id });
 export const eqRename = (id: string, name: string) =>
   invoke<void>("eq_rename", { id, name });
+/** What presets without a name of their own are called now. */
+export const eqSetDefaultNames = (
+  names: Record<NonNullable<Preset["unnamed"]>, string>,
+) => invoke<void>("eq_set_default_names", { names });
 export const eqRemove = (id: string) => invoke<UndoToken>("eq_remove", { id });
 export const eqUndo = (token: UndoToken) =>
   invoke<boolean>("eq_undo", { token });

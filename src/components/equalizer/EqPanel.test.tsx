@@ -664,6 +664,23 @@ describe("moved dots", () => {
     ]);
   });
 
+  it("are saved under a name that is still free", async () => {
+    const presets = [
+      ownPreset({ name: "", unnamed: "myPreset" }),
+      ownPreset({ id: "own:2", name: "my PRESET 2" }),
+      headphones({ name: "My preset 3" }),
+    ];
+    await setup({ presets, current: moved() });
+    await click(button("Save as preset")!);
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe(
+      "My preset 3",
+    );
+    await click(button("Save")!);
+    expect(changes()).toEqual([
+      ["eq_save_own", { output: "usb:dac", preset: null, name: "My preset 3" }],
+    ]);
+  });
+
   it("are saved with the preset that is shown", async () => {
     const own = ownPreset();
     await setup({ presets: [own], current: moved({ preset: own.id }) });

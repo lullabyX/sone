@@ -5,6 +5,7 @@ import { AlertCircle } from "lucide-react";
 import { pasteDraftAtom } from "../../atoms/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { MAX_NAME } from "./NameForm";
+import { useSuggestedName } from "./useSuggestedName";
 
 const SAMPLE = `Filter 1: ON PK Fc 200 Hz Gain -3.0 dB Q 1.41
 Filter 2: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70`;
@@ -31,7 +32,7 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
   const [draft, setDraft] = useAtom(pasteDraftAtom);
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const suggested = t("equalizer.unnamed.customCorrection");
+  const { suggested, toSend } = useSuggestedName("customCorrection");
   const name = draft.name ?? suggested;
   const isEmpty = draft.text.trim() === "";
 
@@ -44,13 +45,7 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
     if (isEmpty || isSending) return;
     setIsSending(true);
     onUse();
-    const typed = name.trim();
-    // Without a name it is called the same, but in any language.
-    const problem = await paste(
-      output,
-      typed === suggested ? "" : typed,
-      draft.text,
-    );
+    const problem = await paste(output, toSend(name.trim()), draft.text);
     setIsSending(false);
     setError(problem);
     if (problem !== null) return;

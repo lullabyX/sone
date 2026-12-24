@@ -4,7 +4,7 @@ import type { OutputView, Preset } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { presetName } from "./eqText";
 import { useFocusBack } from "./focus";
-import NameForm from "./NameForm";
+import { NewNameForm } from "./NameForm";
 import { useUndoToast } from "./useUndoToast";
 
 const mainClass = "text-[12px] font-semibold text-th-accent hover:underline";
@@ -25,17 +25,13 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
   /** The preset shown when the name was asked for. */
   const [copied, setCopied] = useState(output.preset);
   const saveRef = useFocusBack(isNaming);
-  const suggested = t("equalizer.unnamed.myPreset");
 
   if (isNaming)
     return (
-      <NameForm
-        suggested={suggested}
-        // Without a name it is called the same, but in any language.
-        onSave={async (name) => {
-          const given = name === suggested ? "" : name;
-          return (await saveOwn(output.key, copied, given)) !== null;
-        }}
+      <NewNameForm
+        onSave={async (name) =>
+          (await saveOwn(output.key, copied, name)) !== null
+        }
         onClose={() => setIsNaming(false)}
       />
     );

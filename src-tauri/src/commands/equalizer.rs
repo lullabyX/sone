@@ -14,7 +14,7 @@ use crate::eq::hub::{EqState, Equalizer, Toggled};
 use crate::eq::lists::Lists;
 use crate::eq::parse::parse_preset;
 use crate::eq::sources::Sources;
-use crate::eq::store::{EqStore, Preset, PresetKind, Unnamed};
+use crate::eq::store::{DefaultNames, EqStore, Preset, PresetKind, Unnamed};
 use crate::eq::{EqError, UndoToken};
 use crate::AppState;
 
@@ -413,6 +413,12 @@ pub fn eq_undo_edits(state: State<'_, AppState>, id: String) -> Result<UndoToken
 #[tauri::command]
 pub fn eq_rename(state: State<'_, AppState>, id: String, name: String) -> Result<(), EqError> {
     state.equalizer.edit(|s| s.rename(&id, &name))
+}
+
+/// Another preset must not get one of these names, which only the interface knows.
+#[tauri::command]
+pub fn eq_set_default_names(state: State<'_, AppState>, names: DefaultNames) {
+    state.equalizer.edit(|s| s.set_default_names(names));
 }
 
 #[tauri::command]
