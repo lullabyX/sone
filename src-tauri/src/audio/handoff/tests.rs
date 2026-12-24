@@ -387,6 +387,53 @@ fn a_pause_inside_a_track_freezes_a_dac_that_can_pause() {
 }
 
 #[test]
+fn a_short_pause_loses_no_audio_on_a_dac_that_cannot_pause() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    let a = clip(16, 48_000, 900, 150);
+    let (first, second) = a.pcm.split_at(bytes_in(600));
+    w.tx.send(data(first, &fmt, 0)).unwrap();
+    w.wait_written(first);
+    w.paused.store(true, Ordering::Release);
+    w.tx.send(data(second, &fmt, 0)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    w.paused.store(false, Ordering::Release);
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    assert_only_silence_dropped(&w.dac);
+    assert!(without_silence(&w.dac) == a.pcm, "audio changed or lost");
+}
+
+#[test]
+fn a_long_pause_is_over_at_once_on_a_dac_that_cannot_pause() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    let a = clip(16, 48_000, 900, 151);
+    let (first, second) = a.pcm.split_at(bytes_in(600));
+    w.tx.send(data(first, &fmt, 0)).unwrap();
+    w.wait_written(first);
+    let before = w.dac.written_len();
+    w.paused.store(true, Ordering::Release);
+    w.tx.send(data(second, &fmt, 0)).unwrap();
+    // The DAC takes the pause's silence in real time.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while w.dac.written_len() < before + bytes_in(1_500) {
+        assert!(Instant::now() < deadline, "no silence while paused");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    w.paused.store(false, Ordering::Release);
+    w.wait_written(second);
+    assert_only_silence_dropped(&w.dac);
+    let log = w.dac.log();
+    let cut = log.iter().position(|e| matches!(e, Wrote::Dropped(_)));
+    let cut = cut.expect("the silence still queued was played first");
+    assert!(
+        matches!(&log[cut + 1], Wrote::Bytes(next) if second.starts_with(next)),
+        "something came before the audio"
+    );
+}
+
+#[test]
 fn a_seek_back_in_the_last_moment_takes_the_ending_back() {
     let fmt = pcm_format("S16LE", 48_000);
     let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
@@ -1936,8 +1983,8 @@ fn assert_never_sent(rig: &Rig, clip: &Clip) {
 
 /// What was written, without the 16-bit stereo frames that are silence: a clip
 /// has none.
-fn without_silence(rig: &Rig) -> Vec<u8> {
-    let all = written(&rig.dac.log());
+fn without_silence(dac: &SimDac) -> Vec<u8> {
+    let all = written(&dac.log());
     let frames = all.chunks(4).filter(|frame| *frame != [0; 4]);
     frames.collect::<Vec<_>>().concat()
 }
@@ -1969,7 +2016,7 @@ fn a_refused_next_track_does_not_disturb_the_one_playing() {
     assert_ends_after(&rig, 0);
     heard(&rig, &a.pcm);
     assert_only_silence_dropped(&rig.dac);
-    assert!(without_silence(&rig) == a.pcm, "some of the refused track");
+    assert!(without_silence(&rig.dac) == a.pcm, "some of the refused track");
 }
 
 /// Sends `bytes` down the pipe and hangs up, as a stream that arrives at last.
@@ -2092,7 +2139,7 @@ fn a_pause_before_the_end_holds_the_join() {
     assert_never_sent(&rig, &b);
     rig.player.resume().unwrap();
     assert_ends_after(&rig, 1);
-    assert!(without_silence(&rig) == [a.pcm.as_slice(), &b.pcm].concat());
+    assert!(without_silence(&rig.dac) == [a.pcm.as_slice(), &b.pcm].concat());
 }
 
 #[test]
@@ -2106,7 +2153,8 @@ fn pause_and_resume_after_a_join() {
     std::thread::sleep(Duration::from_millis(300));
     rig.player.resume().unwrap();
     assert_ends_after(&rig, 1);
-    assert!(without_silence(&rig) == [a.pcm.as_slice(), &b.pcm].concat());
+    assert!(without_silence(&rig.dac) == [a.pcm.as_slice(), &b.pcm].concat());
+    assert_only_silence_dropped(&rig.dac);
 }
 
 #[test]

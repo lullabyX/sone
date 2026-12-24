@@ -2024,6 +2024,7 @@ fn spawn_alsa_writer(
                         if paused.load(Ordering::Acquire) {
                             let can_hw = pcm.can_pause();
                             if can_hw { pcm.pause(true).ok(); }
+                            let mut silent_periods = 0;
 
                             while paused.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
                                 if can_hw {
@@ -2032,7 +2033,7 @@ fn spawn_alsa_writer(
                                 } else {
                                     // SW pause: blocking writei paces the thread (~50ms per period)
                                     match write_silence(&pcm, &silence_buf, &stop) {
-                                        Ok(()) => {}
+                                        Ok(()) => silent_periods += 1,
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(_) => {
                                             *decoded_cell.lock().unwrap() = None;
@@ -2046,16 +2047,24 @@ fn spawn_alsa_writer(
                             // Leave without un-pausing the DAC into a stale buffer.
                             if stop.load(Ordering::Acquire) { break 'main; }
 
+                            // Re-check generation — may have changed during pause (track change)
+                            let stale = chunk.generation < writer_gen.load(Ordering::Acquire);
                             if can_hw {
                                 pcm.pause(false).ok();
                             } else {
-                                // Clear silence from ring buffer after software pause
-                                pcm.drop().ok();
-                                pcm.prepare().ok();
+                                // Clear the pause's silence from the ring buffer. After a
+                                // short pause audio is still queued ahead of it: that
+                                // plays, unless a seek or a new track has replaced it.
+                                let frame_size = (current_fmt.channels * current_fmt.bytes_per_sample) as usize;
+                                let silent = silent_periods * silence_buf.len() / frame_size;
+                                let audio_queued = pcm.delay().is_ok_and(|queued| queued > silent as alsa::pcm::Frames);
+                                if stale || !audio_queued {
+                                    pcm.drop().ok();
+                                    pcm.prepare().ok();
+                                }
                             }
 
-                            // Re-check generation — may have changed during pause (track change)
-                            if chunk.generation < writer_gen.load(Ordering::Acquire) {
+                            if stale {
                                 continue;
                             }
                         }
