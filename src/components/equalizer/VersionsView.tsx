@@ -6,11 +6,11 @@ import { useEqActions } from "../../hooks/useEqualizer";
 import { versionDetail } from "./eqText";
 import { isFocusByKeyboard } from "./focus";
 import HoldButton from "./HoldButton";
-import { isGeneralPage, makerPage, openPage, OPRA } from "./links";
+import { isGeneralPage, makerPage, openPage } from "./links";
 import ListProblem from "./ListProblem";
 import OutLink from "./OutLink";
 import PickRow, { ListMessage, RowArea, rowButtonClass } from "./PickRow";
-import { CreditLine } from "./PresetCredit";
+import { CreditLine, ViaOpra } from "./PresetCredit";
 import { usePicking } from "./usePicking";
 import { useVersions } from "./useVersions";
 
@@ -35,7 +35,7 @@ function MakerHeading({ id, credit }: { id: string; credit: Credit }) {
       {viaOpra && (
         <span className="font-normal">
           {" "}
-          <OutLink href={OPRA}>{t("equalizer.credit.viaOpra")}</OutLink>
+          <ViaOpra />
         </span>
       )}
     </p>

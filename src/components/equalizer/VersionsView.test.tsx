@@ -154,7 +154,10 @@ it("links to the makers, OPRA and each preset without choosing it", async () => 
   const links = inPanel().getAllByRole("link", { name: "AutoEq" });
   expect(links).toHaveLength(1);
   await click(links[0]);
-  await click(inPanel().getByRole("link", { name: "via OPRA" }));
+  // In the heading, and in the row that says who made it.
+  const opra = inPanel().getAllByRole("link", { name: "OPRA" });
+  expect(opra).toHaveLength(2);
+  await click(opra[0]);
   await click(button(`Source of this preset: ${CRINACLE}`));
   await click(
     button(
@@ -186,9 +189,10 @@ it("links to OPRA for presets without a page of their own", async () => {
   ]);
   await openVersions();
   const [main, reduced] = inPanel().getAllByRole("group");
-  await click(within(main).getByRole("link", { name: "via OPRA" }));
+  await click(within(main).getByRole("link", { name: "OPRA" }));
   await click(within(reduced).getByRole("link", { name: "oratory1990" }));
-  expect(opened()).toEqual([OPRA, OPRA]);
+  await click(within(reduced).getByRole("link", { name: "OPRA" }));
+  expect(opened()).toEqual([OPRA, OPRA, OPRA]);
   // The heading has that link already.
   expect(inPanel().queryByRole("button", { name: /^Source/ })).toBeNull();
 });

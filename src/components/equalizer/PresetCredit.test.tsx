@@ -11,8 +11,9 @@ const openUrl = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import type { Preset } from "../../api/equalizer";
-import { loadLanguage } from "../../i18n";
-import PresetCredit from "./PresetCredit";
+import { AVAILABLE_LANGUAGES, loadLanguage } from "../../i18n";
+import { presetDetail } from "./eqText";
+import PresetCredit, { CreditLine } from "./PresetCredit";
 import { headphones, ownPreset } from "./testState";
 
 afterEach(async () => {
@@ -34,6 +35,25 @@ it("credits oratory1990 with a link, and OPRA beside it", () => {
   expect(shown(headphones())).toBe("Preset by oratory1990 via OPRA");
   fireEvent.click(screen.getByRole("link", { name: "oratory1990" }));
   expect(openUrl).toHaveBeenCalledWith("https://example.org/hd650.pdf");
+});
+
+it.each(AVAILABLE_LANGUAGES)("links to OPRA in %s", async (lng) => {
+  await loadLanguage(lng);
+  const preset = headphones();
+  const text = shown(preset);
+  const link = screen.getByRole("link", { name: "OPRA" });
+  expect(link.tabIndex).toBe(0);
+  fireEvent.click(link);
+  expect(openUrl.mock.calls).toEqual([
+    ["https://github.com/opra-project/OPRA"],
+  ]);
+
+  cleanup();
+  const { container } = render(<CreditLine credit={preset.credit!} isPlain />);
+  expect(container.textContent).toBe(text);
+  expect(screen.queryByRole("link")).toBeNull();
+  // TV's text.
+  expect(presetDetail(preset).endsWith(text!)).toBe(true);
 });
 
 it("says who measured it", () => {

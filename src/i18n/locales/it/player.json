@@ -73,7 +73,7 @@
     "credit": {
       "maker": "Preset di <maker>{{maker}}</maker>",
       "measured": "Preset di <maker>{{maker}}</maker>, misurato da {{person}}",
-      "viaOpra": "tramite OPRA",
+      "viaOpra": "tramite <opra>OPRA</opra>",
       "edited": "Modificato da te",
       "basedOn": "Basato su {{name}}",
       "basedOnMaker": "Basato su {{name}} di <maker>{{maker}}</maker>",

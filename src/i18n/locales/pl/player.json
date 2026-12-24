@@ -73,7 +73,7 @@
     "credit": {
       "maker": "Autor presetu: <maker>{{maker}}</maker>",
       "measured": "Autor presetu: <maker>{{maker}}</maker>, pomiary: {{person}}",
-      "viaOpra": "źródło: OPRA",
+      "viaOpra": "źródło: <opra>OPRA</opra>",
       "edited": "Edytowany przez Ciebie",
       "basedOn": "Na podstawie: {{name}}",
       "basedOnMaker": "Na podstawie: {{name}}, autor: <maker>{{maker}}</maker>",
