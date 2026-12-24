@@ -1817,3 +1817,25 @@ fn a_next_track_that_took_over_before_it_had_audio_starts_as_soon_as_it_loads() 
     assert!(took < Duration::from_secs(2), "took {took:?}");
     assert_eq!(opens(&w.dac.log()).len(), 1);
 }
+
+#[test]
+fn a_24_bit_track_joins_a_float_format_without_losing_a_bit() {
+    let a = clip(24, 48_000, 300, 211);
+    let open = pcm_format("F32LE", 48_000);
+    let samples: Vec<f32> = a
+        .pcm
+        .chunks(3)
+        .map(|s| (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0)
+        .collect();
+    // As left by an AAC track; on its own the 24-bit one goes out as S32LE.
+    for dash in [false, true] {
+        let dac = ["S32LE", "F32LE", "S16LE"];
+        let (formats, audio) = decoded(&a, &dac, &[48_000], dash, false, Some(&open));
+        assert_eq!(formats, ["F32LE@48000"], "dash={dash}");
+        let sent: Vec<f32> = audio
+            .chunks(4)
+            .map(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+            .collect();
+        assert!(sent == samples, "dash={dash}: samples changed");
+    }
+}
