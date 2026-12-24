@@ -290,7 +290,7 @@ impl ScrobbleProvider for AudioscrobblerProvider {
         let result = client
             .post(self.api_url)
             .form(&params)
-            .timeout(Duration::from_secs(5))
+            .timeout(super::NOW_PLAYING_TIMEOUT)
             .send()
             .await;
 
@@ -363,14 +363,14 @@ impl ScrobbleProvider for AudioscrobblerProvider {
 
         let client = match self.http.client() {
             Ok(c) => c,
-            // Retryable, not a hard failure: the scrobble is queued and goes
-            // out once the proxy is usable again.
-            Err(e) => return ScrobbleResult::Retryable(format!("proxy blocked: {}", e.cause)),
+            // Not a hard failure: the scrobble is queued and goes out once the
+            // proxy is usable again.
+            Err(e) => return ScrobbleResult::Unreachable(format!("proxy blocked: {}", e.cause)),
         };
         let result = client
             .post(self.api_url)
             .form(&params)
-            .timeout(Duration::from_secs(5))
+            .timeout(super::SCROBBLE_TIMEOUT)
             .send()
             .await;
 
@@ -406,7 +406,10 @@ impl ScrobbleProvider for AudioscrobblerProvider {
 
                 ScrobbleResult::Ok
             }
-            Err(e) => ScrobbleResult::Retryable(format!("request failed: {e}")),
+            Err(e) if crate::proxy_http::is_transport_failure(&e) => {
+                ScrobbleResult::Unreachable(format!("request failed: {}", e.without_url()))
+            }
+            Err(e) => ScrobbleResult::Retryable(format!("request failed: {}", e.without_url())),
         }
     }
 }

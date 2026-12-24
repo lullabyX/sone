@@ -16,6 +16,11 @@ use tokio::sync::{Mutex, RwLock};
 use crate::crypto::Crypto;
 use crate::SoneError;
 
+/// How long a service gets to take a scrobble.
+pub(crate) const SCROBBLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// "Now playing" is only worth sending while it is fresh.
+pub(crate) const NOW_PLAYING_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// The address stays out of the message: Last.fm's carries the API key.
 fn request_error(what: &str, e: reqwest::Error) -> SoneError {
     SoneError::Scrobble(format!("{what} failed: {}", e.without_url()))
@@ -80,6 +85,20 @@ pub enum ScrobbleResult {
     Ok,
     AuthError(String),
     Retryable(String),
+    /// No answer came back at all. Retried like `Retryable`, but not counted
+    /// against the scrobble: a server at home is out of reach on every launch
+    /// away from it.
+    Unreachable(String),
+}
+
+/// Whose scrobbles a provider sends: a queued scrobble only ever goes to the
+/// account and server it failed for.
+async fn account_of(provider: &dyn ScrobbleProvider) -> String {
+    format!(
+        "{}@{}",
+        provider.username().await.unwrap_or_default(),
+        provider.server().unwrap_or_default()
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -194,11 +213,15 @@ impl ScrobbleManager {
     }
 
     pub async fn add_provider(&self, provider: Box<dyn ScrobbleProvider>) {
-        let mut providers = self.providers.write().await;
-        // Remove existing provider with the same name
         let name = provider.name().to_string();
-        providers.retain(|p| p.name() != name);
-        providers.push(provider);
+        let account = account_of(provider.as_ref()).await;
+        {
+            let mut providers = self.providers.write().await;
+            // Remove existing provider with the same name
+            providers.retain(|p| p.name() != name);
+            providers.push(provider);
+        }
+        self.queue.keep_account(&name, &account).await;
     }
 
     pub async fn remove_provider(&self, name: &str) {
@@ -378,8 +401,17 @@ impl ScrobbleManager {
         };
 
         if let Some(track) = track_to_scrobble {
-            let _ =
-                tokio::time::timeout(Duration::from_secs(2), self.dispatch_scrobble(track)).await;
+            // Two seconds for all of them. A provider that has not answered
+            // by then gets the scrobble from the queue at the next launch.
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            for name in self.connected_names().await {
+                let answered =
+                    tokio::time::timeout_at(deadline, self.scrobble_to(&name, &track)).await;
+                if answered.is_err() {
+                    log::warn!("No answer from {name} before closing, scrobble queued");
+                    self.queue_for(&name, &track).await;
+                }
+            }
         }
 
         self.queue.flush().await;
@@ -389,43 +421,59 @@ impl ScrobbleManager {
     /// Send a scrobbled track to all connected providers.
     /// Queue failures for retry. Emit auth errors to the frontend.
     async fn dispatch_scrobble(&self, track: ScrobbleTrack) {
-        // Collect authenticated provider names under the lock, then drop it
-        // so we never await provider calls while the lock is held.
-        let names: Vec<String> = {
-            let providers = self.providers.read().await;
-            providers
-                .iter()
-                .filter(|p| p.is_authenticated())
-                .map(|p| p.name().to_string())
-                .collect()
+        for name in self.connected_names().await {
+            self.scrobble_to(&name, &track).await;
+        }
+    }
+
+    /// Collected under the lock and returned without it, so no provider call
+    /// is awaited while the lock is held for the whole list.
+    async fn connected_names(&self) -> Vec<String> {
+        let providers = self.providers.read().await;
+        providers
+            .iter()
+            .filter(|p| p.is_authenticated())
+            .map(|p| p.name().to_string())
+            .collect()
+    }
+
+    async fn scrobble_to(&self, name: &str, track: &ScrobbleTrack) {
+        // Acquire, call, and drop the lock per-provider.
+        // The scrobble() call returns a boxed future (async_trait);
+        // we must await it while still borrowing the guard, but a read
+        // lock is cheap and only blocks writers briefly.
+        let providers = self.providers.read().await;
+        let Some(provider) = providers.iter().find(|p| p.name() == name) else {
+            return;
         };
+        let result = provider.scrobble(std::slice::from_ref(track)).await;
+        drop(providers);
 
-        for name in names {
-            // Acquire, call, and drop the lock per-provider.
-            // The scrobble() call returns a boxed future (async_trait);
-            // we must await it while still borrowing the guard, but a read
-            // lock is cheap and only blocks writers briefly.
-            let providers = self.providers.read().await;
-            let Some(provider) = providers.iter().find(|p| p.name() == name) else {
-                continue;
-            };
-            let result = provider.scrobble(std::slice::from_ref(&track)).await;
-            drop(providers);
-
-            match result {
-                ScrobbleResult::Ok => {
-                    log::debug!("Scrobbled to {name}: {} - {}", track.artist, track.track);
-                }
-                ScrobbleResult::AuthError(msg) => {
-                    log::warn!("Scrobble auth error for {name}: {msg}");
-                    let _ = self.app_handle.emit("scrobble-auth-error", &name);
-                }
-                ScrobbleResult::Retryable(msg) => {
-                    log::warn!("Scrobble failed for {name} (will retry): {msg}");
-                    self.queue.push(&name, track.clone()).await;
-                }
+        match result {
+            ScrobbleResult::Ok => {
+                log::debug!("Scrobbled to {name}: {} - {}", track.artist, track.track);
+            }
+            ScrobbleResult::AuthError(msg) => {
+                log::warn!("Scrobble auth error for {name}: {msg}");
+                let _ = self.app_handle.emit("scrobble-auth-error", name);
+            }
+            ScrobbleResult::Retryable(msg) | ScrobbleResult::Unreachable(msg) => {
+                log::warn!("Scrobble failed for {name} (will retry): {msg}");
+                self.queue_for(name, track).await;
             }
         }
+    }
+
+    /// Keep a scrobble for the account a provider is connected to now.
+    async fn queue_for(&self, name: &str, track: &ScrobbleTrack) {
+        let account = {
+            let providers = self.providers.read().await;
+            match providers.iter().find(|p| p.name() == name) {
+                Some(provider) => account_of(provider.as_ref()).await,
+                None => return,
+            }
+        };
+        self.queue.push(name, &account, track.clone()).await;
     }
 
     /// Drain the retry queue: send queued scrobbles to their providers.
@@ -458,16 +506,16 @@ impl ScrobbleManager {
                 pending.len()
             );
 
-            let batch_size = {
+            let (batch_size, account) = {
                 let providers = self.providers.read().await;
-                providers
-                    .iter()
-                    .find(|p| p.name() == provider_name)
-                    .map(|p| p.max_batch_size())
-                    .unwrap_or(50)
+                match providers.iter().find(|p| p.name() == provider_name) {
+                    Some(p) => (p.max_batch_size(), Some(account_of(p.as_ref()).await)),
+                    None => (50, None),
+                }
             };
 
             let mut failed: Vec<(ScrobbleTrack, u32)> = Vec::new();
+            let mut attempted = true;
             let chunks: Vec<&[(ScrobbleTrack, u32)]> = pending.chunks(batch_size).collect();
             let mut chunk_idx = 0;
             while chunk_idx < chunks.len() {
@@ -495,7 +543,10 @@ impl ScrobbleManager {
                         .iter()
                         .find(|p| p.name() == provider_name)
                         .unwrap();
-                    tokio::time::timeout(Duration::from_secs(15), provider.scrobble(&tracks)).await
+                    // Longer than the request's own limit, so its answer
+                    // about what went wrong comes first.
+                    let limit = SCROBBLE_TIMEOUT + Duration::from_secs(5);
+                    tokio::time::timeout(limit, provider.scrobble(&tracks)).await
                 };
 
                 match result {
@@ -511,10 +562,15 @@ impl ScrobbleManager {
                             Ok(ScrobbleResult::Retryable(msg)) => {
                                 log::warn!("Retry failed for {provider_name}: {msg}");
                             }
+                            Ok(ScrobbleResult::Unreachable(msg)) => {
+                                log::warn!("Could not reach {provider_name}: {msg}");
+                                attempted = false;
+                            }
                             Err(_) => {
                                 log::warn!("Timeout draining queue for {provider_name}");
+                                attempted = false;
                             }
-                            _ => {}
+                            Ok(ScrobbleResult::Ok) => {}
                         }
                         // Requeue current chunk + all remaining unprocessed chunks
                         failed.extend(chunk.iter().cloned());
@@ -531,7 +587,9 @@ impl ScrobbleManager {
                     "Re-queuing {} failed scrobbles for {provider_name}",
                     failed.len()
                 );
-                self.queue.requeue(provider_name, failed).await;
+                self.queue
+                    .requeue(provider_name, account.as_deref(), failed, attempted)
+                    .await;
             }
         }
     }
@@ -557,7 +615,7 @@ impl ScrobbleManager {
                 continue;
             };
             let result =
-                tokio::time::timeout(Duration::from_secs(5), provider.now_playing(track)).await;
+                tokio::time::timeout(NOW_PLAYING_TIMEOUT, provider.now_playing(track)).await;
             drop(providers);
 
             match result {
@@ -568,7 +626,7 @@ impl ScrobbleManager {
                     log::warn!("Now playing auth error for {name}: {msg}");
                     let _ = self.app_handle.emit("scrobble-auth-error", &name);
                 }
-                Ok(ScrobbleResult::Retryable(msg)) => {
+                Ok(ScrobbleResult::Retryable(msg) | ScrobbleResult::Unreachable(msg)) => {
                     log::debug!("Now playing failed for {name} (non-critical): {msg}");
                 }
                 Err(_) => {
