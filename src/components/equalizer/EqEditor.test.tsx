@@ -1184,16 +1184,37 @@ describe("where else it is used", () => {
     const line = inEditor().getByText("Also used on Laptop speakers");
     // It is 600 px wide.
     Object.defineProperty(line, "scrollWidth", { value: needed });
-    act(() => void fireEvent.pointerEnter(line));
+    return line;
+  };
+  /** Something appears under a resting pointer with the same event. */
+  const enter = (line: HTMLElement, screenX: number) => {
+    act(() => void fireEvent.pointerEnter(line, { screenX }));
     return line.title;
   };
+  const moveTo = (screenX: number) =>
+    act(() => void fireEvent.pointerMove(document.body, { screenX }));
 
   it("needs no tip if it can be read", async () => {
-    expect(await open(600)).toBe("");
+    const line = await open(600);
+    moveTo(10);
+    expect(enter(line, 20)).toBe("");
   });
 
   it("has a tip if it is cut off", async () => {
-    expect(await open(601)).toBe("Laptop speakers");
+    const line = await open(601);
+    moveTo(10);
+    expect(enter(line, 20)).toBe("Laptop speakers");
+  });
+
+  it("has none while the pointer rests where the line appears", async () => {
+    const line = await open(601);
+    expect(enter(line, 20)).toBe("");
+    moveTo(20);
+    expect(enter(line, 20)).toBe("");
+    moveTo(10);
+    expect(enter(line, 20)).toBe("Laptop speakers");
+    moveTo(20);
+    expect(enter(line, 20)).toBe("");
   });
 });
 
