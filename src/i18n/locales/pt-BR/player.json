@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Cada uma soa um pouco diferente. Clique para ouvir. A última escolhida continua ativa.",
       "only": "Esta é a única versão para estes fones de ouvido.",
+      "by": "Predefinições de <maker>{{maker}}</maker>",
+      "measured": "Medida por {{person}}",
+      "source": "Fonte desta predefinição",
+      "incomplete": "Não foi possível carregar parte da lista de fones de ouvido. Talvez haja mais versões.",
       "recommended": "Recomendada",
       "reduced": "Menos precisas",
       "reducedHint": "Feitas para equalizadores mais simples ou medidas com os fones mal encaixados"
     },
     "paste": {
       "title": "Colar uma predefinição",
-      "hint": "Funciona com texto do AutoEq e do Equalizer APO.",
+      "hint": "Use o texto “ParametricEQ” do AutoEq ou um do Equalizer APO.",
+      "graphicEq": "A linha {{line}} é “GraphicEQ”, que o SONE não consegue ler. Use o texto “ParametricEQ”.",
       "level": "O SONE regula o nível sozinho, então o preamp do texto não é usado.",
       "text": "Texto da predefinição",
       "use": "Usar esta predefinição"

@@ -46,11 +46,11 @@ const HD650 = foundModel("Sennheiser HD 650", [
   byAutoEq("crinacle", "crinacle • 711", "crinacle"),
   byOratory("small", "Harman Target • 10 band graphic EQ", true),
 ]);
-const LIKE_IT = { ...HD650.model, name: "Sennheiser HD 650 S", id: "hd650s" };
 const CHOSEN = {
   presets: [headphones()],
   current: outputView({ preset: "opra:hd650" }),
 };
+const SPEAKERS = outputView({ key: "speakers", name: "Speakers" });
 let offs: (() => void)[];
 
 beforeEach(() => {
@@ -59,11 +59,7 @@ beforeEach(() => {
   vi.mocked(openUrl).mockClear();
   offs = [];
   answers.eq_load_lists = { incomplete: false };
-  answers.eq_search = [LIKE_IT, HD650.model].map(({ id, name }) => ({
-    id,
-    name,
-  }));
-  answers.eq_model = HD650;
+  answers.eq_model_of = HD650;
   answers.eq_pick = true;
 });
 afterEach(() => {
@@ -88,8 +84,10 @@ const CRINACLE = "Preset by AutoEq, measured by crinacle 711";
 
 it("lists all versions of the headphones, with their makers", async () => {
   await openVersions();
-  expect(sentBy("eq_search")).toEqual([{ query: "Sennheiser HD 650" }]);
-  expect(sentBy("eq_model")).toEqual([{ modelId: HD650.model.id }]);
+  expect(sent).toEqual([
+    ["eq_load_lists", { retry: false }],
+    ["eq_model_of", { presetId: "opra:hd650" }],
+  ]);
   expect(rows()).toEqual([
     "Preset by oratory1990 via OPRA Harman Target",
     "Preset by AutoEq, measured by oratory1990",
@@ -102,10 +100,70 @@ it("lists all versions of the headphones, with their makers", async () => {
   expect(shown).toContain("Made for simpler equalizers");
 });
 
-it("links to the maker without choosing the version", async () => {
+const groups = () =>
+  inPanel()
+    .getAllByRole("group")
+    .map((group) => [
+      nameOf(group),
+      [...group.querySelectorAll("[data-row]")].map(
+        (r) => r.nextElementSibling!.textContent,
+      ),
+    ]);
+
+it("groups them by maker, and says in each row what differs", async () => {
   await openVersions();
-  await click(inPanel().getAllByRole("link", { name: "AutoEq" })[1]);
-  expect(openUrl).toHaveBeenCalledWith("https://example.org/crinacle");
+  expect(groups()).toEqual([
+    ["Presets by oratory1990 via OPRA", ["Harman Target"]],
+    [
+      "Presets by AutoEq",
+      ["Measured by oratory1990", "Measured by crinacle711"],
+    ],
+    [
+      "Less accurate",
+      ["Preset by oratory1990 via OPRAHarman Target • 10 band graphic EQ"],
+    ],
+  ]);
+});
+
+it("has the maker of the recommended version first", async () => {
+  const [oratory, ...others] = HD650.model.versions;
+  answers.eq_model_of = foundModel(
+    "Sennheiser HD 650",
+    [others[0], oratory, others[1]],
+    { use: oratory.id },
+  );
+  await openVersions();
+  expect(groups()).toEqual([
+    ["Presets by oratory1990 via OPRA", ["Harman Target"]],
+    [
+      "Presets by AutoEq",
+      ["Measured by oratory1990", "Measured by crinacle711"],
+    ],
+  ]);
+});
+
+it("links to the makers and to each preset without choosing it", async () => {
+  const general = byOratory("other", "USound Target");
+  general.credit.link = "https://github.com/opra-project/OPRA";
+  answers.eq_model_of = foundModel("Sennheiser HD 650", [
+    ...HD650.model.versions,
+    general,
+  ]);
+  await openVersions();
+  const links = inPanel().getAllByRole("link", { name: "AutoEq" });
+  expect(links).toHaveLength(1);
+  await click(links[0]);
+  await click(button("Source of this preset: crinacle • 711"));
+  await click(button("Source of this preset: Harman Target"));
+  expect(vi.mocked(openUrl).mock.calls.map(([url]) => url)).toEqual([
+    "https://github.com/jaakkopasanen/AutoEq",
+    "https://example.org/crinacle",
+    "https://example.org/hd650.pdf",
+  ]);
+  // Without a page of its own, the maker's says all there is.
+  expect(
+    inPanel().queryByRole("button", { name: /^Source.*USound Target$/ }),
+  ).toBeNull();
   expect(sentBy("eq_pick")).toEqual([]);
 });
 
@@ -175,12 +233,11 @@ describe("the trial ends once", () => {
       (view) => view.becomes({ status: "bitPerfect" }),
     ],
     [
-      "when the output changes, also if the view is left afterwards",
+      "when the view is left after the output has changed, not before",
       async (view) => {
-        await view.becomes({
-          current: outputView({ key: "speakers", name: "Speakers" }),
-        });
-        expect(sentBy("eq_end_trial")).toHaveLength(1);
+        await view.becomes({ current: SPEAKERS });
+        await settle(50);
+        expect(sentBy("eq_end_trial")).toEqual([]);
         expect(text()).toContain("For iFi Zen DAC");
         await key("Escape");
       },
@@ -195,22 +252,42 @@ describe("the trial ends once", () => {
     expect(sent[sent.length - 1][0]).toBe("eq_end_trial");
   });
 
-  it("again after trying another one for the output it was", async () => {
+  it("also if the output was away while comparing", async () => {
     const { becomes } = await openVersions();
-    await becomes({
-      current: outputView({ key: "speakers", name: "Speakers" }),
-    });
     await click(row(CRINACLE));
-    expect(sentBy("eq_pick")[0].output).toBe("usb:dac");
-    expect(row(CRINACLE).getAttribute("aria-current")).toBe("true");
+    await becomes({ current: SPEAKERS });
+    await click(row("Preset by AutoEq, measured by oratory1990"));
+    await becomes({ current: outputView({ preset: "autoeq:oratory" }) });
+    await click(row(CRINACLE));
+    expect(sentBy("eq_pick").map(({ output }) => output)).toEqual(
+      Array(3).fill("usb:dac"),
+    );
+    expect(sentBy("eq_end_trial")).toEqual([]);
     await key("Escape");
     await settle(50);
-    expect(sentBy("eq_end_trial")).toHaveLength(2);
+    expect(sentBy("eq_end_trial")).toHaveLength(1);
   });
 });
 
+it("isn't changed by an answer to a view that was left", async () => {
+  const late = later<boolean>();
+  answers.eq_pick = late.promise;
+  const { becomes } = await openVersions();
+  await click(row(CRINACLE));
+  await key("Escape");
+  await becomes({ current: { ...SPEAKERS, preset: "opra:hd650" } });
+  await click(button("Other versions"));
+  await settle();
+  // Now only what the view remembers counts.
+  await becomes({ current: outputView({ key: "third", name: "Third" }) });
+  late.resolve(true);
+  await settle();
+  expect(text()).toContain("For Speakers");
+  expect(row(CRINACLE).getAttribute("aria-current")).toBeNull();
+});
+
 it("says so if there is only one, and doesn't offer it again", async () => {
-  answers.eq_model = foundModel("Sennheiser HD 650", [
+  answers.eq_model_of = foundModel("Sennheiser HD 650", [
     byOratory("hd650", "Harman Target"),
   ]);
   const { becomes } = await openVersions();
@@ -226,6 +303,7 @@ it("says so if there is only one, and doesn't offer it again", async () => {
 });
 
 it("needs no search for headphones chosen just before", async () => {
+  answers.eq_search = [{ id: HD650.model.id, name: HD650.model.name }];
   answers.eq_model = HD650;
   const { becomes } = await openPanel();
   await click(button(/^Choose/));
@@ -249,19 +327,128 @@ it("says when the list can't be loaded, and tries again", async () => {
   expect(rows()).toHaveLength(4);
 });
 
-it("says when the headphones are no longer listed", async () => {
-  answers.eq_search = [LIKE_IT];
-  await openVersions();
-  expect(text()).toContain("These headphones are no longer in the list");
+it("finds them by the preset, however their name is written now", async () => {
+  await openVersions({
+    ...CHOSEN,
+    presets: [headphones({ name: "Sennheiser HD650" })],
+  });
+  expect(sentBy("eq_model_of")).toEqual([{ presetId: "opra:hd650" }]);
+  expect(rows()).toHaveLength(4);
 });
 
-it("doesn't say so while part of the list is missing", async () => {
-  answers.eq_search = [LIKE_IT];
-  answers.eq_load_lists = { incomplete: true };
+it("says when the headphones are no longer listed", async () => {
+  answers.eq_model_of = () => Promise.reject({ kind: "unknownModel" });
   await openVersions();
-  expect(text()).not.toContain("no longer in the list");
-  expect(text()).toContain("Couldn't load the headphone list");
-  expect(button("Try again")).toBeTruthy();
+  expect(text()).toContain("These headphones are no longer in the list");
+  expect(inPanel().queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+describe("while part of the list is missing", () => {
+  const PARTIAL = {
+    ...foundModel("Sennheiser HD 650", [byOratory("hd650", "Harman Target")]),
+    incomplete: true,
+  };
+  const MORE = "so there may be more versions";
+  beforeEach(() => {
+    answers.eq_load_lists = { incomplete: true };
+    answers.eq_model_of = PARTIAL;
+  });
+
+  it("doesn't say that the headphones are gone", async () => {
+    answers.eq_model_of = () => Promise.reject({ kind: "unknownModel" });
+    await openVersions();
+    expect(text()).not.toContain("no longer in the list");
+    expect(text()).toContain("Part of the headphone list couldn't be loaded");
+    answers.eq_load_lists = { incomplete: false };
+    answers.eq_model_of = HD650;
+    await click(button("Try again"));
+    await settle();
+    expect(rows()).toHaveLength(4);
+  });
+
+  it("doesn't say that there is only one version", async () => {
+    await openVersions();
+    expect(rows()).toHaveLength(1);
+    expect(text()).not.toContain("the only version");
+    expect(text()).toContain(MORE);
+    // Still missing.
+    await click(button("Try again"));
+    await settle();
+    expect(text()).toContain(MORE);
+    answers.eq_load_lists = { incomplete: false };
+    answers.eq_model_of = HD650;
+    await click(button("Try again"));
+    await settle();
+    expect(sentBy("eq_load_lists").map(({ retry }) => retry)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(rows()).toHaveLength(4);
+    expect(text()).not.toContain(MORE);
+  });
+
+  it("looks again the next time", async () => {
+    await openVersions();
+    await key("Escape");
+    answers.eq_load_lists = { incomplete: false };
+    answers.eq_model_of = HD650;
+    await click(button("Other versions"));
+    await settle();
+    expect(rows()).toHaveLength(4);
+    expect(text()).not.toContain(MORE);
+  });
+
+  it("also looks again after choosing headphones", async () => {
+    answers.eq_search = [{ id: HD650.model.id, name: HD650.model.name }];
+    answers.eq_model = PARTIAL;
+    answers.eq_model_of = HD650;
+    const { becomes } = await openPanel();
+    await click(button(/^Choose/));
+    await type(searchBox(), "hd");
+    await click(option("Sennheiser HD 650"));
+    await becomes(CHOSEN);
+    await click(button("Other versions"));
+    await settle();
+    expect(rows()).toHaveLength(4);
+  });
+});
+
+it.each<[string, () => void]>([
+  [
+    "nothing could be loaded",
+    () =>
+      (answers.eq_load_lists = () =>
+        Promise.reject({ kind: "listsUnavailable" })),
+  ],
+  [
+    "part is missing",
+    () => (answers.eq_model_of = { ...HD650, incomplete: true }),
+  ],
+])('keeps the focus on "Try again" if %s', async (_, fail) => {
+  fail();
+  await openPanel(CHOSEN);
+  await pressKeyOn(button("Other versions"));
+  await settle();
+  const again = answers.eq_load_lists;
+  const lists = later<object>();
+  answers.eq_load_lists = lists.promise;
+  await pressKeyOn(button("Try again"));
+  expect(document.activeElement).toBe(button("Try again"));
+  await pressKeyOn(button("Try again"));
+  expect(sentBy("eq_load_lists")).toHaveLength(2);
+  if (typeof again === "function") lists.reject({ kind: "listsUnavailable" });
+  else lists.resolve(again as object);
+  await settle();
+  expect(document.activeElement).toBe(button("Try again"));
+
+  answers.eq_load_lists = { incomplete: false };
+  answers.eq_model_of = HD650;
+  await pressKeyOn(button("Try again"));
+  await settle();
+  expect(document.activeElement).toBe(
+    row("Preset by oratory1990 via OPRA Harman Target"),
+  );
 });
 
 it("is offered unless it is known that there are none", async () => {

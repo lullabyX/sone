@@ -93,6 +93,8 @@ export interface ModelHit {
 export interface FoundModel {
   model: ModelHit & { versions: Version[] };
   choice: Choice;
+  /** There may be more versions, as a list is missing. */
+  incomplete: boolean;
 }
 
 export type UndoToken = number;
@@ -118,6 +120,9 @@ export const eqSearch = (query: string) =>
   invoke<ModelHit[]>("eq_search", { query });
 export const eqModel = (modelId: string) =>
   invoke<FoundModel>("eq_model", { modelId });
+/** The headphones of a saved preset. */
+export const eqModelOf = (presetId: string) =>
+  invoke<FoundModel>("eq_model_of", { presetId });
 export const eqPick = (output: string, versionId: string, trial: boolean) =>
   invoke<boolean>("eq_pick", { output, versionId, trial });
 export const eqEndTrial = () => invoke<void>("eq_end_trial");
@@ -141,7 +146,10 @@ export const eqToggle = () => invoke<Toggled>("eq_toggle");
 /** The text for a failed command. Tauri's own errors are plain English
  *  strings, so they get the general one. */
 export function eqErrorText(err: unknown): string {
-  const { kind, ...details } = (err ?? {}) as { kind?: unknown };
+  const { kind, ...details } = (err ?? {}) as Record<string, unknown>;
+  // AutoEq has this text beside the right one.
+  if (kind === "unreadableLine" && /^graphiceq/i.test(String(details.text)))
+    return i18n.t("player:equalizer.paste.graphicEq", details);
   const key = `errors:equalizer.${String(kind)}`;
   return typeof kind === "string" && i18n.exists(key, { returnObjects: false })
     ? i18n.t(key as "errors:unexpected", details)

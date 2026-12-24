@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Preset } from "../../api/equalizer";
@@ -6,7 +5,7 @@ import { useEqActions } from "../../hooks/useEqualizer";
 import { isEdited, presetName, versionDetail } from "./eqText";
 import { useFocusBack } from "./focus";
 import NameForm from "./NameForm";
-import PickRow from "./PickRow";
+import PickRow, { rowButtonClass } from "./PickRow";
 import { CreditLine } from "./PresetCredit";
 import { useUndoToast } from "./useUndoToast";
 
@@ -34,22 +33,26 @@ function Detail({ preset }: { preset: Preset }) {
   );
 }
 
-const iconClass =
-  "p-1.5 rounded-md text-th-text-muted hover:text-th-text-primary hover:bg-th-hl-med opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
-
 interface PresetRowProps {
   preset: Preset;
   isInUse: boolean;
   option: { id: string; isActive: boolean };
   onPick: () => void;
+  /** Its name is being changed. */
+  isNaming: boolean;
+  onNaming: (isNaming: boolean) => void;
 }
 
 /** One of your presets, which can be renamed and removed. */
-export default function PresetRow({ preset, ...row }: PresetRowProps) {
+export default function PresetRow({
+  preset,
+  isNaming,
+  onNaming,
+  ...row
+}: PresetRowProps) {
   const { t } = useTranslation("player");
   const { rename, remove } = useEqActions();
   const offerUndo = useUndoToast();
-  const [isNaming, setIsNaming] = useState(false);
   const renameRef = useFocusBack(isNaming);
   const { id, kind } = preset;
   const name = presetName(preset);
@@ -60,7 +63,7 @@ export default function PresetRow({ preset, ...row }: PresetRowProps) {
         <NameForm
           suggested={name}
           onSave={async (typed) => typed === name || rename(id, typed)}
-          onClose={() => setIsNaming(false)}
+          onClose={() => onNaming(false)}
         />
       </div>
     );
@@ -81,8 +84,8 @@ export default function PresetRow({ preset, ...row }: PresetRowProps) {
           type="button"
           title={renameText}
           aria-label={renameText}
-          onClick={() => setIsNaming(true)}
-          className={iconClass}
+          onClick={() => onNaming(true)}
+          className={rowButtonClass}
         >
           <Pencil size={14} />
         </button>
@@ -92,7 +95,7 @@ export default function PresetRow({ preset, ...row }: PresetRowProps) {
         title={removeText}
         aria-label={removeText}
         onClick={() => void drop()}
-        className={iconClass}
+        className={rowButtonClass}
       >
         <Trash2 size={14} />
       </button>

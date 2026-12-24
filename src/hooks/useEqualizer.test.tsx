@@ -429,11 +429,11 @@ describe("other changes", () => {
     let error: string | null = null;
     act(() => {
       void eq()
-        .paste(DAC, "", "GraphicEQ: 20 0")
+        .paste(DAC, "", "Channel: L")
         .then((e) => (error = e));
     });
-    await sent[0].fail({ kind: "unreadableLine", line: 1, text: "GraphicEQ" });
-    expect(error).toBe("Line 1 can't be read: GraphicEQ");
+    await sent[0].fail({ kind: "unreadableLine", line: 1, text: "Channel: L" });
+    expect(error).toBe("Line 1 can't be read: Channel: L");
     expect(screen.queryByText(/can't be read/)).toBeNull();
   });
 });

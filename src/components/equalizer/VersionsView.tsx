@@ -1,46 +1,60 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
-import type { OutputView, Preset, Version } from "../../api/equalizer";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { ExternalLink, Loader2 } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
+import type { Credit, OutputView, Preset, Version } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { versionDetail } from "./eqText";
 import { isFocusByKeyboard } from "./focus";
 import HoldButton from "./HoldButton";
+import { isGeneralPage, makerPage, openPage } from "./links";
 import ListProblem from "./ListProblem";
-import PickRow, { ListMessage, RowArea } from "./PickRow";
+import OutLink from "./OutLink";
+import PickRow, { ListMessage, RowArea, rowButtonClass } from "./PickRow";
 import { CreditLine } from "./PresetCredit";
 import { usePicking } from "./usePicking";
 import { useVersions } from "./useVersions";
 
-/** Ends the trial once: when the view goes, however that happens, or when the
- *  output changes. Call the result when another version is tried. */
-function useTrial(hasMoved: boolean): () => void {
-  const { endTrial } = useEqActions();
-  const isOnRef = useRef(false);
-  const start = useCallback(() => {
-    isOnRef.current = true;
-  }, []);
-  const end = useCallback(() => {
-    if (isOnRef.current) void endTrial();
-    isOnRef.current = false;
-  }, [endTrial]);
-  useEffect(() => {
-    start();
-    return end;
-  }, [start, end]);
-  useEffect(() => {
-    if (hasMoved) end();
-  }, [hasMoved, end]);
-  return start;
+const ignore = () => {};
+
+/** Who made the versions below. */
+function MakerHeading({ id, credit }: { id: string; credit: Credit }) {
+  const { t } = useTranslation("player");
+  const { maker, viaOpra } = credit;
+  const page = makerPage(maker);
+  return (
+    <p
+      id={id}
+      className="px-2.5 pt-2.5 pb-1 text-[11px] leading-4 font-semibold text-th-text-muted"
+    >
+      <Trans
+        t={t}
+        i18nKey="equalizer.versions.by"
+        values={{ maker }}
+        components={{ maker: page ? <OutLink href={page} /> : <span /> }}
+      />
+      {viaOpra && (
+        <span className="font-normal"> {t("equalizer.credit.viaOpra")}</span>
+      )}
+    </p>
+  );
 }
 
-const ignore = () => {};
+/** By maker, the one with the recommended version first. */
+function byMaker(versions: Version[], recommended: string | null) {
+  const groups = new Map<string, Version[]>();
+  for (const version of versions) {
+    const { maker } = version.credit;
+    groups.set(maker, [...(groups.get(maker) ?? []), version]);
+  }
+  const rank = (group: Version[]) =>
+    group.some((v) => v.id === recommended) ? 0 : 1;
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b));
+}
 
 interface VersionsViewProps {
   output: OutputView;
   /** The one in use when the view was opened. */
   preset: Preset;
-  /** SONE plays on another output by now. */
-  hasMoved: boolean;
   /** What "Hold for original" needs. */
   hold: { delayMs: number; disabled: boolean; isShortGap: boolean };
   onTried: (versionId: string) => void;
@@ -50,28 +64,31 @@ interface VersionsViewProps {
 export default function VersionsView({
   output,
   preset,
-  hasMoved,
   hold,
   onTried,
 }: VersionsViewProps) {
   const { t } = useTranslation("player");
-  const { found, problem, retry } = useVersions(preset);
+  const { endTrial } = useEqActions();
+  const { found, problem, isLoading, retry } = useVersions(preset);
   const { waitingFor, pickVersion } = usePicking();
-  const startTrial = useTrial(hasMoved);
+  const id = useId();
   const listRef = useRef<HTMLDivElement>(null);
 
-  const isLoaded = found !== null;
+  // Only the one in use when leaving stays, whatever played in between.
+  useEffect(() => () => void endTrial(), [endTrial]);
+
   useLayoutEffect(() => {
-    if (!isLoaded) return;
+    if (!found) return;
     const rows = listRef.current;
     const inUse = rows?.querySelector<HTMLElement>("[aria-current]");
     inUse?.scrollIntoView?.({ block: "nearest" });
-    if (!isFocusByKeyboard()) return;
-    (inUse ?? rows?.querySelector<HTMLElement>("[data-row]"))?.focus();
-  }, [isLoaded]);
+    // The button that led here has gone, or "Try again".
+    const isFree = document.activeElement?.matches("body, [role=dialog]");
+    if (isFree && isFocusByKeyboard())
+      (inUse ?? rows?.querySelector<HTMLElement>("[data-row]"))?.focus();
+  }, [found]);
 
   const tryOut = async (id: string) => {
-    startTrial();
     if (await pickVersion(output.key, id, true)) onTried(id);
   };
 
@@ -80,19 +97,54 @@ export default function VersionsView({
     found && "use" in found.choice && versions.length > 1
       ? found.choice.use
       : null;
-  const row = ({ id, label, credit }: Version) => (
-    <PickRow
-      key={id}
-      title={<CreditLine credit={credit} />}
-      detail={versionDetail(label, credit)}
-      isDetailInName
-      tag={id === recommended ? t("equalizer.versions.recommended") : undefined}
-      isInUse={id === output.preset}
-      isWaiting={id === waitingFor}
-      onPick={() => void tryOut(id)}
-    />
-  );
+  const row = ({ id, label, credit, reduced: isMixed }: Version) => {
+    const { measuredBy, link } = credit;
+    const detail = versionDetail(label, credit);
+    // Under its maker's name it starts with what tells it apart.
+    const [title, rest] = isMixed
+      ? [<CreditLine credit={credit} />, detail]
+      : measuredBy
+        ? [t("equalizer.versions.measured", { person: measuredBy }), detail]
+        : [label, null];
+    const source = t("equalizer.versions.source");
+    return (
+      <PickRow
+        key={id}
+        title={title}
+        detail={rest}
+        name={
+          <>
+            <CreditLine credit={credit} isPlain />
+            {detail && ` ${detail}`}
+          </>
+        }
+        tag={
+          id === recommended ? t("equalizer.versions.recommended") : undefined
+        }
+        isInUse={id === output.preset}
+        isWaiting={id === waitingFor}
+        onPick={() => void tryOut(id)}
+      >
+        {!isMixed && link && !isGeneralPage(link) && (
+          <button
+            type="button"
+            title={source}
+            aria-label={`${source}: ${label}`}
+            onClick={() => openPage(link)}
+            className={rowButtonClass}
+          >
+            <ExternalLink size={14} />
+          </button>
+        )}
+      </PickRow>
+    );
+  };
   const reduced = versions.filter((v) => v.reduced);
+  const groups = byMaker(
+    versions.filter((v) => !v.reduced),
+    recommended,
+  );
+  const isOnly = versions.length === 1 && versions[0].id === preset.id;
 
   return (
     <>
@@ -104,33 +156,65 @@ export default function VersionsView({
           {preset.name}
         </p>
         <p className="text-[12px] leading-[18px] text-th-text-muted">
-          {versions.length === 1
-            ? t("equalizer.versions.only")
-            : t("equalizer.versions.hint")}
+          {found?.incomplete ? (
+            <>
+              {t("equalizer.versions.incomplete")}{" "}
+              <button
+                type="button"
+                aria-disabled={isLoading}
+                onClick={retry}
+                className="font-semibold text-th-accent hover:underline"
+              >
+                {t("equalizer.choose.tryAgain")}
+              </button>
+              {isLoading && (
+                <Loader2
+                  size={12}
+                  className="inline ml-1.5 align-[-2px] animate-spin"
+                />
+              )}
+            </>
+          ) : isOnly ? (
+            t("equalizer.versions.only")
+          ) : (
+            t("equalizer.versions.hint")
+          )}
         </p>
       </div>
       <RowArea isWalkable>
-        {problem ? (
-          <ListProblem
-            message={problem.message}
-            onRetry={problem.isGone ? undefined : retry}
-          />
+        {!found && problem ? (
+          <ListProblem {...problem} onRetry={retry} isRetrying={isLoading} />
         ) : !found ? (
           <ListMessage isBusy>
             <p>{t("equalizer.choose.loading")}</p>
           </ListMessage>
         ) : (
           <div ref={listRef}>
-            {versions.filter((v) => !v.reduced).map(row)}
+            {groups.map((group, i) => {
+              const { credit } = group[0];
+              const headingId = `${id}-${i}`;
+              return (
+                <div
+                  key={credit.maker}
+                  role="group"
+                  aria-labelledby={headingId}
+                >
+                  <MakerHeading id={headingId} credit={credit} />
+                  {group.map(row)}
+                </div>
+              );
+            })}
             {reduced.length > 0 && (
-              <div className="px-2.5 pt-3 pb-1 text-[11px] leading-4 text-th-text-muted">
-                <p className="font-semibold">
-                  {t("equalizer.versions.reduced")}
-                </p>
-                <p>{t("equalizer.versions.reducedHint")}</p>
+              <div role="group" aria-labelledby={`${id}-reduced`}>
+                <div className="px-2.5 pt-3 pb-1 text-[11px] leading-4 text-th-text-muted">
+                  <p id={`${id}-reduced`} className="font-semibold">
+                    {t("equalizer.versions.reduced")}
+                  </p>
+                  <p>{t("equalizer.versions.reducedHint")}</p>
+                </div>
+                {reduced.map(row)}
               </div>
             )}
-            {reduced.map(row)}
           </div>
         )}
       </RowArea>

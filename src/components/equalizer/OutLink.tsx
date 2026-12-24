@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openPage } from "./links";
 
 interface OutLinkProps {
   href: string;
@@ -12,7 +12,7 @@ export default function OutLink({ href, children }: OutLinkProps) {
     <button
       type="button"
       role="link"
-      onClick={() => openUrl(href).catch(() => {})}
+      onClick={() => openPage(href)}
       className="text-th-text-secondary underline underline-offset-2 hover:text-th-text-primary"
     >
       {children}

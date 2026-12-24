@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Alla låter lite olika. Klicka för att lyssna. Den du väljer sist ligger kvar.",
       "only": "Det här är den enda versionen för hörlurarna.",
+      "by": "Förinställningar av <maker>{{maker}}</maker>",
+      "measured": "Uppmätt av {{person}}",
+      "source": "Förinställningens källa",
+      "incomplete": "En del av listan med hörlurar kunde inte laddas. Det kan finnas fler versioner.",
       "recommended": "Rekommenderas",
       "reduced": "Mindre exakta",
       "reducedHint": "Gjorda för enklare equalizrar eller uppmätta med dålig passform"
     },
     "paste": {
       "title": "Klistra in en förinställning",
-      "hint": "Fungerar med text från AutoEq och Equalizer APO.",
+      "hint": "Använd texten ”ParametricEQ” från AutoEq eller en från Equalizer APO.",
+      "graphicEq": "Rad {{line}} är ”GraphicEQ”, som SONE inte kan läsa. Använd texten ”ParametricEQ” i stället.",
       "level": "SONE ställer in nivån själv, så textens preamp används inte.",
       "text": "Förinställningens text",
       "use": "Använd förinställningen"

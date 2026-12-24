@@ -46,6 +46,8 @@ const READY: readonly (EqView | "editor")[] = ["change", "versions"];
 
 /** A view other than the main one. */
 interface Opened {
+  /** Another one for each time a view is opened. */
+  step: number;
   view: Exclude<EqView, "main">;
   /** What it was opened for, as last seen. SONE can play elsewhere by now. */
   output: OutputView;
@@ -107,11 +109,18 @@ function OpenPanel({
   const [opened, setOpened] = useState<Opened | null>(null);
   /** The view left last, until something other than its button is focused. */
   const leftRef = useRef<EqView | null>(null);
-  const viewRef = useRef<EqView>("main");
-  useLayoutEffect(() => {
-    viewRef.current = opened?.view ?? "main";
-  });
+  const stepRef = useRef(0);
+  const open = (next: Omit<Opened, "step">) =>
+    setOpened({ ...next, step: ++stepRef.current });
   const search = useHeadphoneSearch();
+  // A download can end when its click is long past, and someone is looking for
+  // something else.
+  const place = `${opened?.step ?? 0} ${search.query}`;
+  const placeRef = useRef(place);
+  useLayoutEffect(() => {
+    placeRef.current = place;
+  });
+  const isStillHere = () => placeRef.current === place;
   const picking = usePicking();
   useFreshState();
 
@@ -133,8 +142,11 @@ function OpenPanel({
   };
   const back = () => {
     if (opened?.view === "question" || opened?.view === "paste")
-      setOpened({ ...opened, view: "change" });
+      open({ ...opened, view: "change" });
     else toMain();
+  };
+  const done = () => {
+    if (isStillHere()) toMain();
   };
 
   useEscapeDismiss(
@@ -201,22 +213,19 @@ function OpenPanel({
       else {
         const { current, presets } = state;
         const preset = presets.find((p) => p.id === current.preset) ?? null;
-        setOpened({ view: to, output: current, preset, model: null });
+        open({ view: to, output: current, preset, model: null });
       }
     };
   };
 
   const pickModel = async (output: string, modelId: string) => {
     const result = await picking.pickModel(output, modelId);
-    if (!result) return;
-    // Someone may have gone elsewhere while it was downloaded.
-    if (viewRef.current !== "change") return;
+    if (!result || !opened || !isStillHere()) return;
     if (result === "used") toMain();
-    else setOpened((o) => o && { ...o, view: "question", model: result });
+    else open({ ...opened, view: "question", model: result });
   };
   const pickVersion = async (output: string, versionId: string) => {
-    const isUsed = await picking.pickVersion(output, versionId, false);
-    if (isUsed && viewRef.current === "question") toMain();
+    if (await picking.pickVersion(output, versionId, false)) done();
   };
 
   const subView = () => {
@@ -246,8 +255,8 @@ function OpenPanel({
             search={search}
             picking={picking}
             onPickModel={(id) => void pickModel(output.key, id)}
-            onPaste={() => setOpened({ ...opened, view: "paste" })}
-            onDone={toMain}
+            onPaste={() => open({ ...opened, view: "paste" })}
+            onDone={done}
           />
         )}
         {view === "question" && model && (
@@ -261,24 +270,24 @@ function OpenPanel({
           <PasteView
             output={output.key}
             onUse={picking.supersede}
-            onDone={toMain}
+            onDone={done}
           />
         )}
         {view === "versions" && preset && (
           <VersionsView
             output={output}
             preset={preset}
-            hasMoved={hasMoved}
             hold={{
               delayMs,
               disabled: hasMoved || !canHold,
               isShortGap: !hasMoved && current.on && quieterDb > 0,
             }}
-            onTried={(id) =>
-              setOpened(
-                (o) => o && { ...o, output: { ...o.output, preset: id } },
-              )
-            }
+            onTried={(id) => {
+              if (isStillHere())
+                setOpened(
+                  (o) => o && { ...o, output: { ...o.output, preset: id } },
+                );
+            }}
           />
         )}
       </SubView>

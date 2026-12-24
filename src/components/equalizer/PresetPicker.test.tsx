@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({
@@ -203,6 +203,22 @@ describe("a preset of yours", () => {
     await click(option("Late nights"));
     expect(isMain()).toBe(false);
     expect(isAlert("This preset no longer exists")).toBe(true);
+  });
+
+  it("isn't pointed at by the search box while it is renamed", async () => {
+    await openChange();
+    const box = searchBox();
+    const pointed = () => {
+      const id = box.getAttribute("aria-activedescendant");
+      return id && nameOf(document.getElementById(id)!);
+    };
+    while (pointed() !== "Late nights") await key("ArrowDown");
+    await click(button("Rename Late nights"));
+    expect(pointed()).toBeNull();
+    await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
+    expect(sentBy("eq_use_preset")).toEqual([]);
+    await click(button("Cancel"));
+    expect(pointed()).toBe("Late nights");
   });
 
   it("is renamed in place, headphones aren't", async () => {
@@ -508,6 +524,86 @@ describe("a model", () => {
     model.resolve(SUNDARA);
     await settle();
     expect(inPanel().queryByLabelText("Preset text")).not.toBeNull();
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["an older text", () => type(searchBox(), "sundara")],
+    [
+      "a search opened since",
+      async () => {
+        await key("Escape");
+        await click(button("Change"));
+        await type(searchBox(), "h");
+      },
+    ],
+  ])("closes nothing if the click belonged to %s", async (_, goOn) => {
+    const download = later<boolean>();
+    answers.eq_pick = download.promise;
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await goOn();
+    const typed = (searchBox() as HTMLInputElement).value;
+    download.resolve(true);
+    await settle();
+    expect(isMain()).toBe(false);
+    expect((searchBox() as HTMLInputElement).value).toBe(typed);
+  });
+
+  it("asks nothing any more after another text was typed", async () => {
+    const model = later<object>();
+    answers.eq_model = model.promise;
+    await search();
+    await click(option("HIFIMAN Sundara"));
+    await type(searchBox(), "hd");
+    model.resolve(SUNDARA);
+    await settle();
+    expect(text()).not.toContain("Which version do you have?");
+    expect((searchBox() as HTMLInputElement).value).toBe("hd");
+  });
+
+  it("is downloaded once, however often it is clicked", async () => {
+    const download = later<boolean>();
+    answers.eq_pick = download.promise;
+    await search();
+    for (let i = 0; i < 3; i++) await click(option("Sennheiser HD 650"));
+    expect(sentBy("eq_model")).toHaveLength(1);
+    expect(sentBy("eq_pick")).toHaveLength(1);
+    // Clicked again in a new search, it leads back from there.
+    await key("Escape");
+    await click(button("Change"));
+    await type(searchBox(), "h");
+    expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("true");
+    await click(option("Sennheiser HD 650"));
+    expect(sentBy("eq_pick")).toHaveLength(1);
+    download.resolve(true);
+    await settle();
+    expect(isMain()).toBe(true);
+  });
+
+  it("can be tried again after it failed", async () => {
+    answers.eq_pick = () => Promise.reject({ kind: "presetUnavailable" });
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await click(option("Sennheiser HD 650"));
+    expect(sentBy("eq_pick")).toHaveLength(2);
+  });
+
+  it("is downloaded for each output it is chosen for", async () => {
+    answers.eq_pick = later<boolean>().promise;
+    const { becomes } = await search();
+    await click(option("Sennheiser HD 650"));
+    await key("Escape");
+    await becomes({
+      current: outputView({ key: "speakers", name: "Speakers" }),
+    });
+    await click(button("Choose a preset"));
+    await type(searchBox(), "h");
+    await click(option("Sennheiser HD 650"));
+    await settle(30);
+    expect(sentBy("eq_pick").map(({ output }) => output)).toEqual([
+      "usb:dac",
+      "speakers",
+    ]);
   });
 
   it("asks which version it is, in plain words", async () => {

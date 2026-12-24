@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Jede klingt etwas anders. Klicke zum Anhören. Die zuletzt gewählte bleibt an.",
       "only": "Für diesen Kopfhörer gibt es nur diese Version.",
+      "by": "Presets von <maker>{{maker}}</maker>",
+      "measured": "Gemessen von {{person}}",
+      "source": "Quelle dieses Presets",
+      "incomplete": "Ein Teil der Kopfhörerliste konnte nicht geladen werden, vielleicht gibt es mehr Versionen.",
       "recommended": "Empfohlen",
       "reduced": "Weniger genau",
       "reducedHint": "Für einfachere Equalizer gemacht oder bei schlechtem Sitz gemessen"
     },
     "paste": {
       "title": "Preset einfügen",
-      "hint": "Funktioniert mit Text von AutoEq und Equalizer APO.",
+      "hint": "Nimm den Text „ParametricEQ“ von AutoEq oder einen aus Equalizer APO.",
+      "graphicEq": "Zeile {{line}} ist „GraphicEQ“. Das kann SONE nicht lesen. Nimm stattdessen den Text „ParametricEQ“.",
       "level": "SONE regelt den Pegel selbst. Der Preamp-Wert im Text wird nicht verwendet.",
       "text": "Text des Presets",
       "use": "Dieses Preset verwenden"

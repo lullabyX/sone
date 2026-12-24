@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Ognuna suona un po’ diversa. Fai clic per ascoltarla. L’ultima scelta resta attiva.",
       "only": "È l’unica versione per queste cuffie.",
+      "by": "Preset di <maker>{{maker}}</maker>",
+      "measured": "Misurato da {{person}}",
+      "source": "Fonte di questo preset",
+      "incomplete": "Impossibile caricare una parte dell’elenco delle cuffie. Forse ci sono altre versioni.",
       "recommended": "Consigliata",
       "reduced": "Meno precise",
       "reducedHint": "Fatte per equalizzatori più semplici o misurate con cuffie indossate male"
     },
     "paste": {
       "title": "Incolla un preset",
-      "hint": "Funziona con il testo di AutoEq ed Equalizer APO.",
+      "hint": "Usa il testo “ParametricEQ” di AutoEq o uno di Equalizer APO.",
+      "graphicEq": "La riga {{line}} è “GraphicEQ” e SONE non può leggerla. Usa invece il testo “ParametricEQ”.",
       "level": "SONE regola il livello da sé, quindi il preamp del testo non viene usato.",
       "text": "Testo del preset",
       "use": "Usa questo preset"

@@ -1,10 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import logo from "../../assets/opra-logo.png";
+import { AUTOEQ, OPRA, ORATORY } from "./links";
 import OutLink from "./OutLink";
-
-const ORATORY = "https://www.reddit.com/r/oratory1990/";
-const AUTOEQ = "https://github.com/jaakkopasanen/AutoEq";
-const OPRA = "https://github.com/opra-project/OPRA";
 
 interface SearchCreditProps {
   /** False where the list offers it already. */

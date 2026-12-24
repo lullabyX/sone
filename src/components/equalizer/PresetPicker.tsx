@@ -81,7 +81,12 @@ export default function PresetPicker({
   const [reached, setReached] = useState({ query, row: -1 });
   const first = isSearching ? 0 : -1;
   const row = reached.query === query ? Math.max(first, reached.row) : first;
-  const active = Math.min(row, picks.length - 1);
+  const at = Math.min(row, picks.length - 1);
+  const [namingId, setNamingId] = useState<string | null>(null);
+  // Such a row is a form for that long.
+  const isNamed =
+    !isSearching && namingId !== null && yours[at - 1]?.id === namingId;
+  const active = isNamed ? -1 : at;
   const optionId = (i: number) => `${listId}-${i}`;
   const option = (i: number) => ({ id: optionId(i), isActive: i === active });
   const activeId = active >= 0 ? optionId(active) : undefined;
@@ -94,7 +99,7 @@ export default function PresetPicker({
     if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = active + (e.key === "ArrowDown" ? 1 : -1);
+      const next = at + (e.key === "ArrowDown" ? 1 : -1);
       const last = picks.length - 1;
       setReached({ query, row: Math.min(Math.max(next, first), last) });
     } else if (e.key === "Enter") {
@@ -176,6 +181,8 @@ export default function PresetPicker({
                       isInUse={preset === inUse}
                       option={option(i + 1)}
                       onPick={() => void pickPreset(preset)}
+                      isNaming={preset.id === namingId}
+                      onNaming={(is) => setNamingId(is ? preset.id : null)}
                     />
                   ))}
                 </div>
@@ -188,7 +195,11 @@ export default function PresetPicker({
             )}
           </>
         ) : error !== null ? (
-          <ListProblem message={error} onRetry={retry} />
+          <ListProblem
+            message={error}
+            hint={t("equalizer.choose.offline")}
+            onRetry={retry}
+          />
         ) : isLoading ? (
           <ListMessage isBusy>
             <p>{t("equalizer.choose.loading")}</p>

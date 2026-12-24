@@ -174,6 +174,8 @@ pub struct Catalog {
     /// The place in `models` for each id, and for the keys of `ALIASES`.
     places: HashMap<String, usize>,
     presets: HashMap<String, Preset>,
+    /// The place in `models` for each preset.
+    owners: HashMap<String, usize>,
     /// As in `Lists`.
     incomplete: bool,
 }
@@ -331,6 +333,8 @@ impl Catalog {
             taste: None,
             trial: false,
         };
+        // Its model is added next.
+        self.owners.insert(preset.id.clone(), self.models.len());
         self.presets.insert(preset.id.clone(), preset);
     }
 
@@ -392,6 +396,17 @@ impl Catalog {
 
     pub fn model(&self, id: &str) -> Option<&Model> {
         self.entry(id).map(|entry| &entry.model)
+    }
+
+    /// The headphones of a saved preset. Its id can be gone, as AutoEq's have the name in them.
+    pub fn model_of(&self, version: &str, name: &str) -> Option<&Model> {
+        let by_name = || self.places.get(&model_id(name)?);
+        let place = self.owners.get(version).or_else(by_name)?;
+        Some(&self.models[*place].model)
+    }
+
+    pub fn is_incomplete(&self) -> bool {
+        self.incomplete
     }
 
     /// What to use when someone picks this model.
@@ -1651,6 +1666,54 @@ mod tests {
         assert_eq!(has(&partial, "autoeq:x/in-ear/Acme One"), None);
         let two = versions(&partial, "two");
         assert_eq!(has(&partial, &two[0].id), Some(true));
+    }
+
+    #[test]
+    fn saved_presets_lead_to_their_headphones() {
+        // Real names: OPRA's, then AutoEq's.
+        for (vendor, model, name) in [
+            ("Sennheiser", "HD800", "Sennheiser HD 800"),
+            ("V-MODA", "M200", "V-MODA M-200"),
+            ("HIFIMAN", "HE-6", "HIFIMAN HE6"),
+            ("STAX", "SR-007", "Stax SR-007"),
+            ("TRUTHEAR", "Zero Red", "Truthear x Crinacle Zero RED"),
+        ] {
+            let row = || OpraRow {
+                vendor: vendor.into(),
+                ..opra(model, "Harman Target", 1.0)
+            };
+            let version = format!("opra:{}", row().id);
+            let partial = catalog(vec![], &[], vec![row()]);
+            let saved = partial.preset(&version).unwrap();
+            assert_eq!(saved.name, format!("{vendor} {model}"));
+
+            let others = || vec![autoeq("Acme One", "x"), autoeq(name, "x")];
+            let all = catalog(others(), &[], vec![row()]);
+            let found = all.model_of(&version, &saved.name).unwrap();
+            assert_eq!((found.name.as_str(), found.versions.len()), (name, 2));
+            // The id counts, not the name.
+            assert_eq!(all.model_of(&version, "Acme One"), Some(found));
+
+            // OPRA's list is missing now, or has another id for it.
+            let all = catalog(others(), &[], vec![]);
+            let found = all.model_of(&version, &saved.name).unwrap();
+            assert_eq!((found.name.as_str(), found.versions.len()), (name, 1));
+        }
+
+        // AutoEq's ids have the name in them.
+        let all = catalog(vec![autoeq("Acme HD 800", "x/over-ear")], &[], vec![]);
+        let before = "autoeq:x/over-ear/Acme HD800";
+        assert!(all.model_of(before, "Acme HD800").is_some());
+        assert_eq!(all.model_of(before, "Acme HD 80"), None);
+        assert_eq!(all.model_of(before, ""), None);
+
+        // One that isn't shown, as it is the same as another.
+        let same = opra("Three", "Harman Target", 1.0);
+        let twice = catalog(vec![], &[], vec![same.clone(), linked(same.clone())]);
+        for id in [&same.id, &linked(same.clone()).id] {
+            let found = twice.model_of(&format!("opra:{id}"), "").unwrap();
+            assert_eq!(found.name, "Acme Three");
+        }
     }
 
     #[test]
