@@ -1,0 +1,56 @@
+[GTK][WPE] Fix a deadlock between scrolling and adding a backdrop-filter layer
+
+SONE's own patch for WebKitGTK 2.54.4 (2.54.5 and 2.54.6 have the same code);
+not reported upstream. 2.55 rewrote this code and copies the layers the same
+way (CoordinatedSceneState::commitPendingScrollingPositions()).
+
+The page froze for good when an element with backdrop-filter appeared while the
+page was scrolling. The main thread holds a layer's lock in
+GraphicsLayerCoordinated::commitLayerChanges() and takes m_layersLock in
+addLayer() for the new backdrop layer. The scrolling thread held m_layersLock in
+flushPendingState() and took each layer's lock.
+
+Flush a copy of the layers instead, without m_layersLock. m_stateLock now also
+covers dropping removed layers, so the copy never holds a layer's last
+reference.
+
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/CoordinatedSceneState.cpp
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/CoordinatedSceneState.cpp
+@@ -107,8 +107,17 @@
+ void CoordinatedSceneState::flushPendingState()
+ {
+     Locker stateLock { m_stateLock };
+-    Locker layersLock { m_layersLock };
+-    for (Ref layer : m_layers)
++
++    // The main thread calls addLayer() while holding a layer's lock, so m_layersLock
++    // must not be held while taking the layers' locks here.
++    Vector<Ref<CoordinatedPlatformLayer>> layers;
++    {
++        Locker layersLock { m_layersLock };
++        layers.reserveInitialCapacity(m_layers.size());
++        for (auto& layer : m_layers)
++            layers.append(layer);
++    }
++    for (auto& layer : layers)
+         layer->flushPendingState();
+ }
+ 
+@@ -116,6 +125,8 @@
+ {
+     ASSERT(!isMainRunLoop());
+     Locker pendingLayersLock { m_pendingLayersLock };
++    // Keep removed layers alive until flushPendingState() has dropped its copy.
++    Locker stateLock { m_stateLock };
+     while (!m_pendingLayersToRemove.isEmpty()) {
+         auto layer = m_pendingLayersToRemove.takeAny();
+         layer->invalidateTarget();
+@@ -165,6 +176,8 @@
+     // Root layer doesn't have client nor backing stores to invalidate.
+     HashSet<Ref<CoordinatedPlatformLayer>> layers;
+     {
++        // Wait for a flushPendingState() in the scrolling thread.
++        Locker stateLock { m_stateLock };
+         Locker locker { m_layersLock };
+         layers = WTF::move(m_layers);
+     }

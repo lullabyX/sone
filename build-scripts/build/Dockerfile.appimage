@@ -69,7 +69,7 @@ ARG WEBKIT_PKG_ARCHIVE_DATE
 # 236.3 MB, and is untested manually. libheif backs the bundled glycin-heif.
 # webkit2gtk-4.1 is not the snapshot's: it is the "webkit" build context, built
 # by webkit.sh (Arch's 2.54.4 plus the WebKit bug 324546 and
-# 199376 backports).
+# 199376 backports and a scrolling deadlock fix).
 RUN --mount=type=bind,from=webkit,target=/webkit \
     [ "$WEBKIT_PKG_ARCHIVE_DATE" = "$ARCH_ARCHIVE_DATE" ] \
     && echo "${WEBKIT_PKG_SHA256}  /webkit/${WEBKIT_PKG}" | sha256sum -c - \

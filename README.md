@@ -241,7 +241,7 @@ You should see `Signature and comment signature verified`, `Trusted comment: son
 
 **Portable mode:** create a folder named after the AppImage plus `.config` next to it, e.g. `SONE_<version>_x86_64.AppImage.config/`. SONE then keeps its settings there instead of `~/.config/sone`. The folder name must match the AppImage's file name; SONE's own updater keeps the file name. The folder also holds your login, encrypted, and can hold the key that unlocks it, so keep it private.
 
-**Bundled WebKitGTK:** the AppImage bundles WebKitGTK (LGPL) 2.54.4 with one upstream fix backported ([WebKit bug 324546](https://bugs.webkit.org/show_bug.cgi?id=324546)); its source is the release tarball plus `build-scripts/build/patches/`, built by `build-scripts/build/webkit.sh`.
+**Bundled WebKitGTK:** the AppImage bundles WebKitGTK (LGPL) 2.54.4 with two upstream fixes backported ([WebKit bugs 324546](https://bugs.webkit.org/show_bug.cgi?id=324546) and [199376](https://bugs.webkit.org/show_bug.cgi?id=199376)) and a fix for a scrolling deadlock; its source is the release tarball plus `build-scripts/build/patches/`, built by `build-scripts/build/webkit.sh`.
 
 </details>
 

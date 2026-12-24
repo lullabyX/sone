@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Usage: ./build-scripts/build/webkit.sh [--force] [--yes]
 # Builds the AppImage's webkit2gtk-4.1: Arch's PKGBUILD plus the backports of
-# WebKit bugs 324546 and 199376 (build-scripts/build/patches/), in the same
-# pinned Arch image and archive date as appimage.sh. Caches the package outside
-# git and pins its sha256 in appimage-pins.env. Takes about 20 minutes on 16 jobs.
+# WebKit bugs 324546 and 199376 and SONE's own scrolling deadlock fix
+# (build-scripts/build/patches/), in the same pinned Arch image and archive date
+# as appimage.sh. Caches the package outside git and pins its sha256 in
+# appimage-pins.env. Takes about 20 minutes on 16 jobs.
 #
 # Env: SONE_WEBKIT_CACHE (default ~/.cache/sone-build/webkit),
 #      SONE_WEBKIT_JOBS (default 16), SONE_WEBKIT_MEMORY (default 44g).
