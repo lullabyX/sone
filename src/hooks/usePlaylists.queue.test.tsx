@@ -78,7 +78,7 @@ describe("usePlaylists writes go through the playlist's queue", () => {
 
     let edit: Promise<unknown> | undefined;
     act(() => {
-      edit = result.current.updatePlaylist("p", "New", "", "PUBLIC");
+      edit = result.current.updatePlaylist("p", { title: "New" });
     });
     await act(async () => {});
     expect(invoked()).not.toContain("update_playlist");

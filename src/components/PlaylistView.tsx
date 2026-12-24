@@ -158,13 +158,18 @@ export default function PlaylistView({
     };
   }, [playlistId, playlistInfo, userId]);
 
-  // fetchedInfo takes priority when set (e.g. after editing), otherwise use navigation prop
+  // fetchedInfo takes priority when set, otherwise use navigation prop
   const baseInfo = fetchedInfo
     ? { ...playlistInfo, ...fetchedInfo }
     : playlistInfo;
-  const editedCover = useAtomValue(updatedPlaylistsAtom).get(playlistId)?.image;
-  const effectiveInfo =
-    baseInfo && editedCover ? { ...baseInfo, image: editedCover } : baseInfo;
+  // Edits made since the page's navigation entry was.
+  const edited = useAtomValue(updatedPlaylistsAtom).get(playlistId);
+  const effectiveInfo = baseInfo && {
+    ...baseInfo,
+    title: edited?.title ?? baseInfo.title,
+    description: edited?.description ?? baseInfo.description,
+    image: edited?.image ?? baseInfo.image,
+  };
 
   // Advance by the window requested, not by the items received: a page can come
   // back shorter than its window while still counting toward the offset and the
@@ -591,7 +596,7 @@ export default function PlaylistView({
     }
   };
 
-  // Undefined until known: guessing would let a save change it.
+  // Undefined until known.
   const accessType =
     resolvedAccessType ??
     userPlaylists.find((p) => p.uuid === playlistId)?.accessType;
@@ -603,12 +608,7 @@ export default function PlaylistView({
     setResolvedAccessType(newAccessType);
     accessWritesRef.current += 1;
     try {
-      await updatePlaylist(
-        playlistId,
-        storedName,
-        effectiveInfo?.description || "",
-        newAccessType,
-      );
+      await updatePlaylist(playlistId, { accessType: newAccessType });
       showToast(
         newAccessType === "PUBLIC"
           ? t("playlist.nowPublic")
@@ -857,8 +857,7 @@ export default function PlaylistView({
                 <>
                   <button
                     onClick={() => setShowEditModal(true)}
-                    disabled={!accessType}
-                    className="flex flex-col items-center gap-1.5 text-th-text-muted enabled:hover:text-th-text-primary disabled:opacity-50 transition-colors"
+                    className="flex flex-col items-center gap-1.5 text-th-text-muted hover:text-th-text-primary transition-colors"
                     title={t("common:editPlaylist")}
                     aria-label={t("common:editPlaylist")}
                   >
@@ -1098,14 +1097,8 @@ export default function PlaylistView({
             accessType,
           }}
           onClose={() => setShowEditModal(false)}
-          onUpdated={(updated) => {
-            if (updated.accessType) setResolvedAccessType(updated.accessType);
-            setFetchedInfo({
-              ...effectiveInfo,
-              title: updated.title,
-              description: updated.description,
-              isUserPlaylist: true,
-            });
+          onUpdated={(changes) => {
+            if (changes.accessType) setResolvedAccessType(changes.accessType);
           }}
         />
       )}

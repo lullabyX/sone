@@ -84,6 +84,11 @@ export function pushRecentPlaylistId(playlistId: string) {
   } catch {}
 }
 
+/** What an edit can change about a playlist. */
+export type PlaylistChanges = Partial<
+  Pick<Playlist, "title" | "description" | "accessType">
+>;
+
 export function usePlaylists() {
   const [userPlaylists, setUserPlaylists] = useAtom(userPlaylistsAtom);
   const setDeletedPlaylistIds = useSetAtom(deletedPlaylistIdsAtom);
@@ -116,47 +121,26 @@ export function usePlaylists() {
     [authTokens?.user_id, setUserPlaylists],
   );
 
+  /** Saves only what `changes` holds; the rest stays as it is. */
   const updatePlaylist = useCallback(
-    async (
-      playlistId: string,
-      title: string,
-      description: string,
-      accessType: string,
-    ): Promise<Playlist> => {
+    async (playlistId: string, changes: PlaylistChanges): Promise<void> => {
       try {
         // Behind the playlist's other writes; its tracks stay as they are.
-        let updated!: Playlist;
         await queuePlaylistEdit(
           playlistId,
-          async () => {
-            updated = await invoke<Playlist>("update_playlist", {
-              playlistId,
-              title,
-              description,
-              accessType,
-            });
-          },
+          () => invoke<void>("update_playlist", { playlistId, ...changes }),
           { details: true },
         );
-        // Merge only defined fields from the response to avoid overwriting
-        // existing data (image, numberOfTracks) with undefined from 204 response
-        const merged = { ...updated };
-        Object.keys(merged).forEach((k) => {
-          if ((merged as any)[k] === undefined || (merged as any)[k] === null) {
-            delete (merged as any)[k];
-          }
-        });
         setUserPlaylists((prev) =>
-          prev.map((p) => (p.uuid === playlistId ? { ...p, ...merged } : p)),
+          prev.map((p) => (p.uuid === playlistId ? { ...p, ...changes } : p)),
         );
         // Update optimistic sidebar atom so infinite-scroll items reflect the change
         setUpdatedPlaylists((prev) => {
           const next = new Map(prev);
-          next.set(playlistId, { ...next.get(playlistId), title, description });
+          next.set(playlistId, { ...next.get(playlistId), ...changes });
           return next;
         });
         invalidateCache("user-playlists");
-        return updated;
       } catch (error: any) {
         console.error("Failed to update playlist:", error);
         throw error;

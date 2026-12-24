@@ -453,14 +453,11 @@ export function useMcpBridge() {
         store.set(allPlaylistsAtom, edit);
         store.set(updatedPlaylistsAtom, (prev) => {
           const next = new Map(prev);
-          const existing = next.get(uuid) ?? {
-            title: title ?? "",
-            description: undefined,
-          };
+          const existing = next.get(uuid);
           next.set(uuid, {
             ...existing,
-            title: title ?? existing.title,
-            description: description ?? existing.description,
+            title: title ?? existing?.title,
+            description: description ?? existing?.description,
           });
           return next;
         });

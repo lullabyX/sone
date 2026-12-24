@@ -132,10 +132,6 @@ interface PlaylistTarget {
   addToNew: (created: Playlist, title: string) => Promise<void>;
 }
 
-/** A playlist's visibility, to send back unchanged with an edit. */
-const accessOf = (p: Playlist) =>
-  p.accessType ?? (p.sharingLevel === "PUBLIC" ? "PUBLIC" : "UNLISTED");
-
 const PLAYLISTS_PAGE = 500;
 /** The slide-out in tv.css (`tv-menu-out`). */
 const MENU_SLIDE_MS = 180;
@@ -1165,14 +1161,7 @@ const TvMenuHost = forwardRef<
                     });
                     if (!title || title === current) return;
                     try {
-                      // Keep its description and visibility as they are.
-                      const details = await getPlaylistDetails(item.uuid);
-                      await editPlaylist(
-                        item.uuid,
-                        title,
-                        details.description ?? "",
-                        accessOf(details),
-                      );
+                      await editPlaylist(item.uuid, { title });
                       setAllPlaylists((prev) =>
                         prev.map((p) =>
                           p.uuid === item.uuid ? { ...p, title } : p,
@@ -1198,13 +1187,13 @@ const TvMenuHost = forwardRef<
                     // refreshes it as it loads), so the prompt takes over
                     // from the menu without a pause; one not stored yet is
                     // loaded first.
-                    const stored = store
+                    let before = store
                       .get(allPlaylistsAtom)
                       .find((p) => p.uuid === item.uuid)?.description;
-                    let details: Playlist | undefined;
-                    if (stored === undefined) {
+                    if (before === undefined) {
                       try {
-                        details = await getPlaylistDetails(item.uuid);
+                        const details = await getPlaylistDetails(item.uuid);
+                        before = details.description ?? "";
                       } catch {
                         showToast(
                           i18n.t("tv:playlistEdit.loadFailed"),
@@ -1213,8 +1202,6 @@ const TvMenuHost = forwardRef<
                         return;
                       }
                     }
-                    const before =
-                      (details ? details.description : stored) ?? "";
                     // Multi-line and untrimmed, so its line breaks and an
                     // untouched text come back exactly as they were.
                     const description = await onPrompt({
@@ -1230,14 +1217,7 @@ const TvMenuHost = forwardRef<
                       return;
                     }
                     try {
-                      // Keep its name and visibility as they are.
-                      details ??= await getPlaylistDetails(item.uuid);
-                      await editPlaylist(
-                        item.uuid,
-                        details.title || current,
-                        description,
-                        accessOf(details),
-                      );
+                      await editPlaylist(item.uuid, { description });
                       setAllPlaylists((prev) =>
                         prev.map((p) =>
                           p.uuid === item.uuid ? { ...p, description } : p,

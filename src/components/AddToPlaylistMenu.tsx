@@ -8,6 +8,7 @@ import {
   MAX_RECENT_PLAYLISTS,
   pushRecentPlaylistId,
   usePlaylists,
+  type PlaylistChanges,
 } from "../hooks/usePlaylists";
 import { allPlaylistsAtom, addedToFolderAtom } from "../atoms/playlists";
 import { authTokensAtom } from "../atoms/auth";
@@ -231,15 +232,19 @@ export function EditPlaylistModal({
   };
   onClose: () => void;
   /** The name, description or visibility was saved. */
-  onUpdated: (playlist: Playlist) => void;
+  onUpdated: (changes: PlaylistChanges) => void;
 }) {
   const { t } = useTranslation(["menus", "common"]);
   const { updatePlaylist, updatePlaylistCover } = usePlaylists();
   const { showToast } = useToast();
 
-  const [title, setTitle] = useState(playlist.title);
-  const [description, setDescription] = useState(playlist.description || "");
-  const [isPublic, setIsPublic] = useState(playlist.accessType === "PUBLIC");
+  // Undefined until edited: only what was edited is saved.
+  const [newTitle, setTitle] = useState<string>();
+  const [newDescription, setDescription] = useState<string>();
+  const [newIsPublic, setIsPublic] = useState<boolean>();
+  const title = newTitle ?? playlist.title;
+  const description = newDescription ?? playlist.description ?? "";
+  const isPublic = newIsPublic ?? playlist.accessType === "PUBLIC";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -300,14 +305,19 @@ export function EditPlaylistModal({
     if (!title.trim() || saving) return;
     setError(null);
     setSaving(true);
+    const changes: PlaylistChanges = {};
+    if (newTitle !== undefined) changes.title = newTitle.trim();
+    if (newDescription !== undefined) {
+      changes.description = newDescription.trim();
+    }
+    if (newIsPublic !== undefined) {
+      changes.accessType = newIsPublic ? "PUBLIC" : "UNLISTED";
+    }
     try {
-      const updated = await updatePlaylist(
-        playlist.uuid,
-        title.trim(),
-        description.trim(),
-        isPublic ? "PUBLIC" : "UNLISTED",
-      );
-      onUpdated(updated);
+      if (Object.keys(changes).length > 0) {
+        await updatePlaylist(playlist.uuid, changes);
+        onUpdated(changes);
+      }
     } catch {
       setError(t("playlistForm.updateFailed"));
       setSaving(false);
@@ -330,8 +340,9 @@ export function EditPlaylistModal({
     if (openRef.current) onClose();
   }, [
     title,
-    description,
-    isPublic,
+    newTitle,
+    newDescription,
+    newIsPublic,
     saving,
     cover,
     updatePlaylist,
@@ -442,7 +453,8 @@ export function EditPlaylistModal({
             <button
               type="button"
               onClick={() => setIsPublic(!isPublic)}
-              disabled={saving}
+              disabled={saving || !playlist.accessType}
+              className="disabled:opacity-50"
             >
               <Toggle on={isPublic} />
             </button>
