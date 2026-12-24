@@ -84,6 +84,23 @@ pub struct SignalPath {
 }
 
 impl SignalPath {
+    /// Not `eq`: the equalizer reports every end itself, and `set_eq` is silent about the same again.
+    fn reset_for_track(&mut self) {
+        self.decoded_format = None;
+        self.decoded_rate = None;
+        self.decoded_channels = None;
+        self.output_format = None;
+        self.output_rate = None;
+        self.output_channels = None;
+        self.resampled_from = None;
+        self.resampled_to = None;
+        self.promoted_from = None;
+        self.promoted_to = None;
+        self.format_fallback_from = None;
+        self.format_fallback_to = None;
+        self.norm_gain_factor = 1.0; // next track may have no RG; don't carry old gain
+    }
+
     /// False if nothing changed. The equalizer's states can come out of order.
     fn take_eq(&mut self, rev: u64, eq: Option<EqPath>) -> bool {
         if rev < self.eq_rev {
@@ -139,19 +156,7 @@ impl SignalPathTracker {
     pub fn reset_for_track(&self) {
         let snap = {
             let mut s = self.state.lock().unwrap();
-            s.decoded_format = None;
-            s.decoded_rate = None;
-            s.decoded_channels = None;
-            s.output_format = None;
-            s.output_rate = None;
-            s.output_channels = None;
-            s.resampled_from = None;
-            s.resampled_to = None;
-            s.promoted_from = None;
-            s.promoted_to = None;
-            s.format_fallback_from = None;
-            s.format_fallback_to = None;
-            s.norm_gain_factor = 1.0; // next track may have no RG; don't carry old gain
+            s.reset_for_track();
             s.clone()
         };
         self.emit(snap);
@@ -371,6 +376,21 @@ mod tests {
         // It is still newer than what came before.
         assert!(!path.take_eq(2, None));
         assert_eq!(path.eq, eq("HD 650"));
+    }
+
+    #[test]
+    fn the_equalizer_stays_over_a_change_of_track() {
+        let mut path = SignalPath {
+            output_format: Some("F32LE".into()),
+            norm_gain_factor: 0.5,
+            ..Default::default()
+        };
+        path.take_eq(3, eq("HD 650"));
+        path.reset_for_track();
+        assert_eq!(path.output_format, None);
+        assert_eq!(path.norm_gain_factor, 1.0);
+        assert_eq!(path.eq, eq("HD 650"));
+        assert!(!path.take_eq(2, None));
     }
 
     #[test]
