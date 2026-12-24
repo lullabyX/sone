@@ -65,7 +65,7 @@ export function presetDetail(preset: Preset): string {
     .join(" · ");
 }
 
-/** The sentence `CreditLine` shows, without its link. */
+/** The sentence `CreditLine` shows, without its links. */
 function creditText(credit: Credit, basedOn: string | null): string {
   const { maker, measuredBy, viaOpra } = credit;
   const sentence = basedOn
@@ -82,9 +82,8 @@ function creditText(credit: Credit, basedOn: string | null): string {
       name: basedOn,
     })
     .replace(/<\/?maker>/g, "");
-  return viaOpra
-    ? `${text} ${i18n.t("player:equalizer.credit.viaOpra")}`
-    : text;
+  const via = i18n.t("player:equalizer.credit.viaOpra");
+  return viaOpra ? `${text} ${via.replace(/<\/?opra>/g, "")}` : text;
 }
 
 const isChanged = ({ bands, original }: Preset) =>

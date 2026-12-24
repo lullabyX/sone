@@ -73,7 +73,7 @@
     "credit": {
       "maker": "Förinställning av <maker>{{maker}}</maker>",
       "measured": "Förinställning av <maker>{{maker}}</maker>, uppmätt av {{person}}",
-      "viaOpra": "via OPRA",
+      "viaOpra": "via <opra>OPRA</opra>",
       "edited": "Redigerad av dig",
       "basedOn": "Baserad på {{name}}",
       "basedOnMaker": "Baserad på {{name}} av <maker>{{maker}}</maker>",

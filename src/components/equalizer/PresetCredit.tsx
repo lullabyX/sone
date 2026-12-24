@@ -1,13 +1,26 @@
 import { Trans, useTranslation } from "react-i18next";
 import type { Credit, Preset } from "../../api/equalizer";
 import { isEdited } from "./eqText";
+import { OPRA } from "./links";
 import OutLink from "./OutLink";
+
+/** OPRA asks for the link. */
+export function ViaOpra({ isPlain }: { isPlain?: boolean }) {
+  const { t } = useTranslation("player");
+  return (
+    <Trans
+      t={t}
+      i18nKey="equalizer.credit.viaOpra"
+      components={{ opra: isPlain ? <span /> : <OutLink href={OPRA} /> }}
+    />
+  );
+}
 
 interface CreditLineProps {
   credit: Credit;
   /** The preset it was made from, for one of your own. */
   basedOn?: string | null;
-  /** Without the link. */
+  /** Without links. */
   isPlain?: boolean;
 }
 
@@ -41,7 +54,7 @@ export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
       {viaOpra && " "}
       {viaOpra && (
         <span className="text-[11px] text-th-text-muted whitespace-nowrap">
-          {t("equalizer.credit.viaOpra")}
+          <ViaOpra isPlain={isPlain} />
         </span>
       )}
     </>
