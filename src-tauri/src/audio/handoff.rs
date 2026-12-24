@@ -497,11 +497,12 @@ pub(super) fn own_rate(source: u32, dac_rates: &[u32]) -> u32 {
 }
 
 /// Whether exclusive may send a track that on its own would go out as `own`
-/// in the open format instead.
-pub(super) fn pin(own: &PcmFormat, open: &PcmFormat) -> bool {
+/// in the open format instead. `source`: the format it is decoded to, which
+/// can be less deep than the container `own` pads it into.
+pub(super) fn pin(source: &str, own: &PcmFormat, open: &PcmFormat) -> bool {
     own.sample_rate == open.sample_rate
         && own.channels == open.channels
-        && holds(&open.gst_format, &own.gst_format)
+        && (holds(&open.gst_format, &own.gst_format) || holds(&open.gst_format, source))
 }
 
 /// The format the device is open in, waiting up to `limit` for the playing
@@ -527,10 +528,11 @@ pub(super) fn wait_open_fmt(
 }
 
 /// The open format, if the next track may go out in it to join; on its own it
-/// would be sent as `format`. Blocks its streaming thread until the playing
+/// would be sent as `format`. `source` as in `pin`. Blocks its streaming thread until the playing
 /// track has had audio written.
 pub(super) fn format_to_join(
     shared: &DeckShared,
+    source: &str,
     format: &str,
     source_rate: u32,
     channels: u32,
@@ -548,8 +550,8 @@ pub(super) fn format_to_join(
         },
     };
     let open = wait_open_fmt(shared, closing, OPEN_FMT_WAIT)?;
-    let joins = pin(&own, &open);
-    log::info!("[audio] next track: {own:?} on its own, device open in {open:?}, joins={joins}");
+    let joins = pin(source, &own, &open);
+    log::info!("[audio] next track: {source}, {own:?} on its own, device open in {open:?}, joins={joins}");
     joins.then_some(open)
 }
 
@@ -819,13 +821,24 @@ mod rules {
             (f("F32LE", 48_000), f("S32LE", 48_000), false), // AAC joins only into its own format
             (f("F32LE", 48_000), f("F32LE", 48_000), true),
         ] {
-            assert_eq!(pin(&own, &open), join, "{own:?} into {open:?}");
+            assert_eq!(pin(&own.gst_format, &own, &open), join, "{own:?} into {open:?}");
         }
+        // The DAC lacks the source's format, so its own is a wider container.
+        for (source, own, open, join) in [
+            ("S24LE", "S32LE", "F32LE", true), // after AAC: float holds 24 bits
+            ("S16LE", "S32LE", "F32LE", true),
+            ("S32LE", "S32LE", "F32LE", false),
+            ("F32LE", "S32LE", "S24LE", false), // AAC
+        ] {
+            let (own, open) = (f(own, 48_000), f(open, 48_000));
+            assert_eq!(pin(source, &own, &open), join, "{source} into {open:?}");
+        }
+        assert!(!pin("S24LE", &f("S32LE", 48_000), &f("F32LE", 44_100)));
         let six_channels = PcmFormat {
             channels: 6,
             ..f("S16LE", 44_100)
         };
-        assert!(!pin(&f("S16LE", 44_100), &six_channels));
+        assert!(!pin("S16LE", &f("S16LE", 44_100), &six_channels));
     }
 
     #[test]

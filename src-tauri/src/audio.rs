@@ -5243,6 +5243,12 @@ fn stereo_pad_mix_matrix(out_channels: u32) -> gst::Array {
 }
 
 #[cfg(target_os = "linux")]
+fn fixed_caps(pad: &gst::Pad) -> Option<gst::Caps> {
+    pad.current_caps()
+        .or_else(|| Some(pad.query_caps(None)).filter(|caps| caps.is_fixed()))
+}
+
+#[cfg(target_os = "linux")]
 fn build_appsink_pipeline(
     uri: &str,
     // Both decided by the caller: one tier decision serves this arm and the
@@ -5481,9 +5487,10 @@ fn build_appsink_pipeline(
         }
 
         // Bit-perfect joins only in the format it would send anyway.
-        let format_to_join = |format: &str, rate: u32| {
+        let format_to_join = |source: &str, format: &str, rate: u32| {
             handoff::format_to_join(
                 pin.as_ref().filter(|_| !is_bit_perfect)?,
+                source,
                 format,
                 rate,
                 device_channels,
@@ -5494,10 +5501,10 @@ fn build_appsink_pipeline(
 
         // DASH has no capsfilter to lock: its appsink decides, before linking.
         if is_dash && pin.is_some() {
-            let source = src_pad.current_caps().and_then(|caps| parse_pcm_format(&caps));
+            let source = fixed_caps(src_pad).and_then(|caps| parse_pcm_format(&caps));
             let open = source.and_then(|source| {
                 let own = pick_capsfilter_format(&source.gst_format, &supported_fmts_for_closure);
-                format_to_join(&own, source.sample_rate)
+                format_to_join(&source.gst_format, &own, source.sample_rate)
             });
             if let (Some(open), Some(sink)) = (open, appsink_weak.upgrade()) {
                 sink.set_caps(Some(&handoff::pinned_caps(&open)));
@@ -5523,11 +5530,7 @@ fn build_appsink_pipeline(
                     if let Ok(native_rate) = s.get::<i32>("rate") {
                         let native = native_rate as u32;
                         if !supported_rates_for_closure.contains(&native) {
-                            let closest = supported_rates_for_closure
-                                .iter()
-                                .copied()
-                                .min_by_key(|&r| (r as i64 - native as i64).unsigned_abs())
-                                .unwrap_or(48000);
+                            let closest = handoff::own_rate(native, &supported_rates_for_closure);
                             tell_writer(
                                 WriterCommand::Resampling {
                                     from: native,
@@ -5546,15 +5549,7 @@ fn build_appsink_pipeline(
         // bit-perfect also emits PendingPromotion so the writer can fire a
         // truthful from→to toast; non-bit-perfect just relies on FormatHint.
         if !is_dash {
-            let caps = src_pad.current_caps().or_else(|| {
-                let query = src_pad.query_caps(None);
-                if query.is_fixed() {
-                    Some(query)
-                } else {
-                    None
-                }
-            });
-            if let Some(caps) = caps {
+            if let Some(caps) = fixed_caps(src_pad) {
                 if let Some(s) = caps.structure(0) {
                     if let (Ok(rate), Ok(channels), Ok(format)) = (
                         s.get::<i32>("rate"),
@@ -5585,7 +5580,7 @@ fn build_appsink_pipeline(
 
                         if let Some(ref cf_weak) = capsfilter_weak {
                             if let Some(cf) = cf_weak.upgrade() {
-                                let pinned = format_to_join(&chosen, rate as u32);
+                                let pinned = format_to_join(format, &chosen, rate as u32);
                                 let locked = if is_bit_perfect {
                                     // Bit-perfect: single rate (no audioresample work).
                                     gst::Caps::builder("audio/x-raw")
