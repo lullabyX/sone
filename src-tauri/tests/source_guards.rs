@@ -769,6 +769,26 @@ fn every_exclusive_teardown_closes_the_sink_first() {
     );
 }
 
+/// A new track over a playing one: the old pipeline must be told to stop
+/// sending before the generation moves, or its late audio carries the new one
+/// and is played, and before the Flush, or what it sends lands behind it.
+#[test]
+fn a_replaced_pipeline_is_closed_before_its_generation_ends() {
+    let body = without_comments(&audio_rs_production_source());
+    let start = body.find("match old_backend {").expect("teardown present");
+    let teardown = &body[start..];
+    let position = |needle: &str| {
+        teardown
+            .find(needle)
+            .unwrap_or_else(|| panic!("`{needle}` not found in the PlayUrl teardown"))
+    };
+    let closed = position("sink_closing.store(true");
+    assert!(
+        closed < position("track_generation += 1") && closed < position("WriterCommand::Flush"),
+        "set sink_closing before the generation bump and the Flush"
+    );
+}
+
 /// Every fault the ALSA writer reports goes through one helper that stays
 /// silent once the writer is stopping. A stopping writer whose reopen fails
 /// would otherwise toast an error and set `tearing_down` under the next

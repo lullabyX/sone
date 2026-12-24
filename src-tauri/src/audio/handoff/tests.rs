@@ -277,6 +277,108 @@ fn a_pause_in_the_last_moment_holds_the_ending() {
     w.wait("track-finished");
 }
 
+/// A 16-bit 48 kHz writer on a DAC with hardware pause.
+fn pausing_writer() -> (WriterRig, PcmFormat) {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    w.dac.let_it_pause();
+    (w, fmt)
+}
+
+/// Pauses the writer for a second and asserts that the DAC stands still;
+/// returns the bytes it holds.
+fn pause_and_see_it_stand_still(w: &WriterRig) -> usize {
+    w.paused.store(true, Ordering::Release);
+    std::thread::sleep(Duration::from_millis(150)); // the writer looks every 50 ms
+    let held = w.dac.unplayed();
+    assert!(held > 0, "nothing is left to hold");
+    std::thread::sleep(Duration::from_millis(850));
+    assert_eq!(w.dac.unplayed(), held, "it played on while paused");
+    held
+}
+
+#[test]
+fn a_pause_in_the_last_moment_freezes_a_dac_that_can_pause() {
+    let (w, fmt) = pausing_writer();
+    w.tx.send(data(&clip(16, 48_000, 400, 22).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    pause_and_see_it_stand_still(&w);
+    assert_eq!(w.count("track-finished"), 0);
+    let resumed = Instant::now();
+    w.paused.store(false, Ordering::Release);
+    w.wait("track-finished");
+    // Of the 950 ms of track and tail, 300 at most had been played.
+    assert!(
+        resumed.elapsed() > Duration::from_millis(300),
+        "ended {:?} after the resume",
+        resumed.elapsed()
+    );
+}
+
+#[test]
+fn a_pause_before_the_next_track_freezes_a_dac_that_can_pause() {
+    let (w, fmt) = pausing_writer();
+    let (a, b) = (clip(16, 48_000, 700, 23), clip(16, 48_000, 300, 24));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &fmt, 0)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&a.pcm);
+    w.paused.store(true, Ordering::Release);
+    w.tx.send(end_of_track(0)).unwrap();
+    pause_and_see_it_stand_still(&w);
+    assert_eq!(w.count("track-advanced"), 0);
+    w.paused.store(false, Ordering::Release);
+    w.wait_written(&[a.pcm.as_slice(), b.pcm.as_slice()].concat());
+}
+
+#[test]
+fn a_seek_out_of_a_frozen_ending_sets_the_dac_going_again() {
+    let (w, fmt) = pausing_writer();
+    w.tx.send(data(&clip(16, 48_000, 400, 25).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    pause_and_see_it_stand_still(&w);
+    w.writer_gen.store(1, Ordering::Release);
+    let rest = clip(16, 48_000, 300, 26);
+    w.paused.store(false, Ordering::Release);
+    w.tx.send(data(&rest.pcm, &fmt, 1)).unwrap();
+    w.tx.send(end_of_track(1)).unwrap();
+    w.wait("track-finished");
+    assert!(find(&written(&w.dac.log()), &rest.pcm).is_some());
+    assert_eq!(w.count("track-finished"), 1);
+}
+
+#[test]
+fn a_stop_lets_nothing_more_out_of_a_frozen_dac() {
+    let (w, fmt) = pausing_writer();
+    w.tx.send(data(&clip(16, 48_000, 400, 27).pcm, &fmt, 0))
+        .unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    let held = pause_and_see_it_stand_still(&w);
+    let dac = Arc::clone(&w.dac);
+    drop(w);
+    assert_eq!(dropped(&dac).last().map(Vec::len), Some(held));
+}
+
+#[test]
+fn a_pause_inside_a_track_freezes_a_dac_that_can_pause() {
+    let (w, fmt) = pausing_writer();
+    let a = clip(16, 48_000, 900, 28);
+    let (first, second) = a.pcm.split_at(bytes_in(600));
+    w.tx.send(data(first, &fmt, 0)).unwrap();
+    w.wait_written(first);
+    w.paused.store(true, Ordering::Release);
+    w.tx.send(data(second, &fmt, 0)).unwrap();
+    pause_and_see_it_stand_still(&w);
+    w.paused.store(false, Ordering::Release);
+    w.wait_written(&a.pcm);
+    assert!(dropped(&w.dac).is_empty());
+}
+
 #[test]
 fn a_seek_back_in_the_last_moment_takes_the_ending_back() {
     let fmt = pcm_format("S16LE", 48_000);
@@ -322,7 +424,7 @@ fn a_stop_does_not_wait_for_a_paused_ending() {
 fn a_short_stall_puts_no_silence_into_a_full_buffer() {
     let fmt = pcm_format("S16LE", 48_000);
     let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
-    let (a, b) = (clip(16, 48_000, 300, 12), clip(16, 48_000, 100, 13));
+    let (a, b) = (clip(16, 48_000, 450, 12), clip(16, 48_000, 100, 13));
     w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     std::thread::sleep(Duration::from_millis(130)); // longer than two receive timeouts
     w.tx.send(data(&b.pcm, &fmt, 0)).unwrap();

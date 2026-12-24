@@ -1,9 +1,9 @@
 //! The device the exclusive writer plays to. It forwards to `alsa::PCM`; in
 //! tests a device named `sim:<key>` adds a simulated DAC on top.
 //!
-//! `&Dac` coerces to `&alsa::PCM`, whose own `io_bytes`, `delay`, `drop` and
-//! `prepare` know nothing of the simulated DAC: code that uses those takes
-//! `&Dac`.
+//! `&Dac` coerces to `&alsa::PCM`, whose own `io_bytes`, `delay`, `drop`,
+//! `prepare` and `pause` know nothing of the simulated DAC: code that uses
+//! those takes `&Dac`.
 
 use super::PcmFormat;
 
@@ -49,14 +49,29 @@ impl Dac {
     }
 
     /// Whether it is playing, as opposed to still filling before its start.
-    /// Not a stand-in for `state`: the pause path reads that from the ALSA
-    /// null device under a simulated DAC.
     pub(super) fn is_running(&self) -> bool {
         #[cfg(test)]
         if let Some(sim) = &self.sim {
             return sim.is_running();
         }
         self.pcm.state() == alsa::pcm::State::Running
+    }
+
+    /// Whether `pause` can freeze it now: not every device can.
+    pub(super) fn can_pause(&self) -> bool {
+        #[cfg(test)]
+        if let Some(sim) = &self.sim {
+            return sim.can_pause();
+        }
+        self.is_running() && self.pcm.hw_params_current().is_ok_and(|p| p.can_pause())
+    }
+
+    pub(super) fn pause(&self, pause: bool) -> alsa::Result<()> {
+        #[cfg(test)]
+        if let Some(sim) = &self.sim {
+            return sim.pause(pause);
+        }
+        self.pcm.pause(pause)
     }
 
     pub(super) fn delay(&self) -> alsa::Result<alsa::pcm::Frames> {

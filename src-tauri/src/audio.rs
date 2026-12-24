@@ -1630,8 +1630,8 @@ fn spawn_alsa_writer(
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
     writer_gen: Arc<AtomicU64>,
-    // The generation whose EndOfTrack the writer reached: that track's audio
-    // has all been written.
+    // The generation of the last track that was played out to its end without
+    // another taking over.
     played_out_gen: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
@@ -1868,6 +1868,21 @@ fn spawn_alsa_writer(
                 }
             }
 
+            /// Holds the ending of a track while `paused`, with the device
+            /// frozen if it can be: what it still has queued is this track's.
+            /// Returns on a resume, on `stop` or on a moved generation.
+            fn hold_while_paused(pcm: &Dac, stop: &AtomicBool, paused: &AtomicBool, writer_gen: &AtomicU64, generation: u64) {
+                let frozen = pcm.can_pause() && pcm.pause(true).is_ok();
+                while paused.load(Ordering::Acquire)
+                    && !stop.load(Ordering::Acquire)
+                    && generation >= writer_gen.load(Ordering::Acquire)
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                // On a stop it is closed as it is: resumed, it would be heard.
+                if frozen && !stop.load(Ordering::Acquire) { pcm.pause(false).ok(); }
+            }
+
             /// How a wait at the end of a track ended.
             enum Tail {
                 Played,
@@ -1881,7 +1896,7 @@ fn spawn_alsa_writer(
 
             /// Writes one device buffer plus one period of silence, a period
             /// at a time, so everything written before it has been played.
-            /// Sleeps instead while `paused`. Leaves early on `stop`, on a
+            /// Holds instead while `paused`. Leaves early on `stop`, on a
             /// moved generation, or when `keep_going` says no.
             #[allow(clippy::too_many_arguments)]
             fn play_out_tail(
@@ -1901,7 +1916,7 @@ fn spawn_alsa_writer(
                     if stop.load(Ordering::Acquire) { return Tail::Stopped; }
                     if generation < writer_gen.load(Ordering::Acquire) { return Tail::Stale; }
                     if paused.load(Ordering::Acquire) {
-                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        hold_while_paused(pcm, stop, paused, writer_gen, generation);
                         continue;
                     }
                     if !keep_going() { return Tail::Interrupted; }
@@ -2006,8 +2021,7 @@ fn spawn_alsa_writer(
 
                         // Pause: freeze output immediately, spin until resumed
                         if paused.load(Ordering::Acquire) {
-                            let can_hw = pcm.state() == alsa::pcm::State::Running
-                                && pcm.hw_params_current().map(|p| p.can_pause()).unwrap_or(false);
+                            let can_hw = pcm.can_pause();
                             if can_hw { pcm.pause(true).ok(); }
 
                             while paused.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
@@ -2165,7 +2179,7 @@ fn spawn_alsa_writer(
                             // track playing on.
                             if generation < writer_gen.load(Ordering::Acquire) { continue 'main; }
                             if paused.load(Ordering::Acquire) {
-                                std::thread::sleep(period_duration);
+                                hold_while_paused(&pcm, &stop, &paused, &writer_gen, generation);
                                 continue;
                             }
                             let overtaken = || {
@@ -3239,11 +3253,9 @@ impl AudioPlayer {
                                         bytes_per_sample: 4,
                                     };
 
-                                    // Bump generation again: the old appsink may have
-                                    // pushed chunks (stamped gen N+1) from its internal
-                                    // queue between the Flush and set_state(Null).
-                                    // Gen N+2 causes the writer to discard them instantly
-                                    // instead of writing each to ALSA at audio rate (~85ms).
+                                    // Also when nothing was torn down above: a start that
+                                    // failed can have left commands in the queue, and this
+                                    // makes them stale.
                                     track_generation += 1;
                                     writer_gen.store(track_generation, Ordering::Release);
 
