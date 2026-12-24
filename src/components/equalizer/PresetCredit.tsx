@@ -72,6 +72,7 @@ export default function PresetCredit({ preset, isInline }: PresetCreditProps) {
   const { t } = useTranslation("player");
   const { kind, credit } = preset;
   const basedOn = kind === "own" ? preset.basedOn : null;
+  const edited = ` · ${t("equalizer.credit.edited")}`;
 
   if (!credit)
     return basedOn ? t("equalizer.credit.basedOn", { name: basedOn }) : null;
@@ -79,10 +80,15 @@ export default function PresetCredit({ preset, isInline }: PresetCreditProps) {
     <>
       <CreditLine credit={credit} basedOn={basedOn} />
       {isInline && kind === "headphones" ? (
-        <span className={isEdited(preset) ? "" : "invisible"}>
-          {" · "}
-          {t("equalizer.credit.edited")}
-        </span>
+        isEdited(preset) ? (
+          edited
+        ) : (
+          // Keeps the place. As real text a screen reader would read it.
+          <span
+            data-text={edited}
+            className="invisible before:content-[attr(data-text)]"
+          />
+        )
       ) : (
         isEdited(preset) && (
           <span className="block">{t("equalizer.credit.edited")}</span>

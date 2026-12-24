@@ -72,7 +72,7 @@ export default function PickRow({
       <button
         type="button"
         data-row
-        aria-labelledby={ids(name ? "name" : "title")}
+        aria-labelledby={ids(name ? "name" : "title", tag && "tag")}
         aria-describedby={ids(
           !!detail && !name && "detail",
           problem && "problem",
@@ -118,7 +118,10 @@ export default function PickRow({
         <div className="relative shrink-0 flex items-center">{children}</div>
       )}
       {tag && (
-        <span className="relative shrink-0 text-[11px] text-th-text-muted pointer-events-none">
+        <span
+          id={`${id}-tag`}
+          className="relative shrink-0 text-[11px] text-th-text-muted pointer-events-none"
+        >
           {tag}
         </span>
       )}

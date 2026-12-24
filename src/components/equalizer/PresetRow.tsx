@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Preset } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
-import { isEdited, presetName, versionDetail } from "./eqText";
+import { isEdited, presetDetail, presetName, versionDetail } from "./eqText";
 import { useFocusBack } from "./focus";
 import NameForm from "./NameForm";
 import PickRow, { rowButtonClass } from "./PickRow";
@@ -35,6 +35,8 @@ function Detail({ preset }: { preset: Preset }) {
 
 interface PresetRowProps {
   preset: Preset;
+  /** Another one in the list is called the same. */
+  hasNamesake: boolean;
   isInUse: boolean;
   option: { id: string; isActive: boolean };
   onPick: () => void;
@@ -46,6 +48,7 @@ interface PresetRowProps {
 /** One of your presets, which can be renamed and removed. */
 export default function PresetRow({
   preset,
+  hasNamesake,
   isNaming,
   onNaming,
   ...row
@@ -93,7 +96,9 @@ export default function PresetRow({
       <button
         type="button"
         title={removeText}
-        aria-label={removeText}
+        aria-label={
+          hasNamesake ? `${removeText}, ${presetDetail(preset)}` : removeText
+        }
         onClick={() => void drop()}
         className={rowButtonClass}
       >

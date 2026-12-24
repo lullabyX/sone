@@ -90,7 +90,7 @@ it("lists all versions of the headphones, with their makers", async () => {
     ["eq_model_of", { presetId: "opra:hd650" }],
   ]);
   expect(rows()).toEqual([
-    RECOMMENDED,
+    `${RECOMMENDED} Recommended`,
     "Preset by AutoEq, measured by oratory1990",
     CRINACLE,
     "Preset by oratory1990 via OPRA Harman Target • 10 band graphic EQ",
@@ -202,7 +202,7 @@ it("tries a version on click and marks the one in use", async () => {
   const { becomes } = await openVersions();
   const inUse = () =>
     rows().filter((r) => row(r).getAttribute("aria-current") === "true");
-  expect(inUse()).toEqual([RECOMMENDED]);
+  expect(inUse()).toEqual([`${RECOMMENDED} Recommended`]);
   await click(row(CRINACLE));
   expect(sentBy("eq_pick")).toEqual([
     { output: "usb:dac", versionId: "autoeq:crinacle", trial: true },
@@ -504,7 +504,7 @@ it.each<[string, () => void]>([
   answers.eq_model_of = HD650;
   await pressKeyOn(button("Try again"));
   await settle();
-  expect(document.activeElement).toBe(row(RECOMMENDED));
+  expect(document.activeElement).toBe(row(`${RECOMMENDED} Recommended`));
 });
 
 it("is offered unless it is known that there are none", async () => {
@@ -526,7 +526,7 @@ it("can be walked through with the arrow keys", async () => {
   await openPanel(CHOSEN);
   await pressKeyOn(button("Other versions"));
   await settle();
-  expect(document.activeElement).toBe(row(RECOMMENDED));
+  expect(document.activeElement).toBe(row(`${RECOMMENDED} Recommended`));
   await key("ArrowDown");
   await key("ArrowDown");
   expect(document.activeElement).toBe(row(CRINACLE));

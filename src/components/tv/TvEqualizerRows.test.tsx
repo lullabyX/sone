@@ -345,6 +345,7 @@ describe("the preset row on TV", () => {
           renderTv(
             <PresetRow
               preset={preset}
+              hasNamesake={false}
               isInUse={false}
               option={{ id: "x", isActive: false }}
               onPick={() => {}}

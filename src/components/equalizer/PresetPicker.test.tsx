@@ -346,6 +346,31 @@ describe("a preset of yours", () => {
   });
 });
 
+it("says which one of the same name a button removes", async () => {
+  const [, crinacle] = HD650.model.versions;
+  await openChange({
+    presets: [
+      headphones(),
+      headphones({
+        id: crinacle.id,
+        version: crinacle.label,
+        credit: crinacle.credit,
+      }),
+      OWN,
+    ],
+  });
+  const names = inPanel()
+    .getAllByRole("button", { name: /^Remove/ })
+    .map((b) => b.getAttribute("aria-label"));
+  expect(names).toEqual([
+    "Remove Sennheiser HD 650, Harman Target · Preset by oratory1990 via OPRA",
+    expect.stringMatching(
+      /^Remove Sennheiser HD 650, .*Preset by AutoEq, measured by crinacle$/,
+    ),
+    "Remove Late nights",
+  ]);
+});
+
 describe("many presets", () => {
   const scrolled = vi.fn();
   beforeEach(() => {
