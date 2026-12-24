@@ -765,8 +765,8 @@ fn a_next_track_the_dac_refuses_leaves_the_first_to_end_normally() {
     assert_eq!(w.count("track-advanced"), 0);
     assert_eq!(w.count("audio-error"), 0);
     assert_only_silence_dropped(&w.dac);
-    let last = opens(&w.dac.log()).pop().unwrap();
-    assert_eq!((last.1.as_str(), last.2), ("S16LE", 48_000));
+    let opens = opens(&w.dac.log());
+    assert_eq!(opens.len(), 1, "reopened for a rate it lacks: {opens:?}");
 }
 
 /// Plays 16-bit audio with a 24-bit next track armed, on a DAC whose next
@@ -1656,6 +1656,10 @@ fn bit_perfect_refuses_a_rate_the_dac_lacks_when_its_turn_comes() {
     play(&rig, &a);
     rig.arm(&b, 2);
     assert_only_the_first_plays(&rig, &a, &b);
+    let opens = opens(&rig.dac.log());
+    let in_its_format = opens.iter().filter(|(_, f, _)| f == "S16LE").count();
+    assert_eq!(in_its_format, 1, "{opens:?}");
+    assert_eq!(opens.last().unwrap().1, "S16LE", "{opens:?}");
     rig.player.stop().unwrap();
     play(&rig, &b);
     let error = rig.wait("audio-error");
