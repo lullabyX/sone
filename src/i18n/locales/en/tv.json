@@ -289,7 +289,6 @@
     "noDevices": "No output devices found",
     "noDevicesHint": "Connect the device, then select to look again",
     "outputDevice": "Output device",
-    "gaplessNormalOnly": "Available in normal output mode only",
     "content": "Content",
     "theme": "Theme",
     "showLyrics": "Show lyrics in Now Playing",

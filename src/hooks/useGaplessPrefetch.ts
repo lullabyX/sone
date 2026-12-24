@@ -12,6 +12,7 @@ import {
   bitPerfectAtom,
   gaplessAtom,
   useTrackGainAtom,
+  volumeNormalizationAtom,
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
 import { PROXY_SAVED_EVENT } from "../atoms/proxy";
@@ -51,6 +52,22 @@ export function useGaplessPrefetch(
     await invoke("clear_next_track").catch(() => {});
   }, [pendingNextRef]);
 
+  const wantedNext = useCallback((): Track | null => {
+    // Gate on currentTrack presence only — NOT isPlayingAtom. isPlaying flickers false during
+    // device-busy retries and on every pause; gating on it would churn the slot (network round-trips,
+    // gap-on-resume-near-end). A paused track's armed slot is harmless (concat can't switch its
+    // active pad while paused — no EOS propagates), so leave it armed across pause/resume.
+    const enabled =
+      store.get(gaplessAtom) &&
+      !store.get(currentVideoAtom) && // a video is the current item → not audio-gapless
+      !!store.get(currentTrackAtom) &&
+      // The support probe is about concat, which only normal mode uses.
+      (store.get(exclusiveModeAtom) ||
+        store.get(bitPerfectAtom) ||
+        cachedSupported);
+    return enabled ? predictNextTrack() : null;
+  }, [store, predictNextTrack]);
+
   const refresh = useCallback(async () => {
     const gen = ++genRef.current;
     if (cachedSupported === null) {
@@ -58,22 +75,7 @@ export function useGaplessPrefetch(
         () => false,
       );
     }
-    // Gate on currentTrack presence only — NOT isPlayingAtom. isPlaying flickers false during
-    // device-busy retries and on every pause; gating on it would churn the slot (network round-trips,
-    // gap-on-resume-near-end). A paused track's armed slot is harmless (concat can't switch its
-    // active pad while paused — no EOS propagates), so leave it armed across pause/resume.
-    const enabled =
-      cachedSupported &&
-      store.get(gaplessAtom) &&
-      !store.get(exclusiveModeAtom) &&
-      !store.get(bitPerfectAtom) &&
-      !store.get(currentVideoAtom) && // a video is the current item → not audio-gapless
-      !!store.get(currentTrackAtom);
-    if (!enabled) {
-      await clearSlot();
-      return;
-    }
-    const next = predictNextTrack();
+    const next = wantedNext();
     if (!next) {
       await clearSlot();
       return;
@@ -114,13 +116,20 @@ export function useGaplessPrefetch(
       return;
     }
     inFlightRef.current = true;
+    // The clear sent when the prediction went away ran before this arm landed.
+    const clearIfUnwanted = async () => {
+      if (!wantedNext()) await clearSlot();
+    };
     try {
       const info = await invoke<StreamInfo>("set_next_track", {
         trackId: next.id,
         qid,
         useTrackGain: store.get(useTrackGainAtom),
       });
-      if (gen !== genRef.current) return; // superseded
+      if (gen !== genRef.current) {
+        await clearIfUnwanted();
+        return;
+      }
       failedRef.current = null;
       pendingNextRef.current = {
         trackId: next.id,
@@ -129,12 +138,17 @@ export function useGaplessPrefetch(
         streamInfo: info,
       };
     } catch {
-      if (gen !== genRef.current) return; // superseded
+      if (gen !== genRef.current) {
+        await clearIfUnwanted();
+        return;
+      }
       failedRef.current = {
         trackId: next.id,
         qid,
         until: Date.now() + FAILURE_MEMO_MS,
       };
+      // The backend still holds whatever was armed before.
+      await clearSlot();
     } finally {
       inFlightRef.current = false;
       if (queuedRef.current) {
@@ -142,7 +156,7 @@ export function useGaplessPrefetch(
         void refresh();
       }
     }
-  }, [store, predictNextTrack, clearSlot, pendingNextRef]);
+  }, [store, wantedNext, clearSlot, pendingNextRef]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshDebounced = useCallback(() => {
@@ -150,16 +164,17 @@ export function useGaplessPrefetch(
     timer.current = setTimeout(() => void refresh(), 250);
   }, [refresh]);
 
-  // Mode/kill-switch changes refresh IMMEDIATELY (no debounce window for a stale arm).
+  // Kill-switch changes refresh IMMEDIATELY (no debounce window for a stale arm).
   // `refresh()` already calls clearSlot() internally when !enabled, so a separate clearSlot()
   // here would only create a clear/set channel-reorder race — call refresh() alone.
   const refreshImmediate = useCallback(() => {
     void refresh();
   }, [refresh]);
 
-  // A proxy save or an in-place replay invalidates the slot rather than
-  // changing the prediction: the backend detaches the prerolled branch (opened
-  // under settings it no longer holds) or builds a fresh pipeline without one,
+  // A proxy save, an in-place replay, or a change of output mode or volume
+  // normalization invalidates the slot rather than changing the prediction: the
+  // backend drops the prepared track (opened under settings it no longer
+  // holds), builds a fresh pipeline without one, or holds one with a stale gain,
   // and the predicted next track is exactly as it was, so the dedup in
   // `refresh` would skip the re-arm and leave the gap. Drop the record of what
   // is armed, then re-arm immediately.
@@ -188,8 +203,9 @@ export function useGaplessPrefetch(
       store.sub(repeatAtom, refreshDebounced),
       store.sub(shuffleAtom, refreshDebounced),
       store.sub(autoplayAtom, refreshDebounced),
-      store.sub(exclusiveModeAtom, refreshImmediate),
-      store.sub(bitPerfectAtom, refreshImmediate),
+      store.sub(exclusiveModeAtom, onSlotLost),
+      store.sub(bitPerfectAtom, onSlotLost),
+      store.sub(volumeNormalizationAtom, onSlotLost),
       store.sub(gaplessAtom, refreshImmediate),
     ];
     void refresh();
@@ -197,5 +213,5 @@ export function useGaplessPrefetch(
       if (timer.current) clearTimeout(timer.current);
       subs.forEach((u) => u());
     };
-  }, [store, refresh, refreshDebounced, refreshImmediate]);
+  }, [store, refresh, refreshDebounced, refreshImmediate, onSlotLost]);
 }

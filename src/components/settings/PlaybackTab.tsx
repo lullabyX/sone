@@ -42,7 +42,7 @@ export default function PlaybackTab() {
       .catch(() => {});
   }, []);
 
-  const gaplessDisabled = !gaplessSupported || exclusiveMode || bitPerfect;
+  const gaplessDisabled = !gaplessSupported && !exclusiveMode && !bitPerfect;
 
   const [pendingOff, setPendingOff] = useState<ContentKind | null>(null);
 
@@ -95,22 +95,11 @@ export default function PlaybackTab() {
         </SettingRow>
 
         <SettingRow
-          title={
-            <span className="flex items-center gap-2">
-              {t("playback.gapless")}
-              <span className="text-[10px] font-bold text-th-accent bg-th-accent/12 border border-th-accent/35 rounded-full px-2 py-px">
-                {t("playback.normalMode")}
-              </span>
-            </span>
-          }
+          title={t("playback.gapless")}
           subtitle={t("playback.gaplessHint")}
           disabled={gaplessDisabled}
           tooltip={
-            !gaplessDisabled
-              ? undefined
-              : !gaplessSupported
-                ? t("playback.gaplessUnsupported")
-                : t("playback.gaplessNormalOnly")
+            gaplessDisabled ? t("playback.gaplessUnsupported") : undefined
           }
         >
           <button
@@ -122,9 +111,7 @@ export default function PlaybackTab() {
               await invoke("set_gapless", { enabled: next }).catch(() => {});
             }}
           >
-            <Toggle
-              on={gapless && gaplessSupported && !exclusiveMode && !bitPerfect}
-            />
+            <Toggle on={gapless && !gaplessDisabled} />
           </button>
         </SettingRow>
 

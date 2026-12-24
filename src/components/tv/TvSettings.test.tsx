@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createStore } from "jotai";
+import { invoke } from "@tauri-apps/api/core";
 
 const auth = vi.hoisted(() => ({ userName: "Ann", logout: vi.fn() })); // one object: useAuth keeps stable identities
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -29,6 +30,7 @@ import {
 import {
   bitPerfectAtom,
   exclusiveModeAtom,
+  gaplessAtom,
   volumeAtom,
 } from "../../atoms/playback";
 import { updateInfoAtom } from "../../atoms/updates";
@@ -262,6 +264,37 @@ it("explains a GStreamer without gapless support without naming a version", () =
     screen.getByRole("button", { name: /Gapless playback/ }).textContent,
   ).toContain("Not available with this GStreamer installation");
 });
+
+it.each([
+  ["exclusive", exclusiveModeAtom],
+  ["bit-perfect", bitPerfectAtom],
+])(
+  "gapless can be switched in %s mode without that support",
+  async (_, mode) => {
+    mockInvoke({
+      get_gapless_supported: () => false,
+      list_audio_devices: () => [],
+      set_gapless: () => undefined,
+    });
+    const store = createStore();
+    store.set(mode, true);
+    renderTv(<TvSettings />, { store });
+    await act(async () => {});
+    const row = screen.getByRole("button", { name: /Gapless playback/ });
+    expect(row.textContent).toContain(
+      "Seamless transitions between continuous tracks",
+    );
+    const on = () =>
+      within(row).getByRole("switch").getAttribute("aria-checked");
+    expect(on()).toBe("true");
+    fireEvent.click(row);
+    expect(store.get(gaplessAtom)).toBe(false);
+    expect(on()).toBe("false");
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("set_gapless", {
+      enabled: false,
+    });
+  },
+);
 
 it.each([
   [false, "Bit-perfect on — takes effect next track"],

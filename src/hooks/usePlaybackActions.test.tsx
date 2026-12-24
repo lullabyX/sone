@@ -4,6 +4,7 @@ import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import type { PropsWithChildren } from "react";
 import { usePlaybackActions } from "./usePlaybackActions";
+import { GAPLESS_REARM_EVENT } from "./useGaplessPrefetch";
 import { ToastProvider } from "../contexts/ToastContext";
 import {
   shuffleAtom,
@@ -1134,5 +1135,53 @@ describe("Play after a playback error", () => {
       await act(() => result.current.resumeTrack());
     }
     expect(playCalls().map((a) => a?.startSecs)).toEqual([null, null, null]);
+  });
+});
+
+describe("a play that waited for a busy device", () => {
+  const onRearm = vi.fn();
+
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    onRearm.mockClear();
+    vi.useFakeTimers();
+    window.addEventListener(GAPLESS_REARM_EVENT, onRearm);
+  });
+
+  afterEach(() => {
+    window.removeEventListener(GAPLESS_REARM_EVENT, onRearm);
+    vi.useRealTimers();
+    playResult = () => Promise.resolve({});
+  });
+
+  it("asks to arm the next track again once it succeeds", async () => {
+    const { store, result } = setup();
+    let calls = 0;
+    playResult = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject({ kind: "Audio", message: "device_busy" })
+        : Promise.resolve({});
+    };
+    await act(async () => {
+      const play = result.current.playTrack(track());
+      await vi.advanceTimersByTimeAsync(499);
+      expect(onRearm).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await play;
+    });
+    expect(calls).toBe(2);
+    expect(store.get(isPlayingAtom)).toBe(true);
+    expect(onRearm).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for nothing when the first attempt succeeds", async () => {
+    const { result } = setup();
+    playResult = () => Promise.resolve({});
+    await act(async () => {
+      await result.current.playTrack(track());
+    });
+    expect(onRearm).not.toHaveBeenCalled();
   });
 });

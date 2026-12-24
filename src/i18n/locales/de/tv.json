@@ -289,7 +289,6 @@
     "noDevices": "Keine Ausgabegeräte gefunden",
     "noDevicesHint": "Schließe das Gerät an und drücke dann OK, um neu zu suchen",
     "outputDevice": "Ausgabegerät",
-    "gaplessNormalOnly": "Nur im normalen Ausgabemodus verfügbar",
     "content": "Inhalte",
     "theme": "Design",
     "showLyrics": "Songtext in „Aktuelle Wiedergabe“ anzeigen",

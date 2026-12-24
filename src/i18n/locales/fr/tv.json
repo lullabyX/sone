@@ -300,7 +300,6 @@
     "noDevices": "Aucun périphérique de sortie trouvé",
     "noDevicesHint": "Branchez le périphérique, puis appuyez sur OK pour relancer la recherche",
     "outputDevice": "Périphérique de sortie",
-    "gaplessNormalOnly": "Disponible uniquement en mode de sortie normal",
     "content": "Contenu",
     "theme": "Thème",
     "showLyrics": "Afficher les paroles dans « En cours de lecture »",

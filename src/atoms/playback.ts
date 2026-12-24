@@ -129,7 +129,7 @@ export const volumeLockedAtom = atom(
 );
 export const isVolumeLocked = (store: Store) => store.get(volumeLockedAtom);
 
-/** Gapless playback kill-switch (Normal mode only). Default ON. */
+/** Gapless playback kill-switch. Default ON. */
 export const gaplessAtom = atom(true);
 /** Max streaming-quality ceiling: "HI_RES_LOSSLESS" | "LOSSLESS" | "HIGH". Backend-authoritative. */
 export const maxQualityAtom = atom("HI_RES_LOSSLESS");
