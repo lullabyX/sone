@@ -254,7 +254,9 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
             className="absolute inset-y-0 w-px bg-th-border-subtle"
             style={{ left: `${freqToX(freq, 100)}%` }}
           >
-            <span className="absolute bottom-0.5 left-1 whitespace-nowrap">
+            <span
+              className={`absolute bottom-0.5 whitespace-nowrap ${freq === 10000 ? "right-1" : "left-1"}`}
+            >
               {NAMES[freq]}
             </span>
           </div>

@@ -72,7 +72,7 @@ const WINDOW =
   "fixed right-4 bottom-[98px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn";
 const lineClass = "truncate text-[12px] leading-[18px] text-th-text-muted";
 const buttonClass =
-  "shrink-0 h-8 px-3 rounded-lg text-[13px] font-medium transition-colors duration-150";
+  "shrink-0 h-8 px-2.5 rounded-lg text-[13px] font-medium transition-colors duration-150";
 const buttonLook = (disabled: boolean) =>
   disabled
     ? "bg-th-hl-faint text-th-text-disabled cursor-default"
@@ -298,15 +298,18 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
       >
         <div className="min-w-0 flex-[1_1_260px]">
           <Heading title={title} output={output} />
-          {preset && (
-            <p className="text-[12px] leading-[18px] text-th-text-muted break-words">
-              <span className="font-semibold text-th-text-primary">
-                {presetName(preset)}
-              </span>
-              {(preset.credit ?? preset.basedOn) && " · "}
-              <PresetCredit preset={preset} isInline />
-            </p>
-          )}
+          {/* The first adjustment makes a preset, which moves nothing. */}
+          <p className="min-h-[18px] text-[12px] leading-[18px] text-th-text-muted break-words">
+            {preset && (
+              <>
+                <span className="font-semibold text-th-text-primary">
+                  {presetName(preset)}
+                </span>
+                {(preset.credit ?? preset.basedOn) && " · "}
+                <PresetCredit preset={preset} isInline />
+              </>
+            )}
+          </p>
         </div>
         <div className="flex max-w-full items-center gap-3">
           <div className="flex min-w-[180px]">
@@ -342,13 +345,11 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
       )}
       <div
         className={`flex gap-x-5 gap-y-3 ${
-          isWide
-            ? "min-h-[190px] flex-[0_1_410px]"
-            : "min-h-[360px] flex-[0_1_480px] flex-col"
+          isWide ? "min-h-[190px] flex-[0_1_426px]" : "shrink-0 flex-col"
         }`}
       >
         <div
-          className={`flex min-w-0 min-h-0 flex-col ${isWide ? "flex-[1.15_1_0px]" : "flex-[1_1_0px]"}`}
+          className={`flex min-w-0 min-h-0 flex-col ${isWide ? "flex-[1.15_1_428px]" : "h-[230px]"}`}
         >
           <div
             className={`min-h-0 flex-1 transition-opacity duration-150 ${isOriginal ? "opacity-25" : dimmed}`}
@@ -364,23 +365,24 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
             />
           </div>
           <div className={`shrink-0 mt-2 ${dimmed}`}>
-            <p className={lineClass}>
-              {!isOff &&
-                [
-                  t("equalizer.editor.hint"),
-                  output.taste.some((db) => db !== 0) &&
-                    t("equalizer.editor.dotsApply"),
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
+            <p
+              className={`min-h-[18px] text-[12px] leading-[18px] text-th-text-muted ${isOff ? "invisible" : ""}`}
+            >
+              {[
+                bands.length > 0 && t("equalizer.editor.hint"),
+                output.taste.some((db) => db !== 0) &&
+                  t("equalizer.editor.dotsApply"),
+              ]
+                .filter(Boolean)
+                .join(" ")}
             </p>
             <p className={`h-[18px] ${lineClass}`}>{!hasMoved && statusText}</p>
           </div>
         </div>
         <div
-          className={`flex min-w-0 min-h-0 flex-col ${isWide ? "flex-[1_1_0px]" : "flex-[1.4_1_0px]"}`}
+          className={`flex min-w-0 min-h-0 flex-col ${isWide ? "flex-[1_0_372px]" : "h-[270px]"}`}
         >
-          <div className={`flex flex-1 min-h-0 flex-col ${dimmed}`}>
+          <div className="flex flex-1 min-h-0 flex-col -ml-1.5">
             <BandTable
               bands={bands}
               marked={marked}
@@ -396,7 +398,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
           <p
             id={problemId}
             role="status"
-            className="shrink-0 flex h-[22px] items-center gap-1.5 text-[12px] text-th-text-primary"
+            className="shrink-0 flex h-7 pb-1 items-center gap-1.5 text-[12px] text-th-text-primary"
           >
             {problem ? (
               <>
@@ -440,15 +442,17 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
                     {t("equalizer.editor.undoAll")}
                   </button>
                 )}
-                <button
-                  ref={saveRef}
-                  type="button"
-                  aria-disabled={isOff}
-                  onClick={() => !isOff && setIsNaming(true)}
-                  className={`ml-auto ${buttonClass} ${buttonLook(isOff)}`}
-                >
-                  {t("equalizer.saveNew")}
-                </button>
+                {preset && (
+                  <button
+                    ref={saveRef}
+                    type="button"
+                    aria-disabled={isOff}
+                    onClick={() => !isOff && setIsNaming(true)}
+                    className={`ml-auto ${buttonClass} ${buttonLook(isOff)}`}
+                  >
+                    {t("equalizer.saveNew")}
+                  </button>
+                )}
               </>
             )}
           </div>
