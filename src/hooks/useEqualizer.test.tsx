@@ -519,6 +519,8 @@ describe("picking a version", () => {
 });
 
 it("counts what can end a waiting pick", async () => {
+  // The rest would otherwise be sent during a later test.
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
   const { eq } = setup();
   const counted = (act: (actions: ReturnType<typeof eq>) => unknown) => {
     const before = eq().choices();
