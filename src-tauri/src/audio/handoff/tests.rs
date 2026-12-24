@@ -1003,7 +1003,7 @@ fn a_bit_depth_note_of_the_first_track_is_not_told_of_the_next() {
 }
 
 #[test]
-fn the_open_format_is_known_only_while_a_track_has_audio_out() {
+fn the_open_format_is_known_while_a_track_has_audio_out_or_one_is_awaited() {
     let (w, fmt) = switching_writer(true);
     let a = clip(16, 48_000, 300, 131);
     assert_eq!(open_fmt(&w), None);
@@ -1029,7 +1029,7 @@ fn the_open_format_is_known_only_while_a_track_has_audio_out() {
     w.tx.send(end_of_track(0)).unwrap();
     // Late, so that the switch comes before its first audio.
     w.wait("track-advanced");
-    assert_eq!(open_fmt(&w), None);
+    assert_eq!(open_fmt(&w), Some(fmt), "the device is still open in it");
     deck.send(data(&b.pcm, &fmt24, 0)).unwrap();
     w.wait_written(&b.pcm);
     assert_eq!(open_fmt(&w), Some(fmt24));
@@ -1292,7 +1292,16 @@ fn a_next_track_waiting_for_the_open_format_can_be_torn_down() {
         };
         let (pipe, rx) = next.build(&a, Some(shared), Arc::clone(&closing));
         pipe.set_state(gst::State::Playing).unwrap();
-        std::thread::sleep(Duration::from_millis(300));
+        // The wait begins once the stream has a pad.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !pipe.children().iter().any(|e| {
+            let decodes = e.factory().is_some_and(|f| f.name() == "uridecodebin");
+            decodes && !e.src_pads().is_empty()
+        }) {
+            assert!(Instant::now() < deadline, "dash={dash}: no pad");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(200));
         assert!(rx.is_empty(), "dash={dash}: it did not wait");
         closing.store(true, Ordering::Release);
         within(Duration::from_secs(2), move || {
@@ -1775,4 +1784,36 @@ fn a_next_track_that_fails_is_only_dropped() {
     rig.arm_with("file:///nonexistent.wav", 2, 1.0, false);
     rig.arm_with(&text, 3, 1.0, false);
     assert_only_the_first_plays(&rig, &a, &b);
+}
+
+#[test]
+fn a_next_track_that_took_over_before_it_had_audio_starts_as_soon_as_it_loads() {
+    let (w, fmt) = switching_writer(false);
+    let (a, b) = (clip(16, 48_000, 300, 209), clip(16, 48_000, 300, 210));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+
+    // Its stream starts only now.
+    let next = NextPipeline {
+        dac_formats: &["S32LE", "S24LE", "S16LE"],
+        dac_rates: &[48_000, 96_000],
+        dash: false,
+        bit_perfect: false,
+    };
+    let closing = Arc::new(AtomicBool::new(false));
+    let start = Instant::now();
+    assert_eq!(
+        wait_open_fmt(&w.shared, &closing, Duration::from_secs(5)),
+        Some(fmt)
+    );
+    let (pipe, rx) = next.build(&b, Some(Arc::clone(&w.shared)), closing);
+    std::thread::spawn(move || rx.iter().try_for_each(|cmd| deck.send(cmd)));
+    pipe.set_state(gst::State::Playing).unwrap();
+    w.wait_written(&b.pcm);
+    let took = start.elapsed();
+    pipe.set_state(gst::State::Null).unwrap();
+    assert!(took < Duration::from_secs(2), "took {took:?}");
+    assert_eq!(opens(&w.dac.log()).len(), 1);
 }
