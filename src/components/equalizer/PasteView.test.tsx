@@ -56,7 +56,7 @@ it("suggests a name and says what happens to the level", async () => {
   await openPaste();
   expect(field("Preset name").value).toBe("Custom correction");
   expect(text()).toContain("SONE sets the level itself");
-  expect(text()).toContain('text called "ParametricEQ"');
+  expect(text()).toContain('AutoEq\'s "ParametricEQ" text');
   expect(document.activeElement).toBe(area());
 });
 

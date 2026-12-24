@@ -155,7 +155,10 @@ export default function VersionsView({
         >
           {preset.name}
         </p>
-        <p className="text-[12px] leading-[18px] text-th-text-muted">
+        <p
+          // Without versions it only keeps its place.
+          className={`text-[12px] leading-[18px] text-th-text-muted ${found ? "" : "invisible"}`}
+        >
           {found?.incomplete ? (
             <>
               {t("equalizer.versions.incomplete")}{" "}

@@ -146,7 +146,7 @@
     },
     "paste": {
       "title": "Coller un préréglage",
-      "hint": "Utilisez le texte « ParametricEQ » d’AutoEq ou un texte d’Equalizer APO.",
+      "hint": "Texte « ParametricEQ » d’AutoEq ou texte d’Equalizer APO.",
       "graphicEq": "La ligne {{line}} est au format « GraphicEQ », que SONE ne peut pas lire. Utilisez plutôt le texte « ParametricEQ ».",
       "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
       "text": "Texte du préréglage",
