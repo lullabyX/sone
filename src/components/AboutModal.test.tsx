@@ -50,3 +50,11 @@ describe("the sources of the headphone presets", () => {
     );
   });
 });
+
+it("can be used with the keyboard right away", async () => {
+  await open();
+  // Everything but the close button scrolls, and starts with the focus.
+  expect(document.activeElement!.contains(screen.getByText("AutoEq"))).toBe(
+    true,
+  );
+});

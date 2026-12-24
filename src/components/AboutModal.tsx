@@ -53,6 +53,7 @@ const GithubMark = ({ size = 14 }: { size?: number }) => (
 export default function AboutModal({ open, onClose }: AboutModalProps) {
   const { t } = useTranslation("browse");
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState("");
 
   useEffect(() => {
@@ -73,19 +74,26 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
     return () => document.removeEventListener("mousedown", handler);
   }, [open, onClose]);
 
+  // So that the keyboard scrolls it and gets to its links.
+  useEffect(() => {
+    if (open) scrollRef.current?.focus();
+  }, [open]);
+
   useEscapeDismiss(open, onClose, DISMISS_PRIORITY.modal);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex flex-col items-center bg-black/60 backdrop-blur-sm">
+      {/* In the middle, but clear of the window's buttons and the player bar. */}
+      <div className="flex-1 min-h-10" />
       <div
         ref={panelRef}
-        className="w-[420px] bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden"
+        className="w-[420px] max-w-[calc(100%-32px)] min-h-0 bg-th-elevated rounded-xl shadow-2xl border border-th-modal-edge flex flex-col overflow-hidden"
         style={{ animation: "slideUp 0.2s ease-out" }}
       >
         {/* Header */}
-        <div className="flex items-center justify-end px-3 pt-3">
+        <div className="shrink-0 flex items-center justify-end px-3 pt-3">
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-th-inset transition-colors text-th-text-muted hover:text-th-text-primary"
@@ -94,99 +102,106 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
           </button>
         </div>
 
-        {/* Identity */}
-        <div className="flex flex-col items-center px-5 pb-4 -mt-1">
-          <img
-            src="/sone-icon.png"
-            alt=""
-            className="w-16 h-16 rounded-2xl mb-3"
-            draggable={false}
-          />
-          <h2 className="text-[20px] font-bold text-th-text-primary tracking-tight">
-            SONE
-          </h2>
-          <div className="mt-1 flex items-center gap-2 text-[12px] text-th-text-muted">
-            <button
-              onClick={() => openExternal(RELEASES_URL)}
-              className="hover:text-th-accent transition-colors"
-              title={t("about.viewReleases")}
-            >
-              {version ? `v${version}` : "—"}
-            </button>
-            <span className="text-th-text-muted/60">·</span>
-            <button
-              onClick={() => openExternal(LICENSE_URL)}
-              className="hover:text-th-accent transition-colors"
-              title={t("about.viewLicense")}
-            >
-              GPL-3.0
-            </button>
-          </div>
-          <p className="mt-2 text-[12px] text-th-text-muted text-center">
-            {t("about.tagline")}
-          </p>
-          <p className="mt-1 text-[11px] text-th-text-muted text-center">
-            {t("about.author")} ·{" "}
-            <button
-              onClick={() => openExternal(AUTHOR_URL)}
-              className="hover:text-th-accent transition-colors"
-            >
-              @lullabyX
-            </button>
-          </p>
-        </div>
-
-        {/* Support + links */}
-        <div className="border-t border-th-border-subtle px-5 py-3">
-          <button
-            onClick={() => openExternal(PATREON_URL)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-th-accent/10 text-th-accent hover:bg-th-accent/20 transition-colors text-[13px] font-medium"
-          >
-            <Heart size={14} />
-            {t("about.support")}
-          </button>
-          <div className="mt-2.5 flex items-center justify-center gap-4 text-[12px]">
-            <button
-              onClick={() => openExternal(REPO_URL)}
-              className="flex items-center gap-1.5 text-th-text-secondary hover:text-th-text-primary transition-colors"
-            >
-              <GithubMark size={14} />
-              GitHub
-            </button>
-            <span className="text-th-text-muted/60">·</span>
-            <button
-              onClick={() => openExternal(ISSUES_URL)}
-              className="flex items-center gap-1.5 text-th-text-secondary hover:text-th-text-primary transition-colors"
-            >
-              <CircleDot size={14} />
-              {t("about.issues")}
-            </button>
-          </div>
-        </div>
-
-        {/* Credits + disclaimer */}
-        <div className="border-t border-th-border-subtle px-5 py-3 space-y-1">
-          <p className="pb-1 text-[11px] text-th-text-muted text-center">
-            <Trans
-              t={t}
-              i18nKey="about.presets"
-              components={{
-                autoeq: <SourceLink href={AUTOEQ} />,
-                oratory: <SourceLink href={ORATORY} />,
-                opra: <SourceLink href={OPRA} />,
-                license: <SourceLink href={OPRA_LICENSE} />,
-                nowrap: <span className="whitespace-nowrap" />,
-              }}
+        <div
+          ref={scrollRef}
+          tabIndex={-1}
+          className="min-h-0 -mt-1 overflow-y-auto custom-scrollbar outline-none"
+        >
+          {/* Identity */}
+          <div className="flex flex-col items-center px-5 pb-4">
+            <img
+              src="/sone-icon.png"
+              alt=""
+              className="w-16 h-16 rounded-2xl mb-3"
+              draggable={false}
             />
-          </p>
-          <p className="text-[10px] text-th-text-muted/70 text-center">
-            {t("about.disclaimer")}
-          </p>
-          <p className="text-[10px] text-th-text-muted/70 text-center">
-            {t("about.trademarks")}
-          </p>
+            <h2 className="text-[20px] font-bold text-th-text-primary tracking-tight">
+              SONE
+            </h2>
+            <div className="mt-1 flex items-center gap-2 text-[12px] text-th-text-muted">
+              <button
+                onClick={() => openExternal(RELEASES_URL)}
+                className="hover:text-th-accent transition-colors"
+                title={t("about.viewReleases")}
+              >
+                {version ? `v${version}` : "—"}
+              </button>
+              <span className="text-th-text-muted/60">·</span>
+              <button
+                onClick={() => openExternal(LICENSE_URL)}
+                className="hover:text-th-accent transition-colors"
+                title={t("about.viewLicense")}
+              >
+                GPL-3.0
+              </button>
+            </div>
+            <p className="mt-2 text-[12px] text-th-text-muted text-center">
+              {t("about.tagline")}
+            </p>
+            <p className="mt-1 text-[11px] text-th-text-muted text-center">
+              {t("about.author")} ·{" "}
+              <button
+                onClick={() => openExternal(AUTHOR_URL)}
+                className="hover:text-th-accent transition-colors"
+              >
+                @lullabyX
+              </button>
+            </p>
+          </div>
+
+          {/* Support + links */}
+          <div className="border-t border-th-border-subtle px-5 py-3">
+            <button
+              onClick={() => openExternal(PATREON_URL)}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-th-accent/10 text-th-accent hover:bg-th-accent/20 transition-colors text-[13px] font-medium"
+            >
+              <Heart size={14} />
+              {t("about.support")}
+            </button>
+            <div className="mt-2.5 flex items-center justify-center gap-4 text-[12px]">
+              <button
+                onClick={() => openExternal(REPO_URL)}
+                className="flex items-center gap-1.5 text-th-text-secondary hover:text-th-text-primary transition-colors"
+              >
+                <GithubMark size={14} />
+                GitHub
+              </button>
+              <span className="text-th-text-muted/60">·</span>
+              <button
+                onClick={() => openExternal(ISSUES_URL)}
+                className="flex items-center gap-1.5 text-th-text-secondary hover:text-th-text-primary transition-colors"
+              >
+                <CircleDot size={14} />
+                {t("about.issues")}
+              </button>
+            </div>
+          </div>
+
+          {/* Credits + disclaimer */}
+          <div className="border-t border-th-border-subtle px-5 py-3 space-y-1">
+            <p className="pb-1 text-[11px] text-th-text-muted text-center">
+              <Trans
+                t={t}
+                i18nKey="about.presets"
+                components={{
+                  autoeq: <SourceLink href={AUTOEQ} />,
+                  oratory: <SourceLink href={ORATORY} />,
+                  opra: <SourceLink href={OPRA} />,
+                  license: <SourceLink href={OPRA_LICENSE} />,
+                  nowrap: <span className="whitespace-nowrap" />,
+                }}
+              />
+            </p>
+            <p className="text-[10px] text-th-text-muted/70 text-center">
+              {t("about.disclaimer")}
+            </p>
+            <p className="text-[10px] text-th-text-muted/70 text-center">
+              {t("about.trademarks")}
+            </p>
+          </div>
         </div>
       </div>
+      <div className="flex-1 min-h-[90px]" />
     </div>
   );
 }
