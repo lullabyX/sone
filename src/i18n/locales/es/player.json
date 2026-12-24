@@ -101,9 +101,11 @@
     "sharedByAll": "SONE no puede distinguir las salidas, así que esto vale para todas",
     "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
     "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible",
+    "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan.",
     "choose": {
       "placeholder": "Escribir el modelo, como HD 650",
       "search": "Buscar auriculares",
+      "clear": "Borrar la búsqueda",
       "none": "Sin preajuste",
       "yours": "Tus preajustes",
       "inUse": "En uso",
@@ -142,8 +144,7 @@
       "level": "SONE regula el nivel por su cuenta, así que el preamp del texto no se usa.",
       "text": "Texto del preajuste",
       "use": "Usar este preajuste"
-    },
-    "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan."
+    }
   },
   "video": {
     "play": "Reproducir video",

@@ -101,9 +101,11 @@
     "sharedByAll": "SONE kann deine Ausgabegeräte nicht unterscheiden, daher gilt dies für alle",
     "sharedPorts": "Bei exklusiver Ausgabe gilt dies für Lautsprecher und Kopfhörer dieses Geräts",
     "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar",
+    "movedAway": "SONE spielt jetzt über {{output}}. Änderungen hier hörst du gerade nicht.",
     "choose": {
       "placeholder": "Modell eingeben, z. B. HD 650",
       "search": "Kopfhörer suchen",
+      "clear": "Suche leeren",
       "none": "Kein Preset",
       "yours": "Deine Presets",
       "inUse": "Wird verwendet",
@@ -142,8 +144,7 @@
       "level": "SONE regelt den Pegel selbst. Der Preamp-Wert im Text wird nicht verwendet.",
       "text": "Text des Presets",
       "use": "Dieses Preset verwenden"
-    },
-    "movedAway": "SONE spielt jetzt über {{output}}. Änderungen hier hörst du gerade nicht."
+    }
   },
   "video": {
     "play": "Video abspielen",

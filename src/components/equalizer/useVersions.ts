@@ -28,16 +28,21 @@ export function useVersions({ id, name }: Preset) {
     isGone: boolean;
   } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const model = await findByName(name);
-      remember(model);
-      setFound(model);
-    } catch (err) {
-      const isGone = (err as { kind?: unknown })?.kind === "unknownModel";
-      setProblem({ message: eqErrorText(err), isGone });
-    }
-  }, [name, remember]);
+  const load = useCallback(
+    () =>
+      findByName(name).then(
+        (model) => {
+          remember(model);
+          setFound(model);
+        },
+        (err: { kind?: unknown } | null) =>
+          setProblem({
+            message: eqErrorText(err),
+            isGone: err?.kind === "unknownModel",
+          }),
+      ),
+    [name, remember],
+  );
 
   const isMissing = found === null;
   useEffect(() => {

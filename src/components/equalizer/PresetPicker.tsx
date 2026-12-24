@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { OutputView, Preset, Taste } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import ListProblem from "./ListProblem";
@@ -38,6 +38,7 @@ export default function PresetPicker({
   const { usePreset: applyPreset } = useEqActions();
   const offerUndo = useUndoToast();
   const listId = useId();
+  const boxRef = useRef<HTMLInputElement>(null);
   const { query, hits, error } = search;
   const isSearching = query.trim() !== "";
   // As delivered, oldest first: the state doesn't say when one was last used.
@@ -112,6 +113,7 @@ export default function PresetPicker({
           className="absolute left-3 top-1/2 -translate-y-1/2 text-th-text-muted pointer-events-none"
         />
         <input
+          ref={boxRef}
           autoFocus
           role="combobox"
           aria-label={t("equalizer.choose.search")}
@@ -125,8 +127,22 @@ export default function PresetPicker({
           placeholder={t("equalizer.choose.placeholder")}
           onChange={(e) => search.type(e.target.value)}
           onKeyDown={onKeyDown}
-          className="w-full h-9 pl-9 pr-3 rounded-lg bg-th-inset border border-th-border-subtle text-[13px] text-th-text-primary placeholder:text-th-text-muted outline-none focus:border-th-accent"
+          className="w-full h-9 px-9 rounded-lg bg-th-inset border border-th-border-subtle text-[13px] text-th-text-primary placeholder:text-th-text-muted outline-none focus:border-th-accent"
         />
+        {query && (
+          <button
+            type="button"
+            title={t("equalizer.choose.clear")}
+            aria-label={t("equalizer.choose.clear")}
+            onClick={() => {
+              search.type("");
+              boxRef.current?.focus();
+            }}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-th-text-muted hover:text-th-text-primary transition-colors duration-150"
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
       <RowArea>
         {!isSearching ? (

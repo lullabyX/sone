@@ -101,9 +101,11 @@
     "sharedByAll": "SONE non distingue le tue uscite, quindi questo vale per tutte",
     "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
     "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile",
+    "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui.",
     "choose": {
       "placeholder": "Scrivi il modello, ad esempio HD 650",
       "search": "Cerca cuffie",
+      "clear": "Cancella ricerca",
       "none": "Nessun preset",
       "yours": "I tuoi preset",
       "inUse": "In uso",
@@ -142,8 +144,7 @@
       "level": "SONE regola il livello da sé, quindi il preamp del testo non viene usato.",
       "text": "Testo del preset",
       "use": "Usa questo preset"
-    },
-    "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui."
+    }
   },
   "video": {
     "play": "Riproduci video",

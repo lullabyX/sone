@@ -607,6 +607,23 @@ describe("the keyboard", () => {
     expect(playPause).toHaveBeenCalledTimes(1);
   });
 
+  it("can empty the search with one click and type on", async () => {
+    await openChange();
+    expect(inPanel().queryByLabelText("Clear search")).toBeNull();
+    await type(searchBox(), "hd");
+    await click(button("Clear search"));
+    expect(searchBox()).toHaveProperty("value", "");
+    expect(document.activeElement).toBe(searchBox());
+    expect(options()).toContain("Late nights");
+  });
+
+  it("goes on from the search box after a preset was removed", async () => {
+    const { becomes } = await openChange();
+    await pressKeyOn(button("Remove Late nights"));
+    await becomes({ presets: [headphones()] });
+    expect(document.activeElement).toBe(searchBox());
+  });
+
   it("keeps its place when the first choice replaces the button", async () => {
     const { becomes } = await openPanel();
     await pressKeyOn(button(/^Choose/));

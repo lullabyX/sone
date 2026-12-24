@@ -101,9 +101,11 @@
     "sharedByAll": "O SONE não consegue diferenciar suas saídas, então isto vale para todas",
     "sharedPorts": "Na saída exclusiva, isto vale para os alto-falantes e os fones deste dispositivo",
     "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível",
+    "movedAway": "O SONE agora toca em {{output}}, então você não vai ouvir as mudanças feitas aqui.",
     "choose": {
       "placeholder": "Digite o modelo, como HD 650",
       "search": "Buscar fones de ouvido",
+      "clear": "Limpar busca",
       "none": "Sem predefinição",
       "yours": "Suas predefinições",
       "inUse": "Em uso",
@@ -142,8 +144,7 @@
       "level": "O SONE regula o nível sozinho, então o preamp do texto não é usado.",
       "text": "Texto da predefinição",
       "use": "Usar esta predefinição"
-    },
-    "movedAway": "O SONE agora toca em {{output}}, então você não vai ouvir as mudanças feitas aqui."
+    }
   },
   "video": {
     "play": "Tocar vídeo",
