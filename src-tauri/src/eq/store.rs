@@ -45,6 +45,23 @@ pub enum Unnamed {
     CustomCorrection,
 }
 
+/// These names in the language of the interface.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultNames {
+    pub my_preset: String,
+    pub custom_correction: String,
+}
+
+impl Default for DefaultNames {
+    fn default() -> Self {
+        Self {
+            my_preset: "My preset".into(),
+            custom_correction: "Custom correction".into(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
@@ -149,6 +166,35 @@ fn clean_name(name: &str) -> String {
         true => name.trim_end().into(),
         false => String::new(),
     }
+}
+
+/// Names that look the same have the same key.
+fn name_key(name: &str) -> String {
+    name.to_lowercase()
+}
+
+/// "Evening" → "Evening 2", and "Evening 2" → "Evening 3" if there is an "Evening" too.
+fn numbered(name: &str, taken: &HashSet<String>) -> String {
+    let counted = name.rsplit_once(' ').and_then(|(base, number)| {
+        let number: usize = number.parse().ok()?;
+        let is_count = (2..100).contains(&number) && taken.contains(&name_key(base));
+        is_count.then_some((base, number + 1))
+    });
+    let (base, first) = counted.unwrap_or((name, 2));
+    // One of these is free, as there are more than names.
+    let mut numbers = first..=first + taken.len();
+    let with = |number: usize| {
+        let number = format!(" {number}");
+        let kept: String = base.chars().take(MAX_NAME_CHARS - number.len()).collect();
+        let kept = match kept.len() < base.len() {
+            true => kept.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{200d}'),
+            false => &kept,
+        };
+        format!("{kept}{number}")
+    };
+    numbers
+        .find_map(|n| Some(with(n)).filter(|name| !taken.contains(&name_key(name))))
+        .unwrap_or_else(|| name.into())
 }
 
 impl Preset {
@@ -352,6 +398,7 @@ pub struct EqStore {
     tokens: u64,
     /// What each output waits for. Any other choice of a preset ends that.
     picks: BTreeMap<String, Pick>,
+    default_names: DefaultNames,
     /// `None` when the file must be left alone.
     saver: Option<Saver>,
 }
@@ -368,6 +415,7 @@ impl EqStore {
             newest: None,
             tokens: 0,
             picks: BTreeMap::new(),
+            default_names: DefaultNames::default(),
             saver: writable.then(|| Saver::start(path, delay)),
         }
     }
@@ -500,6 +548,7 @@ impl EqStore {
                 p.taste = own.then(|| p.taste.map_or_else(|| self.effective_taste(output), snap));
                 if own {
                     p.set_own_name(&p.name.clone());
+                    self.tell_apart(&mut p);
                 }
                 self.data.count_own_id(&id);
                 self.data.presets.push(p);
@@ -652,12 +701,49 @@ impl EqStore {
         Ok(self.undoable(Some((index, before)), Vec::new()))
     }
 
+    pub fn set_default_names(&mut self, names: DefaultNames) {
+        self.default_names = names;
+    }
+
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), EqError> {
-        if self.find(id)?.1.kind != PresetKind::Own {
+        let (_, before) = self.find(id)?;
+        if before.kind != PresetKind::Own {
             return Err(EqError::NotOwn);
         }
-        self.change_preset(id, |p| p.set_own_name(name));
+        let mut renamed = before.clone();
+        renamed.set_own_name(name);
+        // A file can hold the same name twice, so this comes first.
+        if self.shown_name(&renamed) == self.shown_name(&before) {
+            return Ok(());
+        }
+        self.tell_apart(&mut renamed);
+        self.change_preset(id, |p| *p = renamed);
         Ok(())
+    }
+
+    fn shown_name<'a>(&'a self, preset: &'a Preset) -> &'a str {
+        match preset.unnamed {
+            Some(Unnamed::MyPreset) => &self.default_names.my_preset,
+            Some(Unnamed::CustomCorrection) => &self.default_names.custom_correction,
+            None => &preset.name,
+        }
+    }
+
+    /// Two own presets with the same name would look the same everywhere.
+    fn tell_apart(&self, preset: &mut Preset) {
+        if preset.kind != PresetKind::Own {
+            return;
+        }
+        let others = self.data.presets.iter();
+        let taken: HashSet<String> = others
+            .filter(|p| p.kind == PresetKind::Own && p.id != preset.id)
+            .map(|p| name_key(self.shown_name(p)))
+            .collect();
+        let name = self.shown_name(preset);
+        if taken.contains(&name_key(name)) {
+            preset.name = numbered(name, &taken);
+            preset.unnamed = None;
+        }
     }
 
     pub fn remove(&mut self, id: &str) -> Result<UndoToken, EqError> {
@@ -683,6 +769,9 @@ impl EqStore {
         if let Some((index, mut preset)) = step.preset {
             preset.trial = false;
             self.end_picks_of_users(&preset.id);
+            if self.data.preset(&preset.id).is_none() {
+                self.tell_apart(&mut preset);
+            }
             let presets = &mut self.data.presets;
             match presets.iter_mut().find(|p| p.id == preset.id) {
                 Some(p) => *p = preset,
@@ -835,6 +924,7 @@ impl EqStore {
             trial: false,
         };
         preset.set_own_name(name);
+        self.tell_apart(&mut preset);
         let id = self.data.new_own_id();
         self.data.presets.push(Preset {
             id: id.clone(),
@@ -1534,7 +1624,7 @@ mod tests {
         store.add_and_use(A, pasted).unwrap();
         assert_eq!(ids(&store), ["own:1", "own:2"]);
         let own = preset(&store, "own:2");
-        assert_eq!(unnamed(&own), Some(Unnamed::MyPreset));
+        assert_eq!(own.name, "My preset 2");
         assert_eq!(own.taste, Some(X));
         assert_eq!(store.bands_for(A), with_dots(&hd650().bands, &X));
     }
@@ -1744,6 +1834,158 @@ mod tests {
             fs::write(file(&dir), text.replace(from, to)).unwrap();
             assert_eq!(preset(&EqStore::open(file(&dir)), &id).unnamed, expected);
         }
+    }
+
+    fn names(store: &EqStore) -> Vec<String> {
+        store.presets().into_iter().map(|p| p.name).collect()
+    }
+
+    fn pasted(name: &str) -> Preset {
+        Preset {
+            id: String::new(),
+            kind: PresetKind::Own,
+            name: name.into(),
+            ..hd650()
+        }
+    }
+
+    #[test]
+    fn a_name_another_own_preset_has_gets_a_number() {
+        let (_dir, mut store) = fresh();
+        store.save_own(A, "Evening");
+        store.save_own(A, " eVENING ");
+        store.add_and_use(A, pasted("Evening")).unwrap();
+        let renamed = store.save_own(A, "Night");
+        store.rename(&renamed, "Evening").unwrap();
+        assert_eq!(
+            names(&store),
+            ["Evening", "eVENING 2", "Evening 3", "Evening 4"]
+        );
+
+        // It goes on counting, but a number of its own isn't a count.
+        store.save_own(A, "Evening 2");
+        store.save_own(A, "HD 650");
+        store.save_own(A, "HD 650");
+        assert_eq!(names(&store)[4..], ["Evening 5", "HD 650", "HD 650 2"]);
+        store.save_own(A, "Été");
+        store.save_own(A, "ÉTÉ");
+        assert_eq!(names(&store)[7..], ["Été", "ÉTÉ 2"]);
+        store.save_own(A, "Sony 90");
+        store.save_own(A, "Sony 90");
+        assert_eq!(names(&store)[9..], ["Sony 90", "Sony 90 2"]);
+    }
+
+    #[test]
+    fn a_free_number_is_used_again() {
+        let (_dir, mut store) = fresh();
+        store.save_own(A, "Evening");
+        let second = store.save_own(A, "Evening");
+        store.save_own(A, "Evening");
+        store.remove(&second).unwrap();
+        store.save_own(A, "Evening");
+        assert_eq!(names(&store), ["Evening", "Evening 3", "Evening 2"]);
+    }
+
+    #[test]
+    fn headphones_may_have_the_name_of_an_own_preset() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        store.save_own(A, "HD 650");
+        store.add_and_use(A, headphones("autoeq:hd650")).unwrap();
+        assert_eq!(names(&store), ["HD 650"; 3]);
+    }
+
+    #[test]
+    fn presets_nobody_named_are_told_apart_in_any_language() {
+        let (_dir, mut store) = fresh();
+        store.set_default_names(DefaultNames {
+            my_preset: "Mein Preset".into(),
+            custom_correction: "Eigene Korrektur".into(),
+        });
+        let first = store.save_own(A, "");
+        assert_eq!(unnamed(&preset(&store, &first)), Some(Unnamed::MyPreset));
+        store.save_own(A, "");
+        store.save_own(A, "mein preset");
+        assert_eq!(names(&store), ["", "Mein Preset 2", "mein preset 3"]);
+
+        // Nobody is asked for a name here.
+        for output in ["c", "d"] {
+            store.edit_bands(output, vec![peak(200.0, 1.0)]).unwrap();
+        }
+        assert_eq!(names(&store)[3..], ["", "Eigene Korrektur 2"]);
+    }
+
+    #[test]
+    fn a_numbered_name_fits_too() {
+        let (_dir, mut store) = fresh();
+        let long = "ü".repeat(100);
+        for _ in 0..10 {
+            store.save_own(A, &long);
+        }
+        let all = names(&store);
+        assert_eq!(all[1], format!("{} 2", "ü".repeat(98)));
+        assert_eq!(all[9], format!("{} 10", "ü".repeat(97)));
+        assert!(all.iter().all(|n| n.chars().count() == 100));
+
+        // No space before the number's own, and no joiner without what it joins.
+        for end in [" xx", "\u{200d}🎤x"] {
+            let base = "a".repeat(97);
+            store.save_own(A, &format!("{base}{end}"));
+            let id = store.save_own(A, &format!("{base}{end}"));
+            assert_eq!(preset(&store, &id).name, format!("{base} 2"));
+            store.remove(&id).unwrap();
+        }
+    }
+
+    #[test]
+    fn renaming_to_its_own_name_changes_nothing() {
+        let (_dir, mut store) = fresh();
+        store.save_own(A, "Evening");
+        let own = store.save_own(A, "Evening");
+        let default = store.save_own(A, "");
+        let before = store.presets();
+        store.rename(&own, " Evening 2 ").unwrap();
+        store.rename(&default, "My preset").unwrap();
+        assert_eq!(store.presets(), before);
+
+        store.rename(&own, "EVENING 2").unwrap();
+        assert_eq!(names(&store), ["Evening", "EVENING 2", ""]);
+    }
+
+    #[test]
+    fn undoing_a_removal_makes_no_second_one() {
+        let (_dir, mut store) = fresh();
+        for name in ["Evening", ""] {
+            let own = store.save_own(A, name);
+            let undo = store.remove(&own).unwrap();
+            store.save_own(B, name);
+            assert!(store.undo(undo));
+            assert_eq!(store.profile(A).preset, Some(own));
+        }
+        assert_eq!(names(&store), ["Evening 2", "Evening", "My preset 2", ""]);
+    }
+
+    #[test]
+    fn a_file_with_a_name_twice_stays_as_it_is() {
+        let own = |id: &str, name: &str| {
+            json!({ "id": id, "kind": "own", "name": name, "bands": [], "original": [],
+                "taste": [0, 0, 0, 0, 0] })
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let pair = [own("own:1", "Evening"), own("own:2", "Evening")];
+        let bytes = json!({ "version": 1, "presets": pair }).to_string();
+        fs::write(file(&dir), &bytes).unwrap();
+        let mut store = EqStore::open(file(&dir));
+        store.flush();
+        assert_eq!(names(&store), ["Evening", "Evening"]);
+        store.rename("own:2", "Evening").unwrap();
+        assert_eq!(names(&store), ["Evening", "Evening"]);
+        store.flush();
+        assert_eq!(fs::read_to_string(file(&dir)).unwrap(), bytes);
+
+        store.save_own(A, "Evening");
+        store.rename("own:2", "evening").unwrap();
+        assert_eq!(names(&store), ["Evening", "evening 3", "Evening 2"]);
     }
 
     #[test]

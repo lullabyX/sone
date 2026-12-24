@@ -11,6 +11,16 @@ export function presetName({
   return unnamed ? i18n.t(`player:equalizer.unnamed.${unnamed}`) : name;
 }
 
+/** `name`, or with the first number that no other own preset has. The backend
+ *  numbers names the same way if one is taken after all. */
+export function freeName(name: string, presets: Preset[]): string {
+  const own = presets.filter((p) => p.kind === "own");
+  const taken = new Set(own.map((p) => presetName(p).trim().toLowerCase()));
+  let free = name;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name} ${n}`;
+  return free;
+}
+
 export const outputName = ({ key, name }: Pick<OutputView, "key" | "name">) =>
   key === "default" ? i18n.t("player:equalizer.defaultOutput") : name;
 

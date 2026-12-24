@@ -4,7 +4,7 @@ import type { Preset } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { canUndoEdits } from "./eqText";
 import { useFocusBack } from "./focus";
-import NameForm from "./NameForm";
+import { NewNameForm } from "./NameForm";
 import type { useBandEdits } from "./useBandEdits";
 import { useUndoToast } from "./useUndoToast";
 
@@ -43,7 +43,6 @@ export default function EditorActions({
   const { undoEdits } = useEqActions();
   const offerUndo = useUndoToast();
   const saveRef = useFocusBack(isNaming);
-  const suggested = t("equalizer.unnamed.myPreset");
 
   const undoAll = async () => {
     if (isOff || !preset) return;
@@ -55,12 +54,7 @@ export default function EditorActions({
   return (
     <div className="shrink-0 flex h-8 items-center gap-2">
       {isNaming ? (
-        <NameForm
-          suggested={suggested}
-          // Without a name it is called the same, but in any language.
-          onSave={(name) => edits.saveAs(name === suggested ? "" : name)}
-          onClose={() => onNaming(false)}
-        />
+        <NewNameForm onSave={edits.saveAs} onClose={() => onNaming(false)} />
       ) : (
         <>
           <button

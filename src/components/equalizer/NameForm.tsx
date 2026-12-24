@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../../lib/dismissStack";
+import { useSuggestedName } from "./useSuggestedName";
 
 export const MAX_NAME = 100;
 
@@ -11,6 +12,21 @@ interface NameFormProps {
   /** False keeps the field open. */
   onSave: (name: string) => Promise<boolean>;
   onClose: () => void;
+}
+
+/** Asks for the name of a preset that is about to be made. */
+export function NewNameForm({
+  onSave,
+  onClose,
+}: Omit<NameFormProps, "suggested">) {
+  const { suggested, toSend } = useSuggestedName("myPreset");
+  return (
+    <NameForm
+      suggested={suggested}
+      onSave={(name) => onSave(toSend(name))}
+      onClose={onClose}
+    />
+  );
 }
 
 /** Asks for a preset's name in place. */

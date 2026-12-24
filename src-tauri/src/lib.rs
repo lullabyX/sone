@@ -1367,6 +1367,7 @@ pub fn run() {
             commands::equalizer::eq_edit_bands,
             commands::equalizer::eq_undo_edits,
             commands::equalizer::eq_rename,
+            commands::equalizer::eq_set_default_names,
             commands::equalizer::eq_remove,
             commands::equalizer::eq_undo,
             commands::equalizer::eq_toggle,
