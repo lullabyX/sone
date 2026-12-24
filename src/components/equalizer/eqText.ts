@@ -1,3 +1,4 @@
+/// <reference lib="es2022.intl" />
 import i18n from "../../i18n";
 import type { Credit, OutputView, Preset } from "../../api/equalizer";
 import { formatFixed } from "../../lib/localeFormat";
@@ -100,3 +101,12 @@ export const canUndoEdits = (preset: Preset) =>
 /** Not all of a headphone preset's adjustments may be left. */
 export const hasCorrection = (preset: Preset | null) =>
   preset !== null && (preset.kind === "headphones" || preset.bands.length > 0);
+
+/** Not longer than `max` characters, as people count them. */
+export function shorten(text: string, max: number): string {
+  let count = 0;
+  const characters = new Intl.Segmenter().segment(text);
+  for (const { index } of characters)
+    if (count++ === max) return `${text.slice(0, index).trimEnd()}…`;
+  return text;
+}

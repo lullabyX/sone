@@ -346,6 +346,46 @@ describe("a preset of yours", () => {
   });
 });
 
+describe("many presets", () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockClear();
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(nameOf(this));
+    };
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+  const presets = Array.from({ length: 30 }, (_, i) =>
+    ownPreset({ id: `own:${i}`, name: `Mine ${i}` }),
+  );
+
+  it("show the one in use when they are opened", async () => {
+    await openChange({ presets, current: outputView({ preset: "own:17" }) });
+    expect(scrolled.mock.calls).toEqual([["Mine 17"]]);
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("show it again after a search", async () => {
+    await openChange({ presets, current: outputView({ preset: "own:17" }) });
+    await type(searchBox(), "h");
+    scrolled.mockClear();
+    await type(searchBox(), "");
+    expect(scrolled.mock.calls).toEqual([["Mine 17"]]);
+  });
+
+  it("stay where they are when something changes later", async () => {
+    const { becomes } = await openChange({
+      presets,
+      current: outputView({ preset: "own:17" }),
+    });
+    scrolled.mockClear();
+    await becomes({ presets: presets.slice(1) });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
 describe("the list of headphones", () => {
   it("is loaded once, with the first letter", async () => {
     await openChange();
@@ -426,6 +466,18 @@ describe("nothing found", () => {
     await click(button("Shape it myself"));
     expect(sentBy("eq_use_preset")).toEqual([{ output: "usb:dac", id: null }]);
     expect(isMain()).toBe(true);
+  });
+
+  it.each([
+    ["letters", "a".repeat(5000), "a".repeat(60) + "…"],
+    ["whole characters", "👩‍👩‍👧é".repeat(40), "👩‍👩‍👧é".repeat(30) + "…"],
+    ["words", "ab ".repeat(40), "ab ".repeat(20).trim() + "…"],
+    ["nothing of a short one", "b".repeat(60), "b".repeat(60)],
+  ])("shortens a long text by %s", async (_, query, shown) => {
+    await openChange();
+    await type(searchBox(), query);
+    expect(isAlert(`No match for "${shown}"`)).toBe(true);
+    expect(sentBy("eq_search").slice(-1)).toEqual([{ query: query.trim() }]);
   });
 
   it("offers to paste a preset", async () => {
