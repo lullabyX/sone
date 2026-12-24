@@ -49,6 +49,9 @@ pub enum Wrote {
     /// Bytes accepted earlier that a `drop()` or closing the device threw away
     /// before they were played.
     Dropped(Vec<u8>),
+    /// A write found that everything before it had been played: a gap was
+    /// heard. On hardware, an underrun.
+    RanDry,
 }
 
 impl SimDac {
@@ -101,6 +104,8 @@ struct Ring {
     /// When it last started playing, and the frames played since. None while
     /// it is dry.
     playing: Option<(Instant, u64)>,
+    /// It played its last and has been given nothing since.
+    ran_dry: bool,
     /// Paused: it plays nothing until it is resumed or dropped.
     frozen: bool,
 }
@@ -116,6 +121,7 @@ impl Ring {
         if bytes >= self.waiting.len() {
             self.waiting.clear();
             self.playing = None;
+            self.ran_dry = true;
         } else {
             self.waiting.drain(..bytes);
             *played = due;
@@ -194,12 +200,18 @@ impl Attached {
             capacity: buffer_frames * frame_bytes,
             waiting: VecDeque::new(),
             playing: None,
+            ran_dry: false,
             frozen: false,
         });
     }
 
     pub(super) fn prepare(&self) {
-        lock(&self.0.state).prepared = true;
+        let mut state = lock(&self.0.state);
+        state.prepared = true;
+        if let Some(ring) = &mut state.ring {
+            ring.advance();
+            ring.ran_dry = false;
+        }
     }
 
     /// Blocks until all whole frames of `buf` are in the ring, as a blocking
@@ -224,6 +236,10 @@ impl Attached {
                 let buf = &buf[..buf.len() - buf.len() % ring.frame_bytes];
                 let taken = &buf[offset..][..ring.accept(&buf[offset..])];
                 if !taken.is_empty() {
+                    if std::mem::take(&mut ring.ran_dry) {
+                        log.push(Wrote::RanDry);
+                        entry = None;
+                    }
                     let at = *entry.get_or_insert_with(|| {
                         log.push(Wrote::Bytes(Vec::with_capacity(buf.len())));
                         log.len() - 1

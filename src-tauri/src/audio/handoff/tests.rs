@@ -193,6 +193,35 @@ fn the_simulated_dac_holds_a_writer_back_at_real_time() {
 }
 
 #[test]
+fn the_simulated_dac_notes_when_it_ran_dry() {
+    let _turn = one_rig_at_a_time();
+    let (pcm, sim) = open_dac();
+    let noise = clip(16, 48_000, 50, 156).pcm;
+    let write = || pcm.io_bytes().writei(&noise).unwrap();
+    let play_out = || std::thread::sleep(Duration::from_millis(200));
+    let dry = || sim.log().iter().filter(|e| **e == Wrote::RanDry).count();
+
+    play_out();
+    write();
+    assert_eq!(dry(), 0, "nothing had been played yet");
+    play_out();
+    assert_eq!(dry(), 0, "nothing was written after it");
+    write();
+    assert!(matches!(
+        &sim.log()[2..],
+        [Wrote::RanDry, Wrote::Bytes(bytes)] if *bytes == noise
+    ));
+
+    play_out();
+    pcm.prepare().unwrap();
+    write();
+    pcm.drop().unwrap();
+    pcm.prepare().unwrap();
+    write();
+    assert_eq!(dry(), 1, "a prepared DAC starts anew");
+}
+
+#[test]
 fn an_open_simulated_dac_is_busy_until_it_is_closed() {
     let _turn = one_rig_at_a_time();
     let (device, _sim) = sim_device(&["S16LE"], &[48_000]);
@@ -650,10 +679,29 @@ fn opens(log: &[Wrote]) -> Vec<(usize, String, u32)> {
         match entry {
             Wrote::Open { format, rate, .. } => opens.push((before, format.clone(), *rate)),
             Wrote::Bytes(bytes) => before += bytes.len(),
-            Wrote::Dropped(_) => {}
+            Wrote::Dropped(_) | Wrote::RanDry => {}
         }
     }
     opens
+}
+
+/// `audio`, written in one piece from byte `start` on, was also heard in one:
+/// the DAC never ran dry inside it.
+#[track_caller]
+fn assert_no_gap(dac: &SimDac, start: usize, audio: &[u8]) {
+    let mut at = 0;
+    for entry in dac.log() {
+        match entry {
+            Wrote::Bytes(bytes) => at += bytes.len(),
+            Wrote::RanDry => assert!(
+                at <= start || at >= start + audio.len(),
+                "the DAC ran dry {} bytes into {}",
+                at - start,
+                audio.len()
+            ),
+            Wrote::Open { .. } | Wrote::Dropped(_) => {}
+        }
+    }
 }
 
 fn assert_only_silence_dropped(dac: &SimDac) {
@@ -705,6 +753,7 @@ fn two_tracks_in_one_format_join_with_nothing_between() {
         let joined = [a.pcm.as_slice(), b.pcm.as_slice()].concat();
         let start = find(&written(&log), &joined).expect("something went between the tracks");
         assert!(opens(&log).iter().all(|(at, ..)| *at <= start));
+        assert_no_gap(&w.dac, start, &joined);
         let names: Vec<_> = w.events().into_iter().map(|(name, ..)| name).collect();
         assert_eq!(names, ["track-advanced", "track-finished"]);
         assert_eq!(w.events()[0].1["trackId"], 7);
@@ -1529,7 +1578,7 @@ fn a_recording_split_in_two_arrives_whole(rig: Rig, seed: u32) {
     assert_eq!(advanced["trackId"], 2);
     assert_eq!(advanced["qid"], "2");
     assert_ends_after(&rig, 1);
-    heard(&rig, &whole);
+    assert_no_gap(&rig.dac, heard(&rig, &whole), &whole);
     let opens = opens(&rig.dac.log());
     let real: Vec<_> = opens.iter().filter(|(_, f, _)| f == "S16LE").collect();
     assert_eq!(real.len(), 1, "{opens:?}");
@@ -1558,7 +1607,7 @@ fn three_tracks_join_one_after_another() {
     rig.arm(&c, 3);
     assert_eq!(rig.wait("track-advanced")["trackId"], 3);
     assert_ends_after(&rig, 2);
-    heard(&rig, &whole);
+    assert_no_gap(&rig.dac, heard(&rig, &whole), &whole);
 }
 
 #[test]
@@ -1735,34 +1784,63 @@ fn gapless_turned_off_after_arming_does_not_join() {
 }
 
 /// The next track is dropped by `change`, and one armed after it does not join
-/// a writer that `change` has made the wrong one.
-fn a_change_is_respected_at_the_next_track(seed: u32, change: impl Fn(&Rig)) {
+/// a writer that `change` has made the wrong one. Played after the first, it
+/// goes to the DAC `change` returns, untouched. `then` runs once it is over.
+fn a_change_is_respected_at_the_next_track(
+    seed: u32,
+    change: impl Fn(&Rig) -> Arc<SimDac>,
+    then: impl Fn(&Rig),
+) {
     for arm_again in [false, true] {
         let rig = Rig::new(F, &[48_000]);
         let (a, b, _) = split(seed);
         play(&rig, &a);
         rig.arm(&b, 2);
-        change(&rig);
+        let next_dac = change(&rig);
         if arm_again {
             rig.arm(&b, 2);
         }
         assert_only_the_first_plays(&rig, &a, &b);
+
+        rig.player.stop().unwrap();
+        play(&rig, &b);
+        rig.wait("track-finished");
+        assert_eq!(rig.count("audio-error"), 0, "{:?}", rig.events());
+        let log = next_dac.log();
+        assert!(find(&written(&log), &b.pcm).is_some());
+        let last = opens(&log).pop().unwrap();
+        assert_eq!((last.1.as_str(), last.2), ("S16LE", 48_000));
+        if !Arc::ptr_eq(&next_dac, &rig.dac) {
+            assert_never_sent(&rig, &b);
+        }
+        then(&rig);
     }
 }
 
 #[test]
 fn a_changed_device_is_respected_at_the_next_track() {
-    a_change_is_respected_at_the_next_track(330, |rig| {
-        let (other, _) = sim_device(F, &[48_000]);
+    let change = |rig: &Rig| {
+        let (other, dac) = sim_device(F, &[48_000]);
         rig.player.set_exclusive_mode(true, Some(other)).unwrap();
-    });
+        dac
+    };
+    a_change_is_respected_at_the_next_track(330, change, |_| {});
 }
 
 #[test]
 fn a_changed_mode_is_respected_at_the_next_track() {
-    a_change_is_respected_at_the_next_track(331, |rig| {
+    let change = |rig: &Rig| {
         rig.player.set_bit_perfect(true).unwrap();
-    });
+        Arc::clone(&rig.dac)
+    };
+    // Exclusive would resample it.
+    let refuses_a_rate = |rig: &Rig| {
+        rig.player.stop().unwrap();
+        play(rig, &clip(16, 96_000, 300, 157));
+        let error = rig.wait("audio-error");
+        assert_eq!(error["message"]["message"]["code"], "audio.rateUnsupported");
+    };
+    a_change_is_respected_at_the_next_track(331, change, refuses_a_rate);
 }
 
 #[test]
