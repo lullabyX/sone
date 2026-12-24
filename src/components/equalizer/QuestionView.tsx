@@ -4,10 +4,11 @@ import type { FoundModel } from "../../api/equalizer";
 import { optionName } from "./eqText";
 import { isFocusByKeyboard } from "./focus";
 import PickRow, { RowArea } from "./PickRow";
+import { usePickRows, type Picking } from "./usePicking";
 
 interface QuestionViewProps {
   found: FoundModel;
-  waitingFor: string | null;
+  picking: Picking;
   onPick: (versionId: string) => void;
 }
 
@@ -16,7 +17,7 @@ const NOT_SURE = "not-sure";
 /** Asks what only the owner can know, such as which ear pads are on. */
 export default function QuestionView({
   found: { model, choice },
-  waitingFor,
+  picking,
   onPick,
 }: QuestionViewProps) {
   const { t } = useTranslation("player");
@@ -26,13 +27,16 @@ export default function QuestionView({
     if (isFocusByKeyboard())
       listRef.current?.querySelector<HTMLElement>("[data-row]")?.focus();
   }, []);
-  if (!("ask" in choice)) return null;
-  const { options, notSure } = choice.ask;
+  const { options, notSure } =
+    "ask" in choice ? choice.ask : { options: [], notSure: "" };
+  usePickRows(picking, [...options.map(({ id }) => id), notSure]);
+  if (!options.length) return null;
 
   // "Not sure" can stand for one of the others.
   const row = (key: string, versionId: string) => ({
     isInUse: false,
-    isWaiting: waitingFor === versionId && clicked === key,
+    isWaiting: picking.waitingFor === versionId && clicked === key,
+    problem: clicked === key ? picking.problemOf(versionId) : null,
     onPick: () => {
       setClicked(key);
       onPick(versionId);

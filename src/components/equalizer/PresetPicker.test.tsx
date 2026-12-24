@@ -99,6 +99,13 @@ async function openChange(over: Partial<EqState> = CHOSEN) {
 const text = () => panel()!.textContent;
 const isMain = () => inPanel().queryAllByRole("slider").length === 5;
 const isAlert = (message: string) => screen.queryByText(message) !== null;
+const FAILED = "Couldn't download this preset. Your sound stays as it is.";
+const toasts = () => document.querySelector(".sone-toasts");
+/** The rows that say so. */
+const failedRows = () =>
+  inPanel()
+    .queryAllByText(FAILED)
+    .map((el) => nameOf(el.closest(".group")!.querySelector("[data-row]")!));
 
 describe("with an empty search", () => {
   it("shows what there is and asks for nothing", async () => {
@@ -529,9 +536,86 @@ describe("a model", () => {
     await settle();
     expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("false");
     expect(isMain()).toBe(false);
-    expect(
-      isAlert("Couldn't download this preset. Your sound stays as it is."),
-    ).toBe(true);
+    expect(failedRows()).toEqual(["Sennheiser HD 650"]);
+  });
+
+  describe("that couldn't be downloaded", () => {
+    const fail = async (meanwhile = async () => {}) => {
+      const download = later<boolean>();
+      answers.eq_pick = download.promise;
+      await search();
+      await click(option("Sennheiser HD 650"));
+      await meanwhile();
+      download.reject({ kind: "presetUnavailable" });
+      await settle();
+    };
+
+    it("says so in its row, and nowhere else, until something is done", async () => {
+      await fail();
+      await settle(60_000);
+      expect(failedRows()).toEqual(["Sennheiser HD 650"]);
+      expect(toasts()).toBeNull();
+      const row = option("Sennheiser HD 650");
+      const described = row.getAttribute("aria-describedby")!;
+      expect(document.getElementById(described)!.textContent).toBe(FAILED);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      [
+        "is clicked again",
+        () => {
+          answers.eq_pick = later<boolean>().promise;
+          return click(option("Sennheiser HD 650"));
+        },
+      ],
+      ["another is clicked", () => click(option("HIFIMAN Sundara"))],
+      ["something is typed", () => type(searchBox(), "hd")],
+      [
+        "the view was left",
+        async () => {
+          await key("Escape");
+          await click(button("Change"));
+          await type(searchBox(), "h");
+        },
+      ],
+    ])("doesn't say so any more once %s", async (_, act) => {
+      await fail();
+      await act();
+      expect(text()).not.toContain(FAILED);
+      expect(toasts()).toBeNull();
+    });
+
+    it("says so in its row after more was typed, if it is still there", async () => {
+      await fail(() => type(searchBox(), "hd"));
+      expect(failedRows()).toEqual(["Sennheiser HD 650"]);
+      expect(toasts()).toBeNull();
+    });
+
+    it("says so in a message once its row is gone", async () => {
+      await fail(async () => {
+        answers.eq_search = [hit(SUNDARA)];
+        await type(searchBox(), "sundara");
+      });
+      expect(failedRows()).toEqual([]);
+      expect(isAlert(FAILED)).toBe(true);
+    });
+
+    it("says so beside the answer that was clicked", async () => {
+      answers.eq_pick = () => Promise.reject({ kind: "presetUnavailable" });
+      await search();
+      await click(option("HIFIMAN Sundara"));
+      await click(button(/^Not sure/));
+      expect(failedRows()).toEqual(["Not sure"]);
+      expect(toasts()).toBeNull();
+    });
+  });
+
+  it("says in its row when it isn't listed any more", async () => {
+    answers.eq_model = () => Promise.reject({ kind: "unknownModel" });
+    await search();
+    await click(option("HIFIMAN Sundara"));
+    expect(text()).toContain("These headphones are no longer in the list");
+    expect(toasts()).toBeNull();
   });
 
   it.each([
@@ -583,9 +667,7 @@ describe("a model", () => {
     expect(panel()).toBeNull();
     download.reject({ kind: "presetUnavailable" });
     await settle();
-    expect(
-      isAlert("Couldn't download this preset. Your sound stays as it is."),
-    ).toBe(true);
+    expect(isAlert(FAILED)).toBe(true);
     expect(panel()).toBeNull();
   });
 

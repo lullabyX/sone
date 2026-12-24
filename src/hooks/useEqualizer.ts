@@ -340,21 +340,20 @@ function createActions(
         false,
       ),
     ),
-    /** False if something newer was chosen meanwhile, null if it failed, which
-     *  is only shown if it `isWanted` by then. It can take a download, so the
-     *  changes after it don't wait for it. */
+    /** False if something newer was chosen meanwhile, null if it failed. It can
+     *  take a download, so the changes after it don't wait for it. */
     pick: choice(
       async (
         output: string,
         versionId: string,
         trial: boolean,
-        isWanted: () => boolean = () => true,
+        onFail: (err: unknown) => void = onError,
       ) => {
         if (output === "") return null;
         try {
           return await changes.start(() => eqPick(output, versionId, trial));
         } catch (err) {
-          if (isWanted()) onError(err);
+          onFail(err);
           return null;
         }
       },
@@ -421,12 +420,12 @@ function createActions(
         return null;
       }
     },
-    /** Null if it failed, which is only shown if it `isWanted` by then. */
-    async findModel(modelId: string, isWanted = () => true) {
+    /** Null if it failed. */
+    async findModel(modelId: string, onFail = onError) {
       try {
         return await eqModel(modelId);
       } catch (err) {
-        if (isWanted()) onError(err);
+        onFail(err);
         return null;
       }
     },
