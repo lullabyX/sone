@@ -313,7 +313,7 @@ In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfe
 | Volume and normalization | Yes | Yes | Fixed at 100%, off |
 | Gapless | Yes | Yes | Yes |
 
-In exclusive and bit-perfect, tracks join when the DAC would get the same format and sample rate; otherwise the DAC reopens between them.
+In bit-perfect, tracks join when the DAC would get the same format and sample rate anyway. Exclusive also joins a track that fits the format the DAC is open in without losing bits. Otherwise the DAC reopens between them.
 
 The signal path panel shows what is in effect for the playing track. More in the [FAQ](#faq).
 
@@ -350,7 +350,7 @@ If it's missing, install the GStreamer "bad" plugin set and restart SONE: `gstre
 <details>
 <summary>Playback errors in exclusive or bit-perfect mode</summary>
 
-Your DAC may not support the track's format. Bit-perfect mode never resamples or cuts the bit depth, so a track at a rate the DAC can't play, or a 24-bit track on a 16-bit DAC, fails with a message: turn bit-perfect off, try a lower quality tier, or switch to normal output.
+Your DAC may not support the track's format. Bit-perfect mode never resamples or cuts the bit depth, so a track at a rate the DAC can't play, a 24-bit track on a 16-bit DAC, or audio that is really 32-bit on a DAC without 32-bit, fails with a message: turn bit-perfect off, try a lower quality tier, or switch to normal output.
 
 **"Device busy":** see the [FAQ](#faq).
 
@@ -542,7 +542,7 @@ Both bypass the sound server (PipeWire/PulseAudio) and write directly to the ALS
 
 **Exclusive mode** plays at the source's sample rate in a sample format the DAC supports, and resamples only when the DAC can't play that rate. You keep software volume and normalization (ReplayGain).
 
-**Bit-perfect mode** adds no resampling, dithering, volume control or normalization; the volume slider is locked at 100%. If the DAC doesn't accept the source's sample format, SONE widens it to a larger container without changing the audio bits. If the DAC can't play the source's sample rate, or only takes 16-bit and the track is 24-bit, playback fails with a message instead of changing the audio.
+**Bit-perfect mode** adds no resampling, dithering, volume control or normalization; the volume slider is locked at 100%. If the DAC doesn't accept the source's sample format, SONE widens it to a larger container without changing the audio bits. If the DAC can't play the source's sample rate, only takes 16-bit and the track is 24-bit, or has no 32-bit and the audio is really 32-bit, playback fails with a message instead of changing the audio.
 
 </details>
 
