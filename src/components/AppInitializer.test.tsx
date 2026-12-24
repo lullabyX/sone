@@ -315,7 +315,10 @@ describe("network error toast", () => {
 
 describe("an audio error's message", () => {
   const LONG = "Technisch: " + "x".repeat(100);
-  const fail = async (message: unknown) => {
+  const fail = async (
+    message: unknown,
+    rest: object = { kind: "format_change_failed" },
+  ) => {
     render(
       <Provider store={createStore()}>
         <ToastProvider>
@@ -326,7 +329,7 @@ describe("an audio error's message", () => {
     await act(async () => {});
     await act(async () =>
       handlers["audio-error"]({
-        payload: { kind: "format_change_failed", message },
+        payload: { ...rest, message },
       }),
     );
   };
@@ -337,6 +340,18 @@ describe("an audio error's message", () => {
       message: { code: "overlay.hostInvalid", detail: LONG },
     });
     expect(screen.getByText(`Invalid host address: ${LONG}`)).toBeTruthy();
+  });
+
+  it("says why a 24-bit track can't play on a 16-bit DAC", async () => {
+    await fail(
+      { kind: "User", message: { code: "audio.bitDepthUnsupported" } },
+      { kind: "playback_error", cause: "other", position: 0 },
+    );
+    expect(
+      screen.getByText(
+        "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it",
+      ),
+    ).toBeTruthy();
   });
 
   it("is cut short when it is technical", async () => {

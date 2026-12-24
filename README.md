@@ -346,7 +346,7 @@ If it's missing, install the GStreamer "bad" plugin set and restart SONE: `gstre
 <details>
 <summary>Playback errors in exclusive or bit-perfect mode</summary>
 
-Your DAC may not support the track's format. Bit-perfect mode never resamples, so a track at a rate the DAC can't play fails: turn bit-perfect off, try a lower quality tier, or switch to normal output.
+Your DAC may not support the track's format. Bit-perfect mode never resamples or cuts the bit depth, so a track at a rate the DAC can't play, or a 24-bit track on a 16-bit DAC, fails with a message: turn bit-perfect off, try a lower quality tier, or switch to normal output.
 
 **"Device busy":** see the [FAQ](#faq).
 
@@ -538,7 +538,7 @@ Both bypass the sound server (PipeWire/PulseAudio) and write directly to the ALS
 
 **Exclusive mode** plays at the source's sample rate in a sample format the DAC supports, and resamples only when the DAC can't play that rate. You keep software volume and normalization (ReplayGain).
 
-**Bit-perfect mode** adds no resampling, dithering, volume control or normalization; the volume slider is locked at 100%. If the DAC doesn't accept the source's sample format, SONE widens it to a larger container without changing the audio bits. If the DAC can't play the source's sample rate, playback fails with a message instead of resampling.
+**Bit-perfect mode** adds no resampling, dithering, volume control or normalization; the volume slider is locked at 100%. If the DAC doesn't accept the source's sample format, SONE widens it to a larger container without changing the audio bits. If the DAC can't play the source's sample rate, or only takes 16-bit and the track is 24-bit, playback fails with a message instead of changing the audio.
 
 </details>
 
