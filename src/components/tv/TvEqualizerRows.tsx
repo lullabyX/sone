@@ -100,7 +100,7 @@ export function TvEqualizerRows() {
    *  that the menu names, as in the panel. */
   const change = async (
     { key, name }: OutputView,
-    act: (key: string) => Promise<UndoToken | null>,
+    act: (key: string) => Promise<UndoToken | true | null>,
     message: (isLater: boolean) => string,
   ) => {
     if (store.get(shownEqStateAtom)?.status === "bitPerfect")
@@ -125,10 +125,14 @@ export function TvEqualizerRows() {
     const presets = choosable(opened, of);
     const says = (message: string) => (isLater: boolean) =>
       isLater ? fromNextTrack(message) : message;
-    const choose = (preset: Preset | null) =>
+    const choose = (
+      preset: Preset | null,
+      act = (key: string): Promise<UndoToken | true | null> =>
+        applyPreset(key, preset?.id ?? null),
+    ) =>
       change(
         of,
-        (key) => applyPreset(key, preset?.id ?? null),
+        act,
         preset
           ? (isLater) =>
               t(
@@ -139,11 +143,19 @@ export function TvEqualizerRows() {
               )
           : says(nameOf(null)),
       );
+    /** The one in use, which keeps its dots. Someone who switched the equalizer
+     *  off wants to hear it. */
+    const resume = (preset: Preset | null) => {
+      const now = store.get(shownEqStateAtom);
+      const live = [now?.current, now?.next].find((o) => o?.key === of.key);
+      if (preset && !(live ?? of).on)
+        return choose(preset, async (key) => (await setOn(key, true)) || null);
+    };
     // The messages have no Undo on a TV, so what is lost is asked about.
     const pick = (
       preset: Preset | null,
     ): Pick<TvMenuItem, "onSelect" | "submenu"> => {
-      if (preset === used) return { onSelect: () => {} };
+      if (preset === used) return { onSelect: () => resume(preset) };
       if (!losesDots(of, used, preset))
         return { onSelect: () => choose(preset) };
       return {

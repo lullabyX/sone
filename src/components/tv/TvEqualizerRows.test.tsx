@@ -409,6 +409,70 @@ describe("choosing a preset with moved dots on TV", () => {
   });
 
   it.each([
+    ["an own one", LATE.id, "Late nights"],
+    ["headphones", HD650.id, "Sennheiser HD 650"],
+  ])("switches on with %s in use, dots kept", async (_, preset, name) => {
+    const { receives } = setup(withDots(preset, { on: false }));
+    await press(presetRow());
+    await choose(name);
+    expect(entries()).toEqual([]);
+    expect(document.activeElement).toBe(presetRow());
+    const switchedOn = ["eq_set_on", { output: "usb:dac", on: true }];
+    expect(sent()).toEqual([switchedOn]);
+    expect(messages()).toEqual([`Preset on: ${name}`]);
+
+    // Switched off or on while the menu is open.
+    await receives(withDots(preset));
+    await press(presetRow());
+    await receives(withDots(preset, { on: false }));
+    await choose(name);
+    expect(sent()).toEqual([switchedOn, switchedOn]);
+    await press(presetRow());
+    await receives(withDots(preset));
+    await choose(name);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("stays off with none in use", async () => {
+    setup(withDots(null, { on: false }));
+    await press(presetRow());
+    await choose("No preset");
+    expect(entries()).toEqual([]);
+    expect(sent()).toEqual([]);
+    expect(messages()).toEqual([]);
+  });
+
+  it("switches on the output that the menu names", async () => {
+    const off = withDots(LATE.id, { on: false });
+    const next = { ...off.current, key: SPEAKERS.key, name: SPEAKERS.name };
+    const { receives } = setup({ ...off, next });
+    await press(presetRow());
+    await choose("Late nights");
+    expect(messages()).toEqual([
+      "Preset on: Late nights — starts with the next track",
+    ]);
+    await receives(off);
+    await press(presetRow());
+    await receives({ ...on(), current: SPEAKERS });
+    await choose("Late nights");
+    expect(sent()).toEqual([
+      ["eq_set_on", { output: "pci:0/0", on: true }],
+      ["eq_set_on", { output: "usb:dac", on: true }],
+    ]);
+    expect(messages()).toEqual([
+      "Saved for iFi Zen DAC. SONE now plays on Speakers.",
+    ]);
+  });
+
+  it("says nothing if switching on fails", async () => {
+    backend.eq_set_on = () => Promise.reject({ kind: "noOutput" });
+    setup(withDots(LATE.id, { on: false }));
+    await press(presetRow());
+    await choose("Late nights");
+    expect(messages()).not.toContain("Preset on: Late nights");
+  });
+
+  it.each([
     ["another own one", LATE.id, "Morning", OTHER.id, "Preset on: Morning"],
     ["an own one after none", null, "Morning", OTHER.id, "Preset on: Morning"],
     [
