@@ -1730,6 +1730,49 @@ fn the_same_track_armed_again_keeps_its_place_and_takes_the_new_qid() {
 }
 
 #[test]
+fn the_same_track_armed_again_is_not_rebuilt_and_takes_the_new_gain() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, _) = split(342);
+    play(&rig, &a);
+    rig.arm_with(&b.uri(), 2, 1.0, false);
+    // An address that can't be played: built anew, nothing would follow.
+    let (gone, none) = ("file:///nonexistent.wav", f64::NAN);
+    rig.player
+        .set_next_track(gone.into(), 0.5, 2, "q9".into(), none, none, false)
+        .unwrap();
+    assert_eq!(rig.wait("track-advanced")["qid"], "q9");
+    assert_ends_after(&rig, 1);
+    heard(&rig, &[a.pcm.clone(), scaled(&b.pcm, 0.5)].concat());
+}
+
+#[test]
+fn a_clicked_track_keeps_its_own_level_right_after_a_join() {
+    // A click sends the track's gain, then the track; the join may fall between.
+    for gain_before_the_join in [false, true] {
+        let rig = Rig::new(F, &[48_000]);
+        let a = clip(16, 48_000, 1_600, 343);
+        let (b, c) = (clip(16, 48_000, 1_500, 344), clip(16, 48_000, 500, 345));
+        play(&rig, &a);
+        rig.arm_with(&b.uri(), 2, 0.5, false);
+        if gain_before_the_join {
+            rig.player.set_normalization_gain(0.25).unwrap();
+            rig.wait("track-advanced");
+        } else {
+            rig.wait("track-advanced");
+            rig.player.set_normalization_gain(0.25).unwrap();
+        }
+        play(&rig, &c);
+        assert_ends_after(&rig, 1);
+        let all = written(&rig.dac.log());
+        assert!(
+            find(&all, &scaled(&c.pcm, 0.25)).is_some(),
+            "gain_before_the_join={gain_before_the_join}: at the level of the joined track: {}",
+            find(&all, &scaled(&c.pcm, 0.5)).is_some()
+        );
+    }
+}
+
+#[test]
 fn position_restarts_with_the_next_track() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();
     let (a, b, _) = split(336);
