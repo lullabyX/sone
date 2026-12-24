@@ -21,8 +21,12 @@ import { Provider, createStore } from "jotai";
 // on mount, and openUrl on connect actions. Mock both. (vitest globals default to
 // off — only jsdom is configured — so cleanup is registered manually below.)
 let queueSize = 3;
-let statuses: { name: string; connected: boolean; username: string | null }[] =
-  [];
+let statuses: {
+  name: string;
+  connected: boolean;
+  username: string | null;
+  server?: string | null;
+}[] = [];
 let failures: Record<string, unknown> = {};
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -40,6 +44,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { tvModeAtom } from "../../atoms/tv";
 import ScrobbleTab from "./ScrobbleTab";
@@ -239,6 +244,69 @@ describe("ScrobbleTab connection failures", () => {
   });
 });
 
+describe("ScrobbleTab ListenBrainz server", () => {
+  const connect = async (server?: string) => {
+    render(<ScrobbleTab />);
+    fireEvent.change(await screen.findByPlaceholderText("User token"), {
+      target: { value: " abc " },
+    });
+    if (server !== undefined)
+      fireEvent.change(
+        screen.getByPlaceholderText(
+          "Custom ListenBrainz server URL (optional)",
+        ),
+        {
+          target: { value: server },
+        },
+      );
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[2]);
+  };
+
+  it.each([
+    [" https://lb.example.com ", "https://lb.example.com"],
+    ["  ", null],
+    [undefined, null],
+  ])("connects to the typed server (%#)", async (typed, server) => {
+    statuses[0].connected = false;
+    await connect(typed);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("connect_listenbrainz", {
+        token: "abc",
+        server,
+      }),
+    );
+  });
+
+  it("says when there is no ListenBrainz API at the address", async () => {
+    statuses[0].connected = false;
+    failures.connect_listenbrainz = {
+      kind: "User",
+      message: {
+        code: "scrobble.noServer",
+        detail: "https://wrong.example.com",
+      },
+    };
+    await connect("wrong.example.com");
+    expect(
+      await screen.findByText(
+        "No ListenBrainz API at https://wrong.example.com",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("names the user's own server once connected", async () => {
+    statuses[2] = {
+      name: "listenbrainz",
+      connected: true,
+      username: "someone",
+      server: "https://lb.example.com:8080/api",
+    };
+    render(<ScrobbleTab />);
+    expect(await screen.findByText("lb.example.com:8080")).toBeTruthy();
+    expect(screen.getByText("someone")).toBeTruthy();
+  });
+});
+
 describe("ScrobbleTab ListenBrainz token page", () => {
   beforeEach(() => {
     statuses = [
@@ -281,4 +349,30 @@ describe("ScrobbleTab ListenBrainz token page", () => {
     ).toBeNull();
     expect(screen.getByPlaceholderText("User token")).toBeTruthy();
   });
+
+  it.each([false, true])(
+    "does not point to listenbrainz.org for the token of the user's own server (TV mode: %s)",
+    async (tvMode) => {
+      const store = createStore();
+      store.set(tvModeAtom, tvMode);
+      render(
+        <Provider store={store}>
+          <ScrobbleTab />
+        </Provider>,
+      );
+      const tokenPage = () =>
+        screen.queryByRole("button", { name: /listenbrainz\.org\/settings/ }) ??
+        screen.queryByRole("img", { name: "ListenBrainz settings" });
+      const server = await screen.findByPlaceholderText(
+        "Custom ListenBrainz server URL (optional)",
+      );
+      expect(tokenPage()).toBeTruthy();
+
+      fireEvent.change(server, { target: { value: "nas:8080" } });
+      expect(tokenPage()).toBeNull();
+
+      fireEvent.change(server, { target: { value: "  " } });
+      expect(tokenPage()).toBeTruthy();
+    },
+  );
 });

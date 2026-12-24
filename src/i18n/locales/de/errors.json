@@ -34,9 +34,13 @@
       "trialRunning": "Ein Rendering-Modus wird gerade noch getestet"
     },
     "scrobble": {
+      "addressCredentials": "Die Serveradresse darf weder Benutzernamen noch Passwort enthalten",
       "invalidToken": "Ungültiges Token",
+      "noServer": "Keine ListenBrainz-API unter {{detail}}",
       "notAuthorized": "SONE hat noch keinen Zugriff. Erlaube ihn im Browser und versuche es dann erneut.",
-      "notConfigured": "Nicht eingerichtet: {{detail}}"
+      "notConfigured": "Nicht eingerichtet: {{detail}}",
+      "unreachable": "Keine Verbindung zu {{detail}}",
+      "unreachableViaProxy": "Keine Verbindung zu {{detail}}. Der Proxy ist eingeschaltet, die Anfrage lief also über ihn."
     },
     "update": {
       "busy": "Es läuft bereits ein Update",

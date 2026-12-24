@@ -79,6 +79,9 @@ pub struct LastfmCredentials {
 pub struct ListenBrainzCredentials {
     pub token: String,
     pub username: String,
+    /// The user's own server, `None` for ListenBrainz itself.
+    #[serde(default)]
+    pub server: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -881,7 +884,10 @@ pub fn run() {
                         // ListenBrainz
                         if let Some(ref creds) = settings.scrobble.listenbrainz {
                             let provider =
-                                crate::scrobble::listenbrainz::ListenBrainzProvider::new(http_client.clone());
+                                crate::scrobble::listenbrainz::ListenBrainzProvider::new(
+                                    http_client.clone(),
+                                    creds.server.as_deref(),
+                                );
                             provider
                                 .set_token(creds.token.clone(), creds.username.clone())
                                 .await;

@@ -34,9 +34,13 @@
       "trialRunning": "Ainda há um teste de modo de renderização em andamento"
     },
     "scrobble": {
+      "addressCredentials": "O endereço do servidor não pode conter usuário nem senha",
       "invalidToken": "Token inválido",
+      "noServer": "Nenhuma API do ListenBrainz em {{detail}}",
       "notAuthorized": "O SONE ainda não foi autorizado. Autorize no navegador e tente de novo.",
-      "notConfigured": "Não configurado: {{detail}}"
+      "notConfigured": "Não configurado: {{detail}}",
+      "unreachable": "Não foi possível conectar a {{detail}}",
+      "unreachableViaProxy": "Não foi possível conectar a {{detail}}. O proxy está ativado, então a solicitação passou por ele."
     },
     "update": {
       "busy": "Já há uma atualização em andamento",

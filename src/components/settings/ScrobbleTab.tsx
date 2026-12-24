@@ -16,6 +16,8 @@ interface ProviderStatus {
   name: string;
   connected: boolean;
   username: string | null;
+  /** The user's own server; null for the service itself. */
+  server?: string | null;
 }
 
 type AuthStep = "idle" | "waiting" | "authorized" | "submitting";
@@ -30,6 +32,7 @@ interface AudioscrobblerState {
 interface ListenBrainzState {
   step: "idle" | "submitting";
   token: string;
+  server: string;
   error: string | null;
 }
 
@@ -104,6 +107,15 @@ const LISTENBRAINZ_GLYPH = (
   </svg>
 );
 
+/** "lb.example.com:8080" for "https://lb.example.com:8080/path". */
+function serverHost(server: string): string {
+  try {
+    return new URL(server).host || server;
+  } catch {
+    return server;
+  }
+}
+
 /** Takes its text from the translated sentence around it. */
 function TokenPageLink({ children }: { children?: React.ReactNode }) {
   return (
@@ -121,9 +133,11 @@ function TokenPageLink({ children }: { children?: React.ReactNode }) {
  *  focus moves to "I've authorized" instead of dropping out of the row. */
 function ScrobblingAs({
   username,
+  server,
   paused,
 }: {
   username?: string | null;
+  server?: string | null;
   paused: boolean;
 }) {
   const { t } = useTranslation("settings");
@@ -141,8 +155,11 @@ function ScrobblingAs({
       <span>
         <Trans
           t={t}
-          i18nKey="scrobble.connectedAs"
-          values={{ username: username ?? "" }}
+          i18nKey={server ? "scrobble.connectedAsOn" : "scrobble.connectedAs"}
+          values={{
+            username: username ?? "",
+            server: server ? serverHost(server) : "",
+          }}
           components={{
             name: <span className="text-th-text-primary font-semibold" />,
           }}
@@ -186,6 +203,7 @@ export default function ScrobbleTab() {
   const [listenbrainz, setListenBrainz] = useState<ListenBrainzState>({
     step: "idle",
     token: "",
+    server: "",
     error: null,
   });
   const lastfmAuthorizedRef = useFocusWhenAuthorized(lastfm.step, tvMode);
@@ -211,7 +229,7 @@ export default function ScrobbleTab() {
     setLoading(true);
     setLastfm({ step: "idle", token: "", url: null, error: null });
     setLibrefm({ step: "idle", token: "", url: null, error: null });
-    setListenBrainz({ step: "idle", token: "", error: null });
+    setListenBrainz({ step: "idle", token: "", server: "", error: null });
     fetchStatus();
     invoke<boolean>("get_report_plays")
       .then(setReportPlays)
@@ -269,8 +287,9 @@ export default function ScrobbleTab() {
     try {
       await invoke<string>("connect_listenbrainz", {
         token: listenbrainz.token.trim(),
+        server: listenbrainz.server.trim() || null,
       });
-      setListenBrainz({ step: "idle", token: "", error: null });
+      setListenBrainz({ step: "idle", token: "", server: "", error: null });
       await fetchStatus();
     } catch (err) {
       const msg = safeErrorMessage(err, t("scrobble.invalidToken"));
@@ -403,6 +422,8 @@ export default function ScrobbleTab() {
 
   const lbStatus = getStatus("listenbrainz");
   const lbConnected = lbStatus?.connected ?? false;
+  // The token for the user's own server comes from that server.
+  const lbOwnServer = listenbrainz.server.trim() !== "";
 
   return (
     <div>
@@ -500,6 +521,7 @@ export default function ScrobbleTab() {
                 {lbConnected ? (
                   <ScrobblingAs
                     username={lbStatus?.username}
+                    server={lbStatus?.server}
                     paused={privateSession}
                   />
                 ) : (
@@ -520,7 +542,7 @@ export default function ScrobbleTab() {
 
             {!lbConnected && (
               <div className="mt-3 space-y-2">
-                {tvMode && (
+                {tvMode && !lbOwnServer && (
                   <>
                     <div className="flex">
                       <TvQrCode
@@ -562,7 +584,23 @@ export default function ScrobbleTab() {
                     {t("scrobble.connect")}
                   </button>
                 </div>
-                {!tvMode && (
+                <input
+                  type="text"
+                  value={listenbrainz.server}
+                  onChange={(e) =>
+                    setListenBrainz((s) => ({
+                      ...s,
+                      server: e.target.value,
+                    }))
+                  }
+                  placeholder={t("scrobble.serverUrl")}
+                  disabled={listenbrainz.step === "submitting"}
+                  className="w-full px-3 py-1.5 text-[13px] bg-th-inset border border-th-border-subtle rounded-lg text-th-text-primary placeholder:text-th-text-muted focus:outline-none focus:border-th-accent transition-colors disabled:opacity-50"
+                />
+                <p className="text-[11px] text-th-text-muted">
+                  {t("scrobble.serverHint")}
+                </p>
+                {!tvMode && !lbOwnServer && (
                   <p className="text-[11px] text-th-text-muted">
                     <Trans
                       t={t}

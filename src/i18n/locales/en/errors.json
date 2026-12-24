@@ -34,9 +34,13 @@
       "trialRunning": "A rendering mode trial is still running"
     },
     "scrobble": {
+      "addressCredentials": "The server address can't contain a username or password",
       "invalidToken": "Invalid token",
+      "noServer": "No ListenBrainz API at {{detail}}",
       "notAuthorized": "SONE isn't authorized yet. Approve it in your browser, then try again.",
-      "notConfigured": "{{detail}} not configured"
+      "notConfigured": "{{detail}} not configured",
+      "unreachable": "Couldn't reach {{detail}}",
+      "unreachableViaProxy": "Couldn't reach {{detail}}. The proxy is on, so the request went through it."
     },
     "update": {
       "busy": "An update is already in progress",

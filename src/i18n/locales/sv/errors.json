@@ -34,9 +34,13 @@
       "trialRunning": "Ett renderingsläge testas fortfarande"
     },
     "scrobble": {
+      "addressCredentials": "Serveradressen får inte innehålla användarnamn eller lösenord",
       "invalidToken": "Ogiltig token",
+      "noServer": "Inget ListenBrainz-API på {{detail}}",
       "notAuthorized": "SONE har inte godkänts än. Godkänn i webbläsaren och försök igen.",
-      "notConfigured": "Inte konfigurerat: {{detail}}"
+      "notConfigured": "Inte konfigurerat: {{detail}}",
+      "unreachable": "Det gick inte att nå {{detail}}",
+      "unreachableViaProxy": "Det gick inte att nå {{detail}}. Proxyn är på, så förfrågan gick genom den."
     },
     "update": {
       "busy": "En uppdatering pågår redan",
