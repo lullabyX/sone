@@ -1584,6 +1584,31 @@ mod tests {
         }
     }
 
+    /// Converting changes a few bits too, so this looks at the level.
+    #[test]
+    fn what_is_built_is_equalized() {
+        let quieter = taste([-12.0; 5]);
+        let peak = |data: &[u8]| {
+            let samples = decode(S16, data);
+            samples
+                .into_iter()
+                .fold(0.0, |max: f64, v| max.max(v.abs()))
+        };
+        for is_on_before in [true, false] {
+            let slot = EqSlot::new();
+            if is_on_before {
+                slot.set(quieter.clone());
+            }
+            let mut chain = Chain::built(&slot, "S16LE", &["S16LE"]);
+            slot.set(quieter.clone());
+            let mut ratio = 0.0;
+            for block in blocks(S16, 10) {
+                ratio = peak(&chain.pass(&block)) / peak(&block);
+            }
+            assert!((0.15..0.45).contains(&ratio), "{is_on_before}: {ratio}");
+        }
+    }
+
     #[test]
     fn a_sink_with_float_gets_float() {
         let slot = EqSlot::new();
