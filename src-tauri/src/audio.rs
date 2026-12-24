@@ -2500,6 +2500,129 @@ fn claim_end_of_track(eos: &AtomicBool, writer_gen: &AtomicU64, generation: u64)
     true
 }
 
+/// Bus watcher: EOS → writer, errors → worker. Polls so it can leave once the
+/// pipeline is gone: a flushing bus never wakes an unbounded pop.
+#[cfg(target_os = "linux")]
+fn watch_direct_bus(
+    pipe: &gst::Pipeline,
+    eos: Arc<AtomicBool>,
+    writer_tx: crossbeam_channel::Sender<WriterCommand>,
+    writer_gen: Arc<AtomicU64>,
+    eos_gen: Arc<AtomicU64>,
+    cmd_tx: mpsc::Sender<AudioCommand>,
+    measured: bool,
+) {
+    let pipe_weak = pipe.downgrade();
+    if let Some(bus) = pipe.bus() {
+        std::thread::spawn(move || {
+            loop {
+                let Some(msg) = bus.timed_pop(
+                    gst::ClockTime::from_mseconds(250),
+                ) else {
+                    if pipe_weak.upgrade().is_none() {
+                        break;
+                    }
+                    continue;
+                };
+                match msg.view() {
+                    gst::MessageView::Eos(..) => {
+                        // A seek since this EOS passed the
+                        // appsink: the track plays on.
+                        let generation =
+                            eos_gen.load(Ordering::Acquire);
+                        if generation != writer_gen.load(Ordering::Acquire) {
+                            continue;
+                        }
+                        // The appsink has taken all the
+                        // stream delivered, so the position
+                        // is where the stream stopped.
+                        let early = pipe_weak.upgrade().filter(|_| measured).and_then(|p| {
+                            let pos = p
+                                .query_position::<gst::ClockTime>()?
+                                .nseconds()
+                                as f64
+                                / 1e9;
+                            let dur =
+                                p.query_duration::<gst::ClockTime>();
+                            ended_early(pos, dur).then_some((pos, dur))
+                        });
+                        // The position is the seek target
+                        // if a seek got in since.
+                        let early = early.filter(|_| {
+                            generation == writer_gen.load(Ordering::Acquire)
+                        });
+                        if let Some((pos, dur)) = early {
+                            let message = format!(
+                                "Stream ended early at {pos:.1}s of {:.1}s",
+                                dur.map_or(0.0, |d| d.nseconds() as f64 / 1e9)
+                            );
+                            log::error!("[audio] {message}");
+                            let _ = cmd_tx.send(
+                                AudioCommand::PipelineError {
+                                    pipeline: pipe_weak.clone(),
+                                    origin: ErrorOrigin::Shared,
+                                    message,
+                                    debug: String::new(),
+                                    cause: ErrorCause::EndedEarly,
+                                },
+                            );
+                            break;
+                        }
+                        // Keeps watching: a seek back from
+                        // here discards this EndOfTrack and
+                        // plays on to another EOS.
+                        if claim_end_of_track(&eos, &writer_gen, generation) {
+                            writer_tx
+                                .send(WriterCommand::EndOfTrack {
+                                    emit_finished: true,
+                                    generation,
+                                })
+                                .ok();
+                        }
+                    }
+                    gst::MessageView::Error(err) => {
+                        let err_msg = err.error().to_string();
+                        let debug_str = err
+                            .debug()
+                            .map(|s| s.to_string())
+                            .unwrap_or_default();
+                        let cause = ErrorCause::of_error(
+                            err.src(),
+                            &err_msg,
+                            &debug_str,
+                        );
+                        log::error!(
+                            "GStreamer error (cause {}): {} (debug: {})",
+                            cause.as_str(),
+                            err_msg,
+                            debug_str
+                        );
+                        // The worker reports it and tears the
+                        // pipeline, writer and device down.
+                        let _ = cmd_tx.send(
+                            AudioCommand::PipelineError {
+                                pipeline: pipe_weak.clone(),
+                                origin: ErrorOrigin::Shared,
+                                message: err_msg,
+                                debug: debug_str,
+                                cause,
+                            },
+                        );
+                        break;
+                    }
+                    gst::MessageView::Buffering(b) => {
+                        log::debug!(
+                            "[audio] direct-alsa: buffering {}%",
+                            b.percent()
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        });
+    }
+}
+
 /// Rebuilds the live track at `position_secs` by re-issuing `PlayUrl` on the
 /// worker's own channel: there is no `PlayUrl` function to call, the arm is an
 /// inline closure. The reply is watched off-thread purely so a refusal reaches
@@ -3354,124 +3477,15 @@ impl AudioPlayer {
                                     pipe.set_state(gst::State::Playing)
                                         .map_err(|e| format!("Failed to start playback: {e}"))?;
 
-                                    // Bus watcher: EOS → writer, errors → worker. Polls
-                                    // so it can leave once the pipeline is gone: a
-                                    // flushing bus never wakes an unbounded pop.
-                                    let eos_flag = Arc::clone(&eos);
-                                    let writer_tx_bus = wtx;
-                                    let bus_gen = Arc::clone(&writer_gen);
-                                    let bus_eos_gen = Arc::clone(&eos_gen);
-                                    let cmd_tx_bus = cmd_tx_worker.clone();
-                                    let pipe_weak = pipe.downgrade();
-                                    let measured = !is_partial_stream(&uri);
-                                    if let Some(bus) = pipe.bus() {
-                                        std::thread::spawn(move || {
-                                            loop {
-                                                let Some(msg) = bus.timed_pop(
-                                                    gst::ClockTime::from_mseconds(250),
-                                                ) else {
-                                                    if pipe_weak.upgrade().is_none() {
-                                                        break;
-                                                    }
-                                                    continue;
-                                                };
-                                                match msg.view() {
-                                                    gst::MessageView::Eos(..) => {
-                                                        // A seek since this EOS passed the
-                                                        // appsink: the track plays on.
-                                                        let generation =
-                                                            bus_eos_gen.load(Ordering::Acquire);
-                                                        if generation != bus_gen.load(Ordering::Acquire) {
-                                                            continue;
-                                                        }
-                                                        // The appsink has taken all the
-                                                        // stream delivered, so the position
-                                                        // is where the stream stopped.
-                                                        let early = pipe_weak.upgrade().filter(|_| measured).and_then(|p| {
-                                                            let pos = p
-                                                                .query_position::<gst::ClockTime>()?
-                                                                .nseconds()
-                                                                as f64
-                                                                / 1e9;
-                                                            let dur =
-                                                                p.query_duration::<gst::ClockTime>();
-                                                            ended_early(pos, dur).then_some((pos, dur))
-                                                        });
-                                                        // The position is the seek target
-                                                        // if a seek got in since.
-                                                        let early = early.filter(|_| {
-                                                            generation == bus_gen.load(Ordering::Acquire)
-                                                        });
-                                                        if let Some((pos, dur)) = early {
-                                                            let message = format!(
-                                                                "Stream ended early at {pos:.1}s of {:.1}s",
-                                                                dur.map_or(0.0, |d| d.nseconds() as f64 / 1e9)
-                                                            );
-                                                            log::error!("[audio] {message}");
-                                                            let _ = cmd_tx_bus.send(
-                                                                AudioCommand::PipelineError {
-                                                                    pipeline: pipe_weak.clone(),
-                                                                    origin: ErrorOrigin::Shared,
-                                                                    message,
-                                                                    debug: String::new(),
-                                                                    cause: ErrorCause::EndedEarly,
-                                                                },
-                                                            );
-                                                            break;
-                                                        }
-                                                        // Keeps watching: a seek back from
-                                                        // here discards this EndOfTrack and
-                                                        // plays on to another EOS.
-                                                        if claim_end_of_track(&eos_flag, &bus_gen, generation) {
-                                                            writer_tx_bus
-                                                                .send(WriterCommand::EndOfTrack {
-                                                                    emit_finished: true,
-                                                                    generation,
-                                                                })
-                                                                .ok();
-                                                        }
-                                                    }
-                                                    gst::MessageView::Error(err) => {
-                                                        let err_msg = err.error().to_string();
-                                                        let debug_str = err
-                                                            .debug()
-                                                            .map(|s| s.to_string())
-                                                            .unwrap_or_default();
-                                                        let cause = ErrorCause::of_error(
-                                                            err.src(),
-                                                            &err_msg,
-                                                            &debug_str,
-                                                        );
-                                                        log::error!(
-                                                            "GStreamer error (cause {}): {} (debug: {})",
-                                                            cause.as_str(),
-                                                            err_msg,
-                                                            debug_str
-                                                        );
-                                                        // The worker reports it and tears the
-                                                        // pipeline, writer and device down.
-                                                        let _ = cmd_tx_bus.send(
-                                                            AudioCommand::PipelineError {
-                                                                pipeline: pipe_weak.clone(),
-                                                                origin: ErrorOrigin::Shared,
-                                                                message: err_msg,
-                                                                debug: debug_str,
-                                                                cause,
-                                                            },
-                                                        );
-                                                        break;
-                                                    }
-                                                    gst::MessageView::Buffering(b) => {
-                                                        log::debug!(
-                                                            "[audio] direct-alsa: buffering {}%",
-                                                            b.percent()
-                                                        );
-                                                    }
-                                                    _ => {}
-                                                }
-                                            }
-                                        });
-                                    }
+                                    watch_direct_bus(
+                                        &pipe,
+                                        Arc::clone(&eos),
+                                        wtx,
+                                        Arc::clone(&writer_gen),
+                                        Arc::clone(&eos_gen),
+                                        cmd_tx_worker.clone(),
+                                        !is_partial_stream(&uri),
+                                    );
 
                                     backend = Some(PlaybackBackend::DirectAlsa {
                                         pipeline: pipe,
