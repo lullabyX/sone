@@ -61,7 +61,8 @@ function setup(state: Partial<EqState> = {}) {
     receives: (over: Partial<EqState>) => act(async () => receive(over)),
     watching: () => watching,
     toggle: () => result.current(),
-    press: () => act(async () => void result.current()),
+    press: (isWanted?: () => boolean) =>
+      act(async () => void result.current(isWanted)),
   };
 }
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -135,6 +136,28 @@ describe("the equalizer's shortcut", () => {
     expect(toggles()).toBe(1);
     await press();
     expect(says("Equalizer on")).toBe(1);
+  });
+
+  it("says it once however often it was pressed", async () => {
+    const { press } = setup({ current: unknown });
+    answers = [NO_OUTPUT];
+    await press();
+    await press();
+    await later(2100);
+    expect(says("SONE can't tell which output is in use")).toBe(1);
+  });
+
+  it("says it if only the later press still wants to know", async () => {
+    const { press } = setup({ current: unknown });
+    answers = [NO_OUTPUT, NO_OUTPUT];
+    await press(() => false);
+    await press();
+    await later(2100);
+    expect(says("SONE can't tell which output is in use")).toBe(1);
+    await later(3000);
+    await press(() => false);
+    await later(2100);
+    expect(says("SONE can't tell which output is in use")).toBe(0);
   });
 
   it("doesn't try again after another error", async () => {

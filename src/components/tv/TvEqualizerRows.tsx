@@ -19,6 +19,12 @@ import { confirmMenu, type TvMenuItem } from "./tvMenu";
 import { useTvNav } from "./TvNavContext";
 import { TvSettingsRow } from "./TvSettingsParts";
 
+/** False once the focus has left what was pressed. */
+const staysOnPressed = () => {
+  const pressed = document.activeElement;
+  return () => document.activeElement === pressed;
+};
+
 /** The one the device list beside these rows shows. */
 const outputOf = (state: EqState | null) => state?.next ?? state?.current;
 
@@ -88,7 +94,7 @@ export function TvEqualizerRows() {
     t("settings.equalizer.fromNextTrack", { message });
 
   const press = async () => {
-    if (!isKnown) return toggleFirst();
+    if (!isKnown) return toggleFirst(staysOnPressed());
     const { key } = output;
     if (!(await setOn(key, !isOn))) return;
     if (isOn && state?.next)
@@ -214,9 +220,8 @@ export function TvEqualizerRows() {
 
   const open = async () => {
     const mine = ++presses.current;
-    const pressed = document.activeElement;
-    const isWanted = () =>
-      mine === presses.current && document.activeElement === pressed;
+    const isHere = staysOnPressed();
+    const isWanted = () => mine === presses.current && isHere();
     if (!isKnown && !(await findOutput(isWanted))) return;
     const now = store.get(shownEqStateAtom);
     const of = outputOf(now);
