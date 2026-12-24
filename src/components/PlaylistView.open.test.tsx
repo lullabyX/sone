@@ -1,15 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "jotai";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import type { ComponentProps } from "react";
 import { ToastProvider } from "../contexts/ToastContext";
+import { authTokensAtom } from "../atoms/auth";
 import { userPlaylistsAtom } from "../atoms/playlists";
 import type { Playlist } from "../types";
+import {
+  __resetPlaylistEditsForTests,
+  queuePlaylistEdit,
+} from "../lib/playlistEdits";
 import { mkTrack, range, signedIn } from "./tv/tvTestUtils";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(() => Promise.resolve(undefined)),
-}));
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 vi.mock("../hooks/useNavigation", () => ({
   useNavigation: () => ({
@@ -29,9 +40,14 @@ vi.mock("../api/tidal", async (importOriginal) => ({
   ...api,
 }));
 
-let listProps: { onLoadMore?: () => void } = {};
+interface ListProps {
+  sortable?: boolean;
+  onLoadMore?: () => void;
+  onSort?: (column: string, direction: "ASC" | "DESC") => void;
+}
+let listProps: ListProps = {};
 vi.mock("./TrackList", () => ({
-  default: (props: { sortable?: boolean; onLoadMore?: () => void }) => {
+  default: (props: ListProps) => {
     if (props.sortable) listProps = props;
     return null;
   },
@@ -52,27 +68,37 @@ const page = (from: number, count: number, total: number) => ({
 
 const settle = () => act(async () => {});
 
-function open(
-  playlistInfo?: ComponentProps<typeof PlaylistView>["playlistInfo"],
-  store = signedIn(42),
-) {
-  render(
+type Info = ComponentProps<typeof PlaylistView>["playlistInfo"];
+
+function open(playlistInfo?: Info, store = signedIn(42)) {
+  const ui = (info?: Info) => (
     <Provider store={store}>
       <ToastProvider>
-        <PlaylistView
-          playlistId="p"
-          playlistInfo={playlistInfo}
-          onBack={vi.fn()}
-        />
+        <PlaylistView playlistId="p" playlistInfo={info} onBack={vi.fn()} />
       </ToastProvider>
-    </Provider>,
+    </Provider>
   );
+  const view = render(ui(playlistInfo));
+  return { reopen: (info?: Info) => view.rerender(ui(info)) };
 }
+
+const editButton = () => screen.getByRole("button", { name: "Edit playlist" });
+const accessButton = (to: "private" | "public") =>
+  screen.queryByRole("button", { name: new RegExp(`make.*${to}`, "i") });
 
 describe("Opening a playlist", () => {
   beforeEach(() => {
     for (const m of Object.values(api)) m.mockReset();
     listProps = {};
+    __resetPlaylistEditsForTests();
+    invoke.mockReset();
+    invoke.mockImplementation((command: string, args) =>
+      Promise.resolve(
+        command === "update_playlist"
+          ? { uuid: "p", title: args.title, accessType: args.accessType }
+          : undefined,
+      ),
+    );
     api.getPlaylistDetails.mockResolvedValue({
       uuid: "p",
       title: "From the server",
@@ -152,5 +178,87 @@ describe("Opening a playlist", () => {
     await screen.findByText("From the server");
     await settle();
     expect(api.getPlaylistRecommendations).not.toHaveBeenCalled();
+  });
+
+  it("keeps them while the playlist loads in another order", async () => {
+    open();
+    await screen.findByText("Recommended Tracks");
+    api.getPlaylistTracksPage.mockResolvedValue(page(0, 100, 150));
+    await act(async () => listProps.onSort!("NAME", "ASC"));
+    await waitFor(() =>
+      expect(screen.queryByText("Recommended Tracks")).toBeNull(),
+    );
+
+    await act(async () => listProps.onLoadMore!());
+    await screen.findByText("Recommended Tracks");
+    expect(api.getPlaylistRecommendations).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows the playlist is the user's own once the sign-in is restored", async () => {
+    const store = createStore();
+    open(undefined, store);
+    await screen.findByText("From the server");
+    expect(screen.queryByRole("button", { name: "Edit playlist" })).toBeNull();
+
+    await act(async () =>
+      store.set(authTokensAtom, signedIn(42).get(authTokensAtom)),
+    );
+    await screen.findByRole("button", { name: "Edit playlist" });
+  });
+
+  it("offers no edit or visibility change before it knows the visibility", async () => {
+    const details = deferred<unknown>();
+    api.getPlaylistDetails.mockReturnValue(details.promise);
+    open({ title: "Mine", isUserPlaylist: true });
+    await screen.findByText("Mine");
+    expect(editButton()).toHaveProperty("disabled", true);
+    expect(accessButton("public")).toBeNull();
+    expect(accessButton("private")).toBeNull();
+
+    await act(async () => details.resolve({ uuid: "p", accessType: "PUBLIC" }));
+    expect(editButton()).toHaveProperty("disabled", false);
+    fireEvent.click(editButton());
+    fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "update_playlist",
+        expect.objectContaining({ accessType: "PUBLIC" }),
+      ),
+    );
+  });
+
+  it("uses the visibility the sidebar knows when the details fail", async () => {
+    api.getPlaylistDetails.mockRejectedValue(new Error("offline"));
+    const store = signedIn(42);
+    store.set(userPlaylistsAtom, [
+      { uuid: "p", title: "Mine", accessType: "PUBLIC" } as Playlist,
+    ]);
+    open({ title: "Mine", isUserPlaylist: true }, store);
+    await screen.findByText("Mine");
+    expect(accessButton("private")).toBeTruthy();
+    expect(editButton()).toHaveProperty("disabled", false);
+  });
+
+  it("keeps a new visibility when older details arrive before it is saved", async () => {
+    const { reopen } = open({ title: "Mine", isUserPlaylist: true });
+    await waitFor(() => expect(accessButton("private")).toBeTruthy());
+    const cover = deferred<void>();
+    void queuePlaylistEdit("p", () => cover.promise, { details: true });
+
+    fireEvent.click(accessButton("private")!);
+    reopen({ title: "Mine", isUserPlaylist: true });
+    await settle();
+    expect(api.getPlaylistDetails).toHaveBeenCalledTimes(2);
+    expect(accessButton("public")).toBeTruthy();
+
+    await act(async () => cover.resolve());
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "update_playlist",
+        expect.objectContaining({ accessType: "UNLISTED" }),
+      ),
+    );
+    await settle();
+    expect(accessButton("public")).toBeTruthy();
   });
 });

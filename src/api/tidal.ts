@@ -1094,9 +1094,15 @@ function normalizeFolderItem(item: PlaylistFolderItem): PlaylistOrFolder {
     };
   }
   const d = item.data;
-  // v1 folder API may include publicPlaylist (bool) — map to accessType
+  // The list carries sharingLevel ("PUBLIC" | "PRIVATE"); some responses have
+  // publicPlaylist (bool) instead. Map either to accessType.
   const rawData = d as unknown as Record<string, unknown>;
-  const publicPlaylist = rawData.publicPlaylist;
+  const isPublic =
+    typeof rawData.publicPlaylist === "boolean"
+      ? rawData.publicPlaylist
+      : d.sharingLevel
+        ? d.sharingLevel === "PUBLIC"
+        : undefined;
   return {
     kind: "playlist",
     data: {
@@ -1114,11 +1120,7 @@ function normalizeFolderItem(item: PlaylistFolderItem): PlaylistOrFolder {
       sharingLevel: d.sharingLevel,
       addedAt: item.addedAt,
       accessType:
-        typeof publicPlaylist === "boolean"
-          ? publicPlaylist
-            ? "PUBLIC"
-            : "UNLISTED"
-          : undefined,
+        isPublic === undefined ? undefined : isPublic ? "PUBLIC" : "UNLISTED",
     },
   };
 }
