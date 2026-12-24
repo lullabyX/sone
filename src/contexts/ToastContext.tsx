@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useAtomValue } from "jotai";
+import { useAtomValue, type Atom } from "jotai";
 import { Check, X, AlertCircle, Loader2 } from "lucide-react";
 import { eqWindowAtom } from "../atoms/equalizer";
 import { tvModeAtom } from "../atoms/tv";
@@ -21,12 +21,19 @@ import { rootZoom } from "../lib/containerColumns";
 /** "loading" stays up until the returned function dismisses it. */
 type ToastType = "success" | "error" | "info" | "loading";
 
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+  /** The message goes once this is true. */
+  isOver?: Atom<boolean>;
+}
+
 interface Toast {
   id: string;
   message: string;
   type: ToastType;
   duration: number;
-  action?: { label: string; onClick: () => void };
+  action?: ToastAction;
   slot?: string;
 }
 
@@ -35,7 +42,7 @@ interface ToastContextType {
     message: string,
     type?: ToastType,
     duration?: number,
-    action?: { label: string; onClick: () => void },
+    action?: ToastAction,
     /** A message replaces the one before it in the same slot. */
     slot?: string,
   ) => () => void;
@@ -63,7 +70,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       message: string,
       type: ToastType = "success",
       duration: number = TOAST_DURATION,
-      action?: { label: string; onClick: () => void },
+      action?: ToastAction,
       slot?: string,
     ) => {
       const id = Math.random().toString(36).slice(2, 10);
@@ -90,6 +97,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <Expiry key={toast.id} toast={toast} onEnd={dismiss} />
           ),
       )}
+      {toasts.map(
+        ({ id, action }) =>
+          action?.isOver && (
+            <ActionEnd
+              key={id}
+              id={id}
+              isOver={action.isOver}
+              onEnd={dismiss}
+            />
+          ),
+      )}
       {children}
     </ToastContext.Provider>
   );
@@ -107,6 +125,23 @@ function Expiry({
     const timer = setTimeout(() => onEnd(id), duration);
     return () => clearTimeout(timer);
   }, [id, duration, onEnd]);
+  return null;
+}
+
+/** Ends a message whose action is over, also while it isn't shown. */
+function ActionEnd({
+  id,
+  isOver,
+  onEnd,
+}: {
+  id: string;
+  isOver: Atom<boolean>;
+  onEnd: (id: string) => void;
+}) {
+  const isEnded = useAtomValue(isOver);
+  useEffect(() => {
+    if (isEnded) onEnd(id);
+  }, [isEnded, id, onEnd]);
   return null;
 }
 

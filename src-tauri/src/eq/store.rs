@@ -365,11 +365,38 @@ fn load(path: &Path) -> (Data, bool) {
     }
 }
 
-/// How things were before the step that `token` undoes.
+/// Undoing it always works, whatever was done since.
+struct Removal {
+    token: UndoToken,
+    index: usize,
+    preset: Preset,
+    /// How its users were, as long as nothing was chosen or changed there since.
+    outputs: BTreeMap<String, Profile>,
+}
+
+/// Any other step. A later change of the same thing ends it.
 struct Step {
     token: UndoToken,
-    preset: Option<(usize, Preset)>,
-    outputs: Vec<(String, Profile)>,
+    before: Before,
+}
+
+/// How things were.
+enum Before {
+    Preset(Preset),
+    Output {
+        key: String,
+        profile: Profile,
+        /// What undoing this removal would have brought back there.
+        removed: Option<(UndoToken, Profile)>,
+    },
+}
+
+/// What can be undone.
+#[derive(Clone, Default, PartialEq, Debug, Serialize)]
+pub struct UndoSteps {
+    /// The newest one there was. The interface can hear of a step before it gets this.
+    pub newest: UndoToken,
+    pub works: Vec<UndoToken>,
 }
 
 /// For a preset that was picked and isn't here yet.
@@ -395,7 +422,10 @@ struct Pick {
 /// file follows shortly after.
 pub struct EqStore {
     data: Data,
-    newest: Option<Step>,
+    /// Other steps never replace it.
+    removal: Option<Removal>,
+    step: Option<Step>,
+    newest_step: UndoToken,
     tokens: u64,
     /// What each output waits for. Any other choice of a preset ends that.
     picks: BTreeMap<String, Pick>,
@@ -413,7 +443,9 @@ impl EqStore {
         let (data, writable) = load(&path);
         Self {
             data,
-            newest: None,
+            removal: None,
+            step: None,
+            newest_step: UndoToken::default(),
             tokens: 0,
             picks: BTreeMap::new(),
             default_names: DefaultNames::default(),
@@ -526,21 +558,26 @@ impl EqStore {
     }
 
     pub fn reset_taste(&mut self, output: &str) -> UndoToken {
-        let before = self.profile(output);
-        self.set_profile(
-            output,
-            Profile {
-                taste: None,
-                ..before.clone()
-            },
-        );
-        self.undoable(None, vec![(output.into(), before)])
+        let before = self.before(output);
+        let taste = None;
+        let profile = self.profile(output);
+        self.set_profile(output, Profile { taste, ..profile });
+        self.undoable(before)
     }
 
     pub fn use_preset(&mut self, output: &str, id: Option<&str>) -> Result<UndoToken, EqError> {
-        let before = self.profile(output);
+        let before = self.before(output);
         self.choose(output, id)?;
-        Ok(self.undoable(None, vec![(output.into(), before)]))
+        Ok(self.undoable(before))
+    }
+
+    fn before(&self, output: &str) -> Before {
+        let removed = self.removal.as_ref();
+        Before::Output {
+            key: output.into(),
+            profile: self.profile(output),
+            removed: removed.and_then(|r| Some((r.token, r.outputs.get(output)?.clone()))),
+        }
     }
 
     /// Like `use_preset`, but the dots stay, and it is no step to undo.
@@ -639,7 +676,7 @@ impl EqStore {
         if let Some(tried) = pick.tried {
             if self.users(&tried).next().is_none() {
                 self.data.presets.retain(|p| p.id != tried);
-                self.end_undo_to_nothing();
+                self.end_step_to_nothing();
                 self.save();
             }
         }
@@ -660,19 +697,20 @@ impl EqStore {
             return;
         }
         self.data.settle_trials();
-        self.end_undo_to_nothing();
+        self.end_step_to_nothing();
         self.save();
     }
 
     /// To be called after dropping presets.
-    fn end_undo_to_nothing(&mut self) {
+    fn end_step_to_nothing(&mut self) {
         let data = &self.data;
-        let gone = |(_, p): &(String, Profile)| p.preset.is_some() && data.preset_of(p).is_none();
-        // A removal brings its preset back itself.
-        let returns_to_gone = |s: &Step| s.preset.is_none() && s.outputs.iter().any(gone);
-        if self.newest.as_ref().is_some_and(returns_to_gone) {
-            self.newest = None;
-        }
+        self.step.take_if(|step| {
+            let needed = match &step.before {
+                Before::Preset(p) => Some(&p.id),
+                Before::Output { profile, .. } => profile.preset.as_ref(),
+            };
+            needed.is_some_and(|id| data.preset(id).is_none())
+        });
     }
 
     pub fn save_own(&mut self, output: &str, name: &str) -> String {
@@ -716,6 +754,7 @@ impl EqStore {
                     p.trial = false;
                 });
                 self.output_changed(output);
+                self.save();
             }
             None => {
                 self.add_own(output, "", Unnamed::CustomCorrection, bands, Vec::new());
@@ -725,13 +764,13 @@ impl EqStore {
     }
 
     pub fn undo_edits(&mut self, id: &str) -> Result<UndoToken, EqError> {
-        let (index, before) = self.find(id)?;
+        let (_, before) = self.find(id)?;
         if before.original.is_empty() {
             return Err(EqError::NoOriginal);
         }
         self.end_picks_of_users(id);
         self.change_preset(id, |p| p.bands = p.original.clone());
-        Ok(self.undoable(Some((index, before)), Vec::new()))
+        Ok(self.undoable(Before::Preset(before)))
     }
 
     /// English ones stand in for those with nothing to see.
@@ -789,43 +828,115 @@ impl EqStore {
     }
 
     pub fn remove(&mut self, id: &str) -> Result<UndoToken, EqError> {
-        let (index, before) = self.find(id)?;
-        let users: Vec<_> = self
-            .users(id)
-            .map(|(output, p)| (output.clone(), p.clone()))
-            .collect();
-        for (output, _) in &users {
+        let (index, preset) = self.find(id)?;
+        let users = self.users(id).map(|(key, p)| (key.clone(), p.clone()));
+        let outputs: BTreeMap<_, _> = users.collect();
+        for output in outputs.keys() {
             self.switch(output, None);
         }
         self.data.presets.remove(index);
+        self.end_step_to_nothing();
         self.save();
-        Ok(self.undoable(Some((index, before)), users))
+        let token = self.new_step();
+        self.removal = Some(Removal {
+            token,
+            index,
+            preset,
+            outputs,
+        });
+        Ok(token)
     }
 
-    /// Only the newest step can be undone, and only while nothing has changed
-    /// the same output or preset since.
+    /// Whether an output is on stays as it is.
     pub fn undo(&mut self, t: UndoToken) -> bool {
-        let Some(step) = self.newest.take_if(|step| step.token == t) else {
+        if let Some(removal) = self.removal.take_if(|r| r.token == t) {
+            self.undo_removal(removal);
+            return true;
+        }
+        let Some(step) = self.step.take_if(|step| step.token == t) else {
             return false;
         };
-        if let Some((index, mut preset)) = step.preset {
-            preset.trial = false;
-            self.end_picks_of_users(&preset.id);
-            if self.data.preset(&preset.id).is_none() {
-                self.tell_apart(&mut preset);
+        match step.before {
+            Before::Preset(mut before) => {
+                before.trial = false;
+                self.end_picks_of_users(&before.id);
+                self.change_preset(&before.id.clone(), |p| *p = before);
             }
-            let presets = &mut self.data.presets;
-            match presets.iter_mut().find(|p| p.id == preset.id) {
-                Some(p) => *p = preset,
-                None => presets.insert(index.min(presets.len()), preset),
+            Before::Output {
+                key,
+                profile,
+                removed,
+            } => {
+                self.restore(&key, profile);
+                let removal = self.removal.as_mut();
+                if let Some((r, (token, before))) = removal.zip(removed) {
+                    if r.token == token {
+                        r.outputs.insert(key, before);
+                    }
+                }
             }
-            self.save();
-        }
-        for (output, before) in step.outputs {
-            let name = self.profile(&output).name;
-            self.set_profile(&output, Profile { name, ..before });
         }
         true
+    }
+
+    fn undo_removal(&mut self, removal: Removal) {
+        let Removal { mut preset, .. } = removal;
+        let removed = preset.id.clone();
+        let is_edited = |p: &Preset| p.bands != p.original;
+        preset.trial = false;
+        match self.data.preset(&removed) {
+            None => {
+                self.tell_apart(&mut preset);
+                let index = removal.index.min(self.data.presets.len());
+                self.data.presets.insert(index, preset.clone());
+            }
+            // The same headphones were picked again. Nobody's edits may get lost.
+            Some(now) if !is_edited(now) => {
+                self.change_preset(&removed, |p| *p = preset.clone());
+            }
+            Some(now) if is_edited(&preset) && now.bands != preset.bands => {
+                preset = Preset {
+                    id: self.data.new_own_id(),
+                    kind: PresetKind::Own,
+                    version: None,
+                    has_other_versions: None,
+                    based_on: Some(preset.name.clone()),
+                    taste: Some(FLAT),
+                    ..preset
+                };
+                self.tell_apart(&mut preset);
+                self.data.presets.push(preset.clone());
+            }
+            Some(_) => {}
+        }
+        for (output, before) in removal.outputs {
+            // What it waits for was chosen since.
+            if !self.picks.contains_key(&output) {
+                let id = Some(preset.id.clone());
+                self.restore(
+                    &output,
+                    Profile {
+                        preset: id,
+                        ..before
+                    },
+                );
+            }
+        }
+        self.save();
+    }
+
+    fn restore(&mut self, output: &str, before: Profile) {
+        let Profile { name, on, .. } = self.profile(output);
+        self.set_profile(output, Profile { name, on, ..before });
+    }
+
+    pub fn undo_steps(&self) -> UndoSteps {
+        let removal = self.removal.as_ref().map(|r| r.token);
+        let step = self.step.as_ref().map(|s| s.token);
+        UndoSteps {
+            newest: self.newest_step,
+            works: removal.into_iter().chain(step).collect(),
+        }
     }
 
     /// What the lists say now about the headphone presets with these ids. It isn't a change
@@ -835,9 +946,12 @@ impl EqStore {
             return;
         }
         let mut is_new = false;
-        let undone = self.newest.iter_mut().filter_map(|s| s.preset.as_mut());
-        let presets = self.data.presets.iter_mut();
-        for p in presets.chain(undone.map(|(_, p)| p)) {
+        let removed = self.removal.as_mut().map(|r| &mut r.preset);
+        let edited = self.step.as_mut().and_then(|s| match &mut s.before {
+            Before::Preset(p) => Some(p),
+            Before::Output { .. } => None,
+        });
+        for p in (self.data.presets.iter_mut()).chain(removed).chain(edited) {
             if p.kind == PresetKind::Headphones && p.has_other_versions != has && is_one(&p.id) {
                 p.has_other_versions = has;
                 is_new = true;
@@ -914,6 +1028,7 @@ impl EqStore {
     /// and takes them along when nothing replaces it.
     fn switch(&mut self, output: &str, id: Option<&str>) {
         self.picks.remove(output);
+        self.keep_from_removal(output);
         if let Some(id) = id {
             self.no_longer_tried(id);
         }
@@ -990,8 +1105,11 @@ impl EqStore {
             pick.stays_off = !profile.on;
         }
         if profile != before {
+            if (&profile.preset, profile.taste) != (&before.preset, before.taste) {
+                self.output_changed(output);
+            }
             self.data.outputs.insert(output.into(), profile);
-            self.output_changed(output);
+            self.save();
         }
     }
 
@@ -1002,32 +1120,38 @@ impl EqStore {
         }
     }
 
+    /// Not for switching on or off.
     fn output_changed(&mut self, output: &str) {
-        self.newest
-            .take_if(|step| step.outputs.iter().any(|(o, _)| o == output));
-        self.save();
+        self.keep_from_removal(output);
+        self.step.take_if(
+            |step| matches!(&step.before, Before::Output { key, .. } if key.as_str() == output),
+        );
+    }
+
+    /// Undoing the removal leaves this output alone from now on.
+    fn keep_from_removal(&mut self, output: &str) {
+        if let Some(removal) = &mut self.removal {
+            removal.outputs.remove(output);
+        }
     }
 
     fn preset_changed(&mut self, id: &str) {
         self.no_longer_tried(id);
-        self.newest
-            .take_if(|step| step.preset.as_ref().is_some_and(|(_, p)| p.id == id));
+        self.step
+            .take_if(|step| matches!(&step.before, Before::Preset(p) if p.id == id));
         self.save();
     }
 
-    fn undoable(
-        &mut self,
-        preset: Option<(usize, Preset)>,
-        outputs: Vec<(String, Profile)>,
-    ) -> UndoToken {
-        self.tokens += 1;
-        let token = UndoToken(self.tokens);
-        self.newest = Some(Step {
-            token,
-            preset,
-            outputs,
-        });
+    fn undoable(&mut self, before: Before) -> UndoToken {
+        let token = self.new_step();
+        self.step = Some(Step { token, before });
         token
+    }
+
+    fn new_step(&mut self) -> UndoToken {
+        self.tokens += 1;
+        self.newest_step = UndoToken(self.tokens);
+        self.newest_step
     }
 
     fn save(&self) {
@@ -1455,21 +1579,23 @@ mod tests {
         store.resume_preset(A, None).unwrap();
         assert!(store.undo(undo));
 
-        // Here it doesn't: the output was switched on, or uses another preset.
+        // Nor when that only switches the output on.
         let (_dir, mut store) = fresh();
         let own = store.save_own(A, "Mine");
         store.set_taste(A, X);
         store.set_on(A, false);
         let undo = store.reset_taste(A);
         store.resume_preset(A, Some(&own)).unwrap();
-        assert!(!store.undo(undo));
+        assert!(store.undo(undo));
+        assert!(store.profile(A).on);
+        assert_eq!(store.effective_taste(A), X);
 
-        store.add_and_use(A, hd650()).unwrap();
-        let undo = store.remove("opra:hd650").unwrap();
+        // Here it doesn't, as the output uses another preset.
+        let undo = store.use_preset(A, None).unwrap();
         store.resume_preset(A, Some(&own)).unwrap();
-        let after = (store.presets(), store.profile(A));
+        let after = store.profile(A);
         assert!(!store.undo(undo));
-        assert_eq!((store.presets(), store.profile(A)), after);
+        assert_eq!(store.profile(A), after);
     }
 
     #[test]
@@ -1827,10 +1953,12 @@ mod tests {
         type Change = fn(&mut EqStore);
         let on_the_output: [Change; 5] = [
             |s| s.set_taste(A, Y),
-            |s| s.set_on(A, false),
             |s| s.edit_bands(A, vec![peak(60.0, 1.0)]).unwrap(),
             |s| s.add_and_use(A, hd650()).unwrap(),
             |s| drop(s.save_own(A, "New")),
+            |s| {
+                s.remove("own:1").unwrap();
+            },
         ];
         for change in on_the_output {
             let (_dir, mut store) = fresh();
@@ -1843,12 +1971,15 @@ mod tests {
             assert_eq!((store.presets(), store.profile(A)), after);
         }
 
-        let on_the_preset: [Change; 3] = [
+        let on_the_preset: [Change; 4] = [
             |s| s.edit_bands(B, vec![peak(60.0, 1.0)]).unwrap(),
             |s| s.rename("own:1", "Night").unwrap(),
             |s| {
                 s.set_taste(B, Y);
                 s.update_own(B).unwrap()
+            },
+            |s| {
+                s.remove("own:1").unwrap();
             },
         ];
         for change in on_the_preset {
@@ -1863,20 +1994,443 @@ mod tests {
             assert!(!store.undo(undo));
             assert_eq!(store.presets(), after);
         }
+
+        // It would return to a preset that isn't there any more.
+        let (_dir, mut store) = fresh();
+        let own = store.save_own(A, "Evening");
+        let undo = store.use_preset(A, None).unwrap();
+        let removal = store.remove(&own).unwrap();
+        assert!(!store.undo(undo));
+        assert!(store.undo(removal));
+        assert_eq!(store.profile(A).preset, None);
     }
 
     #[test]
     fn unrelated_changes_keep_the_undo() {
         let (_dir, mut store) = fresh();
+        store.save_own("c", "Evening");
         store.set_taste(A, X);
         let undo = store.reset_taste(A);
         store.set_taste(B, Y);
         store.add_and_use(B, hd650()).unwrap();
         store.name_output(A, "iFi");
-        store.set_on(A, true);
+        store.set_on(A, false);
+        let removal = store.remove("own:1").unwrap();
+        assert_eq!(store.undo_steps().works, [removal, undo]);
         assert!(store.undo(undo));
         assert_eq!(store.effective_taste(A), X);
         assert_eq!(store.profile(A).name, "iFi");
+        assert!(!store.profile(A).on, "undoing doesn't switch");
+        assert!(store.undo(removal));
+        assert_eq!(store.undo_steps().works, []);
+        assert_eq!(store.undo_steps().newest, removal);
+    }
+
+    /// `A` and `B` used it. What is done at `A` afterwards, and whether `A` gets it back.
+    #[test]
+    fn a_removal_can_be_undone_whatever_was_done_since() {
+        type Change = fn(&mut EqStore);
+        let changes: [(&str, Change, bool); 16] = [
+            ("nothing", |_| (), true),
+            ("off", |s| s.set_on(A, false), true),
+            (
+                "off and on",
+                |s| {
+                    s.set_on(A, false);
+                    s.set_on(A, true);
+                },
+                true,
+            ),
+            ("a moved dot", |s| s.set_taste(A, X), false),
+            (
+                "a dot moved there and back",
+                |s| {
+                    s.set_taste(A, X);
+                    s.set_taste(A, FLAT);
+                },
+                false,
+            ),
+            (
+                "reset, with nothing moved",
+                |s| {
+                    s.reset_taste(A);
+                },
+                true,
+            ),
+            (
+                "another preset",
+                |s| {
+                    s.use_preset(A, Some("opra:hd650")).unwrap();
+                },
+                false,
+            ),
+            (
+                "no preset",
+                |s| {
+                    s.use_preset(A, None).unwrap();
+                },
+                false,
+            ),
+            (
+                "go on with no preset",
+                |s| s.resume_preset(A, None).unwrap(),
+                false,
+            ),
+            (
+                "paste",
+                |s| s.add_and_use(A, pasted("Pasted")).unwrap(),
+                false,
+            ),
+            (
+                "an adjustment",
+                |s| s.edit_bands(A, vec![peak(60.0, 1.0)]).unwrap(),
+                false,
+            ),
+            ("save", |s| drop(s.save_own(A, "Evening")), false),
+            ("a pick that waits", |s| drop(s.begin_pick(A)), false),
+            (
+                "a pick that failed",
+                |s| {
+                    let ticket = s.begin_pick(A);
+                    s.finish_pick(ticket, Err(EqError::PresetUnavailable))
+                        .unwrap_err();
+                },
+                true,
+            ),
+            (
+                "a trial that ended",
+                |s| {
+                    let ticket = s.begin_pick(A);
+                    s.finish_pick(ticket, Ok(trial("opra:tried"))).unwrap();
+                    s.end_trial();
+                },
+                false,
+            ),
+            (
+                "undone again",
+                |s| {
+                    let undo = s.use_preset(A, Some("opra:hd650")).unwrap();
+                    s.set_on(A, true);
+                    assert!(s.undo(undo));
+                },
+                true,
+            ),
+        ];
+        for (what, change, comes_back) in changes {
+            let (_dir, mut store) = fresh();
+            store.add_and_use("c", hd650()).unwrap();
+            store.edit_bands("c", vec![peak(90.0, 2.0)]).unwrap();
+            let own = store.save_own(A, "Evening");
+            store.edit_bands(A, vec![peak(50.0, 2.0)]).unwrap();
+            store.use_preset(B, Some(&own)).unwrap();
+            store.set_taste(B, Y);
+            let (removed, a, b) = (preset(&store, &own), store.profile(A), store.profile(B));
+
+            let undo = store.remove(&own).unwrap();
+            // Elsewhere, and as many as people like.
+            let edits = store.undo_edits("opra:hd650").unwrap();
+            store.set_taste("d", X);
+            store.reset_taste("d");
+            change(&mut store);
+            let left = store.profile(A);
+            assert!(!store.undo(edits), "{what}");
+            assert!(store.undo_steps().works.contains(&undo), "{what}");
+            assert!(store.undo(undo), "{what}");
+
+            let back = preset(&store, &own);
+            assert_eq!(
+                (back.bands, back.original, back.taste),
+                (removed.bands, removed.original, removed.taste),
+                "{what}"
+            );
+            let name = if what == "save" {
+                "Evening 2"
+            } else {
+                "Evening"
+            };
+            assert_eq!(back.name, name, "{what}");
+            assert_eq!(store.profile(B), b, "{what}");
+            let expected = if comes_back {
+                Profile { on: left.on, ..a }
+            } else {
+                left
+            };
+            assert_eq!(store.profile(A), expected, "{what}");
+            assert!(!store.undo(undo), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_second_removal_replaces_the_first() {
+        let (_dir, mut store) = fresh();
+        let first = store.save_own(A, "One");
+        let second = store.save_own(B, "Two");
+        let older = store.remove(&first).unwrap();
+        let newer = store.remove(&second).unwrap();
+        assert_eq!(store.undo_steps().works, [newer]);
+        assert!(!store.undo(older));
+        assert!(store.undo(newer));
+        assert_eq!(ids(&store).as_slice(), std::slice::from_ref(&second));
+        assert_eq!(
+            (store.profile(A).preset, store.profile(B).preset),
+            (None, Some(second))
+        );
+    }
+
+    /// The same headphones were picked again, which starts without the edits.
+    #[test]
+    fn a_removed_preset_that_is_there_again() {
+        let (mine, newer) = (vec![peak(50.0, 2.0)], vec![peak(70.0, 3.0)]);
+        for (edits_before, edits_after) in [(true, false), (false, true), (true, true)] {
+            let (_dir, mut store) = fresh();
+            for output in [A, B] {
+                store.add_and_use(output, hd650()).unwrap();
+            }
+            store.set_taste(B, Y);
+            if edits_before {
+                store.edit_bands(A, mine.clone()).unwrap();
+            }
+            let undo = store.remove("opra:hd650").unwrap();
+            store.add_and_use(A, trial("opra:hd650")).unwrap();
+            if edits_after {
+                store.edit_bands(A, newer.clone()).unwrap();
+            }
+            assert!(store.undo(undo));
+            store.end_trial();
+
+            let there = preset(&store, "opra:hd650");
+            assert_eq!(there.bands, if edits_after { &newer[..] } else { &mine });
+            assert_eq!(store.profile(A).preset.as_deref(), Some("opra:hd650"));
+            assert_eq!(store.effective_taste(B), Y);
+            if edits_before && edits_after {
+                // Neither may get lost, and there is one entry for each version.
+                let copy = preset(&store, "own:1");
+                assert_eq!(
+                    (copy.name.as_str(), &copy.based_on),
+                    ("HD 650", &Some("HD 650".into()))
+                );
+                assert_eq!((copy.bands, copy.credit), (mine.clone(), hd650().credit));
+                assert_eq!(store.bands_for(B), with_dots(&mine, &Y));
+            } else {
+                assert_eq!(ids(&store), ["opra:hd650"]);
+                assert_eq!(store.profile(B).preset.as_deref(), Some("opra:hd650"));
+            }
+        }
+    }
+
+    /// A pick that is on its way takes out what was only being tried, but not what came back.
+    #[test]
+    fn a_waiting_pick_leaves_what_came_back() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        let undo = store.remove("opra:hd650").unwrap();
+        store.add_and_use(A, trial("opra:hd650")).unwrap();
+        let ticket = store.begin_pick(A);
+        store.end_trial();
+        assert!(store.undo(undo));
+        assert_eq!(
+            store.finish_pick(ticket, Ok(headphones("opra:new"))),
+            Ok(true)
+        );
+        assert_eq!(ids(&store), ["opra:hd650", "opra:new"]);
+    }
+
+    /// Long sequences of whatever people can do. Undoing a removal always brings the preset
+    /// back, and nothing but a removal takes one away that someone made.
+    #[test]
+    fn whatever_is_done_a_removed_preset_comes_back() {
+        struct Removed {
+            token: UndoToken,
+            preset: Preset,
+            /// What used it, as long as nothing else was chosen or changed there.
+            outputs: BTreeMap<String, Profile>,
+        }
+        struct Other {
+            token: UndoToken,
+            /// What the removal before it would have brought back there.
+            held: Option<(UndoToken, String, Profile)>,
+        }
+        let is_made = |p: &Preset| p.kind == PresetKind::Own || p.bands != p.original;
+        let sound = |p: &Profile| (p.preset.clone(), p.taste);
+        fn base(name: &str) -> &str {
+            name.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ')
+        }
+        let outputs = ["a", "b", "c"];
+        let models = ["opra:1", "opra:2"];
+        let (mut undone, mut copies, mut others) = (0, 0, 0);
+        for seed in 1..=150u64 {
+            let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut pick = |n: usize| {
+                random ^= random << 13;
+                random ^= random >> 7;
+                random ^= random << 17;
+                (random >> 33) as usize % n
+            };
+            let (_dir, mut store) = fresh();
+            let mut removed: Option<Removed> = None;
+            let mut other: Option<Other> = None;
+            let mut waiting: BTreeMap<&str, Ticket> = BTreeMap::new();
+            for step in 0..400 {
+                let o = outputs[pick(3)];
+                let what = pick(20);
+                let context = format!("seed {seed}, step {step}, {what} at {o}");
+                let all = store.presets();
+                let some = (!all.is_empty()).then(|| all[pick(all.len())].id.clone());
+                let before = outputs.map(|o| store.profile(o));
+                let held = removed
+                    .as_ref()
+                    .and_then(|r| Some((r.token, o.to_string(), r.outputs.get(o)?.clone())));
+                let bands = vec![peak(100.0 + pick(5) as f64, 1.0); 1 + pick(2)];
+                let taste = [pick(4) as f64, 0.0, 0.0, 0.0, 0.0];
+                let mut token = None;
+                let mut chosen = false;
+                let mut taken = None;
+                match what {
+                    0 | 1 => store.set_on(o, pick(2) == 0),
+                    2 | 3 => store.set_taste(o, taste),
+                    4 => token = Some(store.reset_taste(o)),
+                    5 | 6 => {
+                        let id = some.as_deref().filter(|_| pick(4) > 0);
+                        token = Some(store.use_preset(o, id).unwrap());
+                        chosen = true;
+                    }
+                    7 => {
+                        store.resume_preset(o, some.as_deref()).unwrap();
+                        chosen = true;
+                    }
+                    8 => drop(waiting.insert(o, store.begin_pick(o))),
+                    9 | 10 => {
+                        let arrived = waiting.remove(o);
+                        let ticket = arrived.unwrap_or_else(|| store.begin_pick(o));
+                        let got = match pick(4) {
+                            0 => Err(EqError::PresetUnavailable),
+                            n => Ok(Preset {
+                                trial: n == 1,
+                                ..headphones(models[pick(5) / 4])
+                            }),
+                        };
+                        chosen = store.finish_pick(ticket, got) == Ok(true);
+                    }
+                    11 => store.end_trial(),
+                    12 | 13 => store.edit_bands(o, bands).unwrap(),
+                    14 => {
+                        let name = ["Evening", "", "HD 650"][pick(3)];
+                        store.save_own(o, name);
+                        chosen = true;
+                    }
+                    15 => drop(store.update_own(o)),
+                    16 => token = some.and_then(|id| store.undo_edits(&id).ok()),
+                    17 => {
+                        if let Some(id) = some {
+                            let _ = store.rename(&id, "Evening");
+                        }
+                    }
+                    18 => {
+                        if let Some(id) = some {
+                            let preset = preset(&store, &id);
+                            let users = outputs.iter().map(|o| (o.to_string(), store.profile(o)));
+                            let users = users
+                                .filter(|(_, p)| p.preset.as_ref() == Some(&id))
+                                .collect();
+                            let token = store.remove(&id).unwrap();
+                            taken = Some(id);
+                            removed = Some(Removed {
+                                token,
+                                preset,
+                                outputs: users,
+                            });
+                        }
+                    }
+                    _ => {
+                        if pick(2) == 0 {
+                            if let Some(step) = other.take() {
+                                let works = store.undo_steps().works.contains(&step.token);
+                                assert_eq!(store.undo(step.token), works, "{context}");
+                                if works {
+                                    others += 1;
+                                    if let (Some(r), Some((token, o, p))) =
+                                        (&mut removed, step.held)
+                                    {
+                                        if r.token == token {
+                                            r.outputs.insert(o, p);
+                                        }
+                                    }
+                                }
+                            }
+                        } else if let Some(r) = removed.take() {
+                            assert!(store.undo_steps().works.contains(&r.token), "{context}");
+                            assert!(store.undo(r.token), "{context}");
+                            undone += 1;
+                            let there = find(&store, &r.preset.id).expect("it is back");
+                            let back = if is_made(&r.preset) && there.bands != r.preset.bands {
+                                copies += 1;
+                                store.presets().pop().unwrap()
+                            } else {
+                                there
+                            };
+                            if is_made(&r.preset) {
+                                assert_eq!(back.bands, r.preset.bands, "{context}");
+                                assert!(back.name.starts_with(base(&r.preset.name)), "{context}");
+                            }
+                            for p in all.iter().filter(|p| is_made(p)) {
+                                assert_eq!(preset(&store, &p.id).bands, p.bands, "{context}");
+                            }
+                            for (i, o) in outputs.iter().enumerate() {
+                                let now = store.profile(o);
+                                let expected = match r.outputs.get(*o) {
+                                    Some(p) if !waiting_at(&store, o) => {
+                                        (Some(back.id.clone()), p.taste)
+                                    }
+                                    _ => sound(&before[i]),
+                                };
+                                assert_eq!(sound(&now), expected, "{context}");
+                            }
+                        }
+                        let on = outputs.map(|o| store.profile(o).on);
+                        assert_eq!(on, before.clone().map(|p| p.on), "{context}");
+                    }
+                }
+                if let Some(token) = token {
+                    other = Some(Other {
+                        token,
+                        held: held.filter(|_| what != 16),
+                    });
+                }
+                if let Some(r) = removed.as_mut().filter(|_| what < 18) {
+                    for (i, output) in outputs.iter().enumerate() {
+                        let is_chosen = chosen && *output == o;
+                        if is_chosen || sound(&store.profile(output)) != sound(&before[i]) {
+                            r.outputs.remove(*output);
+                        }
+                    }
+                }
+
+                let now = store.presets();
+                for p in all
+                    .iter()
+                    .filter(|p| is_made(p) && taken.as_ref() != Some(&p.id))
+                {
+                    assert!(now.iter().any(|n| n.id == p.id), "{context}: {p:?} is lost");
+                }
+                for o in outputs {
+                    let id = store.profile(o).preset;
+                    assert!(id.is_none_or(|id| find(&store, &id).is_some()), "{context}");
+                }
+                let own = now.iter().filter(|p| p.kind == PresetKind::Own);
+                let names: Vec<_> = own.map(|p| name_key(store.shown_name(p))).collect();
+                let different: HashSet<_> = names.iter().collect();
+                assert_eq!(different.len(), names.len(), "{context}: {names:?}");
+            }
+        }
+        // It did try what it is about.
+        assert!(
+            undone > 200 && others > 200 && copies > 5,
+            "{undone} {others} {copies}"
+        );
+    }
+
+    fn waiting_at(store: &EqStore, output: &str) -> bool {
+        store.picks.contains_key(output)
     }
 
     #[test]

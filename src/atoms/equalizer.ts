@@ -6,6 +6,7 @@ import type {
   FoundModel,
   OutputView,
   Taste,
+  UndoToken,
 } from "../api/equalizer";
 
 /** What the backend said last. Null until it has. */
@@ -20,6 +21,14 @@ export const receiveEqStateAtom = atom(null, (get, set, state: EqState) => {
 export const eqSaveFailedAtom = atom(
   (get) => get(eqStateAtom)?.saveFailed ?? false,
 );
+
+/** Whether `token` can't be undone any more. The answer with it can overtake the
+ *  state that knows it. */
+export const isUndoOverAtom = (token: UndoToken) =>
+  atom((get) => {
+    const undo = get(eqStateAtom)?.undo;
+    return !!undo && undo.newest >= token && !undo.works.includes(token);
+  });
 
 /** Output → dots the backend hasn't confirmed yet. */
 export const pendingTasteAtom = atom<Record<string, Taste>>({});
@@ -75,9 +84,9 @@ const duringDragAtom = atom((get) => {
 });
 
 const content = (state: EqState | null) =>
-  JSON.stringify({ ...state, rev: undefined });
+  JSON.stringify({ ...state, rev: undefined, undo: undefined });
 
-/** The state with those dots and adjustments in it. The same object while only `rev` changes. */
+/** The state with those dots and adjustments in it. The same object while only `rev` or `undo` changes. */
 export const shownEqStateAtom = selectAtom(
   duringDragAtom,
   (state) => state,

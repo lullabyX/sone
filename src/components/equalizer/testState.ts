@@ -64,5 +64,6 @@ export const eqState = (over: Partial<EqState> = {}): EqState => ({
   canTellOutputs: true,
   sharedPorts: false,
   saveFailed: false,
+  undo: { newest: 0, works: [] },
   ...over,
 });

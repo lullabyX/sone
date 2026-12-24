@@ -695,15 +695,16 @@ mod tests {
         gate.add_permits(1);
         assert_eq!(first.await, Ok(false), "undo the undoing");
 
-        // Undoing something else that was chosen before.
+        // Undoing a removal leaves what was picked since.
         let rig = Rig::ready().await;
         rig.pick(HERE, SUNDARA).await.unwrap();
         let removed = rig.eq.edit(|s| s.remove(SUNDARA)).unwrap();
         let (first, gate) = rig.slow_pick(gzipped(PRESET), false).await;
         assert!(rig.eq.edit(|s| s.undo(removed)));
+        assert_eq!(rig.saved(SUNDARA).id, SUNDARA);
         gate.add_permits(1);
-        assert_eq!(first.await, Ok(false));
-        assert_eq!(rig.preset(HERE).as_deref(), Some(SUNDARA));
+        assert_eq!(first.await, Ok(true));
+        assert_eq!(rig.preset(HERE).as_deref(), Some(HD_650));
 
         // The older of two downloads ends first.
         let rig = Rig::ready().await;
@@ -814,27 +815,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn undo_brings_back_the_switch_too() {
+    async fn undo_leaves_the_switch_alone() {
         let rig = Rig::ready().await;
         rig.pick(HERE, HD_650).await.unwrap();
         rig.eq.edit(|s| s.set_taste(HERE, X));
         let own = rig.eq.edit(|s| s.save_own(THERE, "Mine"));
         rig.pick(THERE, OPRA).await.unwrap();
         let now = || rig.eq.edit(|s| (s.profile(HERE), s.bands_for(HERE)));
-        for on in [false, true] {
-            rig.switch(HERE, on);
-            let before = now();
-            assert_eq!(before.1.is_empty(), !on);
+        let before = now();
+        for (off_before, off_after) in [(true, false), (false, true), (false, false)] {
             for id in [Some(OPRA), Some(own.as_str()), Some(HD_650), None] {
+                rig.switch(HERE, !off_before);
                 let undo = use_preset(&rig.eq, HERE, id).unwrap();
-                assert_eq!(rig.is_on(HERE), on || id.is_some());
+                assert_eq!(rig.is_on(HERE), !off_before || id.is_some());
+                if off_after {
+                    rig.switch(HERE, false);
+                }
+                let on = rig.is_on(HERE);
                 assert!(rig.eq.edit(|s| s.undo(undo)));
-                assert_eq!(now(), before, "{on} {id:?}");
+                assert_eq!(rig.is_on(HERE), on, "{id:?}");
+                rig.switch(HERE, true);
+                assert_eq!(now(), before, "{id:?}");
             }
 
+            rig.switch(HERE, !off_before);
             let undo = rig.eq.edit(|s| s.remove(HD_650)).unwrap();
-            assert_eq!((rig.preset(HERE), rig.is_on(HERE)), (None, on));
+            assert_eq!(rig.preset(HERE), None);
+            rig.switch(HERE, !off_after);
             assert!(rig.eq.edit(|s| s.undo(undo)));
+            assert_eq!(rig.is_on(HERE), !off_after);
+            rig.switch(HERE, true);
             assert_eq!(now(), before);
         }
 
@@ -846,27 +856,13 @@ mod tests {
             if paste_it {
                 paste(&rig.eq, HERE, "", PRESET).unwrap();
             } else {
-                rig.pick(HERE, OPRA).await.unwrap();
+                rig.pick(HERE, SUNDARA).await.unwrap();
             }
             let after = now();
             assert!(after.0.on && !after.1.is_empty());
             assert!(!rig.eq.edit(|s| s.undo(undo)));
             assert_eq!(now(), after);
         }
-    }
-
-    /// Undoing can switch off as well.
-    #[tokio::test]
-    async fn undoing_to_off_during_a_download_counts() {
-        let rig = Rig::ready().await;
-        rig.pick(HERE, SUNDARA).await.unwrap();
-        rig.switch(HERE, false);
-        let undo = use_preset(&rig.eq, HERE, Some(SUNDARA)).unwrap();
-        let (picked, gate) = rig.slow_pick(gzipped(PRESET), false).await;
-        assert!(rig.eq.edit(|s| s.undo(undo)));
-        gate.add_permits(1);
-        assert_eq!(picked.await, Ok(true));
-        assert!(!rig.is_on(HERE));
     }
 
     #[tokio::test]

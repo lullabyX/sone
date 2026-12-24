@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::engine::{EqSlot, EqTarget};
 use super::filter::{design, level, Band, Taste};
 use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading, DEFAULT_OUTPUT};
-use super::store::{EqStore, Preset};
+use super::store::{EqStore, Preset, UndoSteps};
 use super::watch::{watch, Pactl, SystemPactl};
 use super::OutputId;
 use crate::signal_path::EqPath;
@@ -100,6 +100,7 @@ pub struct EqState {
     pub shared_ports: bool,
     /// The last changes aren't in the file yet, as it couldn't be written.
     pub save_failed: bool,
+    pub undo: UndoSteps,
 }
 
 impl EqState {
@@ -659,6 +660,7 @@ impl Facts {
             shared_ports: place.exclusive
                 && self.known_outputs().any(|(k, _)| is_port_of_current(k)),
             save_failed: self.store.save_failed(),
+            undo: self.store.undo_steps(),
             next: place.next.as_ref().map(|o| self.view_output(o)),
             current: self.view_output(&place.current),
         }
@@ -1380,6 +1382,31 @@ mod tests {
     }
 
     #[test]
+    fn the_shortcut_never_ends_an_undo() {
+        let rig = Rig::playing_normal();
+        let own = rig.hub.edit(|s| s.save_own(SPEAKER, "Mine"));
+        rig.dots(SPEAKER, X);
+        let removed = rig.hub.edit(|s| s.remove(&own)).unwrap();
+        let reset = rig.hub.edit(|s| s.reset_taste(SPEAKER));
+        for presses in 1..=2 {
+            rig.hub.toggle();
+            let undo = rig.hub.state().undo;
+            assert_eq!(
+                serde_json::to_value(undo).unwrap()["works"],
+                serde_json::json!([removed, reset]),
+                "{presses}"
+            );
+        }
+        rig.hub.toggle();
+        let on = rig.hub.state().current.on;
+        assert!(rig.hub.edit(|s| s.undo(reset)));
+        assert!(rig.hub.edit(|s| s.undo(removed)));
+        let state = rig.hub.state();
+        assert_eq!(state.current.on, on, "undoing switches nothing");
+        assert_eq!(state.current.preset, Some(own));
+    }
+
+    #[test]
     fn a_panic_in_an_edit_is_survived() {
         let rig = Rig::playing_normal();
         let hub = Arc::clone(&rig.hub);
@@ -1431,6 +1458,22 @@ mod tests {
         rig.dots(SPEAKER, X);
         plays(&rig.hub.normal_slot(), X);
         rig.hub.flush();
+    }
+
+    #[test]
+    fn the_interface_hears_when_a_step_is_over() {
+        let rig = Rig::playing_normal();
+        let undo = || serde_json::to_value(rig.hub.state().undo).unwrap();
+        let reset = rig.hub.edit(|s| s.reset_taste(SPEAKER));
+        let reset = serde_json::to_value(reset).unwrap();
+        assert_eq!(
+            undo(),
+            serde_json::json!({ "newest": reset, "works": [reset] })
+        );
+        let sent = rig.sent.lock().unwrap().len();
+        rig.dots(SPEAKER, Y);
+        assert_eq!(undo(), serde_json::json!({ "newest": reset, "works": [] }));
+        assert_eq!(rig.sent.lock().unwrap().len(), sent + 1);
     }
 
     #[test]

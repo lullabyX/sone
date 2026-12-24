@@ -74,7 +74,7 @@ export default function PresetRow({
   const drop = async () => {
     const token = await remove(id);
     if (token !== null)
-      offerUndo(t("equalizer.choose.removed", { name }), token);
+      offerUndo(t("equalizer.choose.removed", { name }), token, "removal");
   };
   const removeText = t("equalizer.choose.remove", { name });
   const renameText = t("equalizer.choose.rename", { name });

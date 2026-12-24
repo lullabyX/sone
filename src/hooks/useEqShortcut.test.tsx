@@ -87,11 +87,13 @@ describe("the equalizer's shortcut", () => {
     expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
   });
 
-  it("leaves an Undo that still works", async () => {
-    const { press, offerUndo } = setup();
+  // That it still works is tested in `eq/hub.rs`.
+  it("leaves a message with Undo", async () => {
+    const { press, offerUndo, receives } = setup();
     offerUndo("Changes reset");
     answers = ["on"];
     await press();
+    await receives({ undo: { newest: 1, works: [1] } });
     expect(says("Equalizer on")).toBe(1);
     expect(says("Changes reset")).toBe(1);
   });

@@ -18,7 +18,7 @@ pub struct OutputId {
     pub name: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize)]
 pub struct UndoToken(u64);
 
 #[derive(Clone, PartialEq, Debug, thiserror::Error, Serialize)]

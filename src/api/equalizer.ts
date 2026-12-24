@@ -73,6 +73,8 @@ export interface EqState {
   sharedPorts: boolean;
   /** The last changes aren't in the file yet, as it couldn't be written. */
   saveFailed: boolean;
+  /** The newest thing that could be undone, and all that still can. */
+  undo: { newest: UndoToken; works: UndoToken[] };
 }
 
 export interface Version {
