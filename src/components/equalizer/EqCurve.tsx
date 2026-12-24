@@ -210,7 +210,9 @@ export default memo(function EqCurve(props: EqCurveProps) {
     };
     dragRef.current = drag;
     boxRef.current?.setAttribute("data-dragging", "");
-    dotRefs.current[dot]?.focus({ preventScroll: true });
+    // Without a ring until a key is pressed.
+    const options = { preventScroll: true, focusVisible: false };
+    dotRefs.current[dot]?.focus(options);
 
     const { signal } = listeners;
     const onMove = (ev: PointerEvent) => {
@@ -304,7 +306,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
             aria-valuemax={MAX_DB}
             aria-disabled={disabled}
             onKeyDown={(e) => onDotKey(e, i)}
-            className={`group absolute -left-[9px] -mt-[9px] w-[18px] h-[18px] rounded-full bg-th-text-primary border-2 border-th-surface outline-none focus-visible:outline-2 focus-visible:outline-th-accent before:absolute before:-inset-3 ${
+            className={`group absolute -left-[9px] -mt-[9px] w-[18px] h-[18px] rounded-full bg-th-text-primary border-2 border-th-surface outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-th-accent before:absolute before:-inset-3 ${
               disabled
                 ? ""
                 : "cursor-grab group-data-dragging/curve:cursor-grabbing"

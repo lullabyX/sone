@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { compile } from "tailwindcss";
 import type { Taste } from "../../api/equalizer";
 import { loadLanguage } from "../../i18n";
 import { setFormatLocale } from "../../lib/localeFormat";
@@ -357,4 +358,23 @@ it("draws the correction again only when it changed", () => {
   expect(draws).not.toHaveBeenCalled();
   become({ correction: CORRECTION.slice(1) });
   expect(grey.getAttribute("d")).not.toBe(before);
+});
+
+it("has a ring around the dot that the keyboard is on", async () => {
+  setup();
+  const { build } = await compile("@tailwind utilities;");
+  const css = build(dot("Bass").className.split(" "));
+  const focused = css.match(/&:focus-visible \{[^}]*\}/g)?.join();
+  expect(focused).toContain("outline-width: 2px");
+  // "outline-none" sets this to "none", also for the width above.
+  expect(focused).toContain("--tw-outline-style: solid");
+});
+
+it("has no ring around a dot that the mouse took", () => {
+  const { container } = setup();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  press(container.firstElementChild!, 190, 150);
+  expect(focus.mock.lastCall).toEqual([
+    { preventScroll: true, focusVisible: false },
+  ]);
 });
