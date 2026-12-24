@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -19,9 +20,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   ),
 }));
 
+import { invoke } from "@tauri-apps/api/core";
 import UserMenu from "./UserMenu";
 import { ToastProvider } from "../contexts/ToastContext";
 import { userNameAtom, currentUserAvatarAtom } from "../atoms/auth";
+import { exclusiveDeviceAtom, exclusiveModeAtom } from "../atoms/playback";
 import { currentViewAtom } from "../atoms/navigation";
 
 function renderMenu(avatar: string | null) {
@@ -68,5 +71,40 @@ describe("UserMenu avatar + profile navigation", () => {
   it("no longer shows a separate Profile menu item", () => {
     renderMenu(null);
     expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
+  });
+});
+
+describe("UserMenu output device", () => {
+  afterEach(cleanup);
+
+  it("tells the backend only about a different device", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "list_audio_devices"
+        ? [
+            { id: "hw:1", name: "DAC" },
+            { id: "hw:2", name: "Speakers" },
+          ]
+        : undefined,
+    );
+    const { store } = renderMenu(null);
+    act(() => {
+      store.set(exclusiveDeviceAtom, "hw:1");
+      store.set(exclusiveModeAtom, true);
+    });
+    const sent = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter((c) => c[0] === "set_exclusive_device")
+        .map((c) => c[1]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "DAC" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "DAC" })[1]);
+    expect(sent()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Speakers" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "DAC" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speakers" }));
+    expect(sent()).toEqual([{ device: "hw:2" }]);
+    expect(store.get(exclusiveDeviceAtom)).toBe("hw:2");
   });
 });

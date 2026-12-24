@@ -227,6 +227,8 @@ export default function TvSettings() {
                 subtitle={t("settings.outputDevice")}
                 checked={device === d.id}
                 onSelect={() => {
+                  // Setting it again would drop the prepared next track.
+                  if (d.id === device) return;
                   setDevice(d.id);
                   invoke("set_exclusive_device", { device: d.id }).catch(
                     () => {},

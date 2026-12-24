@@ -171,6 +171,7 @@ describe("useGaplessPrefetch in exclusive and bit-perfect", () => {
       () => store.set(exclusiveModeAtom, false),
       () => store.set(exclusiveModeAtom, true),
       () => store.set(bitPerfectAtom, true),
+      () => store.set(bitPerfectAtom, false),
       () => store.set(volumeNormalizationAtom, true),
     ];
     for (const [i, change] of changes.entries()) {
@@ -178,6 +179,22 @@ describe("useGaplessPrefetch in exclusive and bit-perfect", () => {
       await waitFor(() => expect(attempts()).toHaveLength(i + 2));
       expect(attempts()[i + 1][1]).toMatchObject({ trackId: LIVE.id });
     }
+  });
+
+  it("sends nothing for a normalization change in normal mode", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "get_gapless_supported" ? true : {},
+    );
+    const pending = setup(store, () => LIVE).pendingNextRef;
+    await waitFor(() => expect(pending.current).not.toBeNull());
+    const before = vi.mocked(invoke).mock.calls.length;
+
+    store.set(volumeNormalizationAtom, true);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(vi.mocked(invoke).mock.calls).toHaveLength(before);
+    expect(pending.current?.trackId).toBe(LIVE.id);
   });
 });
 
@@ -260,5 +277,153 @@ describe("useGaplessPrefetch leaves no stale track armed", () => {
       ]),
     );
     expect(pending.current).toBeNull();
+  });
+
+  // "set 43" / "clear", in the order the backend got them.
+  const sent = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter((c) => c[0] !== "get_gapless_supported")
+      .map((c) =>
+        c[0] === "set_next_track"
+          ? `set ${(c[1] as { trackId: number }).trackId}`
+          : "clear",
+      );
+  const debounce = () => new Promise((r) => setTimeout(r, 300));
+
+  it("arms the wanted track again when a replaced one lands late", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    let land!: () => void;
+    const late = new Promise<object>((resolve) => {
+      land = () => resolve({});
+    });
+    vi.mocked(invoke).mockImplementation(
+      async (cmd: string, args?: unknown) => {
+        if (cmd === "get_gapless_supported") return true;
+        if (
+          cmd === "set_next_track" &&
+          (args as { trackId: number }).trackId === DEAD.id
+        )
+          return late;
+        return {};
+      },
+    );
+    let next: Track = LIVE;
+    const pending = setup(store, () => next).pendingNextRef;
+    await waitFor(() => expect(pending.current?.trackId).toBe(LIVE.id));
+
+    next = DEAD;
+    store.set(queueAtom, [DEAD, LIVE]);
+    await waitFor(() => expect(sent()).toEqual(["set 43", "set 42"]));
+    next = LIVE;
+    store.set(queueAtom, [LIVE]);
+    await debounce();
+    expect(sent()).toEqual(["set 43", "set 42"]);
+
+    land();
+    await waitFor(() => expect(sent()).toEqual(["set 43", "set 42", "set 43"]));
+    await waitFor(() => expect(pending.current?.trackId).toBe(LIVE.id));
+  });
+
+  it("clears once when the wanted track is one that just failed", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    let land!: () => void;
+    const late = new Promise<object>((resolve) => {
+      land = () => resolve({});
+    });
+    vi.mocked(invoke).mockImplementation(
+      async (cmd: string, args?: unknown) => {
+        if (cmd === "get_gapless_supported") return true;
+        if (cmd !== "set_next_track") return undefined;
+        if ((args as { trackId: number }).trackId === DEAD.id)
+          throw { kind: "Api", message: { status: 429, body: "" } };
+        return late;
+      },
+    );
+    let next: Track = DEAD;
+    const pending = setup(store, () => next).pendingNextRef;
+    await waitFor(() => expect(sent()).toEqual(["set 42", "clear"]));
+    next = LIVE;
+    store.set(queueAtom, [LIVE, DEAD]);
+    await waitFor(() => expect(sent()).toEqual(["set 42", "clear", "set 43"]));
+
+    next = DEAD;
+    store.set(queueAtom, [DEAD, LIVE]);
+    await debounce();
+    land();
+    for (let i = 0; i < 3; i++) {
+      await debounce();
+      expect(sent()).toEqual(["set 42", "clear", "set 43", "clear"]);
+      store.set(queueAtom, [DEAD, LIVE]);
+    }
+    expect(pending.current).toBeNull();
+  });
+
+  it.each(["a normalization change", "a new queue id"])(
+    "keeps the armed track when arming it again fails after %s",
+    async (reason) => {
+      const store = createStore();
+      store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+      store.set(exclusiveModeAtom, true);
+      let fail = false;
+      vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+        if (cmd === "get_gapless_supported") return true;
+        if (cmd === "set_next_track" && fail) throw "offline";
+        return {};
+      });
+      let next: Track = LIVE;
+      const pending = setup(store, () => next).pendingNextRef;
+      await waitFor(() => expect(pending.current).not.toBeNull());
+
+      fail = true;
+      if (reason === "a new queue id") {
+        next = { ...LIVE, _qid: "q43b" } as unknown as Track;
+        store.set(queueAtom, [next]);
+      } else {
+        store.set(volumeNormalizationAtom, true);
+      }
+      await waitFor(() => expect(sent()).toEqual(["set 43", "set 43"]));
+      // Remembered as failed: neither retried nor cleared for now.
+      store.set(queueAtom, [next, DEAD]);
+      await debounce();
+      expect(sent()).toEqual(["set 43", "set 43"]);
+      expect(pending.current?.trackId).toBe(LIVE.id);
+
+      fail = false;
+      const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 11_000);
+      try {
+        store.set(queueAtom, [next]);
+        await debounce();
+      } finally {
+        now.mockRestore();
+      }
+      expect(sent()).toEqual(["set 43", "set 43", "set 43"]);
+      expect(pending.current?.qid).toBe(
+        (next as unknown as { _qid: string })._qid,
+      );
+    },
+  );
+
+  it("keeps the track two quick setting changes re-armed when the second arm fails", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    store.set(exclusiveModeAtom, true);
+    let calls = 0;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "get_gapless_supported") return true;
+      if (cmd === "set_next_track" && ++calls === 3) throw "offline";
+      return {};
+    });
+    const pending = setup(store, () => LIVE).pendingNextRef;
+    await waitFor(() => expect(pending.current).not.toBeNull());
+
+    store.set(volumeNormalizationAtom, true);
+    store.set(volumeNormalizationAtom, false);
+    await waitFor(() => expect(attempts()).toHaveLength(3));
+    await debounce();
+    expect(sent()).toEqual(["set 43", "set 43", "set 43"]);
+    expect(pending.current?.trackId).toBe(LIVE.id);
   });
 });

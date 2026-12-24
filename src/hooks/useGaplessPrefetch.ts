@@ -46,6 +46,9 @@ export function useGaplessPrefetch(
     qid: string;
     until: number;
   } | null>(null);
+  // Arm again even if the prediction matches the record. The record itself
+  // stays: a failed re-arm leaves the backend holding that track.
+  const staleRef = useRef(false);
 
   const clearSlot = useCallback(async () => {
     pendingNextRef.current = null;
@@ -90,6 +93,7 @@ export function useGaplessPrefetch(
     //   backend only re-stamps its qid when we actually call set_next_track).
     // - trackId changed → invoke as usual (new track to preroll).
     if (
+      !staleRef.current &&
       pendingNextRef.current &&
       pendingNextRef.current.trackId === next.id &&
       pendingNextRef.current.qid === qid
@@ -106,6 +110,9 @@ export function useGaplessPrefetch(
       failed.qid === qid &&
       Date.now() < failed.until
     ) {
+      // Another track still armed would play in its place.
+      if (pendingNextRef.current && pendingNextRef.current.trackId !== next.id)
+        await clearSlot();
       return;
     }
     // Coalesce rather than drop: with shuffle on, the predicted next genuinely
@@ -116,30 +123,29 @@ export function useGaplessPrefetch(
       return;
     }
     inFlightRef.current = true;
-    // The clear sent when the prediction went away ran before this arm landed.
-    const clearIfUnwanted = async () => {
-      if (!wantedNext()) await clearSlot();
-    };
     try {
       const info = await invoke<StreamInfo>("set_next_track", {
         trackId: next.id,
         qid,
         useTrackGain: store.get(useTrackGainAtom),
       });
-      if (gen !== genRef.current) {
-        await clearIfUnwanted();
-        return;
-      }
-      failedRef.current = null;
+      // Superseded or not, the backend now holds this track.
       pendingNextRef.current = {
         trackId: next.id,
         qid,
         track: next,
         streamInfo: info,
       };
+      staleRef.current = gen !== genRef.current;
+      if (staleRef.current) {
+        if (wantedNext()) queuedRef.current = true;
+        else await clearSlot();
+        return;
+      }
+      failedRef.current = null;
     } catch {
       if (gen !== genRef.current) {
-        await clearIfUnwanted();
+        if (!wantedNext()) await clearSlot();
         return;
       }
       failedRef.current = {
@@ -147,8 +153,9 @@ export function useGaplessPrefetch(
         qid,
         until: Date.now() + FAILURE_MEMO_MS,
       };
-      // The backend still holds whatever was armed before.
-      await clearSlot();
+      // The backend still holds whatever was armed before: fine if it is this
+      // very track.
+      if (pendingNextRef.current?.trackId !== next.id) await clearSlot();
     } finally {
       inFlightRef.current = false;
       if (queuedRef.current) {
@@ -176,12 +183,17 @@ export function useGaplessPrefetch(
   // backend drops the prepared track (opened under settings it no longer
   // holds), builds a fresh pipeline without one, or holds one with a stale gain,
   // and the predicted next track is exactly as it was, so the dedup in
-  // `refresh` would skip the re-arm and leave the gap. Drop the record of what
-  // is armed, then re-arm immediately.
+  // `refresh` would skip the re-arm and leave the gap. Mark the record of what
+  // is armed as stale, then re-arm immediately.
   const onSlotLost = useCallback(() => {
-    pendingNextRef.current = null;
+    staleRef.current = true;
     void refresh();
-  }, [pendingNextRef, refresh]);
+  }, [refresh]);
+
+  // In normal mode the backend keeps the gain of a track it already holds.
+  const onNormalizationChange = useCallback(() => {
+    if (store.get(exclusiveModeAtom) || store.get(bitPerfectAtom)) onSlotLost();
+  }, [store, onSlotLost]);
 
   useEffect(() => {
     window.addEventListener(PROXY_SAVED_EVENT, onSlotLost);
@@ -205,7 +217,7 @@ export function useGaplessPrefetch(
       store.sub(autoplayAtom, refreshDebounced),
       store.sub(exclusiveModeAtom, onSlotLost),
       store.sub(bitPerfectAtom, onSlotLost),
-      store.sub(volumeNormalizationAtom, onSlotLost),
+      store.sub(volumeNormalizationAtom, onNormalizationChange),
       store.sub(gaplessAtom, refreshImmediate),
     ];
     void refresh();
@@ -213,5 +225,12 @@ export function useGaplessPrefetch(
       if (timer.current) clearTimeout(timer.current);
       subs.forEach((u) => u());
     };
-  }, [store, refresh, refreshDebounced, refreshImmediate, onSlotLost]);
+  }, [
+    store,
+    refresh,
+    refreshDebounced,
+    refreshImmediate,
+    onSlotLost,
+    onNormalizationChange,
+  ]);
 }
