@@ -29,6 +29,7 @@ import {
 } from "../../atoms/tv";
 import {
   bitPerfectAtom,
+  exclusiveDeviceAtom,
   exclusiveModeAtom,
   gaplessAtom,
   volumeAtom,
@@ -201,6 +202,28 @@ it("says when no device is found and looks again", async () => {
   devices = [{ id: "hw:1", name: "DAC" }];
   fireEvent.click(row);
   expect(await screen.findByText("DAC")).toBeTruthy();
+});
+
+it("tells the backend only about a different output device", async () => {
+  devices = [
+    { id: "hw:1", name: "DAC" },
+    { id: "hw:2", name: "Speakers" },
+  ];
+  const store = createStore();
+  store.set(exclusiveModeAtom, true);
+  store.set(exclusiveDeviceAtom, "hw:1");
+  renderTv(<TvSettings />, { store });
+  const sent = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter((c) => c[0] === "set_exclusive_device")
+      .map((c) => c[1]);
+
+  fireEvent.click(await screen.findByRole("button", { name: /^DAC/ }));
+  expect(sent()).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: /^Speakers/ }));
+  expect(sent()).toEqual([{ device: "hw:2" }]);
+  expect(store.get(exclusiveDeviceAtom)).toBe("hw:2");
 });
 
 it("a failed listing shows the same row", async () => {

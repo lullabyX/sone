@@ -281,11 +281,13 @@ export default function UserMenu() {
                       <button
                         key={d.id}
                         onClick={() => {
+                          setDeviceDropdownOpen(false);
+                          // Setting it again would drop the prepared next track.
+                          if (d.id === exclusiveDevice) return;
                           setExclusiveDevice(d.id);
                           invoke("set_exclusive_device", {
                             device: d.id,
                           }).catch(() => {});
-                          setDeviceDropdownOpen(false);
                         }}
                         className={`w-full text-left px-2.5 py-1.5 text-[12px] transition-colors ${
                           exclusiveDevice === d.id
