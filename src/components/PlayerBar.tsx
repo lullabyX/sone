@@ -50,6 +50,7 @@ import QualityBadge from "./QualityBadge";
 import SignalPathPanel from "./SignalPathPanel";
 import VolumeSlider from "./VolumeSlider";
 import EqButton from "./equalizer/EqButton";
+import EqPanel from "./equalizer/EqPanel";
 import TrackContextMenu from "./TrackContextMenu";
 import PlaySourceText from "./PlaySourceText";
 
@@ -759,6 +760,7 @@ const MiniPlayerButton = memo(function MiniPlayerButton() {
 export default function PlayerBar() {
   const maximized = useAtomValue(maximizedPlayerAtom);
   const [signalPathOpen, setSignalPathOpen] = useState(false);
+  const eqButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <div
@@ -784,7 +786,7 @@ export default function PlayerBar() {
             badge wrap and the slider shrinks. */}
       <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
         <QualityBadge onClick={() => setSignalPathOpen(true)} />
-        <EqButton />
+        <EqButton ref={eqButtonRef} />
         <DrawerButtons />
         <MiniPlayerButton />
         <MaximizeButton />
@@ -794,6 +796,7 @@ export default function PlayerBar() {
         open={signalPathOpen}
         onClose={() => setSignalPathOpen(false)}
       />
+      <EqPanel buttonRef={eqButtonRef} />
     </div>
   );
 }
