@@ -25,6 +25,7 @@ interface Toast {
   message: string;
   type: ToastType;
   action?: { label: string; onClick: () => void };
+  slot?: string;
 }
 
 interface ToastContextType {
@@ -33,6 +34,8 @@ interface ToastContextType {
     type?: ToastType,
     duration?: number,
     action?: { label: string; onClick: () => void },
+    /** A message replaces the one before it in the same slot. */
+    slot?: string,
   ) => () => void;
 }
 
@@ -59,10 +62,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       type: ToastType = "success",
       duration: number = TOAST_DURATION,
       action?: { label: string; onClick: () => void },
+      slot?: string,
     ) => {
       const id = Math.random().toString(36).slice(2, 10);
       const remove = () => setToasts((prev) => prev.filter((t) => t.id !== id));
-      setToasts((prev) => [...prev, { id, message, type, action }]);
+      setToasts((prev) => [
+        ...prev.filter((t) => !slot || t.slot !== slot),
+        { id, message, type, action, slot },
+      ]);
       if (type !== "loading") setTimeout(remove, duration);
       return remove;
     },
@@ -82,14 +89,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const onResize = (notify: () => void) => {
+const onLayoutWidth = (notify: () => void) => {
   window.addEventListener("resize", notify);
-  return () => window.removeEventListener("resize", notify);
+  // The zoom is set there.
+  const zoom = new MutationObserver(notify);
+  zoom.observe(document.documentElement, { attributeFilter: ["style"] });
+  return () => {
+    window.removeEventListener("resize", notify);
+    zoom.disconnect();
+  };
 };
 const layoutWidth = () => Math.round(window.innerWidth / rootZoom());
 
 const LOW =
   "left-1/2 -translate-x-1/2 flex-col-reverse items-center gap-2 transition-transform duration-200 ease-out";
+
+const BOTTOM = "bottom-[104px]";
 
 /** Where messages cover no controls: low in the middle, unless something else
  *  is there. */
@@ -97,14 +112,16 @@ function useToastPlace(): {
   className: string;
   style?: CSSProperties;
   isHigh?: boolean;
+  /** There is room for one, the newest. */
+  isSingle?: boolean;
 } {
   const tvMode = useAtomValue(tvModeAtom);
   const isFullscreen = useAtomValue(maximizedPlayerAtom);
   const overPill = useAtomValue(selectionPillsAtom) > 0;
   const eqWindow = useAtomValue(eqWindowAtom);
-  const width = useSyncExternalStore(onResize, layoutWidth);
+  const width = useSyncExternalStore(onLayoutWidth, layoutWidth);
 
-  const bottom = overPill ? "bottom-[164px]" : "bottom-[104px]";
+  const bottom = overPill ? "bottom-[164px]" : BOTTOM;
   if (tvMode) return { className: `${bottom} ${LOW} z-[10001]` };
   if (isFullscreen)
     return {
@@ -120,10 +137,14 @@ function useToastPlace(): {
       className: "top-1 left-2 flex-col items-start gap-2 z-[9900]",
       style: { maxWidth: width - 120 },
       isHigh: true,
+      isSingle: true,
     };
   const right = `${end - width / 2}px`;
+  const isSingle = eqWindow === "editor";
   return {
-    className: `${bottom} ${LOW} z-[9900]`,
+    // Higher up is the graph, so the pill moves nothing.
+    className: `${isSingle ? BOTTOM : bottom} ${LOW} z-[9900]`,
+    isSingle,
     // In the middle, or as far to the left as it must be.
     style: {
       maxWidth: end - 16,
@@ -142,7 +163,7 @@ function Toaster({
   onDismiss: (id: string) => void;
 }) {
   const tvMode = useAtomValue(tvModeAtom);
-  const { className, style, isHigh } = useToastPlace();
+  const { className, style, isHigh, isSingle } = useToastPlace();
   if (toasts.length === 0) return null;
 
   return (
@@ -152,7 +173,7 @@ function Toaster({
       style={style}
       className={`sone-toasts fixed ${className} flex pointer-events-none`}
     >
-      {toasts.map((toast) => (
+      {(isSingle ? toasts.slice(-1) : toasts).map((toast) => (
         <div
           key={toast.id}
           className="pointer-events-auto flex items-center gap-2.5 pl-3.5 pr-2.5 py-2.5 bg-th-surface border border-th-inset rounded-xl shadow-2xl max-w-[380px] min-w-[220px]"

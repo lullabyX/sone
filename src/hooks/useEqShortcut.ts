@@ -20,6 +20,9 @@ export function useEqShortcut() {
         `player:equalizer.toggled.${startsLater ? "onAfterTrack" : result}`,
       ),
       result === "bitPerfect" ? "error" : "success",
+      undefined,
+      undefined,
+      "equalizer",
     );
   }, [store, toggle, showToast]);
 }

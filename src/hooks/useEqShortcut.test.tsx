@@ -37,6 +37,16 @@ afterEach(() => {
 
 function setup(state: Partial<EqState> = {}) {
   const store = createStore();
+  let watching = 0;
+  const sub = store.sub;
+  store.sub = (...args) => {
+    const end = sub(...args);
+    watching++;
+    return () => {
+      watching--;
+      end();
+    };
+  };
   let rev = 0;
   const receive = (over: Partial<EqState>) =>
     store.set(receiveEqStateAtom, eqState({ rev: ++rev, ...over }));
@@ -49,6 +59,7 @@ function setup(state: Partial<EqState> = {}) {
   const { result } = renderHook(() => useEqShortcut(), { wrapper });
   return {
     receives: (over: Partial<EqState>) => act(async () => receive(over)),
+    watching: () => watching,
     toggle: () => result.current(),
     press: () => act(async () => void result.current()),
   };
@@ -64,6 +75,7 @@ describe("the equalizer's shortcut", () => {
     expect(says("Equalizer on")).toBe(1);
     await press();
     expect(says("Equalizer off")).toBe(1);
+    expect(says("Equalizer on")).toBe(0);
     await press();
     expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
   });
@@ -116,6 +128,29 @@ describe("the equalizer's shortcut", () => {
     expect(toggles()).toBe(1);
     await press();
     expect(says("Equalizer on")).toBe(1);
+  });
+
+  it("doesn't try again after another error", async () => {
+    const { press, receives } = setup({ current: unknown });
+    answers = [{ kind: "unknownOutput" }, "on"];
+    await press();
+    await receives({ current: outputView() });
+    expect(toggles()).toBe(1);
+  });
+
+  it("waits for nothing any more once it has the answer", async () => {
+    const { press, receives, watching } = setup({ current: unknown });
+    const before = watching();
+    answers = [NO_OUTPUT, "on"];
+    await press();
+    expect(watching()).toBe(before + 1);
+    expect(vi.getTimerCount()).toBe(1);
+    await receives({ current: outputView() });
+    expect(watching()).toBe(before);
+    // The message's own.
+    expect(vi.getTimerCount()).toBe(1);
+    await later(3000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("asks only once more", async () => {
