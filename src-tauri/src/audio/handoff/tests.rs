@@ -459,6 +459,68 @@ fn a_track_started_over_another_keeps_its_start_and_its_end() {
 }
 
 #[test]
+fn a_hint_of_a_track_no_longer_playing_changes_nothing() {
+    // Arriving in the main loop, behind a Flush, and between tracks.
+    for idle in [false, true] {
+        let (w, fmt) = switching_writer(true);
+        if idle {
+            w.tx.send(data(&clip(16, 48_000, 100, 31).pcm, &fmt, 0))
+                .unwrap();
+            w.tx.send(end_of_track(0)).unwrap();
+            w.wait("track-finished");
+            w.writer_gen.store(2, Ordering::Release);
+        } else {
+            w.writer_gen.store(2, Ordering::Release);
+            w.tx.send(WriterCommand::Flush).unwrap();
+        }
+        let hint =
+            |rate, generation| WriterCommand::FormatHint(pcm_format("S16LE", rate), generation);
+        w.tx.send(hint(96_000, 1)).unwrap();
+        w.tx.send(WriterCommand::Resampling {
+            from: 192_000,
+            to: 96_000,
+            generation: 1,
+        })
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        let rates =
+            |w: &WriterRig| -> Vec<u32> { opens(&w.dac.log()).into_iter().map(|o| o.2).collect() };
+        assert_eq!(rates(&w), [48_000], "idle={idle}: reopened by an old hint");
+        assert_eq!(w.count("audio-resampled"), 0, "idle={idle}");
+
+        w.tx.send(hint(96_000, 2)).unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(rates(&w), [48_000, 96_000], "idle={idle}: a current one");
+    }
+}
+
+#[test]
+fn hints_of_the_track_that_took_over_follow_its_own_clock() {
+    let (w, fmt) = switching_writer(true);
+    w.writer_gen.store(5, Ordering::Release);
+    let (deck, deck_gen) = w.arm(7, 3, 1.0);
+    w.tx.send(data(&clip(16, 48_000, 300, 32).pcm, &fmt, 5))
+        .unwrap();
+    w.tx.send(end_of_track(5)).unwrap();
+    w.wait("track-advanced");
+    // Late, from the first track: ahead of the deck's clock, still old.
+    let other = |rate| pcm_format("S24LE", rate);
+    w.tx.send(WriterCommand::FormatHint(other(48_000), 5))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(opens(&w.dac.log()).len(), 1);
+    deck.send(WriterCommand::FormatHint(other(96_000), 3))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(opens(&w.dac.log()).len(), 2);
+    deck_gen.store(6, Ordering::Release);
+    deck.send(WriterCommand::FormatHint(other(48_000), 3))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(opens(&w.dac.log()).len(), 2);
+}
+
+#[test]
 fn a_track_played_over_another_is_heard_whole() {
     let rig = Rig::new(&["S16LE"], &[48_000]).bit_perfect();
     let old = clip(16, 48_000, 3_000, 20);
@@ -647,9 +709,10 @@ fn a_stale_hint_does_not_reopen_the_device_after_a_join() {
     let (w, fmt) = switching_writer(true);
     let (a, b) = (clip(16, 48_000, 700, 106), clip(16, 48_000, 300, 107));
     let (deck, _) = w.arm(7, 0, 1.0);
-    deck.send(WriterCommand::FormatHint(pcm_format("S16LE", 96_000)))
+    deck.send(WriterCommand::FormatHint(pcm_format("S16LE", 96_000), 0))
         .unwrap();
-    deck.send(WriterCommand::FormatHint(fmt.clone())).unwrap();
+    deck.send(WriterCommand::FormatHint(fmt.clone(), 0))
+        .unwrap();
     deck.send(data(&b.pcm, &fmt, 0)).unwrap();
     w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();

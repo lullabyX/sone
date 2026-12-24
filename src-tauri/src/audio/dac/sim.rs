@@ -242,7 +242,10 @@ impl Attached {
     /// can be resumed.
     pub(super) fn pause(&self, pause: bool) -> alsa::Result<()> {
         let mut state = lock(&self.0.state);
-        let ring = state.ring.as_mut().expect("paused before it was configured");
+        let ring = state
+            .ring
+            .as_mut()
+            .expect("paused before it was configured");
         ring.advance();
         let possible = if pause {
             ring.playing.is_some()
