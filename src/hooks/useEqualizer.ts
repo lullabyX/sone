@@ -67,8 +67,9 @@ function createChanges(store: Store) {
   let frame: number | null = null;
   let complainedAt = -Infinity;
   let choices = 0;
-  let isToggling = false;
-  let search: Promise<boolean> | null = null;
+  let toggling: Promise<Toggled> | null = null;
+  let search: Promise<void> | null = null;
+  const told = new WeakSet<object>();
 
   function pump() {
     if (busy || waiting.length === 0) return;
@@ -109,6 +110,15 @@ function createChanges(store: Store) {
   function complain(err: unknown, onError: (err: unknown) => void) {
     if (performance.now() - complainedAt < SAME_ERROR_MS) return;
     complainedAt = performance.now();
+    onError(err);
+  }
+
+  /** Several can wait for the same thing, and then get the same error. */
+  function tellOnce(err: unknown, onError: (err: unknown) => void) {
+    if (typeof err === "object" && err !== null) {
+      if (told.has(err)) return;
+      told.add(err);
+    }
     onError(err);
   }
 
@@ -163,12 +173,16 @@ function createChanges(store: Store) {
     });
   }
 
-  /** False if there is none after a moment. Whoever asks meanwhile shares the
+  /** Fails if there is none after a moment. Whoever asks meanwhile shares the
    *  same search. */
-  function findOutput(find = waitForOutput): Promise<boolean> {
-    search ??= find().finally(() => {
-      search = null;
-    });
+  function findOutput(find = waitForOutput): Promise<void> {
+    search ??= find()
+      .then((isFound) => {
+        if (!isFound) throw { kind: "noOutput" };
+      })
+      .finally(() => {
+        search = null;
+      });
     return search;
   }
 
@@ -179,25 +193,28 @@ function createChanges(store: Store) {
       return waitForOutput();
     });
 
-  /** The first use has to find the output. Null if that is still going on. */
+  /** The first use has to find the output. Null if that was going on already:
+   *  only the first one switches, but all of them fail. */
   async function toggle(): Promise<Toggled | null> {
-    if (isToggling) return null;
+    if (toggling) return toggling.then(() => null);
     if (hasOutput()) return add(eqToggle);
-    isToggling = true;
-    try {
-      return await add(eqToggle).catch(async (err) => {
-        if (err?.kind !== "noOutput" || !(await findOutput())) throw err;
+    toggling = add(eqToggle)
+      .catch(async (err) => {
+        if (err?.kind !== "noOutput") throw err;
+        await findOutput();
         return add(eqToggle);
+      })
+      .finally(() => {
+        toggling = null;
       });
-    } finally {
-      isToggling = false;
-    }
+    return toggling;
   }
 
   return {
     toggle,
     startFinding,
     complain,
+    tellOnce,
     /** How often something was chosen that can end a waiting pick. */
     choices: () => choices,
     /** Makes `act` count as such. */
@@ -378,20 +395,20 @@ function createActions(
      *  which is only shown if it `isWanted` by then. */
     async findOutput(isWanted: () => boolean) {
       try {
-        if (await changes.startFinding()) return true;
-        throw { kind: "noOutput" };
+        await changes.startFinding();
+        return true;
       } catch (err) {
-        if (isWanted()) onError(err);
+        if (isWanted()) changes.tellOnce(err, onError);
         return false;
       }
     },
-    /** For the output playing now. Null if it failed, or if an earlier one
-     *  still waits for the output. */
-    async toggle() {
+    /** For the output playing now. Null if an earlier one waited for the
+     *  output, or if it failed, which is only shown if it `isWanted` by then. */
+    async toggle(isWanted = () => true) {
       try {
         return await changes.toggle();
       } catch (err) {
-        onError(err);
+        if (isWanted()) changes.tellOnce(err, onError);
         return null;
       }
     },

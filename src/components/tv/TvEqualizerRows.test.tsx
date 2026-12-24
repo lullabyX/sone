@@ -848,6 +848,31 @@ describe("the first use on TV", () => {
     expect(messages()).toEqual([]);
   });
 
+  it("says it once if the list is asked for after the switch", async () => {
+    vi.useFakeTimers();
+    setup({ current: unknown, presets: PRESETS });
+    backend.eq_toggle = () => {
+      throw { kind: "noOutput" };
+    };
+    await press(eqRow());
+    await later(1000);
+    await press(presetRow());
+    await later(1100);
+    expect(messages()).toEqual([NONE]);
+  });
+
+  it("says nothing about the switch to someone who moved on", async () => {
+    vi.useFakeTimers();
+    setup({ current: unknown, presets: PRESETS });
+    backend.eq_toggle = () => {
+      throw { kind: "noOutput" };
+    };
+    await press(eqRow());
+    act(() => presetRow().focus());
+    await later(2100);
+    expect(messages()).toEqual([]);
+  });
+
   it("says nothing to someone who moved on", async () => {
     vi.useFakeTimers();
     setup({ current: unknown, presets: PRESETS });

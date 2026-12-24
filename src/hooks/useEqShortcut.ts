@@ -25,13 +25,17 @@ export function useToggledMessage() {
   );
 }
 
-/** Switches the equalizer on or off, and says so. */
+/** Switches the equalizer on or off, and says so. A failure is only shown if it
+ *  `isWanted` by then. */
 export function useEqShortcut() {
   const store = useStore();
   const { toggle } = useEqActions();
   const say = useToggledMessage();
-  return useCallback(async () => {
-    const result = await toggle();
-    if (result) say(result, store.get(eqStateAtom)?.status === "afterTrack");
-  }, [store, toggle, say]);
+  return useCallback(
+    async (isWanted?: () => boolean) => {
+      const result = await toggle(isWanted);
+      if (result) say(result, store.get(eqStateAtom)?.status === "afterTrack");
+    },
+    [store, toggle, say],
+  );
 }
