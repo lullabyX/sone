@@ -180,6 +180,17 @@ export function isFloatForEq(sp: SignalPath | null): boolean {
   );
 }
 
+/** The format in normal mode whose bits our pipeline fills when it hands the
+ *  sound over. The equalizer's float is full of new ones; without it, float
+ *  holds the track's, which are never more than fit. */
+export function carriedFormat(sp: SignalPath | null): string | null {
+  const decoded = sp?.decodedFormat ?? null;
+  if (!sp || !isFloatForEq(sp)) return decoded;
+  const isFull =
+    !!sp.eq || audioBitDepth(decoded) > audioBitDepth(sp.outputFormat);
+  return isFull ? sp.outputFormat : decoded;
+}
+
 export function deriveAlterations(sp: SignalPath | null) {
   const userVol = sp?.userVolume ?? 1.0;
   const normFactor = sp?.normGainFactor ?? 1.0;
