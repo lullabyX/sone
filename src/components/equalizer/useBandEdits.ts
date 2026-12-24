@@ -64,32 +64,31 @@ function createBandEdits(
     callbacks?.onSettled(preset);
   }
 
-  /** Sends the last adjustments, once per frame and one call at a time. */
-  async function run() {
-    while (waiting) {
-      await nextFrame();
-      const bands: Band[] = waiting;
-      waiting = null;
-      // Something added and removed at once needs no preset.
-      if (preset !== null || bands.length > 0) {
-        isChangingPreset ||= preset === null;
-        const id = await editBands(output, preset, bands);
-        if (id === null) {
-          waiting = null;
-          isDragging = false;
-          await settle();
-          return callbacks?.onReplaced();
-        }
-        if (id) preset = id;
+  /** Sends the last adjustments in the next frame. */
+  async function send() {
+    await nextFrame();
+    const bands = waiting ?? [];
+    waiting = null;
+    // Something added and removed at once needs no preset.
+    if (preset !== null || bands.length > 0) {
+      isChangingPreset ||= preset === null;
+      const id = await editBands(output, preset, bands);
+      if (id === null) {
+        waiting = null;
+        isDragging = false;
+        await settle();
+        return callbacks?.onReplaced();
       }
-      if (!waiting && !isDragging) await settle();
+      if (id) preset = id;
     }
+    if (!waiting && !isDragging) await settle();
   }
 
+  /** One at a time. What was changed meanwhile comes after it. */
   const start = (work: () => Promise<void>) => {
     running ??= work().finally(() => {
       running = null;
-      if (waiting) start(run);
+      if (waiting) start(send);
     });
   };
 
@@ -121,7 +120,7 @@ function createBandEdits(
       isDragging = false;
       waiting = bands;
       show(bands);
-      start(run);
+      start(send);
     },
     /** From now on nothing changes on screen, as the drag draws itself. */
     startDrag() {
@@ -130,7 +129,7 @@ function createBandEdits(
     },
     drag(bands: Band[]) {
       waiting = bands;
-      start(run);
+      start(send);
     },
     /** For a drag that went nowhere. */
     endDrag() {
@@ -157,8 +156,8 @@ function createBandEdits(
   };
 }
 
-/** Edits the adjustments of one output's preset. What was changed last is also
- *  sent when the editor closes. */
+/** Edits the adjustments of one output's preset. What was changed last is still
+ *  sent after the editor closes. */
 export function useBandEdits({
   output,
   preset,
@@ -170,12 +169,6 @@ export function useBandEdits({
     createBandEdits(store, actions, { output, preset }),
   );
   useLayoutEffect(() => edits.attach(callbacks));
-  useEffect(
-    () => () => {
-      edits.attach(null);
-      void edits.finish();
-    },
-    [edits],
-  );
+  useEffect(() => () => edits.attach(null), [edits]);
   return edits;
 }
