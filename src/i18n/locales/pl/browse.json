@@ -98,6 +98,7 @@
       "zoomReset": "Przywróć rozmiar 100%",
       "toggleExclusive": "Tryb exclusive wł. / wył.",
       "toggleBitPerfect": "Tryb bit-perfect wł. / wył.",
+      "toggleEqualizer": "Korektor wł. / wył.",
       "toggleShortcuts": "Pokaż skróty klawiszowe",
       "closeWindow": "Zamknij okno",
       "quitApp": "Zakończ SONE"

@@ -98,6 +98,7 @@
       "zoomReset": "Riporta lo zoom al 100%",
       "toggleExclusive": "Uscita esclusiva: sì / no",
       "toggleBitPerfect": "Modalità bit-perfect: sì / no",
+      "toggleEqualizer": "Equalizzatore: sì / no",
       "toggleShortcuts": "Mostra scorciatoie da tastiera",
       "closeWindow": "Chiudi la finestra",
       "quitApp": "Esci da SONE"

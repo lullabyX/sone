@@ -1,6 +1,7 @@
 import { atom, type createStore } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import type { Track, StreamInfo, PlaybackSource } from "../types";
+import type { Preset } from "../api/equalizer";
 import { currentVideoAtom } from "./video";
 
 type Store = ReturnType<typeof createStore>;
@@ -44,6 +45,13 @@ export interface OsMixerInfo {
   deviceRate: number | null;
 }
 
+/** The equalizer, while it changes the sound that plays. */
+export interface EqPath extends Pick<Preset, "unnamed"> {
+  /** The preset's; null without one, or for one nobody named. */
+  name: string | null;
+  quieterDb: number;
+}
+
 export interface SignalPath {
   backend: string | null;
   decodedFormat: string | null;
@@ -66,6 +74,7 @@ export interface SignalPath {
   formatFallbackTo: string | null;
   dac: DacHwParams | null;
   osMixer: OsMixerInfo | null;
+  eq: EqPath | null;
 }
 
 export const signalPathAtom = atom<SignalPath | null>(null);

@@ -8,6 +8,7 @@ export const SAME_EVERYWHERE: readonly string[] = [
   "Discord",
   "Discord Rich Presence",
   "EP",
+  "EQ",
   "Esc",
   "GPU",
   "host",

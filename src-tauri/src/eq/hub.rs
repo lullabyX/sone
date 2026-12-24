@@ -13,6 +13,7 @@ use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading
 use super::store::{EqStore, Preset};
 use super::watch::{watch, Pactl, SystemPactl};
 use super::OutputId;
+use crate::signal_path::EqPath;
 
 /// What the sound server plays into when there is no device.
 pub(super) const NO_DEVICE: &str = "sink:auto_null";
@@ -97,6 +98,22 @@ pub struct EqState {
     pub can_tell_outputs: bool,
     /// The current exclusive output has several ports, and exclusive mode can't see which is used.
     pub shared_ports: bool,
+}
+
+impl EqState {
+    /// What the signal path shows. `None` while the sound isn't changed.
+    pub fn path(&self) -> Option<EqPath> {
+        if !self.changing {
+            return None;
+        }
+        let used = self.current.preset.as_ref();
+        let preset = self.presets.iter().find(|p| Some(&p.id) == used);
+        Some(EqPath {
+            name: preset.map(|p| p.name.clone()).filter(|n| !n.is_empty()),
+            unnamed: preset.and_then(|p| p.unnamed),
+            quieter_db: self.quieter_db.round(),
+        })
+    }
 }
 
 /// An audio path's slot, the output it plays on and what it was told last.
@@ -1470,6 +1487,70 @@ mod tests {
         let s = rig.hub.state();
         assert!(s.quieter_db == 0.0 && s.quieter_db.is_sign_positive());
         assert!(!s.changing);
+    }
+
+    /// What the signal path shows after each change that was sent.
+    fn paths(rig: &Rig) -> Vec<Option<EqPath>> {
+        let mut sent = rig.sent.lock().unwrap().clone();
+        sent.sort_by_key(|s| s.rev);
+        sent.iter().map(EqState::path).collect()
+    }
+
+    #[test]
+    fn the_signal_path_names_what_changes_the_sound() {
+        let rig = Rig::new();
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        rig.hub.set_playing(Playing::Normal);
+        assert_eq!(rig.hub.state().path(), None);
+
+        rig.dots(SPEAKER, X);
+        let path = rig.hub.state().path().unwrap();
+        assert_eq!((path.name, path.unnamed), (None, None));
+
+        rig.hub
+            .edit(|s| s.add_and_use(SPEAKER, preset("Sennheiser HD 650", 6.0)))
+            .unwrap();
+        let state = rig.hub.state();
+        let path = state.path().unwrap();
+        assert_eq!(path.name.as_deref(), Some("Sennheiser HD 650"));
+        assert_eq!(path.quieter_db, state.quieter_db.round());
+
+        // The interface has the words for a preset nobody named.
+        rig.hub.edit(|s| s.save_own(SPEAKER, ""));
+        let path = rig.hub.state().path().unwrap();
+        assert_eq!(
+            serde_json::to_value(&path).unwrap(),
+            serde_json::json!({
+                "name": null, "unnamed": "myPreset", "quieterDb": path.quieter_db
+            })
+        );
+    }
+
+    #[test]
+    fn the_signal_path_has_the_equalizer_only_while_it_changes_the_sound() {
+        let rig = Rig::playing_normal();
+        let shown = || rig.hub.state().path().is_some();
+        assert!(shown());
+        rig.hub.edit(|s| s.set_on(SPEAKER, false));
+        assert!(!shown());
+        rig.hub.edit(|s| s.set_on(SPEAKER, true));
+        assert!(shown());
+        // A video stops the song first.
+        rig.hub.set_playing(Playing::Nothing);
+        assert!(!shown());
+
+        rig.hub.set_modes(exclusive("hw:4,0"));
+        assert!(!shown());
+        rig.opens("hw:4,0", 4, 0);
+        assert!(shown());
+        rig.hub.set_modes(bit_perfect("hw:4,0"));
+        assert!(!shown());
+        rig.hub.set_playing(Playing::BitPerfect);
+        rig.hub.set_modes(exclusive("hw:4,0"));
+        assert!(!shown());
+        rig.opens("hw:4,0", 4, 0);
+        assert!(shown());
+        assert_eq!(paths(&rig).last(), Some(&rig.hub.state().path()));
     }
 
     #[test]

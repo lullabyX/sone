@@ -58,6 +58,7 @@ function normalSp(over: Partial<SignalPath> = {}): SignalPath {
     promotedTo: null,
     formatFallbackFrom: null,
     formatFallbackTo: null,
+    eq: null,
     dac: naos,
     osMixer: bs2bMixer,
     ...over,
@@ -337,5 +338,18 @@ describe("FlowDiagramBody mixer stage (issue #244)", () => {
     );
     expect(text).not.toContain("VIRTUAL ROUTING");
     expect(text).not.toContain("LOSSY STAGE");
+  });
+});
+
+describe("FlowDiagramBody with the equalizer", () => {
+  it("breaks a long preset name instead of widening the diagram", () => {
+    const name = "W".repeat(100);
+    const body = renderFlow(
+      normalSp({ eq: { name, unnamed: null, quieterDb: 5 } }),
+    );
+    const detail = Array.from(body.querySelectorAll("div")).find(
+      (d) => d.textContent === `${name}, 5 dB quieter`,
+    );
+    expect(detail?.className).toContain("break-words");
   });
 });

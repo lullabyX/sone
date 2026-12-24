@@ -503,7 +503,9 @@ impl AppState {
             PathBuf::from("/proc"),
             Box::new({
                 let app_handle = app_handle.clone();
+                let signal_path = Arc::clone(&signal_path);
                 move |state| {
+                    signal_path.set_eq(state.rev, state.path());
                     app_handle.emit("eq-changed", state).ok();
                 }
             }),

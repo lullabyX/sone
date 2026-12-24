@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -57,6 +63,8 @@ import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
 import { setFormatLocale } from "../lib/localeFormat";
 
+type Mode = { full?: boolean; tv?: boolean };
+
 afterEach(() => {
   cleanup();
   vi.mocked(invoke).mockImplementation(() => Promise.resolve(undefined));
@@ -82,6 +90,31 @@ it("MPRIS SetFullscreen opens the maximized player and the state is reported bac
   expect(invoke).toHaveBeenLastCalledWith("update_mpris_fullscreen", {
     fullscreen: true,
   });
+});
+
+it.each([
+  ["the main window", {}],
+  ["the fullscreen player", { full: true }],
+  ["TV mode", { tv: true }],
+])("switches the equalizer on Alt+E in %s", async (_, { full, tv }: Mode) => {
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    Promise.resolve(cmd === "eq_toggle" ? "on" : undefined),
+  );
+  const store = createStore();
+  store.set(maximizedPlayerAtom, !!full);
+  store.set(tvModeAtom, !!tv);
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.keyDown(document.body, { code: "KeyE", altKey: true });
+  });
+  expect(screen.getByText("Equalizer on")).toBeTruthy();
 });
 
 it("writes the rates of a resampled track the way the language does", async () => {

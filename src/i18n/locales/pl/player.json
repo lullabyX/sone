@@ -96,6 +96,12 @@
       "turnOff": "Wyłącz tryb bit-perfect"
     },
     "afterTrack": "Zacznie działać od następnego utworu",
+    "toggled": {
+      "on": "Korektor włączony",
+      "onAfterTrack": "Korektor włączony – od następnego utworu",
+      "off": "Korektor wyłączony",
+      "bitPerfect": "Korektor jest niedostępny w trybie bit-perfect"
+    },
     "nextOutput": "Od następnego utworu: {{output}}",
     "video": "Korektor nie zmienia dźwięku wideo",
     "sharedByAll": "SONE nie rozróżnia Twoich wyjść, więc to ustawienie dotyczy wszystkich",
@@ -251,6 +257,7 @@
       "resampledBy": "Resampling {{from}} → {{to}} przez {{server}}",
       "fallback": "DAC odrzucił {{from}} – użyto {{to}}",
       "bitDepthReduced": "Mniejsza głębia bitowa: {{from}} → {{to}}",
+      "eq": "Korektor kształtuje brzmienie",
       "bitDepthReducedBy": "{{server}} zmniejsza głębię bitową: {{from}} → {{to}}",
       "volumeAndGain": "Suwak głośności i ReplayGain skalują próbki",
       "gain": "Zastosowano ReplayGain · {{gain}}",
@@ -266,6 +273,7 @@
       "containerRepack": "Przepakowanie",
       "mixConversion": "Konwersja miksera",
       "formatFallback": "Format zastępczy",
+      "eq": "EQ",
       "volume": "Głośność",
       "replayGain": "ReplayGain",
       "osMuted": "System wyciszony",
@@ -283,7 +291,9 @@
       "virtualSinks_one": "{{count}} wyjście wirtualne",
       "virtualSinks_few": "{{count}} wyjścia wirtualne",
       "virtualSinks_many": "{{count}} wyjść wirtualnych",
-      "virtualSinks_other": "{{count}} wyjścia wirtualnego"
+      "virtualSinks_other": "{{count}} wyjścia wirtualnego",
+      "eq": "{{name}}, ciszej o {{db}} dB",
+      "eqOwn": "Twoje własne zmiany"
     },
     "reason": {
       "resampled": "DAC nie przyjmuje częstotliwości próbkowania źródła w wybranym trybie exclusive",
@@ -293,6 +303,7 @@
       "mixResampled": "{{server}} wykonuje resampling strumienia do wewnętrznej częstotliwości miksera",
       "mixReduced": "{{server}} zmniejsza głębię bitową przy konwersji do wewnętrznego formatu miksera",
       "formatFallback": "DAC odrzucił żądany format – użyto najbliższego obsługiwanego",
+      "eq": "Korektor SONE kształtuje brzmienie przed wyjściem",
       "volume": "Programowa regulacja głośności skaluje próbki w wątku zapisu",
       "replayGain": "Normalizacja głośności skaluje próbki przed wyjściem",
       "osMuted": "Mikser systemowy jest wyciszony – próbki są zerowane, zanim dotrą do DAC-a",
@@ -317,6 +328,7 @@
       "osMuted": "wycisz.",
       "osVolume": "głoś. {{gain}}",
       "virtualRouting": "trasa wirtualna",
+      "eq": "EQ",
       "routeResample": "resampl. trasy",
       "osLayerConversion": "konw. w systemie",
       "gainApplied": "wzmocnienie",

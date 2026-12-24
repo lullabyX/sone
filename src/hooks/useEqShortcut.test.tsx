@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, screen } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import type { PropsWithChildren } from "react";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+import type { EqState } from "../api/equalizer";
+import { receiveEqStateAtom } from "../atoms/equalizer";
+import { eqState, outputView } from "../components/equalizer/testState";
+import { ToastProvider } from "../contexts/ToastContext";
+import { useEqShortcut } from "./useEqShortcut";
+
+const NO_OUTPUT = { kind: "noOutput" };
+const unknown = outputView({ key: "", name: "" });
+
+/** What `eq_toggle` answers, in turn. */
+let answers: unknown[];
+const toggles = () => vi.mocked(invoke).mock.calls.length;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  answers = [];
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    expect(cmd).toBe("eq_toggle");
+    const answer = answers.shift();
+    if (typeof answer === "string") return answer;
+    throw answer;
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function setup(state: Partial<EqState> = {}) {
+  const store = createStore();
+  let rev = 0;
+  const receive = (over: Partial<EqState>) =>
+    store.set(receiveEqStateAtom, eqState({ rev: ++rev, ...over }));
+  receive(state);
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <Provider store={store}>
+      <ToastProvider>{children}</ToastProvider>
+    </Provider>
+  );
+  const { result } = renderHook(() => useEqShortcut(), { wrapper });
+  return {
+    receives: (over: Partial<EqState>) => act(async () => receive(over)),
+    toggle: () => result.current(),
+    press: () => act(async () => void result.current()),
+  };
+}
+const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const says = (text: string) => screen.queryAllByText(text).length;
+
+describe("the equalizer's shortcut", () => {
+  it("says what it did", async () => {
+    const { press } = setup();
+    answers = ["on", "off", "bitPerfect"];
+    await press();
+    expect(says("Equalizer on")).toBe(1);
+    await press();
+    expect(says("Equalizer off")).toBe(1);
+    await press();
+    expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
+  });
+
+  it("says when it starts with the next track", async () => {
+    const { press } = setup({ status: "afterTrack" });
+    answers = ["on", "off"];
+    await press();
+    expect(says("Equalizer on — starts with the next track")).toBe(1);
+    await press();
+    expect(says("Equalizer off")).toBe(1);
+  });
+
+  it("waits for the output on the first press, and switches once", async () => {
+    const { press, receives } = setup({ current: unknown });
+    answers = [NO_OUTPUT, "off", "on"];
+    await press();
+    await receives({ current: unknown });
+    await press();
+    expect(toggles()).toBe(1);
+    await receives({ current: outputView() });
+    await receives({ current: outputView() });
+    expect(toggles()).toBe(2);
+    expect(says("Equalizer off")).toBe(1);
+    await later(3000);
+    expect(toggles()).toBe(2);
+    await press();
+    expect(says("Equalizer on")).toBe(1);
+  });
+
+  it("ignores a second press before the first answer", async () => {
+    const { toggle } = setup({ current: unknown });
+    answers = ["off", "on"];
+    await act(async () => {
+      void toggle();
+      void toggle();
+    });
+    expect(toggles()).toBe(1);
+  });
+
+  it("gives up after a moment and says why", async () => {
+    const { press, receives } = setup({ current: unknown });
+    answers = [NO_OUTPUT, "on"];
+    await press();
+    await later(1900);
+    expect(says("SONE can't tell which output is in use")).toBe(0);
+    await later(200);
+    expect(says("SONE can't tell which output is in use")).toBe(1);
+    await receives({ current: outputView() });
+    expect(toggles()).toBe(1);
+    await press();
+    expect(says("Equalizer on")).toBe(1);
+  });
+
+  it("asks only once more", async () => {
+    const { press, receives } = setup({ current: unknown });
+    answers = [NO_OUTPUT, NO_OUTPUT, "on"];
+    await press();
+    await receives({ current: outputView() });
+    expect(toggles()).toBe(2);
+    expect(says("SONE can't tell which output is in use")).toBe(1);
+  });
+});

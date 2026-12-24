@@ -39,6 +39,7 @@ function shared(mixerRate: number, over: Partial<SignalPath> = {}): SignalPath {
     promotedTo: null,
     formatFallbackFrom: null,
     formatFallbackTo: null,
+    eq: null,
     dac: { ...dac, rate: mixerRate },
     osMixer: {
       server: "PipeWire",
@@ -126,6 +127,110 @@ describe("signalSummary", () => {
     );
     expect(s.sourceQuality).toBe("HI-RES LOSSLESS");
     expect(s.nodes[0].tertiary).toBe("HI-RES LOSSLESS");
+  });
+});
+
+describe("the equalizer", () => {
+  const eq = { name: "Sennheiser HD 650", unnamed: null, quieterDb: 5 };
+  /** 16-bit at full volume, straight to a 32-bit DAC. */
+  const exclusive = (over: Partial<SignalPath> = {}) =>
+    shared(44100, {
+      backend: "DirectAlsa",
+      exclusiveMode: true,
+      osMixer: null,
+      decodedFormat: "S16LE",
+      decodedRate: 44100,
+      outputFormat: "S32LE",
+      outputRate: 44100,
+      eq,
+      ...over,
+    });
+  const summary = (sp: SignalPath) => signalSummary(sp, null, null);
+  const eqRow = (sp: SignalPath) =>
+    summary(sp).allAlterations.find((a) => a.label === "EQ");
+
+  it("is a change on the last cable that loses no bits", () => {
+    const s = summary(shared(192000, { eq }));
+    expect(s.cables[2].state).toBe("altered");
+    expect(s.cables[2].caption).toBe("EQ");
+    expect(s.cables[2].alterations).toEqual([
+      expect.objectContaining({
+        state: "altered",
+        label: "EQ",
+        detail: "Sennheiser HD 650, 5 dB quieter",
+      }),
+    ]);
+    expect(s.verdict).toBe("modified");
+    expect(s.headline).toBe("Sound shaped by the equalizer");
+  });
+
+  it("is never pristine, also in exclusive mode at full volume", () => {
+    expect(summary(exclusive({ eq: null })).verdict).toBe("pristine");
+    const s = summary(exclusive());
+    expect(s.isPristineVerdict).toBe(false);
+    expect(s.verdict).toBe("modified");
+    expect(s.nodes[2].tertiary).toBe("EQ");
+  });
+
+  it("shows a wider DAC format as a change without loss", () => {
+    const s = summary(exclusive());
+    expect(s.lossyCount).toBe(0);
+    expect(s.cables[1].alterations).toEqual([
+      expect.objectContaining({ state: "altered", detail: "S16LE → S32LE" }),
+    ]);
+    expect(s.allAlterations.map((a) => a.label)).not.toContain(
+      "FORMAT FALLBACK",
+    );
+  });
+
+  it("names what it uses", () => {
+    const named = (over: Partial<NonNullable<SignalPath["eq"]>>) =>
+      eqRow(exclusive({ eq: { ...eq, ...over } }))?.detail;
+    expect(named({ name: null })).toBe("Your own changes, 5 dB quieter");
+    expect(named({ name: null, unnamed: "myPreset" })).toBe(
+      "My preset, 5 dB quieter",
+    );
+    expect(named({ quieterDb: 0 })).toBe("Sennheiser HD 650");
+    // Someone else's text, shown as it is.
+    expect(named({ name: "$t(common:back) {{db}} <b>&", quieterDb: 0 })).toBe(
+      "$t(common:back) {{db}} <b>&",
+    );
+    expect(named({ name: "$t(common:back) {{db}} <b>&" })).toBe(
+      "$t(common:back) {{db}} <b>&, 5 dB quieter",
+    );
+  });
+
+  it("comes before the volume, which is almost always changed", () => {
+    const s = summary(shared(192000, { eq, userVolume: 0.5 }));
+    expect(s.headline).toBe("Sound shaped by the equalizer");
+    expect(s.cables[2].alterations.map((a) => a.label)).toEqual([
+      "EQ",
+      "VOLUME",
+    ]);
+  });
+
+  it("leaves the headline to a loss of bits", () => {
+    const s = summary(shared(48000, { eq }));
+    expect(s.verdict).toBe("lossy");
+    expect(s.headline).toBe("Resampled 192 kHz → 48 kHz by PipeWire");
+  });
+
+  it("gets the float its pipeline works in without losing bits", () => {
+    const float = {
+      decodedFormat: "S32LE",
+      outputFormat: "F32LE",
+    };
+    for (const over of [{ eq }, { eq: null }]) {
+      const s = summary(shared(192000, { ...float, ...over }));
+      expect(s.verdict).toBe("modified");
+      expect(s.headline).not.toContain("Bit-depth reduced");
+    }
+    const sp = shared(192000, { ...float, eq });
+    sp.osMixer!.sinkFormat = "float32le";
+    expect(summary(sp).lossyCount).toBe(0);
+    // Without the equalizer the mixer does it, and it reads as before.
+    sp.outputFormat = "S32LE";
+    expect(summary(sp).lossyCount).toBe(1);
   });
 });
 

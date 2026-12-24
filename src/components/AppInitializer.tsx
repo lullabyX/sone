@@ -99,6 +99,7 @@ import {
 } from "../hooks/useGaplessPrefetch";
 import { useFavorites } from "../hooks/useFavorites";
 import { useShortcuts } from "../hooks/useShortcuts";
+import { useEqShortcut } from "../hooks/useEqShortcut";
 import { useMcpBridge } from "../hooks/useMcpBridge";
 import { useOverlayBridge } from "../hooks/useOverlayBridge";
 import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
@@ -1472,6 +1473,7 @@ export function AppInitializer() {
     const next = Math.round((store.get(volumeAtom) + dir * step) * 100) / 100;
     setVolume(Math.min(1, Math.max(0, next)));
   };
+  const toggleEqualizer = useEqShortcut();
   useShortcuts({
     playPause: () => {
       togglePlayPause();
@@ -1550,6 +1552,7 @@ export function AppInitializer() {
         showToast(i18n.t("common:output.bitPerfectOn"));
       }
     },
+    toggleEqualizer: () => void toggleEqualizer(),
     toggleShortcuts: () => {
       window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
     },

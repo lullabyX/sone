@@ -1,4 +1,4 @@
-import type { SignalPath } from "../../atoms/playback";
+import type { EqPath, SignalPath } from "../../atoms/playback";
 import i18n, { type english } from "../../i18n";
 import {
   formatFixed,
@@ -16,7 +16,9 @@ import {
   formatRate,
   formatsEquivalent,
   gainFactorToDb,
+  isFloatForEq,
 } from "./types";
+import { presetName } from "../equalizer/eqText";
 import { getAudioQualityBadge } from "../../utils/itemHelpers";
 
 export type CableState = "pristine" | "altered" | "lossy";
@@ -80,6 +82,15 @@ function osLayerReason(
     : i18n.t(`player:signalPath.reason.${reason}`, { server });
 }
 
+function eqDetail({ name, unnamed, quieterDb }: EqPath): string {
+  const used =
+    presetName({ name: name ?? "", unnamed }) ||
+    i18n.t("player:signalPath.detail.eqOwn");
+  return quieterDb >= 1
+    ? i18n.t("player:signalPath.detail.eq", { name: used, db: quieterDb })
+    : used;
+}
+
 /** The signal path as stages (nodes) joined by cables, each cable with the
  *  changes made to the audio on it. Shared by the desktop diagram and the
  *  TV Signal path rail. */
@@ -129,8 +140,9 @@ export function buildSignalFlow(
     ? {
         fmt: sp?.outputFormat ?? null,
         rate: sp?.outputRate ?? null,
-        tertiary:
-          userVolAltered || normAltered
+        tertiary: sp?.eq
+          ? i18n.t("player:signalPath.caption.eq")
+          : userVolAltered || normAltered
             ? i18n.t("player:signalPath.node.gainStage")
             : i18n.t("player:signalPath.node.passThrough"),
       }
@@ -243,13 +255,18 @@ export function buildSignalFlow(
   // internal mix format. Compare decoded caps (post-audioconvert) against
   // the spec of the sink our stream feeds (empty format / null rate when
   // unknown). Format strings differ in case (GStreamer uses "S24LE", pactl
-  // uses "s24le") — compare case-insensitively.
+  // uses "s24le") — compare case-insensitively. A mixer that takes the
+  // equalizer's float as it is converts nothing.
   const mixerRate = sp?.osMixer?.sinkRate ?? null;
   const mixerDiverges =
     !isDirectAlsa &&
     !!sp?.osMixer?.sinkFormat &&
     !!sp?.decodedFormat &&
-    (!formatsEquivalent(sp.decodedFormat, sp.osMixer.sinkFormat) ||
+    ((!formatsEquivalent(sp.decodedFormat, sp.osMixer.sinkFormat) &&
+      !(
+        isFloatForEq(sp) &&
+        formatsEquivalent(sp.outputFormat, sp.osMixer.sinkFormat)
+      )) ||
       (sp.decodedRate !== null &&
         mixerRate !== null &&
         mixerRate !== sp.decodedRate));
@@ -337,6 +354,14 @@ export function buildSignalFlow(
       label: changeLabel("formatFallback"),
       detail: `${displayFormat(sp.formatFallbackFrom)} → ${displayFormat(sp.formatFallbackTo)}`,
       reason: i18n.t("player:signalPath.reason.formatFallback"),
+    });
+  }
+  if (sp?.eq) {
+    cable2Alterations.push({
+      state: "altered",
+      label: changeLabel("eq"),
+      detail: eqDetail(sp.eq),
+      reason: i18n.t("player:signalPath.reason.eq"),
     });
   }
   if (userVolAltered) {
@@ -543,13 +568,15 @@ export function buildSignalFlow(
             ? i18n.t("player:signalPath.caption.routeResample")
             : virtualRoute.length > 0
               ? i18n.t("player:signalPath.caption.virtualRouting")
-              : osVolumeAltered
-                ? i18n.t("player:signalPath.caption.osVolume", {
-                    gain: gainFactorToDb(sp!.osMixer!.sinkVolume),
-                  })
-                : userVolAltered || normAltered
-                  ? i18n.t("player:signalPath.caption.gainApplied")
-                  : i18n.t("player:signalPath.caption.passThrough");
+              : sp?.eq
+                ? i18n.t("player:signalPath.caption.eq")
+                : osVolumeAltered
+                  ? i18n.t("player:signalPath.caption.osVolume", {
+                      gain: gainFactorToDb(sp!.osMixer!.sinkVolume),
+                    })
+                  : userVolAltered || normAltered
+                    ? i18n.t("player:signalPath.caption.gainApplied")
+                    : i18n.t("player:signalPath.caption.passThrough");
   const cable2: CableSpec = {
     state: cable2State,
     caption: cable2Caption,

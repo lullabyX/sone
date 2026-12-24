@@ -22,10 +22,12 @@ import {
   eqUsePreset,
   type Band,
   type Taste,
+  type Toggled,
   type UndoToken,
 } from "../api/equalizer";
 import {
   dragAtom,
+  eqStateAtom,
   pendingTasteAtom,
   receiveEqStateAtom,
   shownEqStateAtom,
@@ -46,6 +48,9 @@ type Change = { dots: Dots } | { run: () => Promise<void> };
 /** Enough for the backend to have taken a call that runs on another thread. */
 const HEAD_START_MS = 20;
 
+/** For finding the output when the equalizer is used for the first time. */
+const OUTPUT_WAIT_MS = 2000;
+
 /** As long as an error toast stays. */
 const SAME_ERROR_MS = 3000;
 
@@ -62,6 +67,7 @@ function createChanges(store: Store) {
   let frame: number | null = null;
   let complainedAt = -Infinity;
   let choices = 0;
+  let isFindingOutput = false;
 
   function pump() {
     if (busy || waiting.length === 0) return;
@@ -131,7 +137,49 @@ function createChanges(store: Store) {
     pump();
   }
 
+  function add<T>(call: () => Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      waiting.push({ run: () => call().then(resolve, reject) });
+      pump();
+    });
+  }
+
+  const hasOutput = () => !!store.get(eqStateAtom)?.current.key;
+
+  /** False if there is none after a moment. */
+  function findOutput(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const end = () => {
+        clearTimeout(timer);
+        unsubscribe();
+        resolve(hasOutput());
+      };
+      const check = () => {
+        if (hasOutput()) end();
+      };
+      const timer = setTimeout(end, OUTPUT_WAIT_MS);
+      const unsubscribe = store.sub(eqStateAtom, check);
+      check();
+    });
+  }
+
+  /** The first use has to find the output. Null if that is still going on. */
+  async function toggle(): Promise<Toggled | null> {
+    if (isFindingOutput) return null;
+    if (hasOutput()) return add(eqToggle);
+    isFindingOutput = true;
+    try {
+      return await add(eqToggle).catch(async (err) => {
+        if (err?.kind !== "noOutput" || !(await findOutput())) throw err;
+        return add(eqToggle);
+      });
+    } finally {
+      isFindingOutput = false;
+    }
+  }
+
   return {
+    toggle,
     complain,
     /** How often something was chosen that can end a waiting pick. */
     choices: () => choices,
@@ -164,12 +212,7 @@ function createChanges(store: Store) {
       for (const c of waiting) if ("dots" in c) c.dots.flushed = true;
       pump();
     },
-    add<T>(call: () => Promise<T>): Promise<T> {
-      return new Promise((resolve, reject) => {
-        waiting.push({ run: () => call().then(resolve, reject) });
-        pump();
-      });
-    },
+    add,
     /** Like `add`, but the changes after it don't wait for the answer. */
     start<T>(call: () => Promise<T>): Promise<T> {
       return new Promise((resolve, reject) => {
@@ -314,8 +357,16 @@ function createActions(
     remove: choice((id: string) => undoable(() => eqRemove(id))),
     /** False if it can't be undone any more. */
     undo: choice((token: UndoToken) => change(() => eqUndo(token), false)),
-    /** For the output playing now. Null if it failed. */
-    toggle: () => change(eqToggle, null),
+    /** For the output playing now. Null if it failed, or if an earlier one
+     *  still waits for the output. */
+    async toggle() {
+      try {
+        return await changes.toggle();
+      } catch (err) {
+        onError(err);
+        return null;
+      }
+    },
     /** Null if it failed, which is only shown if it `isWanted` by then. */
     async findModel(modelId: string, isWanted = () => true) {
       try {
