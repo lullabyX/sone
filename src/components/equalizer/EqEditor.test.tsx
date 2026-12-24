@@ -379,6 +379,18 @@ describe("the adjustments", () => {
     expect(lastBands()[0].gain).toBe(9);
   });
 
+  it("aren't lost when a dialog closes the editor", async () => {
+    await openEditor();
+    await typeIn("Gain 1", "9");
+    act(
+      () =>
+        void offs.push(registerDismissable(DISMISS_PRIORITY.modal, vi.fn())),
+    );
+    await settle(100);
+    expect(editor()).toBeNull();
+    expect(lastBands()[0].gain).toBe(9);
+  });
+
   it("change their shape", async () => {
     await openEditor();
     await click(button("Shape 2"));
@@ -470,6 +482,33 @@ describe("the adjustments", () => {
     await settle(100);
     expect(edits().slice(-1)[0].preset).toBe("own:new");
     expect(maybe("Undo all edits")).toBeNull();
+  });
+});
+
+describe("a preset made from nothing", () => {
+  it("is followed when its event comes before the answer", async () => {
+    await openEditor({ presets: [] });
+    const make = answers.eq_edit_bands as (args: unknown) => string;
+    answers.eq_edit_bands = async (args: unknown) => {
+      const id = make(args);
+      await new Promise((r) => setTimeout(r, 50));
+      return id;
+    };
+    await click(button("Add"));
+    for (let i = 0; i < 10; i++) {
+      await settle(20);
+      expect(editor()).toBeTruthy();
+    }
+    expect(editor()!.textContent).toContain("Custom correction");
+  });
+
+  it("isn't made by something added and removed at once", async () => {
+    await openEditor({ presets: [] });
+    await click(button("Add"));
+    await click(button("Remove adjustment 1"));
+    await settle(100);
+    expect(edits()).toEqual([]);
+    expect(editor()!.textContent).toContain("Nothing here yet");
   });
 });
 
@@ -581,6 +620,14 @@ describe("a separate copy", () => {
     await click(button("Remove adjustment 1"));
     await settle(100);
     expect(edits().slice(-1)[0].preset).toBe("own:copy");
+  });
+
+  it("leaves the name out when it is the suggested one", async () => {
+    await openEditor();
+    await click(button("Save as new"));
+    await act(async () => void fireEvent.submit(screen.getByRole("textbox")));
+    await settle(100);
+    expect(sentBy("eq_save_own")).toEqual([{ output: "usb:dac", name: "" }]);
   });
 
   it("keeps the name if it can't be saved", async () => {
@@ -730,6 +777,15 @@ describe("the graph", () => {
     expect(playPause).toHaveBeenCalled();
   });
 
+  it("can't be dragged while the equalizer is off", async () => {
+    await openEditor({ current: { preset: OPRA, on: false } });
+    await press(1);
+    await move(300, 50);
+    await release(300, 50);
+    await settle(50);
+    expect(edits()).toEqual([]);
+  });
+
   it("keeps the last place when it is closed during a drag", async () => {
     await openEditor();
     await press(1);
@@ -808,6 +864,19 @@ describe("whose correction it is", () => {
     expect(editor()).toBeNull();
     expect(panel()).toBeTruthy();
     expect(edits()).toEqual([]);
+  });
+
+  it("doesn't open the panel for an answer after closing", async () => {
+    await openEditor();
+    const answer = later<null>();
+    answers.eq_edit_bands = () => answer.promise;
+    await click(button("Remove adjustment 1"));
+    await settle(50);
+    await click(eqButton());
+    await act(async () => answer.resolve(null));
+    await settle(100);
+    expect(editor()).toBeNull();
+    expect(panel()).toBeNull();
   });
 
   it("goes back when the backend says that another one is in use", async () => {
