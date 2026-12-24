@@ -1772,6 +1772,46 @@ fn a_clicked_track_keeps_its_own_level_right_after_a_join() {
     }
 }
 
+/// A named pipe standing in for a stream that is slow to arrive, held open so
+/// that opening it to read does not block.
+fn slow_stream(dir: &tempfile::TempDir) -> (std::fs::File, String) {
+    let path = dir.path().join("slow");
+    let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let mut both_ends = std::fs::OpenOptions::new();
+    let pipe = both_ends.read(true).write(true).open(&path).unwrap();
+    (pipe, format!("file://{}", path.display()))
+}
+
+#[test]
+fn a_track_that_took_over_before_it_had_audio_gets_its_signal_path() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 346), clip(24, 48_000, 500, 347));
+    let dir = tempfile::tempdir().unwrap();
+    let (mut pipe, uri) = slow_stream(&dir);
+    play(&rig, &a);
+    rig.arm_with(&uri, 2, 1.0, false);
+    rig.wait("track-advanced");
+    // Any command: the worker looks when it has something to do.
+    let formats = || {
+        rig.player.get_position().unwrap();
+        [
+            rig.player.snapshot_decoded_caps(),
+            rig.player.snapshot_output_caps(),
+        ]
+        .map(|caps| caps.map(|c| c.format))
+    };
+    assert_eq!(formats(), [None, None], "the first track's");
+
+    let wav = std::fs::read(b.uri().strip_prefix("file://").unwrap()).unwrap();
+    std::thread::spawn(move || std::io::Write::write_all(&mut pipe, &wav));
+    assert_ends_after(&rig, 1);
+    heard(&rig, &b.pcm);
+    assert_eq!(formats(), [Some("S24LE".into()), Some("S24LE".into())]);
+    rig.player.stop().unwrap();
+    assert_eq!(formats(), [None, None], "nothing plays");
+}
+
 #[test]
 fn position_restarts_with_the_next_track() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();
