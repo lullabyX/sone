@@ -111,6 +111,43 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.25.0" date="2026-12-25">
+      <description>
+        <p>Languages</p>
+        <ul>
+          <li>SONE is now available in English, German, Spanish, Brazilian Portuguese, Polish, French, Italian and Swedish</li>
+          <li>SONE's language follows the system and can be changed in Settings → General without a restart</li>
+          <li>TIDAL pages like Home and Explore load in the chosen language</li>
+        </ul>
+        <p>Playlists</p>
+        <ul>
+          <li>Rearrange songs in your own playlists: drag them, use Move to top or Move to bottom, or press Alt+↑ / Alt+↓, with undo</li>
+          <li>In TV mode, Move in the song menu reorders playlist songs</li>
+          <li>Change or remove a playlist cover in the Edit playlist dialog</li>
+        </ul>
+        <p>UX &amp; Playback</p>
+        <ul>
+          <li>Pages, library lists and playlists load faster; with an empty cache, Home opens in 1–2 seconds instead of 5–6</li>
+          <li>The AppImage with GPU rendering follows the monitor's refresh rate instead of stopping at 60 fps</li>
+          <li>ListenBrainz scrobbling can use a custom ListenBrainz-compatible server</li>
+          <li>Settings → Utilities copies system info for bug reports and shows the log folder your install really uses</li>
+          <li>The Inter font is now bundled with SONE</li>
+          <li>The signal path shows readable quality and output mode names</li>
+          <li>The MCP server lets AI agents search Loved Tracks by title, artist or album</li>
+        </ul>
+        <p>Fixes</p>
+        <ul>
+          <li>Bit-perfect mode no longer truncates 24-bit tracks to 16-bit on a 16-bit DAC; a message says why the track won't play</li>
+          <li>The fullscreen player's cover no longer overlaps the controls on ultrawide screens or at high zoom</li>
+          <li>Editing a playlist keeps its visibility, and public playlists no longer show as Private</li>
+          <li>Queued scrobbles (Last.fm, ListenBrainz, Libre.fm) stay with their own account and survive server outages</li>
+          <li>Favoriting or saving an item right after launch now sticks</li>
+          <li>Profile picture cropping saves the chosen area at any zoom level</li>
+          <li>The AppImage no longer crashes at startup when the accessibility bus is unreachable</li>
+          <li>Error messages no longer contain login tokens or request addresses</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.24.0" date="2026-12-20">
       <description>
         <p>TV Mode</p>
