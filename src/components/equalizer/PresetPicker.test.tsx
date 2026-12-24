@@ -187,6 +187,23 @@ describe("a preset of yours", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
+  it("is switched on if it is in use, with the dots as they are", async () => {
+    await openChange({
+      ...CHOSEN,
+      current: outputView({
+        on: false,
+        preset: "own:1",
+        taste: [0, 2, 0, 0, 0],
+        tasteMoved: true,
+      }),
+    });
+    await click(option("Late nights"));
+    expect(sentBy("eq_set_on")).toEqual([{ output: "usb:dac", on: true }]);
+    expect(sentBy("eq_use_preset")).toEqual([]);
+    expect(isMain()).toBe(true);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
   it("centres the dots when left for no preset", async () => {
     await openChange({
       ...CHOSEN,

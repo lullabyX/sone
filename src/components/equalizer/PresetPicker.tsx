@@ -35,7 +35,7 @@ export default function PresetPicker({
   onDone,
 }: PresetPickerProps) {
   const { t } = useTranslation("player");
-  const { usePreset: applyPreset } = useEqActions();
+  const { usePreset: applyPreset, setOn } = useEqActions();
   const offerUndo = useUndoToast();
   const listId = useId();
   const boxRef = useRef<HTMLInputElement>(null);
@@ -47,9 +47,6 @@ export default function PresetPicker({
 
   const pickPreset = async (preset: Preset | null) => {
     picking.supersede();
-    const token = await applyPreset(output.key, preset?.id ?? null);
-    if (token === null) return;
-    onDone();
     // Only one of your own brings its dots, and takes them along.
     const dots =
       preset?.kind === "own"
@@ -57,7 +54,16 @@ export default function PresetPicker({
         : !preset && inUse?.kind === "own"
           ? FLAT
           : output.taste;
-    if (dots.some((db, i) => db !== output.taste[i]))
+    const movesDots = dots.some((db, i) => db !== output.taste[i]);
+    // To hear it again as it was.
+    if (movesDots && preset && preset === inUse && !output.on) {
+      if (await setOn(output.key, true)) onDone();
+      return;
+    }
+    const token = await applyPreset(output.key, preset?.id ?? null);
+    if (token === null) return;
+    onDone();
+    if (movesDots)
       offerUndo(
         preset
           ? t("equalizer.choose.dotsSaved")
