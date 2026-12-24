@@ -127,6 +127,11 @@
     "writeLogsHint": "Utile per segnalare problemi. Massimo 12 MB circa.",
     "logFolder": "Cartella dei log",
     "openFolder": "Apri cartella",
+    "systemInfo": "Informazioni di sistema",
+    "systemInfoHint": "I dettagli del tuo sistema, pronti da incollare in una segnalazione.",
+    "copySystemInfo": "Copia",
+    "systemInfoCopied": "Copiato",
+    "systemInfoCopyFailed": "Impossibile copiare negli appunti",
     "refreshApp": "Ricarica app",
     "refreshAppHint": "Svuota la cache e ricarica l’applicazione",
     "refreshAppButton": "Ricarica"

@@ -1,18 +1,25 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue } from "jotai";
-import { Folder } from "lucide-react";
+import { Check, Copy, Folder } from "lucide-react";
 import { tvModeAtom } from "../../atoms/tv";
+import { useToast } from "../../contexts/ToastContext";
 import { refreshApp } from "../../lib/refreshApp";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
 
 export default function UtilitiesTab() {
   const { t } = useTranslation("settings");
+  const { showToast } = useToast();
   const [enableLogging, setEnableLogging] = useState(true);
   const [logFolder, setLogFolder] = useState("");
-  // A file manager is no use with a remote.
+  const [copied, setCopied] = useState(false);
+  // Read ahead of the click: WebKit only lets a click write to the clipboard
+  // while it is still being handled.
+  const systemInfo = useRef<string | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A file manager or a clipboard is no use with a remote.
   const tvMode = useAtomValue(tvModeAtom);
 
   useEffect(() => {
@@ -22,7 +29,27 @@ export default function UtilitiesTab() {
     invoke<string>("get_log_folder")
       .then(setLogFolder)
       .catch(() => {});
+    invoke<string>("get_system_info")
+      .then((info) => {
+        systemInfo.current = info;
+      })
+      .catch(() => {});
+    return () => clearTimeout(copiedTimer.current);
   }, []);
+
+  const copySystemInfo = async () => {
+    try {
+      const info =
+        systemInfo.current ?? (await invoke<string>("get_system_info"));
+      await navigator.clipboard.writeText(info);
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch (e) {
+      console.error("Failed to copy system info:", e);
+      showToast(t("utilities.systemInfoCopyFailed"), "error");
+    }
+  };
 
   const openLogFolder = async () => {
     try {
@@ -76,6 +103,29 @@ export default function UtilitiesTab() {
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {!tvMode && (
+        <div className="border-t border-th-border-subtle">
+          <SettingRow
+            title={t("utilities.systemInfo")}
+            subtitle={t("utilities.systemInfoHint")}
+          >
+            <button
+              onClick={() => void copySystemInfo()}
+              className="flex items-center gap-1.5 shrink-0 px-3 py-1 text-[12px] border border-th-border-subtle rounded-md text-th-text-secondary hover:text-th-text-primary hover:border-th-accent/50 transition-colors"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copied
+                ? t("utilities.systemInfoCopied")
+                : t("utilities.copySystemInfo")}
+            </button>
+          </SettingRow>
         </div>
       )}
 

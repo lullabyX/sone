@@ -127,6 +127,11 @@
     "writeLogsHint": "Hilfreich beim Melden von Fehlern. Höchstens ca. 12 MB.",
     "logFolder": "Protokollordner",
     "openFolder": "Ordner öffnen",
+    "systemInfo": "Systeminfo",
+    "systemInfoHint": "Angaben zu deinem System, bereit zum Einfügen in einen Fehlerbericht.",
+    "copySystemInfo": "Kopieren",
+    "systemInfoCopied": "Kopiert",
+    "systemInfoCopyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
     "refreshApp": "App neu laden",
     "refreshAppHint": "Cache leeren und die App neu laden",
     "refreshAppButton": "Neu laden"

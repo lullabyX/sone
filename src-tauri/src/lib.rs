@@ -19,6 +19,7 @@ mod mpris;
 mod rate_gate;
 mod scrobble;
 mod signal_path;
+mod system_info;
 mod pipeline_probe;
 mod theme_config;
 #[cfg(target_os = "linux")]
@@ -1249,6 +1250,7 @@ pub fn run() {
             commands::utility::set_enable_logging,
             commands::utility::open_log_folder,
             commands::utility::get_log_folder,
+            commands::utility::get_system_info,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
             commands::utility::get_webkit_version,

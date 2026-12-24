@@ -127,6 +127,11 @@
     "writeLogsHint": "Útil para reportar errores. Límite de ~12 MB.",
     "logFolder": "Carpeta de registros",
     "openFolder": "Abrir carpeta",
+    "systemInfo": "Información del sistema",
+    "systemInfoHint": "Los datos de tu sistema, listos para pegar en un reporte de error.",
+    "copySystemInfo": "Copiar",
+    "systemInfoCopied": "Copiado",
+    "systemInfoCopyFailed": "No se pudo copiar al portapapeles",
     "refreshApp": "Recargar la app",
     "refreshAppHint": "Borrar la caché y recargar la aplicación",
     "refreshAppButton": "Recargar"

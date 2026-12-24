@@ -127,6 +127,11 @@
     "writeLogsHint": "Helps when reporting bugs. ~12 MB cap.",
     "logFolder": "Log folder",
     "openFolder": "Open folder",
+    "systemInfo": "System info",
+    "systemInfoHint": "Your system's details, ready to paste into a bug report.",
+    "copySystemInfo": "Copy",
+    "systemInfoCopied": "Copied",
+    "systemInfoCopyFailed": "Couldn't copy to the clipboard",
     "refreshApp": "Refresh App",
     "refreshAppHint": "Clear cache and reload the application",
     "refreshAppButton": "Refresh"

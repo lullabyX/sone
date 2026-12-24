@@ -49,6 +49,12 @@ pub fn open_log_folder() -> Result<(), String> {
         .map_err(|e| format!("failed to launch file manager: {e}"))
 }
 
+/// The machine SONE runs on, as text to paste into a bug report.
+#[tauri::command]
+pub fn get_system_info() -> String {
+    crate::system_info::format_report(&crate::system_info::gather())
+}
+
 #[tauri::command]
 pub fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
