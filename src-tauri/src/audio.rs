@@ -3471,6 +3471,7 @@ impl AudioPlayer {
                                         supported_rates_for_pipeline,
                                         Arc::clone(&decoded_cell_thread),
                                         Arc::clone(&output_cell_thread),
+                                        None,
                                     )?;
 
                                     // Start pipeline directly — errors come via bus watcher
@@ -5116,6 +5117,9 @@ fn build_appsink_pipeline(
     supported_rates: &[u32],
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
+    // For a next track: it goes out in the format the device is open in where
+    // the join rule allows. None for a track that is played at once.
+    pin: Option<Arc<handoff::DeckShared>>,
 ) -> Result<(gst::Pipeline, Option<gst::Element>, Option<gst::Element>), String> {
     use gst_app::prelude::*;
 
@@ -5305,6 +5309,7 @@ fn build_appsink_pipeline(
     // since `writer_gen` itself is moved into the appsink callback later.
     let pad_gen = Arc::clone(&writer_gen);
     let pad_closing = Arc::clone(&sink_closing);
+    let appsink_weak = appsink.downgrade();
     uridecodebin.connect_pad_added(move |_src, src_pad| {
         let Some(convert) = convert_weak.upgrade() else {
             return;
@@ -5321,6 +5326,30 @@ fn build_appsink_pipeline(
                 if !s.name().as_str().starts_with("audio/") {
                     return;
                 }
+            }
+        }
+
+        // Bit-perfect joins only in the format it would send anyway.
+        let format_to_join = |format: &str, rate: u32| {
+            handoff::format_to_join(
+                pin.as_ref().filter(|_| !is_bit_perfect)?,
+                format,
+                rate,
+                device_channels,
+                &supported_rates_for_closure,
+                &pad_closing,
+            )
+        };
+
+        // DASH has no capsfilter to lock: its appsink decides, before linking.
+        if is_dash && pin.is_some() {
+            let source = src_pad.current_caps().and_then(|caps| parse_pcm_format(&caps));
+            let open = source.and_then(|source| {
+                let own = pick_capsfilter_format(&source.gst_format, &supported_fmts_for_closure);
+                format_to_join(&own, source.sample_rate)
+            });
+            if let (Some(open), Some(sink)) = (open, appsink_weak.upgrade()) {
+                sink.set_caps(Some(&handoff::pinned_caps(&open)));
             }
         }
 
@@ -5405,6 +5434,7 @@ fn build_appsink_pipeline(
 
                         if let Some(ref cf_weak) = capsfilter_weak {
                             if let Some(cf) = cf_weak.upgrade() {
+                                let pinned = format_to_join(&chosen, rate as u32);
                                 let locked = if is_bit_perfect {
                                     // Bit-perfect: single rate (no audioresample work).
                                     gst::Caps::builder("audio/x-raw")
@@ -5412,6 +5442,8 @@ fn build_appsink_pipeline(
                                         .field("rate", rate)
                                         .field("channels", device_channels as i32)
                                         .build()
+                                } else if let Some(open) = &pinned {
+                                    handoff::pinned_caps(open)
                                 } else {
                                     // Non-bit-perfect: rate stays a list so audioresample
                                     // can pick a DAC-supported rate when source rate isn't.
@@ -5440,16 +5472,19 @@ fn build_appsink_pipeline(
                                         "S24_32LE" | "S32LE" | "F32LE" => 4,
                                         _ => 4,
                                     };
-                                    let hint_fmt = PcmFormat {
+                                    let hint_fmt = pinned.unwrap_or(PcmFormat {
                                         gst_format: chosen.clone(),
                                         sample_rate: rate as u32,
                                         channels: device_channels,
                                         bytes_per_sample: bps,
-                                    };
-                                    tell_writer(WriterCommand::FormatHint(
-                                        hint_fmt,
-                                        pad_gen.load(Ordering::Acquire),
-                                    ));
+                                    });
+                                    // Resampled: only the probe knows the rate.
+                                    if supported_rates_for_closure.contains(&hint_fmt.sample_rate) {
+                                        tell_writer(WriterCommand::FormatHint(
+                                            hint_fmt,
+                                            pad_gen.load(Ordering::Acquire),
+                                        ));
+                                    }
                                 }
                             }
                         }
@@ -6755,6 +6790,7 @@ mod proxy_source_tests {
                 &[RATE],
                 Arc::new(Mutex::new(None)),
                 Arc::new(Mutex::new(None)),
+                None,
             )
             .expect("pipeline builds");
             pipe.set_state(gst::State::Playing).expect("starts");

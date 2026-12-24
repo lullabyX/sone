@@ -4,10 +4,12 @@
 use super::{Deck, DeckShared};
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::{
-    shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand, AudioPlayer, EventSink,
-    PcmFormat, WriterCommand,
+    build_appsink_pipeline, shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand,
+    AudioPlayer, EventSink, PcmFormat, WriterCommand,
 };
 use crate::signal_path::SignalPathTracker;
+use gstreamer as gst;
+use gstreamer::prelude::*;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -417,4 +419,113 @@ pub fn data(bytes: &[u8], fmt: &PcmFormat, generation: u64) -> WriterCommand {
         format: fmt.clone(),
         generation,
     })
+}
+
+/// How a next track's pipeline is built, with an unbounded channel in place of
+/// the writer.
+pub struct NextPipeline<'a> {
+    pub dac_formats: &'a [&'a str],
+    pub dac_rates: &'a [u32],
+    /// Picks how it is wired; what it plays is a file either way.
+    pub dash: bool,
+    pub bit_perfect: bool,
+}
+
+impl NextPipeline<'_> {
+    pub fn build(
+        &self,
+        clip: &Clip,
+        pin: Option<Arc<DeckShared>>,
+        closing: Arc<AtomicBool>,
+    ) -> (gst::Pipeline, crossbeam_channel::Receiver<WriterCommand>) {
+        gst::init().unwrap();
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let (pipe, ..) = build_appsink_pipeline(
+            &clip.uri(),
+            self.dash,
+            crate::proxy::Route::NoProxy,
+            true,
+            self.bit_perfect,
+            tx,
+            Arc::new(AtomicU64::new(0)),
+            closing,
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicU64::new(0)),
+            &pcm_format(self.dac_formats[0], self.dac_rates[0]),
+            self.dac_formats,
+            self.dac_rates,
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+            pin,
+        )
+        .expect("pipeline builds");
+        (pipe, rx)
+    }
+}
+
+/// Waits for the stream to end, then takes the pipeline down.
+pub fn run_to_the_end(pipe: &gst::Pipeline) {
+    let msg = pipe.bus().expect("bus").timed_pop_filtered(
+        gst::ClockTime::from_seconds(20),
+        &[gst::MessageType::Eos, gst::MessageType::Error],
+    );
+    pipe.set_state(gst::State::Null).ok();
+    if let gst::MessageView::Error(e) = msg.expect("the stream ends or fails").view() {
+        panic!("{} ({:?})", e.error(), e.debug());
+    }
+}
+
+/// Everything a pipeline sends the writer for `clip`. `open`: the format the
+/// device is open in, for a next track. Takes the rigs' lock.
+pub fn sent_by(
+    clip: &Clip,
+    dac_formats: &[&str],
+    dac_rates: &[u32],
+    dash: bool,
+    bit_perfect: bool,
+    open: Option<&PcmFormat>,
+) -> Vec<WriterCommand> {
+    let _turn = one_rig_at_a_time();
+    let pin = open.map(|fmt| {
+        let shared = DeckShared::new(Box::new(|| {}));
+        shared.set_open_fmt(Some(fmt));
+        shared
+    });
+    let next = NextPipeline {
+        dac_formats,
+        dac_rates,
+        dash,
+        bit_perfect,
+    };
+    let (pipe, rx) = next.build(clip, pin, Arc::new(AtomicBool::new(false)));
+    pipe.set_state(gst::State::Playing).expect("starts");
+    run_to_the_end(&pipe);
+    rx.try_iter().collect()
+}
+
+/// The chunks' formats as `format@rate`, repeats left out, and their audio.
+pub fn audio_of(sent: impl Iterator<Item = WriterCommand>) -> (Vec<String>, Vec<u8>) {
+    let (mut formats, mut audio) = (Vec::new(), Vec::new());
+    for cmd in sent {
+        if let WriterCommand::Data(chunk) = cmd {
+            let format = format!("{}@{}", chunk.format.gst_format, chunk.format.sample_rate);
+            if formats.last() != Some(&format) {
+                formats.push(format);
+            }
+            audio.extend_from_slice(&chunk.data);
+        }
+    }
+    (formats, audio)
+}
+
+/// `audio_of` what `sent_by` returns.
+pub fn decoded(
+    clip: &Clip,
+    dac_formats: &[&str],
+    dac_rates: &[u32],
+    dash: bool,
+    bit_perfect: bool,
+    open: Option<&PcmFormat>,
+) -> (Vec<String>, Vec<u8>) {
+    audio_of(sent_by(clip, dac_formats, dac_rates, dash, bit_perfect, open).into_iter())
 }
