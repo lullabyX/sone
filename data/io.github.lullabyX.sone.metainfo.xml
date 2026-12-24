@@ -11,72 +11,21 @@
   </developer>
 
   <description>
-    <p>SONE is a native, lightweight desktop client for TIDAL on Linux that pairs a
-       modern, polished interface with bit-perfect, lossless Hi-Res audio — no
-       compromise on either. Built with Tauri and Rust, it's small and fully native.
-       The interface is customizable to the core: a full-screen player with
-       karaoke-style synced lyrics, a floating miniplayer, and a theming engine that
-       derives a complete light or dark palette from any two colors.</p>
-    <p>It streams your library in lossless FLAC and Hi-Res quality up to
-       24-bit/192kHz, with gapless, silence-free playback. For bit-perfect output,
-       exclusive ALSA mode bypasses PulseAudio and PipeWire entirely, sending the
-       unaltered signal straight to your DAC — or use normal mode for casual
-       listening through your system's default output.</p>
-    <p>Audio</p>
+    <p>SONE is a native Linux desktop client for TIDAL, built for full-quality playback. It streams lossless FLAC and Hi-Res audio up to 24-bit/192 kHz at each track's original sample rate, with exclusive bit-perfect output straight to your USB DAC. It also does what the web player doesn't: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.</p>
     <ul>
-      <li>Lossless FLAC and Hi-Res streaming up to 24-bit/192kHz</li>
-      <li>Exclusive ALSA output — bypasses PulseAudio and PipeWire, sending bit-perfect audio straight to your DAC</li>
-      <li>Bit-perfect mode with bit-depth promotion to your DAC's native depth</li>
-      <li>Automatic DAC format and sample-rate detection, with graceful fallback on mismatches</li>
-      <li>Channel negotiation and a stereo mix matrix for fixed-channel DACs</li>
-      <li>Hot-swap DACs — the ALSA output re-initialises on device change, no restart needed</li>
-      <li>Signal Path Transparency — inspect the live pipeline and confirm a pristine, bit-clean path to your DAC</li>
-      <li>Gapless, silence-free playback</li>
-      <li>Volume normalization (ReplayGain) with automatic album/track switching</li>
+      <li>Exclusive ALSA output that bypasses PipeWire and PulseAudio, bit-perfect mode with no resampling, dithering or volume change, and MQA passthrough to MQA-capable DACs</li>
+      <li>Signal path panel that shows every step from decoder to DAC and flags any resample, format or volume change</li>
+      <li>Gapless playback in normal output mode, and ReplayGain volume normalization</li>
+      <li>TV mode: a couch-friendly 10-foot interface for TVs, HTPCs, media centers and large monitors, driven by a remote, gamepad or keyboard</li>
+      <li>Your TIDAL library: playlists and folders, albums, artists, mixes, Loved Tracks, Explore, search, synced lyrics and music videos</li>
+      <li>Save for Later, multi-select tracks for batch actions, and playlist editing: reorder songs and change the playlist cover</li>
+      <li>Custom themes: 15 light and dark presets, a full palette built from any two colors, and a scriptable theme file</li>
+      <li>Miniplayer, fullscreen player with cover art or lyrics, rebindable keyboard shortcuts, system tray and MPRIS media keys</li>
+      <li>Eight languages: English, German, Spanish, Brazilian Portuguese, Polish, French, Italian and Swedish</li>
+      <li>Integrations: scrobbling to Last.fm, ListenBrainz (including your own server) and Libre.fm, Discord Rich Presence, plus an OBS overlay and an MCP server for AI agents (both off by default)</li>
+      <li>Privacy: no telemetry; login, settings and cache encrypted on disk; and a private session that pauses scrobbling and play reporting</li>
     </ul>
-    <p>Video</p>
-    <ul>
-      <li>Music video playback in a dedicated player — full-screen or minimized to the player bar, with HLS streaming that starts at your selected quality and adapts to your bandwidth (video audio is streamed, not the bit-perfect path)</li>
-      <li>Videos and tracks share one queue, with shuffle, repeat, autoplay, and history across both</li>
-      <li>Favorite videos, browse them in Loved Tracks/Videos tabs, add them to playlists, and find them in Explore and search</li>
-    </ul>
-    <p>Interface and customization</p>
-    <ul>
-      <li>Modern, fully customizable light and dark themes</li>
-      <li>15 theme presets and a full color picker that derives a complete palette from any two colors</li>
-      <li>Full-screen player with album art, a blurred backdrop, and auto-hiding controls</li>
-      <li>Karaoke-style synced lyrics — click a line to seek</li>
-      <li>Floating, resizable miniplayer</li>
-      <li>Tabbed home page that remembers your last view</li>
-      <li>Optional custom title bar — toggle native window decorations</li>
-      <li>Customizable in-app keyboard shortcuts</li>
-    </ul>
-    <p>Library and playback</p>
-    <ul>
-      <li>Browse your library, playlists, albums, artists, and mixes</li>
-      <li>Personalized home feed and full catalog search</li>
-      <li>Playlist management — folders, create, rename, edit, reorder, and public/private toggle</li>
-      <li>Sort tracks and favorites by date added, name, or artist</li>
-      <li>Queue with append and persistence across restarts</li>
-      <li>Track and mix radio</li>
-      <li>Explicit and AI-content filters</li>
-    </ul>
-    <p>Integrations and system</p>
-    <ul>
-      <li>Scrobble to Last.fm, Libre.fm, and ListenBrainz with ISRC and MusicBrainz metadata</li>
-      <li>Discord Rich Presence with album art and a customizable status</li>
-      <li>MPRIS media controls with media-key, position, shuffle, repeat, and seek support</li>
-      <li>System tray with single-instance focus</li>
-      <li>Open and share tidal:// deep links for tracks, albums, playlists, artists, and mixes</li>
-      <li>Keep Awake — prevents the screen from sleeping during playback on X11, Wayland, and D-Bus</li>
-      <li>MCP server — external AI agents like Claude Code can search your library and control playback (off by default)</li>
-      <li>OBS stream overlay — a built-in browser source shows the current track, album art, and a live progress bar in OBS and other streaming software, styled with your theme (off by default)</li>
-      <li>Play reporting — finished plays are reported to TIDAL so Recently Played stays in sync (on by default)</li>
-      <li>Proxy support — HTTP, HTTPS, and SOCKS5</li>
-      <li>Sign in securely with PKCE inside the app</li>
-    </ul>
-    <p>Unofficial client — requires an active TIDAL subscription. SONE is a
-       streaming client only and does not support offline downloads.</p>
+    <p>Unofficial client, not affiliated with TIDAL. Requires an active TIDAL subscription. Streaming only: no offline downloads.</p>
   </description>
 
   <categories>
