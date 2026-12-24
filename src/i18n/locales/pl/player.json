@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Regulacja głośności nie działa w trybie bit-perfect"
   },
   "equalizer": {
-    "title": "Korektor"
+    "title": "Korektor",
+    "forOutput": "Dla: {{output}}",
+    "defaultOutput": "Domyślne wyjście",
+    "unnamed": {
+      "myPreset": "Mój preset",
+      "customCorrection": "Własna korekcja"
+    },
+    "dots": {
+      "deep": "Subbas",
+      "bass": "Bas",
+      "voices": "Wokale",
+      "detail": "Detale",
+      "air": "Góra"
+    },
+    "shapeHint": "Przeciągnij punkty, aby kształtować brzmienie",
+    "correction": "Korekcja słuchawek",
+    "ownPreset": "Twój własny preset",
+    "change": "Zmień",
+    "otherVersions": "Inne wersje",
+    "chooseHeadphones": "Wybierz słuchawki",
+    "chooseHeadphonesHint": "Z korekcją dla Twojego modelu",
+    "choosePreset": "Wybierz preset",
+    "credit": {
+      "maker": "Autor presetu: <maker>{{maker}}</maker>",
+      "measured": "Autor presetu: <maker>{{maker}}</maker>, pomiary: {{person}}",
+      "viaOpra": "źródło: OPRA",
+      "edited": "Edytowany przez Ciebie",
+      "basedOn": "Na podstawie: {{name}}",
+      "basedOnMaker": "Na podstawie: {{name}}, autor: <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Na podstawie: {{name}}, autor: <maker>{{maker}}</maker>, pomiary: {{person}}"
+    },
+    "quieter": "Ciszej o ok. {{db}} dB, by uniknąć zniekształceń",
+    "save": "Zapisz jako preset",
+    "saveNew": "Zapisz jako nowy",
+    "update": "Zaktualizuj „<name>{{name}}</name>”",
+    "presetName": "Nazwa presetu",
+    "reset": "Cofnij zmiany",
+    "resetDone": "Cofnięto zmiany",
+    "undoGone": "Tego nie można już cofnąć",
+    "hold": "Przytrzymaj, by usłyszeć oryginał",
+    "editCorrection": "Edytuj korekcję",
+    "advancedEditor": "Edytor zaawansowany",
+    "bitPerfect": {
+      "title": "Niedostępny w trybie bit-perfect",
+      "reason": "Tryb bit-perfect wysyła utwór do DAC-a bez żadnych zmian.",
+      "turnOff": "Wyłącz tryb bit-perfect"
+    },
+    "afterTrack": "Zacznie działać od następnego utworu",
+    "nextOutput": "Od następnego utworu: {{output}}",
+    "video": "Korektor nie zmienia dźwięku wideo",
+    "sharedByAll": "SONE nie rozróżnia Twoich wyjść, więc to ustawienie dotyczy wszystkich",
+    "sharedPorts": "W trybie exclusive to ustawienie dotyczy głośników i słuchawek tego urządzenia",
+    "notRecognized": "SONE nie rozpoznaje tego wyjścia, więc korektor jest niedostępny"
   },
   "video": {
     "play": "Odtwórz wideo",

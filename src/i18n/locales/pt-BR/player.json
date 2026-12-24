@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volume desativado no modo bit-perfect"
   },
   "equalizer": {
-    "title": "Equalizador"
+    "title": "Equalizador",
+    "forOutput": "Para {{output}}",
+    "defaultOutput": "Saída padrão",
+    "unnamed": {
+      "myPreset": "Minha predefinição",
+      "customCorrection": "Correção personalizada"
+    },
+    "dots": {
+      "deep": "Subgraves",
+      "bass": "Graves",
+      "voices": "Vozes",
+      "detail": "Detalhes",
+      "air": "Agudos"
+    },
+    "shapeHint": "Arraste os pontos para moldar o som",
+    "correction": "Correção dos fones",
+    "ownPreset": "Sua própria predefinição",
+    "change": "Trocar",
+    "otherVersions": "Outras versões",
+    "chooseHeadphones": "Escolher seus fones de ouvido",
+    "chooseHeadphonesHint": "Com uma correção feita para o seu modelo",
+    "choosePreset": "Escolher uma predefinição",
+    "credit": {
+      "maker": "Predefinição de <maker>{{maker}}</maker>",
+      "measured": "Predefinição de <maker>{{maker}}</maker>, medida por {{person}}",
+      "viaOpra": "via OPRA",
+      "edited": "Editada por você",
+      "basedOn": "Baseada em {{name}}",
+      "basedOnMaker": "Baseada em {{name}}, de <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Baseada em {{name}}, de <maker>{{maker}}</maker>, medida por {{person}}"
+    },
+    "quieter": "Toca cerca de {{db}} dB mais baixo para evitar distorção",
+    "save": "Salvar como predefinição",
+    "saveNew": "Salvar como nova",
+    "update": "Atualizar “<name>{{name}}</name>”",
+    "presetName": "Nome da predefinição",
+    "reset": "Redefinir",
+    "resetDone": "Alterações desfeitas",
+    "undoGone": "Não é mais possível desfazer",
+    "hold": "Segurar para ouvir o original",
+    "editCorrection": "Editar correção",
+    "advancedEditor": "Editor avançado",
+    "bitPerfect": {
+      "title": "Indisponível no modo bit-perfect",
+      "reason": "O modo bit-perfect envia a música ao seu DAC sem alterações.",
+      "turnOff": "Desativar bit-perfect"
+    },
+    "afterTrack": "Vale a partir da próxima música",
+    "nextOutput": "A partir da próxima música: {{output}}",
+    "video": "O equalizador não altera o som dos vídeos",
+    "sharedByAll": "O SONE não consegue diferenciar suas saídas, então isto vale para todas",
+    "sharedPorts": "Na saída exclusiva, isto vale para os alto-falantes e os fones deste dispositivo",
+    "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível"
   },
   "video": {
     "play": "Tocar vídeo",

@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volume disabled in bit-perfect mode"
   },
   "equalizer": {
-    "title": "Equalizer"
+    "title": "Equalizer",
+    "forOutput": "For {{output}}",
+    "defaultOutput": "Default output",
+    "unnamed": {
+      "myPreset": "My preset",
+      "customCorrection": "Custom correction"
+    },
+    "dots": {
+      "deep": "Deep",
+      "bass": "Bass",
+      "voices": "Voices",
+      "detail": "Detail",
+      "air": "Air"
+    },
+    "shapeHint": "Drag the dots to shape the sound",
+    "correction": "Headphone correction",
+    "ownPreset": "Your own preset",
+    "change": "Change",
+    "otherVersions": "Other versions",
+    "chooseHeadphones": "Choose your headphones",
+    "chooseHeadphonesHint": "Get a correction made for your model",
+    "choosePreset": "Choose a preset",
+    "credit": {
+      "maker": "Preset by <maker>{{maker}}</maker>",
+      "measured": "Preset by <maker>{{maker}}</maker>, measured by {{person}}",
+      "viaOpra": "via OPRA",
+      "edited": "Edited by you",
+      "basedOn": "Based on {{name}}",
+      "basedOnMaker": "Based on {{name}} by <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Based on {{name}} by <maker>{{maker}}</maker>, measured by {{person}}"
+    },
+    "quieter": "Plays about {{db}} dB quieter to avoid distortion",
+    "save": "Save as preset",
+    "saveNew": "Save as new",
+    "update": "Update <name>{{name}}</name>",
+    "presetName": "Preset name",
+    "reset": "Reset my changes",
+    "resetDone": "Changes reset",
+    "undoGone": "This can't be undone any more",
+    "hold": "Hold for original",
+    "editCorrection": "Edit correction",
+    "advancedEditor": "Advanced editor",
+    "bitPerfect": {
+      "title": "Not available in bit-perfect mode",
+      "reason": "Bit-perfect sends the track to your DAC untouched.",
+      "turnOff": "Turn off bit-perfect"
+    },
+    "afterTrack": "Starts with the next track",
+    "nextOutput": "{{output}} starts with the next track",
+    "video": "The equalizer doesn't change video sound",
+    "sharedByAll": "SONE can't tell your outputs apart, so this applies to all of them",
+    "sharedPorts": "In exclusive mode, this applies to both the speakers and the headphones of this device",
+    "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available"
   },
   "video": {
     "play": "Play video",

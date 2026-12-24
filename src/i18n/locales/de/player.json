@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Lautstärke im Bitperfekt-Modus deaktiviert"
   },
   "equalizer": {
-    "title": "Equalizer"
+    "title": "Equalizer",
+    "forOutput": "Für {{output}}",
+    "defaultOutput": "Standardausgabe",
+    "unnamed": {
+      "myPreset": "Mein Preset",
+      "customCorrection": "Eigene Korrektur"
+    },
+    "dots": {
+      "deep": "Tiefbass",
+      "bass": "Bass",
+      "voices": "Stimmen",
+      "detail": "Details",
+      "air": "Höhen"
+    },
+    "shapeHint": "Ziehe an den Punkten, um den Klang zu formen",
+    "correction": "Kopfhörerkorrektur",
+    "ownPreset": "Dein eigenes Preset",
+    "change": "Ändern",
+    "otherVersions": "Andere Versionen",
+    "chooseHeadphones": "Kopfhörer auswählen",
+    "chooseHeadphonesHint": "Mit einer Korrektur für dein Modell",
+    "choosePreset": "Preset auswählen",
+    "credit": {
+      "maker": "Preset von <maker>{{maker}}</maker>",
+      "measured": "Preset von <maker>{{maker}}</maker>, gemessen von {{person}}",
+      "viaOpra": "über OPRA",
+      "edited": "Von dir bearbeitet",
+      "basedOn": "Basiert auf {{name}}",
+      "basedOnMaker": "Basiert auf {{name}} von <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basiert auf {{name}} von <maker>{{maker}}</maker>, gemessen von {{person}}"
+    },
+    "quieter": "Etwa {{db}} dB leiser, damit nichts verzerrt",
+    "save": "Als Preset speichern",
+    "saveNew": "Als neues speichern",
+    "update": "„<name>{{name}}</name>“ aktualisieren",
+    "presetName": "Name des Presets",
+    "reset": "Zurücksetzen",
+    "resetDone": "Änderungen zurückgesetzt",
+    "undoGone": "Das lässt sich nicht mehr rückgängig machen",
+    "hold": "Für Original gedrückt halten",
+    "editCorrection": "Korrektur bearbeiten",
+    "advancedEditor": "Erweiterter Editor",
+    "bitPerfect": {
+      "title": "Im Bitperfekt-Modus nicht verfügbar",
+      "reason": "Bitperfekt schickt den Titel unverändert an deinen DAC.",
+      "turnOff": "Bitperfekt ausschalten"
+    },
+    "afterTrack": "Gilt ab dem nächsten Titel",
+    "nextOutput": "{{output}} wird ab dem nächsten Titel verwendet",
+    "video": "Der Equalizer ändert den Ton von Videos nicht",
+    "sharedByAll": "SONE kann deine Ausgabegeräte nicht unterscheiden, daher gilt dies für alle",
+    "sharedPorts": "Bei exklusiver Ausgabe gilt dies für Lautsprecher und Kopfhörer dieses Geräts",
+    "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar"
   },
   "video": {
     "play": "Video abspielen",

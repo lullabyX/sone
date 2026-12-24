@@ -1,43 +1,32 @@
-import { memo, useEffect, useState, useSyncExternalStore } from "react";
+import { memo, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom, useAtomValue } from "jotai";
 import { SlidersHorizontal } from "lucide-react";
 import { eqStateAtom, eqWindowAtom } from "../../atoms/equalizer";
 import { isPlayingAtom } from "../../atoms/playback";
-import {
-  isPlaybackLoading,
-  subscribePlaybackLoading,
-} from "../../lib/playbackPosition";
-
-const BETWEEN_SONGS_MS = 1000;
+import { clickWithoutFocus, keepSpaceOnButtons } from "./focus";
+import { useAcrossSongs } from "./useAcrossSongs";
 
 /** The equalizer changes the sound. Stays true between two songs, when
  *  nothing plays for a moment. */
 function useIsChanging(): boolean {
   const state = useAtomValue(eqStateAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
-  const isLoading = useSyncExternalStore(
-    subscribePlaybackLoading,
-    isPlaybackLoading,
-  );
   // Off or flat it takes nothing away, so then this isn't a gap.
   const wouldChange = (state?.quieterDb ?? 0) > 0;
   const isChanging = !!state?.changing || (wouldChange && isPlaying);
 
   // While a paused song is skipped or a busy device tried again, nothing counts
   // as playing. The light stays on then, but doesn't come on.
-  const [justChanged, setJustChanged] = useState(isChanging);
-  if (isChanging && !justChanged) setJustChanged(true);
-  useEffect(() => {
-    if (isChanging || isLoading) return;
-    const timer = setTimeout(() => setJustChanged(false), BETWEEN_SONGS_MS);
-    return () => clearTimeout(timer);
-  }, [isChanging, isLoading]);
-
-  return isChanging || (wouldChange && justChanged);
+  const wasChanging = useAcrossSongs(isChanging);
+  return isChanging || (wouldChange && wasChanging);
 }
 
-const EqButton = memo(function EqButton() {
+const EqButton = memo(function EqButton({
+  ref,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+}) {
   const { t } = useTranslation("player");
   const [eqWindow, setEqWindow] = useAtom(eqWindowAtom);
   const isOpen = eqWindow !== "closed";
@@ -45,7 +34,10 @@ const EqButton = memo(function EqButton() {
 
   return (
     <button
+      ref={ref}
       type="button"
+      onMouseDown={clickWithoutFocus}
+      onKeyDown={keepSpaceOnButtons}
       onClick={() => setEqWindow(isOpen ? "closed" : "panel")}
       aria-expanded={isOpen}
       aria-label={label}

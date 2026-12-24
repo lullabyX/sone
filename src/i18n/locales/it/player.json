@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect"
   },
   "equalizer": {
-    "title": "Equalizzatore"
+    "title": "Equalizzatore",
+    "forOutput": "Per {{output}}",
+    "defaultOutput": "Uscita predefinita",
+    "unnamed": {
+      "myPreset": "Il mio preset",
+      "customCorrection": "Correzione personalizzata"
+    },
+    "dots": {
+      "deep": "Sub-bassi",
+      "bass": "Bassi",
+      "voices": "Voci",
+      "detail": "Dettagli",
+      "air": "Acuti"
+    },
+    "shapeHint": "Trascina i punti per modellare il suono",
+    "correction": "Correzione cuffie",
+    "ownPreset": "Il tuo preset",
+    "change": "Cambia",
+    "otherVersions": "Altre versioni",
+    "chooseHeadphones": "Scegli le tue cuffie",
+    "chooseHeadphonesHint": "Con una correzione fatta per il tuo modello",
+    "choosePreset": "Scegli un preset",
+    "credit": {
+      "maker": "Preset di <maker>{{maker}}</maker>",
+      "measured": "Preset di <maker>{{maker}}</maker>, misurato da {{person}}",
+      "viaOpra": "tramite OPRA",
+      "edited": "Modificato da te",
+      "basedOn": "Basato su {{name}}",
+      "basedOnMaker": "Basato su {{name}} di <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basato su {{name}} di <maker>{{maker}}</maker>, misurato da {{person}}"
+    },
+    "quieter": "Circa {{db}} dB in meno per evitare distorsioni",
+    "save": "Salva come preset",
+    "saveNew": "Salva come nuovo",
+    "update": "Aggiorna “<name>{{name}}</name>”",
+    "presetName": "Nome del preset",
+    "reset": "Ripristina",
+    "resetDone": "Modifiche annullate",
+    "undoGone": "Non si può più annullare",
+    "hold": "Tieni premuto per l’originale",
+    "editCorrection": "Modifica correzione",
+    "advancedEditor": "Editor avanzato",
+    "bitPerfect": {
+      "title": "Non disponibile in modalità bit-perfect",
+      "reason": "Bit-perfect invia il brano al tuo DAC senza modificarlo.",
+      "turnOff": "Disattiva bit-perfect"
+    },
+    "afterTrack": "Attivo dal prossimo brano",
+    "nextOutput": "Dal prossimo brano: {{output}}",
+    "video": "L’equalizzatore non cambia l’audio dei video",
+    "sharedByAll": "SONE non distingue le tue uscite, quindi questo vale per tutte",
+    "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
+    "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile"
   },
   "video": {
     "play": "Riproduci video",

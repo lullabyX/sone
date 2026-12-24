@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volumen desactivado en modo bit-perfect"
   },
   "equalizer": {
-    "title": "Ecualizador"
+    "title": "Ecualizador",
+    "forOutput": "Para {{output}}",
+    "defaultOutput": "Salida predeterminada",
+    "unnamed": {
+      "myPreset": "Mi preajuste",
+      "customCorrection": "Corrección propia"
+    },
+    "dots": {
+      "deep": "Subgraves",
+      "bass": "Graves",
+      "voices": "Voces",
+      "detail": "Detalle",
+      "air": "Agudos"
+    },
+    "shapeHint": "Arrastrar los puntos para dar forma al sonido",
+    "correction": "Corrección de auriculares",
+    "ownPreset": "Preajuste propio",
+    "change": "Cambiar",
+    "otherVersions": "Otras versiones",
+    "chooseHeadphones": "Elegir los auriculares",
+    "chooseHeadphonesHint": "Con una corrección hecha para el modelo",
+    "choosePreset": "Elegir un preajuste",
+    "credit": {
+      "maker": "Preajuste de <maker>{{maker}}</maker>",
+      "measured": "Preajuste de <maker>{{maker}}</maker>, medido por {{person}}",
+      "viaOpra": "vía OPRA",
+      "edited": "Con cambios propios",
+      "basedOn": "Basado en {{name}}",
+      "basedOnMaker": "Basado en {{name}} de <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basado en {{name}} de <maker>{{maker}}</maker>, medido por {{person}}"
+    },
+    "quieter": "Suena unos {{db}} dB más bajo para evitar distorsión",
+    "save": "Guardar como preajuste",
+    "saveNew": "Guardar como nuevo",
+    "update": "Actualizar “<name>{{name}}</name>”",
+    "presetName": "Nombre del preajuste",
+    "reset": "Restablecer",
+    "resetDone": "Cambios descartados",
+    "undoGone": "Ya no se puede deshacer",
+    "hold": "Mantener para oír el original",
+    "editCorrection": "Editar corrección",
+    "advancedEditor": "Editor avanzado",
+    "bitPerfect": {
+      "title": "No disponible en modo bit-perfect",
+      "reason": "Bit-perfect envía la canción al DAC sin ningún cambio.",
+      "turnOff": "Desactivar bit-perfect"
+    },
+    "afterTrack": "Se aplica desde la próxima canción",
+    "nextOutput": "Desde la próxima canción: {{output}}",
+    "video": "El ecualizador no cambia el sonido de los videos",
+    "sharedByAll": "SONE no puede distinguir las salidas, así que esto vale para todas",
+    "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
+    "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible"
   },
   "video": {
     "play": "Reproducir video",

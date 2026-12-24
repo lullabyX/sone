@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volume désactivé en mode bit-perfect"
   },
   "equalizer": {
-    "title": "Égaliseur"
+    "title": "Égaliseur",
+    "forOutput": "Pour {{output}}",
+    "defaultOutput": "Sortie par défaut",
+    "unnamed": {
+      "myPreset": "Mon préréglage",
+      "customCorrection": "Correction personnalisée"
+    },
+    "dots": {
+      "deep": "Infrabasses",
+      "bass": "Basses",
+      "voices": "Voix",
+      "detail": "Détails",
+      "air": "Aigus"
+    },
+    "shapeHint": "Déplacez les points pour façonner le son",
+    "correction": "Correction du casque",
+    "ownPreset": "Votre propre préréglage",
+    "change": "Changer",
+    "otherVersions": "Autres versions",
+    "chooseHeadphones": "Choisir votre casque",
+    "chooseHeadphonesHint": "Avec une correction faite pour votre modèle",
+    "choosePreset": "Choisir un préréglage",
+    "credit": {
+      "maker": "Préréglage de <maker>{{maker}}</maker>",
+      "measured": "Préréglage de <maker>{{maker}}</maker>, mesures de {{person}}",
+      "viaOpra": "via OPRA",
+      "edited": "Modifié par vous",
+      "basedOn": "Basé sur {{name}}",
+      "basedOnMaker": "Basé sur {{name}} de <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basé sur {{name}} de <maker>{{maker}}</maker>, mesures de {{person}}"
+    },
+    "quieter": "Environ {{db}} dB de moins pour éviter la distorsion",
+    "save": "Enregistrer le préréglage",
+    "saveNew": "Nouveau préréglage",
+    "update": "Mettre à jour « <name>{{name}}</name> »",
+    "presetName": "Nom du préréglage",
+    "reset": "Réinitialiser",
+    "resetDone": "Modifications annulées",
+    "undoGone": "Il est trop tard pour annuler",
+    "hold": "Maintenir pour l’original",
+    "editCorrection": "Modifier la correction",
+    "advancedEditor": "Éditeur avancé",
+    "bitPerfect": {
+      "title": "Indisponible en mode bit-perfect",
+      "reason": "Le mode bit-perfect envoie le titre à votre DAC sans y toucher.",
+      "turnOff": "Désactiver bit-perfect"
+    },
+    "afterTrack": "Actif à partir du prochain titre",
+    "nextOutput": "À partir du prochain titre : {{output}}",
+    "video": "L’égaliseur ne modifie pas le son des vidéos",
+    "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
+    "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
+    "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible"
   },
   "video": {
     "play": "Lire la vidéo",

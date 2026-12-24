@@ -48,7 +48,59 @@
     "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge"
   },
   "equalizer": {
-    "title": "Equalizer"
+    "title": "Equalizer",
+    "forOutput": "För {{output}}",
+    "defaultOutput": "Standardutgång",
+    "unnamed": {
+      "myPreset": "Min förinställning",
+      "customCorrection": "Egen korrigering"
+    },
+    "dots": {
+      "deep": "Djupbas",
+      "bass": "Bas",
+      "voices": "Röster",
+      "detail": "Detaljer",
+      "air": "Diskant"
+    },
+    "shapeHint": "Dra i punkterna för att forma ljudet",
+    "correction": "Hörlurskorrigering",
+    "ownPreset": "Din egen förinställning",
+    "change": "Byt",
+    "otherVersions": "Andra versioner",
+    "chooseHeadphones": "Välj dina hörlurar",
+    "chooseHeadphonesHint": "Med en korrigering för just din modell",
+    "choosePreset": "Välj en förinställning",
+    "credit": {
+      "maker": "Förinställning av <maker>{{maker}}</maker>",
+      "measured": "Förinställning av <maker>{{maker}}</maker>, uppmätt av {{person}}",
+      "viaOpra": "via OPRA",
+      "edited": "Redigerad av dig",
+      "basedOn": "Baserad på {{name}}",
+      "basedOnMaker": "Baserad på {{name}} av <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Baserad på {{name}} av <maker>{{maker}}</maker>, uppmätt av {{person}}"
+    },
+    "quieter": "Spelas ca {{db}} dB tystare för att undvika förvrängning",
+    "save": "Spara som förinställning",
+    "saveNew": "Spara som ny",
+    "update": "Uppdatera ”<name>{{name}}</name>”",
+    "presetName": "Förinställningens namn",
+    "reset": "Återställ",
+    "resetDone": "Ändringarna är återställda",
+    "undoGone": "Det går inte att ångra längre",
+    "hold": "Håll in för original",
+    "editCorrection": "Redigera korrigering",
+    "advancedEditor": "Avancerad redigerare",
+    "bitPerfect": {
+      "title": "Inte tillgänglig i bitperfekt läge",
+      "reason": "Bitperfekt läge skickar låten orörd till din DAC.",
+      "turnOff": "Stäng av bitperfekt läge"
+    },
+    "afterTrack": "Gäller från nästa låt",
+    "nextOutput": "{{output}} används från nästa låt",
+    "video": "Equalizern ändrar inte ljudet i videor",
+    "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
+    "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
+    "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig"
   },
   "video": {
     "play": "Spela videon",
