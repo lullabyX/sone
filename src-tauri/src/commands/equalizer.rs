@@ -990,6 +990,8 @@ mod tests {
         rig.site.set("/master/results/INDEX.md", gzipped(INDEX_MD));
         rig.headphones.load(true).await.unwrap();
         rig.site.asked();
+        rig.eq
+            .edit(|s| s.note_other_versions(Some(false), |id| id == OPRA));
         for id in ids {
             let found = look(id).unwrap();
             assert!(!found.incomplete);
