@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
 import type { OutputView, Preset, Taste } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
-import { shorten } from "./eqText";
+import { presetName, shorten } from "./eqText";
 import ListProblem from "./ListProblem";
 import PickRow, { ListMessage, MessageButton, RowArea } from "./PickRow";
 import PresetRow from "./PresetRow";
@@ -135,6 +135,7 @@ export default function PresetPicker({
     }
   };
 
+  const names = yours.map(presetName);
   const isLoading = search.isLoading && !hits?.length;
   const showsNoMatch =
     !isLoading && error === null && search.isCurrent && hits?.length === 0;
@@ -210,6 +211,9 @@ export default function PresetPicker({
                     <PresetRow
                       key={preset.id}
                       preset={preset}
+                      hasNamesake={
+                        names.indexOf(names[i]) !== names.lastIndexOf(names[i])
+                      }
                       isInUse={preset === inUse}
                       option={option(i + 1)}
                       onPick={() => void pickPreset(preset)}

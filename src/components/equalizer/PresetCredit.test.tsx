@@ -75,6 +75,19 @@ it("says when it was edited, and keeps the credit", () => {
   expect(screen.getByText("Edited by you")).toBeTruthy();
 });
 
+it("keeps the place of that note in one line, without its text", () => {
+  const { container, rerender } = render(
+    <PresetCredit preset={headphones()} isInline />,
+  );
+  expect(container.textContent).not.toContain("Edited by you");
+  expect(
+    container.querySelector("[data-text]")!.getAttribute("data-text"),
+  ).toBe(" · Edited by you");
+  rerender(<PresetCredit preset={headphones({ bands: [] })} isInline />);
+  expect(container.textContent).toMatch(/ · Edited by you$/);
+  expect(container.querySelector("[data-text]")).toBeNull();
+});
+
 describe("an own preset", () => {
   const { credit } = headphones();
   it.each<[string, Partial<Preset>, string]>([

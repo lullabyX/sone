@@ -682,12 +682,12 @@ describe("undoing all edits", () => {
   it("is offered only when there is something to go back to", async () => {
     await openEditor();
     expect(maybe("Undo all edits")).toBeNull();
-    const note = () => inEditor().getByText("· Edited by you").className;
-    expect(note()).toBe("invisible");
+    const isMarked = () => editor()!.textContent!.includes("· Edited by you");
+    expect(isMarked()).toBe(false);
     cleanup();
     await openEditor({ presets: [edited] });
     expect(maybe("Undo all edits")).toBeTruthy();
-    expect(note()).toBe("");
+    expect(isMarked()).toBe(true);
     expect(editor()!.textContent).toContain("Preset by oratory1990");
     cleanup();
     await openEditor({ presets: [ownPreset({ bands: [LOW] })] });
