@@ -338,7 +338,7 @@ describe("a preset of yours", () => {
       { id: "opra:hd650" },
     ]);
     expect(isMain()).toBe(false);
-    // Only the newest step can be undone.
+    // Only the newest removal can be undone.
     expect(isAlert('Removed "Late nights"')).toBe(false);
     expect(isAlert('Removed "Sennheiser HD 650"')).toBe(true);
     await click(screen.getByRole("button", { name: "Undo" }));
