@@ -229,6 +229,12 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<UpdatePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        if args.name.is_none() && args.description.is_none() {
+            return Err(ErrorData::invalid_params(
+                "give a new name, a new description, or both",
+                None,
+            ));
+        }
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;

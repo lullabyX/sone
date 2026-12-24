@@ -1202,6 +1202,7 @@ const TvMenuHost = forwardRef<
                         return;
                       }
                     }
+                    before ??= ""; // a missing one arrives as null
                     // Multi-line and untrimmed, so its line breaks and an
                     // untouched text come back exactly as they were.
                     const description = await onPrompt({

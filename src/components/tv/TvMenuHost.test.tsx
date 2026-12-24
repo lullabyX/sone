@@ -1186,6 +1186,23 @@ describe("new playlists and playlist details", () => {
     expect(store.get(allPlaylistsAtom)[0].description).toBe("For the car");
   });
 
+  it("saving a missing description untouched changes nothing", async () => {
+    const store = signedIn(42);
+    // Rust sends a missing description as null.
+    store.set(allPlaylistsAtom, [
+      { uuid: "p", title: "Old", description: null, creator: { id: 42 } },
+    ] as unknown as Playlist[]);
+    const { ref, onPrompt } = renderMenuHost({ store });
+    const sub = await editDetails(
+      ref.current!.mediaMenu({ type: "playlist", uuid: "p", title: "Old" }),
+    );
+    onPrompt.mockResolvedValueOnce("");
+    await act(async () => {
+      await sub.items[1].onSelect!();
+    });
+    expect(onPrompt.mock.lastCall![0]).toMatchObject({ initial: "" });
+    expect(updated()).toEqual([]);
+  });
   it("a description that can't be saved is reported", async () => {
     const store = signedIn(42);
     store.set(allPlaylistsAtom, [
