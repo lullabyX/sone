@@ -68,7 +68,6 @@ ccache --show-stats | head -n 12
 echo "Build took $(( ($(date +%s) - START) / 60 )) min"
 
 [[ -f "$CACHE/work/out/$PKG" ]] || { echo "ERROR: $PKG was not produced." >&2; exit 1; }
-find "$CACHE/pkg" -name '*.pkg.tar.zst' -delete
 mv "$CACHE/work/out/$PKG" "$CACHE/pkg/$PKG"
 rm -rf "$CACHE/work"
 SHA=$(sha256sum "$CACHE/pkg/$PKG" | cut -d' ' -f1)
