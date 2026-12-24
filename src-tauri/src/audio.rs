@@ -2914,6 +2914,9 @@ impl AudioPlayer {
             });
             // The worker's half of the armed next track (exclusive).
             let mut next_deck: Option<handoff::NextDeck> = None;
+            // The caps cells of a deck that took over, until both have been
+            // passed on: a slow one took over before it had any.
+            let mut joined_caps: Option<[handoff::CapsCell; 2]> = None;
             // The deck slot, held for the whole of each command: the writer
             // switches tracks only between two commands, never during one.
             let mut held: Option<std::sync::MutexGuard<'_, handoff::Handoff>> = None;
@@ -3124,6 +3127,7 @@ impl AudioPlayer {
             macro_rules! stop_playback {
                 () => {{
                     drop_deck!();
+                    joined_caps = None;
                     *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
                     // 2b-A3 (detach matrix): the whole pipeline goes, so the
                     // next-bin + current-branch elements die with it. Just null
@@ -3260,8 +3264,9 @@ impl AudioPlayer {
                             eos_gen = deck.eos_gen;
                             track_generation += 1;
                             current_uri = Some(deck.uri);
-                            *decoded_cell_thread.lock().unwrap() = deck.decoded_cell.lock().unwrap().clone();
-                            *output_cell_thread.lock().unwrap() = deck.output_cell.lock().unwrap().clone();
+                            *decoded_cell_thread.lock().unwrap() = None;
+                            *output_cell_thread.lock().unwrap() = None;
+                            joined_caps = Some([deck.decoded_cell, deck.output_cell]);
                             if !bit_perfect {
                                 gain_before_join.get_or_insert(current_norm_gain);
                                 apply_normalization_gain(
@@ -3282,6 +3287,13 @@ impl AudioPlayer {
                             log::warn!("[audio] gapless: switched to deck {id}, which is not the one armed");
                             next_deck = other;
                         }
+                    }
+                }
+                if let Some([decoded, output]) = &joined_caps {
+                    let decoded = handoff::pass_on(decoded, &decoded_cell_thread);
+                    let output = handoff::pass_on(output, &output_cell_thread);
+                    if decoded && output {
+                        joined_caps = None;
                     }
                 }
                 match cmd {
@@ -3322,6 +3334,7 @@ impl AudioPlayer {
                             );
                         }
                         drop_deck!();
+                        joined_caps = None;
                         start_token += 1;
                         let token = start_token;
                         advanced_at = None;

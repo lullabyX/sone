@@ -255,6 +255,18 @@ pub(super) struct Output<'a> {
     pub rates: &'a [u32],
 }
 
+pub(super) type CapsCell = Arc<Mutex<Option<PadCaps>>>;
+
+/// Copies a deck's caps into the player's cell if that is still empty; false
+/// while neither has any.
+pub(super) fn pass_on(from: &CapsCell, to: &CapsCell) -> bool {
+    let mut to = to.lock().unwrap_or_else(|p| p.into_inner());
+    if to.is_none() {
+        *to = from.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    }
+    to.is_some()
+}
+
 /// The worker's half of the next track.
 pub(super) struct NextDeck {
     pub id: u64,
@@ -268,8 +280,8 @@ pub(super) struct NextDeck {
     pub track_id: u64,
     pub qid: String,
     pub norm_gain: f64,
-    pub decoded_cell: Arc<Mutex<Option<PadCaps>>>,
-    pub output_cell: Arc<Mutex<Option<PadCaps>>>,
+    pub decoded_cell: CapsCell,
+    pub output_cell: CapsCell,
 }
 
 impl NextTrack {
