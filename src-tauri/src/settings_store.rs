@@ -119,26 +119,34 @@ impl SettingsStore {
     fn write_locked(&self, settings: &Settings) -> Result<(), SoneError> {
         let json = serde_json::to_string_pretty(settings)?;
         let encrypted = self.crypto.encrypt(json.as_bytes())?;
-        write_atomic(&self.path, &encrypted)
+        write_atomic(&self.path, &encrypted).map(drop)
     }
 }
 
-/// Rename the file to `<name>.broken-<seconds>` and return the new path.
+/// Rename the file to `<name>.broken-<seconds>` and return the new path. A
+/// second one in the same second gets a number.
 pub(crate) fn set_aside(path: &Path) -> Result<PathBuf, SoneError> {
     let name = path
         .file_name()
         .ok_or_else(|| SoneError::Io(format!("bad settings path {path:?}")))?
         .to_string_lossy()
         .into_owned();
-    let backup = path.with_file_name(format!("{name}.broken-{}", crate::now_secs()));
+    let name = format!("{name}.broken-{}", crate::now_secs());
+    let mut backup = path.with_file_name(&name);
+    let mut number = 2;
+    while backup.exists() {
+        backup = path.with_file_name(format!("{name}-{number}"));
+        number += 1;
+    }
     fs::rename(path, &backup)
         .map_err(|e| SoneError::Io(format!("cannot set aside the settings file: {e}")))?;
     Ok(backup)
 }
 
 /// Write to a temp file and rename it over `path`, so a reader sees the old
-/// file or the new one, never a half-written one.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SoneError> {
+/// file or the new one, never a half-written one. Returns what the new file's
+/// metadata is.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<fs::Metadata, SoneError> {
     let name = path
         .file_name()
         .ok_or_else(|| SoneError::Io(format!("bad settings path {path:?}")))?
@@ -157,14 +165,15 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SoneError> {
         let mut f = opts.open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        let metadata = f.metadata()?;
         drop(f);
-        fs::rename(&tmp, path)
+        fs::rename(&tmp, path)?;
+        Ok(metadata)
     })();
-    if let Err(e) = result {
+    result.map_err(|e: std::io::Error| {
         let _ = fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+        e.into()
+    })
 }
 
 #[cfg(test)]

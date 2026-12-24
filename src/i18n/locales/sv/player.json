@@ -108,6 +108,11 @@
     "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
     "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig",
     "notSaved": "Det gick inte att spara equalizerns inställningar. SONE försöker igen.",
+    "fileProblem": {
+      "newer": "Dina förinställningar sparades av en nyare version av SONE. De finns kvar, men den här versionen kan inte läsa dem. Ändringar du gör nu gäller bara tills SONE stängs.",
+      "unreadable": "SONE kan inte läsa filen med dina förinställningar. Filen finns kvar. Ändringar du gör nu gäller bara tills SONE stängs.",
+      "setAside": "Filen med dina förinställningar var skadad. SONE började om från början och behöll den gamla filen: {{name}}"
+    },
     "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här.",
     "choose": {
       "placeholder": "Skriv din modell, till exempel HD 650",

@@ -108,6 +108,11 @@
     "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
     "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible",
     "notSaved": "No se pudo guardar la configuración del ecualizador. SONE lo volverá a intentar.",
+    "fileProblem": {
+      "newer": "Los preajustes se guardaron con una versión más nueva de SONE. Se conservan, pero esta versión no los puede leer. Los cambios hechos ahora duran solo hasta que SONE se cierre.",
+      "unreadable": "SONE no puede leer el archivo con los preajustes. El archivo se conserva. Los cambios hechos ahora duran solo hasta que SONE se cierre.",
+      "setAside": "El archivo con los preajustes estaba dañado. SONE empezó de cero y conservó el archivo anterior: {{name}}"
+    },
     "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan.",
     "choose": {
       "placeholder": "Escribir el modelo, como HD 650",

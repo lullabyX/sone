@@ -421,7 +421,7 @@ impl Inner {
             .map_err(Into::into)
             .inspect(|()| self.remove_leftovers())
             .and_then(|()| write_atomic(&path, text.as_bytes()))
-            .and_then(|()| {
+            .and_then(|_| {
                 let file = fs::File::options().write(true).open(&path)?;
                 Ok(file.set_modified(from)?)
             });

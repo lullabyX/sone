@@ -12,6 +12,7 @@ import { shownEqStateAtom } from "../../atoms/equalizer";
 import { bitPerfectAtom } from "../../atoms/playback";
 import { currentVideoAtom } from "../../atoms/video";
 import { useToast } from "../../contexts/ToastContext";
+import { useEqFileProblem } from "../../hooks/useEqFileProblem";
 import { useEqShortcut, useToggledMessage } from "../../hooks/useEqShortcut";
 import { useEqualizer } from "../../hooks/useEqualizer";
 import { outputName, presetDetail, presetName } from "../equalizer/eqText";
@@ -69,6 +70,7 @@ export function TvEqualizerRows() {
   const isKnown = !!output?.key;
   // Finding one is left to the first press.
   useFreshState(isKnown);
+  useEqFileProblem(true);
   const isUnrecognized = !isKnown && !!(state?.next || output?.name);
   const problem =
     isSetBitPerfect || state?.status === "bitPerfect"

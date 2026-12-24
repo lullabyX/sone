@@ -108,6 +108,11 @@
     "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
     "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible",
     "notSaved": "Impossible d’enregistrer les paramètres de l’égaliseur. SONE va réessayer.",
+    "fileProblem": {
+      "newer": "Vos préréglages ont été enregistrés par une version plus récente de SONE. Ils sont conservés, mais cette version ne peut pas les lire. Les changements faits maintenant ne durent que jusqu’à la fermeture de SONE.",
+      "unreadable": "SONE ne peut pas lire le fichier de vos préréglages. Le fichier est conservé. Les changements faits maintenant ne durent que jusqu’à la fermeture de SONE.",
+      "setAside": "Le fichier de vos préréglages était endommagé. SONE est reparti de zéro et a conservé l’ancien fichier : {{name}}"
+    },
     "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici.",
     "choose": {
       "placeholder": "Saisissez votre modèle, comme HD 650",

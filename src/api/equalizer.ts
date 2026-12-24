@@ -73,9 +73,18 @@ export interface EqState {
   sharedPorts: boolean;
   /** The last changes aren't in the file yet, as it couldn't be written. */
   saveFailed: boolean;
+  /** What was wrong with the file when SONE started. */
+  fileProblem: FileProblem | null;
+  /** Something was changed since. Always false without a `fileProblem`. */
+  changedDespiteProblem: boolean;
   /** The newest thing that could be undone, and all that still can. */
   undo: { newest: UndoToken; works: UndoToken[] };
 }
+
+export type FileProblem =
+  | { kind: "newer" | "unreadable" }
+  /** It was damaged and is now called `name`. */
+  | { kind: "setAside"; name: string };
 
 export interface Version {
   id: string;

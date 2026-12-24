@@ -108,6 +108,11 @@
     "sharedPorts": "In exclusive mode, this applies to both the speakers and the headphones of this device",
     "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available",
     "notSaved": "The equalizer's settings couldn't be saved. SONE will try again.",
+    "fileProblem": {
+      "newer": "Your presets were saved by a newer version of SONE. They are kept, but this version can't read them. Changes made now last only until SONE closes.",
+      "unreadable": "SONE can't read the file with your presets. The file is kept. Changes made now last only until SONE closes.",
+      "setAside": "The file with your presets was damaged. SONE started fresh and kept the old file: {{name}}"
+    },
     "movedAway": "SONE now plays on {{output}}, so you won't hear changes made here.",
     "choose": {
       "placeholder": "Type your model, like HD 650",

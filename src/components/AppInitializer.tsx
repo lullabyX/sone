@@ -77,7 +77,13 @@ import {
 import { themeAtom } from "../atoms/theme";
 import { tvModeAtom, tvVolumeOnTvAtom } from "../atoms/tv";
 import { TV_VOLUME_STEP } from "./tv/tvKeys";
-import { eqSaveFailedAtom, receiveEqStateAtom } from "../atoms/equalizer";
+import {
+  eqChangedDespiteProblemAtom,
+  eqSaveFailedAtom,
+  eqWindowAtom,
+  receiveEqStateAtom,
+} from "../atoms/equalizer";
+import { useEqFileProblem } from "../hooks/useEqFileProblem";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
 import { privateSessionAtom } from "../atoms/session";
 import {
@@ -1129,6 +1135,10 @@ export function AppInitializer() {
     if (hasEqSaveFailed)
       showToast(i18n.t("player:equalizer.notSaved"), "error", 5000);
   }, [hasEqSaveFailed, showToast]);
+
+  const isEqOpen = useAtomValue(eqWindowAtom) !== "closed";
+  const isEqChanged = useAtomValue(eqChangedDespiteProblemAtom);
+  useEqFileProblem(isEqOpen || isEqChanged);
 
   // ================================================================
   //  AUDIO ERROR HANDLING

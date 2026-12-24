@@ -108,6 +108,11 @@
     "sharedPorts": "W trybie exclusive to ustawienie dotyczy głośników i słuchawek tego urządzenia",
     "notRecognized": "SONE nie rozpoznaje tego wyjścia, więc korektor jest niedostępny",
     "notSaved": "Nie udało się zapisać ustawień korektora. SONE spróbuje ponownie.",
+    "fileProblem": {
+      "newer": "Twoje presety zapisała nowsza wersja SONE. Zostają zachowane, ale ta wersja nie może ich odczytać. Zmiany wprowadzone teraz będą działać tylko do zamknięcia SONE.",
+      "unreadable": "SONE nie może odczytać pliku z Twoimi presetami. Plik zostaje zachowany. Zmiany wprowadzone teraz będą działać tylko do zamknięcia SONE.",
+      "setAside": "Plik z Twoimi presetami był uszkodzony. SONE zaczyna od nowa, a stary plik został zachowany: {{name}}"
+    },
     "movedAway": "SONE używa teraz wyjścia {{output}}, więc nie usłyszysz zmian wprowadzonych tutaj.",
     "choose": {
       "placeholder": "Wpisz model, np. HD 650",

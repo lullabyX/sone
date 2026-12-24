@@ -108,6 +108,11 @@
     "sharedPorts": "Bei exklusiver Ausgabe gilt dies für Lautsprecher und Kopfhörer dieses Geräts",
     "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar",
     "notSaved": "Die Einstellungen des Equalizers konnten nicht gespeichert werden. SONE versucht es erneut.",
+    "fileProblem": {
+      "newer": "Deine Presets wurden mit einer neueren Version von SONE gespeichert. Sie bleiben erhalten, aber diese Version kann sie nicht lesen. Änderungen gelten jetzt nur, bis SONE beendet wird.",
+      "unreadable": "SONE kann die Datei mit deinen Presets nicht lesen. Die Datei bleibt erhalten. Änderungen gelten jetzt nur, bis SONE beendet wird.",
+      "setAside": "Die Datei mit deinen Presets war beschädigt. SONE hat neu angefangen und die alte Datei behalten: {{name}}"
+    },
     "movedAway": "SONE spielt jetzt über {{output}}. Änderungen hier hörst du gerade nicht.",
     "choose": {
       "placeholder": "Modell eingeben, z. B. HD 650",

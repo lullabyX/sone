@@ -36,6 +36,8 @@ function state(rev: number, taste: Taste, key = DAC): EqState {
     canTellOutputs: true,
     sharedPorts: false,
     saveFailed: false,
+    fileProblem: null,
+    changedDespiteProblem: false,
     undo: { newest: 0, works: [] },
   };
 }

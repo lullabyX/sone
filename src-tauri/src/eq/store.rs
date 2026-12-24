@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
@@ -335,31 +336,94 @@ fn parse(bytes: &[u8]) -> Result<Data, Unusable> {
     }
 }
 
-/// The saved data, and whether the file may be written.
-fn load(path: &Path) -> (Data, bool) {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == ErrorKind::NotFound => return (Data::default(), true),
+/// What was wrong with the file when SONE started.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum FileProblem {
+    /// From a newer version of SONE. Nothing is saved.
+    Newer,
+    /// Nothing is saved.
+    Unreadable,
+    /// It was damaged and is now called `name`.
+    SetAside { name: String },
+}
+
+impl FileProblem {
+    fn stops_saving(&self) -> bool {
+        !matches!(self, Self::SetAside { .. })
+    }
+}
+
+/// A file as this process last read or wrote it.
+struct Seen {
+    stamp: Stamp,
+    bytes: Vec<u8>,
+}
+
+/// Changes whenever the file is written or replaced: device, inode, size and time.
+type Stamp = (u64, u64, u64, i64, i64);
+
+fn stamp_of(m: &fs::Metadata) -> Stamp {
+    (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec())
+}
+
+impl Seen {
+    fn read(path: &Path) -> std::io::Result<Self> {
+        let mut file = fs::File::open(path)?;
+        let stamp = stamp_of(&file.metadata()?);
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok(Self { stamp, bytes })
+    }
+}
+
+/// What the file held.
+#[derive(Default)]
+struct Loaded {
+    data: Data,
+    seen: Option<Seen>,
+    problem: Option<FileProblem>,
+}
+
+impl From<FileProblem> for Loaded {
+    fn from(problem: FileProblem) -> Self {
+        Self {
+            problem: Some(problem),
+            ..Self::default()
+        }
+    }
+}
+
+fn load(path: &Path) -> Loaded {
+    let seen = match Seen::read(path) {
+        Ok(seen) => seen,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Loaded::default(),
         Err(e) => {
             log::error!("Cannot read the equalizer file ({e}); changes won't be saved");
-            return (Data::default(), false);
+            return FileProblem::Unreadable.into();
         }
     };
-    match parse(&bytes) {
-        Ok(data) => (data, true),
+    match parse(&seen.bytes) {
+        Ok(data) => Loaded {
+            data,
+            seen: Some(seen),
+            problem: None,
+        },
         Err(Unusable::Newer) => {
             log::warn!("The equalizer file is from a newer version; changes won't be saved");
-            (Data::default(), false)
+            FileProblem::Newer.into()
         }
         // serde's own message can quote names from the file.
         Err(Unusable::Corrupt(why)) => match set_aside(path) {
             Ok(backup) => {
                 log::error!("The equalizer file is corrupt ({why:?}); kept as {backup:?}");
-                (Data::default(), true)
+                let name = backup.file_name().unwrap_or_default();
+                let name = name.to_string_lossy().into_owned();
+                FileProblem::SetAside { name }.into()
             }
             Err(e) => {
                 log::error!("The equalizer file is corrupt ({why:?}), {e}; changes won't be saved");
-                (Data::default(), false)
+                FileProblem::Unreadable.into()
             }
         },
     }
@@ -430,6 +494,8 @@ pub struct EqStore {
     /// What each output waits for. Any other choice of a preset ends that.
     picks: BTreeMap<String, Pick>,
     default_names: DefaultNames,
+    file_problem: Option<FileProblem>,
+    changed_despite_problem: bool,
     /// `None` when the file must be left alone.
     saver: Option<Saver>,
 }
@@ -440,7 +506,12 @@ impl EqStore {
     }
 
     fn open_with(path: PathBuf, delay: Duration) -> Self {
-        let (data, writable) = load(&path);
+        let Loaded {
+            data,
+            seen,
+            problem,
+        } = load(&path);
+        let may_write = !problem.as_ref().is_some_and(FileProblem::stops_saving);
         Self {
             data,
             removal: None,
@@ -449,7 +520,9 @@ impl EqStore {
             tokens: 0,
             picks: BTreeMap::new(),
             default_names: DefaultNames::default(),
-            saver: writable.then(|| Saver::start(path, delay)),
+            file_problem: problem,
+            changed_despite_problem: false,
+            saver: may_write.then(|| Saver::start(path, delay, seen)),
         }
     }
 
@@ -479,6 +552,15 @@ impl EqStore {
         if let Some(saver) = &self.saver {
             let _ = saver.shared.on_turned.set(Box::new(f));
         }
+    }
+
+    pub fn file_problem(&self) -> Option<&FileProblem> {
+        self.file_problem.as_ref()
+    }
+
+    /// Something was changed since. Always false without a `file_problem`.
+    pub fn changed_despite_problem(&self) -> bool {
+        self.changed_despite_problem
     }
 
     #[cfg(test)]
@@ -1154,7 +1236,8 @@ impl EqStore {
         self.newest_step
     }
 
-    fn save(&self) {
+    fn save(&mut self) {
+        self.changed_despite_problem |= self.file_problem.is_some();
         if let Some(saver) = &self.saver {
             saver.shared.queue(self.data.clone());
         }
@@ -1176,10 +1259,70 @@ struct Shared {
     wake: Condvar,
     /// Held from taking the data to the end of the write, so an older state
     /// can't land last.
-    writing: Mutex<()>,
+    writing: Mutex<Disk>,
     /// The last write didn't work.
     failed: AtomicBool,
     on_turned: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
+
+/// How many files of others are kept.
+const MAX_KEPT: usize = 5;
+
+#[derive(Default)]
+struct Disk {
+    seen: Option<Seen>,
+    /// What others had written there, set aside by this process, oldest first.
+    kept: Vec<PathBuf>,
+}
+
+impl Disk {
+    /// A second SONE, or a person, may have written the file since. Theirs is kept.
+    fn replace(&mut self, path: &Path, bytes: Vec<u8>) -> Result<(), SoneError> {
+        let theirs = match self.is_ours(path)? {
+            true => None,
+            false => Some(set_aside(path)?),
+        };
+        match write_atomic(path, &bytes) {
+            Ok(written) => {
+                let stamp = stamp_of(&written);
+                self.seen = Some(Seen { stamp, bytes });
+                if let Some(theirs) = theirs {
+                    log::warn!("Something else changed the equalizer file; kept as {theirs:?}");
+                    self.keep(theirs);
+                }
+                Ok(())
+            }
+            Err(e) => {
+                // Better theirs than none, should SONE end now.
+                if let Some(theirs) = theirs {
+                    let _ = fs::rename(theirs, path);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    fn is_ours(&self, path: &Path) -> Result<bool, SoneError> {
+        let stamp = match fs::metadata(path) {
+            Ok(m) => stamp_of(&m),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(true),
+            Err(e) => return Err(e.into()),
+        };
+        let Some(seen) = &self.seen else {
+            return Ok(false);
+        };
+        // A restored copy has another stamp.
+        Ok(seen.stamp == stamp || seen.bytes == fs::read(path)?)
+    }
+
+    /// Two processes that take turns would fill the folder. What the other one wrote later has
+    /// its earlier changes in it, but the first can be from someone else.
+    fn keep(&mut self, theirs: PathBuf) {
+        self.kept.push(theirs);
+        if self.kept.len() > MAX_KEPT {
+            let _ = fs::remove_file(self.kept.remove(1));
+        }
+    }
 }
 
 impl Shared {
@@ -1196,7 +1339,7 @@ impl Shared {
 
     /// True if this one worked and the last one didn't, or the other way round.
     fn write(&self) -> bool {
-        let _writing = self.writing.lock().unwrap_or_else(|p| p.into_inner());
+        let mut disk = self.writing.lock().unwrap_or_else(|p| p.into_inner());
         let data = {
             let mut q = self.queue_guard();
             q.due = None;
@@ -1205,7 +1348,7 @@ impl Shared {
         let Some(data) = data else { return false };
         let saved = serde_json::to_vec_pretty(&data)
             .map_err(SoneError::from)
-            .and_then(|json| write_atomic(&self.path, &json));
+            .and_then(|json| disk.replace(&self.path, json));
         let failed = saved.is_err();
         if let Err(e) = saved {
             log::error!("Cannot save the equalizer file: {e}");
@@ -1247,13 +1390,16 @@ struct Saver {
 }
 
 impl Saver {
-    fn start(path: PathBuf, delay: Duration) -> Self {
+    fn start(path: PathBuf, delay: Duration, seen: Option<Seen>) -> Self {
         let shared = Arc::new(Shared {
             path,
             delay,
             queue: Mutex::default(),
             wake: Condvar::new(),
-            writing: Mutex::new(()),
+            writing: Mutex::new(Disk {
+                seen,
+                ..Disk::default()
+            }),
             failed: AtomicBool::new(false),
             on_turned: OnceLock::new(),
         });
@@ -2942,16 +3088,23 @@ mod tests {
             let kept = broken_files(dir.path());
             assert_eq!(kept.len(), 1);
             assert_eq!(fs::read(&kept[0]).unwrap(), bytes);
+            let name = kept[0].file_name().unwrap().to_string_lossy();
+            let name = name.into_owned();
+            assert_eq!(store.file_problem(), Some(&FileProblem::SetAside { name }));
 
             store.set_taste(A, X);
             assert_eq!(reopen(&dir, store).effective_taste(A), X);
         }
     }
 
-    fn assert_left_alone(dir: &TempDir, bytes: &[u8], readable: impl Fn()) {
+    fn assert_left_alone(dir: &TempDir, bytes: &[u8], problem: FileProblem, readable: impl Fn()) {
         let mut store = EqStore::open(file(dir));
+        assert_eq!(store.file_problem(), Some(&problem));
+        assert!(!store.changed_despite_problem());
         store.set_taste(A, X);
         store.flush();
+        assert!(store.changed_despite_problem());
+        assert!(!store.save_failed(), "it isn't going to try again");
         assert_eq!(store.effective_taste(A), X);
         drop(store);
         readable();
@@ -2973,7 +3126,9 @@ mod tests {
         let bytes = br#"{"version":1}"#;
         fs::write(file(&dir), bytes).unwrap();
         set_mode(&file(&dir), 0o000);
-        assert_left_alone(&dir, bytes, || set_mode(&file(&dir), 0o600));
+        assert_left_alone(&dir, bytes, FileProblem::Unreadable, || {
+            set_mode(&file(&dir), 0o600)
+        });
     }
 
     #[test]
@@ -2985,6 +3140,7 @@ mod tests {
         fs::write(file(&dir), b"garbage").unwrap();
         set_mode(dir.path(), 0o500);
         let mut store = EqStore::open(file(&dir));
+        assert_eq!(store.file_problem(), Some(&FileProblem::Unreadable));
         // Writing would work again from here on.
         set_mode(dir.path(), 0o700);
         store.set_taste(A, X);
@@ -2999,7 +3155,130 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bytes = br#"{"version":2,"presets":{"shape":"unknown"}}"#;
         fs::write(file(&dir), bytes).unwrap();
-        assert_left_alone(&dir, bytes, || ());
+        assert_left_alone(&dir, bytes, FileProblem::Newer, || ());
+    }
+
+    #[test]
+    fn a_file_that_is_fine_is_no_problem() {
+        let (dir, mut store) = fresh();
+        assert_eq!(store.file_problem(), None);
+        store.set_taste(A, X);
+        let store = reopen(&dir, store);
+        assert_eq!(store.file_problem(), None);
+        assert!(!store.changed_despite_problem());
+    }
+
+    /// Everything that was set aside, oldest first.
+    fn kept(dir: &TempDir) -> Vec<String> {
+        let mut files = broken_files(dir.path());
+        files.sort_by_key(|p| fs::metadata(p).unwrap().modified().unwrap());
+        let read = |p: &PathBuf| fs::read_to_string(p).unwrap();
+        files.iter().map(read).collect()
+    }
+
+    #[test]
+    fn what_a_second_sone_saved_is_kept() {
+        let (dir, mut first) = fresh();
+        let mut second = EqStore::open(file(&dir));
+        first.save_own(A, "Mine");
+        first.flush();
+        let of_first = fs::read_to_string(file(&dir)).unwrap();
+        // It started when there was no file yet.
+        second.save_own(A, "Other");
+        second.flush();
+        assert_eq!(kept(&dir), [of_first]);
+        assert!(!second.save_failed());
+
+        // One that has read a file which is replaced since.
+        let mut third = EqStore::open(file(&dir));
+        second.set_taste(B, X);
+        second.flush();
+        assert_eq!(kept(&dir).len(), 1, "its own file is no news");
+        let of_second = fs::read_to_string(file(&dir)).unwrap();
+        third.set_taste(B, Y);
+        third.flush();
+        assert_eq!(kept(&dir)[1..], [of_second]);
+        assert_eq!(EqStore::open(file(&dir)).effective_taste(B), Y);
+    }
+
+    #[test]
+    fn a_file_changed_by_hand_is_kept() {
+        let (dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.flush();
+        let text = fs::read_to_string(file(&dir)).unwrap();
+        // In place, and with the same length.
+        let edited = text.replace("3.0", "4.0");
+        assert_ne!(edited, text);
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(file(&dir), &edited).unwrap();
+        store.set_taste(A, Y);
+        store.flush();
+        assert_eq!(kept(&dir), [edited]);
+
+        // Someone put the same file there again, or took it away.
+        let copy = dir.path().join("copy");
+        fs::copy(file(&dir), &copy).unwrap();
+        fs::rename(&copy, file(&dir)).unwrap();
+        store.set_taste(A, X);
+        store.flush();
+        fs::remove_file(file(&dir)).unwrap();
+        store.set_taste(A, Y);
+        drop(store);
+        assert_eq!(kept(&dir).len(), 1);
+        assert_eq!(EqStore::open(file(&dir)).effective_taste(A), Y);
+    }
+
+    #[test]
+    fn two_that_take_turns_do_not_fill_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(file(&dir), r#"{"version":1}"#).unwrap();
+        let mut stores = [0, 1].map(|_| EqStore::open(file(&dir)));
+        let by_hand = r#"{"version":1,"lastOwn":7}"#;
+        fs::write(file(&dir), by_hand).unwrap();
+        for i in 0..100 {
+            let taste = [f64::from(i % 20) / 2.0, 0.0, 0.0, 0.0, 1.0];
+            for store in &mut stores {
+                store.set_taste(A, taste);
+                store.flush();
+            }
+            if i == 50 {
+                stores[1].save_own(B, "Mine");
+            }
+        }
+        let kept = kept(&dir);
+        assert_eq!(kept.len(), 10);
+        assert_eq!(kept[0], by_hand);
+        assert!(kept[8].contains("Mine"), "the newest of each is there");
+    }
+
+    #[test]
+    fn a_failed_save_leaves_the_file_of_another_one() {
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let (dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.flush();
+        let theirs = r#"{"version":1,"lastOwn":7}"#;
+        fs::write(file(&dir), theirs).unwrap();
+        // The folder can't be written, and then the new file can't.
+        set_mode(dir.path(), 0o500);
+        store.set_taste(A, Y);
+        store.flush();
+        set_mode(dir.path(), 0o700);
+        assert!(store.save_failed());
+        let tmp = format!("equalizer.json.tmp-{}", std::process::id());
+        fs::create_dir(dir.path().join(&tmp)).unwrap();
+        store.flush();
+        assert!(store.save_failed());
+        assert_eq!(fs::read_to_string(file(&dir)).unwrap(), theirs);
+        assert!(kept(&dir).is_empty());
+
+        fs::remove_dir(dir.path().join(&tmp)).unwrap();
+        store.flush();
+        assert!(!store.save_failed());
+        assert_eq!(kept(&dir), [theirs]);
     }
 
     #[test]
