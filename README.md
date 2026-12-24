@@ -37,7 +37,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Straight to your DAC** — exclusive and bit-perfect modes skip the system mixer. Bit-perfect sends the audio untouched, and MQA passes through to MQA-capable DACs.
 - **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
 - **Feels familiar** — a layout that works like the streaming apps you already use.
-- **Private** — no telemetry, and your login, settings and cache are encrypted on disk. Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
+- **Private** — no telemetry, and your login, settings and cache are encrypted on disk ([exceptions](#privacy)). Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
 
 ## Features
 
@@ -47,7 +47,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Exclusive output** — plays straight to the ALSA device, bypassing PipeWire and PulseAudio.
 - **Bit-perfect mode** — no resampling, dithering, normalization or volume change; a USB DAC gets the samples unaltered.
 - **MQA passthrough** — in bit-perfect mode, MQA streams reach an MQA-capable DAC unaltered (SONE does not decode MQA).
-- **DAC format matching** — opens your DAC in the track's own format and sample rate where the DAC supports it.
+- **DAC format matching** — opens your DAC in the track's own format and sample rate where the DAC supports it. While the equalizer changes the sound, exclusive output uses the DAC's best 32- or 24-bit format instead.
 - **Clean DAC hand-back** — turning exclusive output off, or quitting, frees the DAC for other apps right away.
 - **Signal path** — shows every step from decoder to DAC and flags any resample, format or volume change (PRISTINE / MODIFIED / LOSSY).
 - **Gapless playback** — on by default, in every output mode.
@@ -128,8 +128,8 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Privacy
 
-- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**.
-- **Encrypted at rest** — login, settings and cache, with AES-256-GCM.
+- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**. Searching for headphones in the equalizer, or opening a preset's other versions, downloads the preset lists from GitHub (AutoEq) and Roon Labs (OPRA, with GitHub as the backup), and renews them once they are a week old. The search itself stays on your computer; picking an AutoEq preset fetches that one from GitHub.
+- **Encrypted at rest** — login, settings and cache, with AES-256-GCM. The theme file and the equalizer's settings and preset lists are plain files.
 - **Native and open source** — Rust, GStreamer and WebKitGTK; no Electron or bundled Chromium. GPL-3.0.
 
 ## Installation
