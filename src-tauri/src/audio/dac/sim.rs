@@ -1,11 +1,11 @@
 //! A simulated DAC: its own formats and rates, a ring buffer that plays in real
 //! time, and a log of everything it was given or made to throw away.
 //!
-//! Nothing is written to the ALSA null device underneath, so its state stays
-//! PREPARED and the writer always takes its software pause path.
+//! Like many real ones it cannot pause, unless a test lets it.
 
 use crate::audio::{rate_unsupported, PcmFormat};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct SimDac {
     formats: Vec<&'static str>,
     rates: Vec<u32>,
+    pauses: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -54,10 +55,24 @@ impl SimDac {
         let dac = Arc::new(SimDac {
             formats: formats.to_vec(),
             rates: rates.to_vec(),
+            pauses: AtomicBool::new(false),
             state: Mutex::default(),
         });
         lock(&DACS).insert(key.to_string(), Arc::clone(&dac));
         dac
+    }
+
+    /// Makes it a DAC with hardware pause.
+    pub fn let_it_pause(&self) {
+        self.pauses.store(true, Ordering::Relaxed);
+    }
+
+    /// Bytes accepted and not played yet.
+    pub fn unplayed(&self) -> usize {
+        lock(&self.state).ring.as_mut().map_or(0, |ring| {
+            ring.advance();
+            ring.waiting.len()
+        })
     }
 
     pub fn log(&self) -> Vec<Wrote> {
@@ -79,6 +94,8 @@ struct Ring {
     /// When it last started playing, and the frames played since. None while
     /// it is dry.
     playing: Option<(Instant, u64)>,
+    /// Paused: it plays nothing until it is resumed or dropped.
+    frozen: bool,
 }
 
 impl Ring {
@@ -104,7 +121,9 @@ impl Ring {
         let taken = buf.len().min(self.capacity - self.waiting.len());
         if taken > 0 {
             self.waiting.extend(&buf[..taken]);
-            self.playing.get_or_insert_with(|| (Instant::now(), 0));
+            if !self.frozen {
+                self.playing.get_or_insert_with(|| (Instant::now(), 0));
+            }
         }
         taken
     }
@@ -160,6 +179,7 @@ impl Attached {
             capacity: buffer_frames * frame_bytes,
             waiting: VecDeque::new(),
             playing: None,
+            frozen: false,
         });
     }
 
@@ -214,6 +234,29 @@ impl Attached {
         })
     }
 
+    pub(super) fn can_pause(&self) -> bool {
+        self.0.pauses.load(Ordering::Relaxed) && self.is_running()
+    }
+
+    /// As on hardware, only what plays can be paused and only what is paused
+    /// can be resumed.
+    pub(super) fn pause(&self, pause: bool) -> alsa::Result<()> {
+        let mut state = lock(&self.0.state);
+        let ring = state.ring.as_mut().expect("paused before it was configured");
+        ring.advance();
+        let possible = if pause {
+            ring.playing.is_some()
+        } else {
+            ring.frozen
+        };
+        if !possible {
+            return Err(alsa::Error::new("sim_pause", libc::EBADFD));
+        }
+        ring.frozen = pause;
+        ring.playing = (!pause).then(|| (Instant::now(), 0));
+        Ok(())
+    }
+
     /// Frames accepted and not played yet.
     pub(super) fn delay(&self) -> alsa::pcm::Frames {
         lock(&self.0.state).ring.as_mut().map_or(0, |ring| {
@@ -232,6 +275,7 @@ impl Attached {
         };
         ring.advance();
         ring.playing = None;
+        ring.frozen = false;
         let lost = Vec::from(std::mem::take(&mut ring.waiting));
         if !lost.is_empty() {
             state.log.push(Wrote::Dropped(lost));
