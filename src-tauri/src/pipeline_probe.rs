@@ -758,7 +758,7 @@ fn read_card_longname(card_name: &str) -> Option<String> {
     None
 }
 
-pub(crate) fn run_pactl(args: &[&str]) -> Option<String> {
+fn run_pactl(args: &[&str]) -> Option<String> {
     // Force C locale on the child so any future pactl release that decides to
     // localize field labels ("Mute:", "Volume:", "Sample Specification:",
     // "Default Sink:") doesn't break our parsers. The env mutation is scoped

@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import rows from "../../src-tauri/src/eq/fixtures/response.json";
 import type { Band } from "../api/equalizer";
-import {
-  curvePath,
-  DOTS,
-  dbToY,
-  freqToX,
-  rangeFor,
-  reachDb,
-  responseDb,
-} from "./eqCurve";
+import { curvePath, DOTS, dbToY, freqToX, rangeFor, reachDb } from "./eqCurve";
 
 const peak = (freq: number, gain: number, q = 1): Band => ({
   shape: "peak",
@@ -25,43 +17,41 @@ const points = (path: string) =>
     .split("L")
     .map((p) => p.split(",").map(Number));
 
-describe("responseDb", () => {
-  it("agrees with the filters that change the sound", () => {
-    expect(rows).toHaveLength(108);
-    expect(new Set(rows.map((r) => r.rate))).toEqual(
-      new Set([44100, 48000, 192000]),
-    );
-    const wrong = rows.filter(({ rate, at, db, ...band }) => {
-      const difference = responseDb([band as Band], at, rate) - db;
-      return !(Math.abs(difference) <= 0.001);
-    });
-    expect(wrong).toEqual([]);
-  });
+/** How high the curve is at a frequency, in dB. */
+function dbAt(bands: Band[], freq: number): number {
+  const [w, h, range] = [1000, 2e6, 100];
+  // Something that changes nothing still gets a point.
+  const path = points(curvePath([...bands, peak(freq, 0)], w, h, range));
+  const x = freqToX(freq, w);
+  const away = ([px]: number[]) => Math.abs(px - x);
+  const [, y] = path.reduce((a, b) => (away(b) < away(a) ? b : a));
+  return range * (1 - y / (h / 2));
+}
 
-  it("assumes 48 kHz", () => {
-    const band = peak(15000, 6);
-    expect(responseDb([band], 18000)).toBe(responseDb([band], 18000, 48000));
-    expect(responseDb([band], 18000)).not.toBe(
-      responseDb([band], 18000, 44100),
+describe("the height of the curve", () => {
+  it("agrees with the filters that change the sound", () => {
+    const drawn = rows.filter((r) => r.rate === 48000);
+    expect(drawn).toHaveLength(36);
+    const wrong = drawn.filter(
+      ({ at, db, ...band }) =>
+        !(Math.abs(dbAt([band as Band], at) - db) <= 0.001),
     );
+    expect(wrong).toEqual([]);
   });
 
   it("adds bands up", () => {
     const [a, b] = [peak(200, 4), peak(300, -7)];
-    expect(responseDb([a, b], 250)).toBeCloseTo(
-      responseDb([a], 250) + responseDb([b], 250),
-      9,
-    );
+    expect(dbAt([a, b], 250)).toBeCloseTo(dbAt([a], 250) + dbAt([b], 250), 4);
   });
 
   it("is 0 without bands", () => {
-    expect(responseDb([], 1000)).toBe(0);
-    expect(responseDb([peak(1000, 0)], 1000)).toBe(0);
+    expect(dbAt([], 1000)).toBe(0);
+    expect(dbAt([peak(1000, 0)], 1000)).toBe(0);
   });
 
   it("leaves out bands the sample rate has no room for", () => {
-    expect(responseDb([peak(22050, 6)], 20000, 44100)).toBe(0);
-    expect(responseDb([peak(22050, 6)], 20000, 48000)).toBeGreaterThan(1);
+    expect(dbAt([peak(24000, 6)], 19000)).toBe(0);
+    expect(dbAt([peak(23900, 6)], 19000)).toBeGreaterThan(0.001);
   });
 });
 
@@ -110,7 +100,7 @@ describe("curvePath", () => {
       expect(curvePath(bands, 251, 180, 15)).toBe(
         curvePath([good], 251, 180, 15),
       );
-      expect(responseDb(bands, 900)).toBe(responseDb([good], 900));
+      expect(reachDb(bands)).toBe(reachDb([good]));
     }
   });
 
@@ -137,7 +127,7 @@ it("has the five dots, drawn where their height is their value", () => {
     ["air", "highShelf", 9000, 0.7, 16000],
   ]);
   for (const { drawAt, shape, freq, q } of DOTS) {
-    const db = responseDb([{ shape, freq, q, gain: 10 }], drawAt);
+    const db = dbAt([{ shape, freq, q, gain: 10 }], drawAt);
     expect(Math.abs(db - 10)).toBeLessThan(0.8);
   }
 });
