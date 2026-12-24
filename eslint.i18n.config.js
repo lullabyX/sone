@@ -150,6 +150,7 @@ export default [
     ignores: [
       "**/*.test.{ts,tsx}",
       "src/components/tv/tvTestUtils.tsx",
+      "src/components/equalizer/testState.ts",
       "src/lib/saveForLater.fixture.ts",
       "src/i18n/**",
     ],
