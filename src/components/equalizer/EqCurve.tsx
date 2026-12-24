@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   type KeyboardEvent,
   type MouseEvent,
@@ -19,11 +20,12 @@ interface EqCurveProps {
   correction: Band[];
   taste: Taste;
   disabled: boolean;
+  /** A step of a drag. It shows by itself, so `taste` can wait for the end. */
   onChange: (taste: Taste) => void;
-  /** A drag or a double click ended. */
-  onCommit: () => void;
-  /** A drag was cancelled; `onChange` got the old dots back before. */
-  onCancel: () => void;
+  /** The dots after a drag, a key or a double click. */
+  onCommit: (taste: Taste) => void;
+  /** The dots from before a drag that was cancelled. */
+  onCancel: (taste: Taste) => void;
   /** With the names under the curve. */
   heightPx: number;
 }
@@ -56,7 +58,13 @@ interface Drag {
 /** The correction in grey and the taste curve with its five dots. What moves is
  *  drawn by hand, once per frame, so a drag needs no render. */
 export default memo(function EqCurve(props: EqCurveProps) {
-  const { correction, disabled, heightPx } = props;
+  const { disabled, heightPx } = props;
+  // Every state of the backend brings new arrays, mostly with the same bands.
+  const bandsText = JSON.stringify(props.correction);
+  const correction = useMemo(
+    () => JSON.parse(bandsText) as Band[],
+    [bandsText],
+  );
   const { t } = useTranslation("player");
   const latest = useRef(props);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -168,10 +176,14 @@ export default memo(function EqCurve(props: EqCurveProps) {
     let frame: number | null = null;
 
     const follow = () => {
-      frame = null;
       const gain = toStep(before[dot] + (fromY - y) * dbPerPx);
-      if (gain === drag.taste[dot]) return;
+      if (gain === drag.taste[dot]) return false;
       drag.taste = withDot(before, dot, gain);
+      return true;
+    };
+    const nextFrame = () => {
+      frame = null;
+      if (!follow()) return;
       drawTaste();
       latest.current.onChange(drag.taste);
     };
@@ -189,12 +201,10 @@ export default memo(function EqCurve(props: EqCurveProps) {
         if (how === "commit") follow();
         dragRef.current = null;
         boxRef.current?.removeAttribute("data-dragging");
-        const { onChange, onCommit, onCancel } = latest.current;
+        const { onCommit, onCancel } = latest.current;
         if (drag.taste === before) return;
-        if (how === "cancel") {
-          onChange(before);
-          onCancel();
-        } else onCommit();
+        if (how === "cancel") onCancel(before);
+        else onCommit(drag.taste);
         drawTaste();
       },
     };
@@ -205,9 +215,10 @@ export default memo(function EqCurve(props: EqCurveProps) {
     const { signal } = listeners;
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
-      if (ev.buttons === 0) return drag.end("commit");
+      // The release was missed, or another button is still down.
+      if (!(ev.buttons & 1)) return drag.end("commit");
       y = ev.clientY;
-      frame ??= requestAnimationFrame(follow);
+      frame ??= requestAnimationFrame(nextFrame);
     };
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
@@ -224,8 +235,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
   const resetDot = (e: MouseEvent) => {
     const dot = disabled ? -1 : dotAt(e);
     if (dot < 0 || props.taste[dot] === 0) return;
-    props.onChange(withDot(props.taste, dot, 0));
-    props.onCommit();
+    props.onCommit(withDot(props.taste, dot, 0));
   };
 
   const onDotKey = (e: KeyboardEvent, dot: number) => {
@@ -236,7 +246,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
     if (dragRef.current) return;
     const old = props.taste[dot];
     const gain = step === undefined ? 0 : toStep(old + step);
-    if (gain !== old) props.onChange(withDot(props.taste, dot, gain));
+    if (gain !== old) props.onCommit(withDot(props.taste, dot, gain));
   };
 
   return (

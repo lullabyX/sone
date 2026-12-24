@@ -53,8 +53,10 @@ export default function PresetCard({
     ) : null;
 
   const name = presetName(preset);
-  const version = versionOf(preset);
   const isOwn = preset.kind === "own";
+  const detail = isOwn ? t("equalizer.ownPreset") : versionOf(preset);
+  // Not all of a headphone preset's adjustments may be left.
+  const hasCorrection = !isOwn || preset.bands.length > 0;
   const hasCredit = preset.credit !== null || preset.basedOn !== null;
 
   return (
@@ -68,23 +70,22 @@ export default function PresetCard({
             {name}
           </p>
           <p className="flex items-center gap-1.5 text-[12px] leading-[18px] text-th-text-muted">
-            {preset.bands.length > 0 && (
-              // The grey line of the curve.
-              <span
-                aria-hidden="true"
-                className="shrink-0 w-3.5 h-0.5 rounded-full bg-th-text-muted"
-              />
-            )}
-            <span className="shrink-0">
-              {isOwn ? t("equalizer.ownPreset") : t("equalizer.correction")}
-            </span>
-            {version && (
+            {hasCorrection && (
               <>
-                <span aria-hidden="true">·</span>
-                <span data-version title={version} className="truncate">
-                  {version}
-                </span>
+                {/* The grey line of the curve. */}
+                <span
+                  aria-hidden="true"
+                  data-sample
+                  className="shrink-0 w-3.5 h-0.5 rounded-full bg-th-text-muted"
+                />
+                <span className="shrink-0">{t("equalizer.correction")}</span>
               </>
+            )}
+            {hasCorrection && detail && <span aria-hidden="true">·</span>}
+            {detail && (
+              <span data-version title={detail} className="truncate">
+                {detail}
+              </span>
             )}
           </p>
         </div>

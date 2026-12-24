@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import PresetCard from "./PresetCard";
-import { headphones } from "./testState";
+import { CORRECTION, headphones, ownPreset } from "./testState";
 
 afterEach(cleanup);
 
@@ -36,6 +36,21 @@ it("asks for a first choice", () => {
   cleanup();
   render(<PresetCard preset={null} hasPresets onChange={() => {}} />);
   expect(names()).toEqual(["Choose a preset"]);
+});
+
+it("says what the grey line is, also on an own preset", () => {
+  const text = (bands: typeof CORRECTION) => {
+    cleanup();
+    const { container } = render(
+      <PresetCard preset={ownPreset({ bands })} hasPresets />,
+    );
+    const sample = container.querySelector("[data-sample]");
+    return [sample?.nextElementSibling?.textContent, container.textContent];
+  };
+  const [beside, all] = text(CORRECTION);
+  expect(beside).toBe("Headphone correction");
+  expect(all).toContain("Your own preset");
+  expect(text([])).toEqual([undefined, "Late nightsYour own preset"]);
 });
 
 it("leaves out a version that only repeats the credit", () => {

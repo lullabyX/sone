@@ -15,7 +15,11 @@ import { useEqualizer } from "../../hooks/useEqualizer";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
 import { DISMISS_PRIORITY, onLayerOpen } from "../../lib/dismissStack";
-import { clickWithoutFocus, keepSpaceOnButtons } from "./focus";
+import {
+  clickWithoutFocus,
+  isFocusByKeyboard,
+  keepSpaceOnButtons,
+} from "./focus";
 import MainView, { Heading, type EqView } from "./MainView";
 
 /** A click there leaves the panel open. It is part of the player bar itself. */
@@ -87,7 +91,10 @@ function OpenPanel({
     true,
     () => {
       if (view !== "main") return setOpened({ view: "main", viewOutput: null });
-      if (panelRef.current?.contains(document.activeElement))
+      if (
+        isFocusByKeyboard() &&
+        panelRef.current?.contains(document.activeElement)
+      )
         buttonRef.current?.focus();
       onClose();
     },
@@ -126,7 +133,11 @@ function OpenPanel({
 
   // What had the focus can go away with its state.
   useLayoutEffect(() => {
-    if (hasFocusRef.current && document.activeElement === document.body)
+    if (
+      hasFocusRef.current &&
+      document.activeElement === document.body &&
+      isFocusByKeyboard()
+    )
       panelRef.current?.focus({ preventScroll: true });
   });
 

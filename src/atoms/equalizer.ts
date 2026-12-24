@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import type { EqState, OutputView, Taste } from "../api/equalizer";
 
 /** What the backend said last. Null until it has. */
@@ -13,8 +14,12 @@ export const receiveEqStateAtom = atom(null, (get, set, state: EqState) => {
 /** Output → dots the backend hasn't confirmed yet. */
 export const pendingTasteAtom = atom<Record<string, Taste>>({});
 
-/** The state with those dots in it. */
-export const shownEqStateAtom = atom((get) => {
+/** The output whose dots are being dragged, and what it showed before. */
+export const dragAtom = atom<
+  (Pick<OutputView, "key" | "taste"> & Pick<EqState, "quieterDb">) | null
+>(null);
+
+const withPendingAtom = atom((get) => {
   const state = get(eqStateAtom);
   const pending = get(pendingTasteAtom);
   if (!state) return null;
@@ -26,6 +31,26 @@ export const shownEqStateAtom = atom((get) => {
     ? state
     : { ...state, current, next };
 });
+
+/** What follows the pointer stays as it was, as the curve draws it itself. */
+const duringDragAtom = atom((get) => {
+  const state = get(withPendingAtom);
+  const drag = get(dragAtom);
+  if (!state || state.current.key !== drag?.key) return state;
+  const { taste, quieterDb } = drag;
+  const current = { ...state.current, taste, tasteMoved: true };
+  return { ...state, current, quieterDb };
+});
+
+const content = (state: EqState | null) =>
+  JSON.stringify({ ...state, rev: undefined });
+
+/** The state with those dots in it. The same object while only `rev` changes. */
+export const shownEqStateAtom = selectAtom(
+  duringDragAtom,
+  (state) => state,
+  (a, b) => content(a) === content(b),
+);
 
 export type EqWindow = "closed" | "panel" | "editor";
 export const eqWindowAtom = atom<EqWindow>("closed");

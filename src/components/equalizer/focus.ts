@@ -1,6 +1,30 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import { claimKey } from "../../lib/keyClaim";
 
+let isByKeyboard = false;
+window.addEventListener("pointerdown", () => (isByKeyboard = false), true);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Tab") isByKeyboard = true;
+  },
+  true,
+);
+window.addEventListener(
+  "click",
+  (e) => {
+    // Without a mouse, `detail` is 0. Enter in a field also clicks "Save", but
+    // that button doesn't have the focus.
+    if (e.detail > 0) isByKeyboard = false;
+    else if (e.target === document.activeElement) isByKeyboard = true;
+  },
+  true,
+);
+
+/** The keyboard is used to move around. Only then may the focus be moved by
+ *  script: on a button it takes Space away from the music. */
+export const isFocusByKeyboard = () => isByKeyboard;
+
 const isField = (el: Element) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 
 /** For `onMouseDown`: a click works without taking the focus, so Space still
