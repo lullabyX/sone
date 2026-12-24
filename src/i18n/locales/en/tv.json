@@ -289,6 +289,17 @@
     "noDevices": "No output devices found",
     "noDevicesHint": "Connect the device, then select to look again",
     "outputDevice": "Output device",
+    "equalizer": {
+      "preset": "Preset",
+      "changed": "{{name}}, with your changes",
+      "empty": "Choose headphones or make a preset in the desktop view first",
+      "reset": "Reset my changes",
+      "resetTitle": "Reset your changes?",
+      "resetMessage": "This can't be undone.",
+      "presetOn": "Preset on: {{name}}",
+      "presetOnAfterTrack": "Preset on: {{name}} — starts with the next track",
+      "savedFor": "Saved for {{output}}. SONE now plays on {{current}}."
+    },
     "content": "Content",
     "theme": "Theme",
     "showLyrics": "Show lyrics in Now Playing",

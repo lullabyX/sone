@@ -206,7 +206,7 @@ function Toaster({
           </div>
 
           {/* Message */}
-          <span className="text-[13px] text-th-text-secondary font-medium flex-1 leading-snug">
+          <span className="min-w-0 break-words text-[13px] text-th-text-secondary font-medium flex-1 leading-snug">
             {toast.message}
           </span>
 

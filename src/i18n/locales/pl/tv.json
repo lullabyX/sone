@@ -311,6 +311,17 @@
     "noDevices": "Nie znaleziono urządzeń wyjściowych",
     "noDevicesHint": "Podłącz urządzenie i naciśnij OK, aby wyszukać ponownie",
     "outputDevice": "Urządzenie wyjściowe",
+    "equalizer": {
+      "preset": "Preset",
+      "changed": "{{name}}, z Twoimi zmianami",
+      "empty": "Najpierw wybierz słuchawki lub utwórz preset w zwykłym oknie",
+      "reset": "Zresetuj moje zmiany",
+      "resetTitle": "Zresetować zmiany?",
+      "resetMessage": "Tego nie można cofnąć.",
+      "presetOn": "Preset włączony: {{name}}",
+      "presetOnAfterTrack": "Preset włączony od następnego utworu: {{name}}",
+      "savedFor": "Zapisano dla wyjścia {{output}}. SONE używa teraz wyjścia {{current}}."
+    },
     "content": "Treści",
     "theme": "Motyw",
     "showLyrics": "Pokazuj tekst na ekranie Teraz odtwarzane",

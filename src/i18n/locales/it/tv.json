@@ -300,6 +300,17 @@
     "noDevices": "Nessun dispositivo di uscita trovato",
     "noDevicesHint": "Collega il dispositivo, poi seleziona questa voce per cercare di nuovo",
     "outputDevice": "Dispositivo di uscita",
+    "equalizer": {
+      "preset": "Preset",
+      "changed": "{{name}}, con le tue modifiche",
+      "empty": "Prima scegli le cuffie o crea un preset nella finestra normale",
+      "reset": "Reimposta le mie modifiche",
+      "resetTitle": "Reimpostare le tue modifiche?",
+      "resetMessage": "L’operazione non può essere annullata.",
+      "presetOn": "Preset attivato: {{name}}",
+      "presetOnAfterTrack": "Preset attivo dal prossimo brano: {{name}}",
+      "savedFor": "Salvato per {{output}}. SONE ora usa {{current}}."
+    },
     "content": "Contenuti",
     "theme": "Tema",
     "showLyrics": "Mostra il testo in “In riproduzione”",
