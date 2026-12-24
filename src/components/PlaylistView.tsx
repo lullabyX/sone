@@ -54,7 +54,6 @@ import {
 } from "../lib/playlistEdits";
 import MediaContextMenu from "./MediaContextMenu";
 import DebouncedFilterInput from "./DebouncedFilterInput";
-import PlaylistOrderChip from "./PlaylistOrderChip";
 import PageContainer from "./PageContainer";
 import { EditPlaylistModal } from "./AddToPlaylistMenu";
 import { DetailPageSkeleton } from "./PageSkeleton";
@@ -515,11 +514,6 @@ export default function PlaylistView({
     [playlistId, setTrackSortPrefs],
   );
 
-  const backToCustomOrder = useCallback(
-    () => handleSort(null, null),
-    [handleSort],
-  );
-
   const playSource = usePlaySource();
 
   const storedName = effectiveInfo?.title || "Playlist";
@@ -928,20 +922,12 @@ export default function PlaylistView({
 
       <PageContainer>
         {/* Search / Filter bar */}
-        <div className="px-8 pb-4 flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <DebouncedFilterInput
-              placeholder={t("playlist.filter")}
-              onChange={setSearchQuery}
-              onFocus={handleSearchFocus}
-            />
-          </div>
-          {reorder && (reorder.sortLabel !== null || !isFiltering) && (
-            <PlaylistOrderChip
-              sortLabel={reorder.sortLabel}
-              onBackToCustom={backToCustomOrder}
-            />
-          )}
+        <div className="px-8 pb-4">
+          <DebouncedFilterInput
+            placeholder={t("playlist.filter")}
+            onChange={setSearchQuery}
+            onFocus={handleSearchFocus}
+          />
         </div>
 
         <div className="px-8 pb-8">

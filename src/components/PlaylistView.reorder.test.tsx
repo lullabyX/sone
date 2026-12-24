@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { ToastProvider } from "../contexts/ToastContext";
@@ -147,34 +140,16 @@ describe("PlaylistView reorder", () => {
     );
   });
 
-  it("the chip says custom order on your own playlist and hides while filtering", async () => {
-    renderPlaylist();
-    await screen.findByText("Gamma");
-    await screen.findByText("Custom order · drag to rearrange");
-
-    fireEvent.change(screen.getByPlaceholderText(/Filter playlist/), {
-      target: { value: "alp" },
-    });
-    await waitFor(() =>
-      expect(screen.queryByText(/Custom order|Sorted by/)).toBeNull(),
-    );
-  });
-
-  it("when sorted the chip goes back to custom order", async () => {
+  it("shows no order text beside the filter, sorted or not", async () => {
     const store = signedIn(42);
     store.set(trackSortPrefsAtom, { p: { order: "ARTIST", direction: "ASC" } });
     renderPlaylist(store);
     await screen.findByText("Gamma");
-    expect(screen.getByText(/Sorted by Artist/)).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Back to custom order" }),
-    );
-    await screen.findByText("Custom order · drag to rearrange");
-    expect(store.get(trackSortPrefsAtom).p).toBeUndefined();
+    await waitFor(() => expect(list.reorder?.sortLabel).toBe("Artist"));
+    expect(screen.queryByText(/Sorted by|playlist order/)).toBeNull();
   });
 
-  it("no chip on someone else's playlist", async () => {
+  it("no reordering on someone else's playlist", async () => {
     api.getPlaylistDetails.mockResolvedValue({
       uuid: "p",
       title: "P",
@@ -184,6 +159,5 @@ describe("PlaylistView reorder", () => {
     renderPlaylist();
     await screen.findByText("Gamma");
     await waitFor(() => expect(list.reorder).toBeUndefined());
-    expect(screen.queryByText(/Custom order|Sorted by/)).toBeNull();
   });
 });
