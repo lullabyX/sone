@@ -449,6 +449,80 @@ describe("the adjustments", () => {
     expect(document.activeElement).toBe(shape(1));
   });
 
+  describe("in the list of shapes", () => {
+    /** Whether the key goes no further, to a shortcut for example. */
+    const isTaken = async (k: string, init: KeyboardEventInit = {}) => {
+      let isFree = true;
+      const code = k === " " ? "Space" : `Key${k.toUpperCase()}`;
+      await act(async () => {
+        isFree = fireEvent.keyDown(document.activeElement!, {
+          key: k,
+          code,
+          ...init,
+        });
+      });
+      return !isFree;
+    };
+    const marked = (picker: HTMLElement) =>
+      document.getElementById(
+        picker.getAttribute("aria-activedescendant") ?? "",
+      )?.textContent;
+
+    it("a letter goes to the next one, and to no shortcut", async () => {
+      await openEditor({ byKeyboard: true });
+      act(() => shape(2).focus());
+      await key("ArrowDown");
+      expect(marked(shape(2))).toBe("Peak");
+      expect(await isTaken("l")).toBe(true);
+      expect(marked(shape(2))).toBe("Low shelf");
+      expect(await isTaken("H")).toBe(true);
+      expect(marked(shape(2))).toBe("High shelf");
+      expect(await isTaken("m")).toBe(true);
+      expect(marked(shape(2))).toBe("High shelf");
+      await key("Home");
+      expect(marked(shape(2))).toBe("Peak");
+      await key("End");
+      expect(marked(shape(2))).toBe("High shelf");
+      await pressKeyOn(shape(2));
+      await settle(100);
+      expect(lastBands()[1].shape).toBe("highShelf");
+    });
+
+    it("typing opens a closed one that has the focus", async () => {
+      await openEditor({ byKeyboard: true });
+      act(() => shape(1).focus());
+      expect(await isTaken("m")).toBe(true);
+      expect(screen.queryByRole("listbox")).toBeNull();
+      expect(await isTaken("p")).toBe(true);
+      expect(marked(shape(1))).toBe("Peak");
+      expect(edits()).toEqual([]);
+    });
+
+    it("keys work without the focus too, but Space still pauses", async () => {
+      await openEditor();
+      await click(shape(2));
+      expect(document.activeElement).toBe(document.body);
+      expect(await isTaken("l")).toBe(true);
+      expect(await isTaken(" ")).toBe(true);
+      expect(playPause).toHaveBeenCalled();
+      expect(marked(shape(2))).toBe("Low shelf");
+      await key("Enter");
+      expect(screen.queryByRole("listbox")).toBeNull();
+      await settle(100);
+      expect(lastBands()[1].shape).toBe("lowShelf");
+      expect(await isTaken("l")).toBe(false);
+    });
+
+    it("shortcuts with Ctrl or Alt go on working", async () => {
+      await openEditor({ byKeyboard: true });
+      act(() => shape(2).focus());
+      await key("ArrowDown");
+      expect(await isTaken("l", { altKey: true })).toBe(false);
+      expect(await isTaken("l", { ctrlKey: true })).toBe(false);
+      expect(marked(shape(2))).toBe("Peak");
+    });
+  });
+
   it("can be removed, down to the last", async () => {
     await openEditor({ byKeyboard: true });
     await pressKeyOn(button("Remove adjustment 1"));
@@ -926,6 +1000,53 @@ describe("the graph", () => {
     await move(clientX, clientY + 50);
     await release(clientX, clientY + 50);
     expect(gains()).toEqual([1, -7.5]);
+  });
+
+  it("ends a drag when another adjustment takes the point's place", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    await move(at(point(1)).clientX, 200);
+    await settle(50);
+    const before = edits().length;
+    const other = { ...PEAK, freq: 200, gain: 4 };
+    await becomes({ presets: [headphones({ bands: [LOW, other] })] });
+    const place = at(point(1));
+    expect(fields().slice(3)).toEqual(["200", "+4.0", "2.70"]);
+    await move(300, 50);
+    expect(at(point(1))).toEqual(place);
+    await release(300, 50);
+    expect(edits()).toHaveLength(before);
+    expect(fields().slice(3)).toEqual(["200", "+4.0", "2.70"]);
+    await press(1);
+    await move(place.clientX, place.clientY + 25);
+    await release(place.clientX, place.clientY + 25);
+    expect(lastBands()).toEqual([LOW, { ...other, gain: 2 }]);
+  });
+
+  it("goes on from an earlier place of the same point", async () => {
+    const { becomes } = await openEditor();
+    await typeIn("Gain 2", "-6");
+    await settle(100);
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 25);
+    await move(clientX, clientY + 50);
+    const back = { ...PEAK, gain: -6 };
+    await becomes({ presets: [headphones({ bands: [back, back] })] });
+    await release(clientX, clientY + 50);
+    // The graph is 36 dB high by now.
+    expect(gains()).toEqual([-6, -12]);
+  });
+
+  it("keeps a point inside that was typed further out than it shows", async () => {
+    await openEditor();
+    await typeIn("Gain 1", "-30");
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 10);
+    expect(point(0).style.top).toBe("100%");
+    await release(clientX, clientY + 10);
+    expect(parseFloat(point(0).style.top)).toBeLessThan(100);
   });
 
   it("ends a drag when the backend changes the number of points", async () => {

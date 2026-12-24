@@ -106,6 +106,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   const [focused, setFocused] = useState<number | null>(null);
   const [isOriginal, setIsOriginal] = useState(false);
   const [isNaming, setIsNaming] = useState(false);
+  const [lostDrags, setLostDrags] = useState(0);
   const statusText = useStatusText(state);
   useFreshState();
 
@@ -128,6 +129,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
         preset: id ?? preset,
       })),
     onReplaced: onBack,
+    onDragLost: () => setLostDrags((n) => n + 1),
   });
   const isReplaced = seen
     ? seen.preset !== opened.preset
@@ -314,6 +316,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
               marked={marked}
               disabled={isOff}
               playingOn={current.key}
+              lostDrags={lostDrags}
               onPoint={onPoint}
               onDragStart={onDragStart}
               onDrag={onDrag}

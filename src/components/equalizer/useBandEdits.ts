@@ -20,6 +20,8 @@ interface Callbacks {
   onSettled: (preset: string | null) => void;
   /** The output uses another preset by now, so nothing was changed. */
   onReplaced: () => void;
+  /** The point that is dragged isn't there any more. */
+  onDragLost: () => void;
 }
 
 /** Where a point is on the graph. */
@@ -33,9 +35,12 @@ interface Drag {
   quieterDb: number | null;
   /** What the backend is going to say about our own changes, in order. */
   expected: string[];
+  /** Everything the dragged adjustment was so far, to know it by. */
+  seen: Set<string>;
   unwatch: () => void;
 }
 
+const same = (b: Band) => JSON.stringify([b.shape, b.freq, b.gain, b.q]);
 const contentOf = (bands: Band[]) =>
   JSON.stringify(bands.map((b) => [b.shape, b.freq, b.gain, b.q]));
 const moved = (bands: Band[], index: number, { freq, gain }: Place) =>
@@ -94,6 +99,7 @@ function createBandEdits(
     if (bands && (preset !== null || bands.length > 0)) {
       isChangingPreset ||= preset === null;
       drag?.expected.push(contentOf(bands));
+      drag?.seen.add(same(bands[drag.index]));
       sending = bands;
       const id = await editBands(output, preset, bands);
       sending = null;
@@ -153,7 +159,8 @@ function createBandEdits(
   }
 
   /** During a drag, what the backend says is mostly an earlier step. If it's
-   *  something else, like an undo, the drag goes on from there. */
+   *  something else, like an undo, the drag goes on from there, unless another
+   *  adjustment has the place of the dragged one. */
   function takeOver() {
     const bands = confirmed();
     if (!drag || !bands) return;
@@ -161,12 +168,13 @@ function createBandEdits(
     if (known >= 0) return void drag.expected.splice(0, known);
     const { index, bands: before } = drag;
     drag.expected.unshift(contentOf(bands));
-    if (bands.length === before.length)
+    if (bands.length === before.length && drag.seen.has(same(bands[index])))
       return change(moved(bands, index, before[index]));
     endDrag();
     waiting = null;
     show(bands);
     start(settle);
+    callbacks?.onDragLost();
   }
 
   return {
@@ -180,12 +188,17 @@ function createBandEdits(
      *  Gives the adjustment as it is before. */
     startDrag(index: number): Band {
       const bands = now();
-      const before = [confirmed(), sending, bands];
+      const before = [confirmed(), sending, bands].filter((b) => !!b);
       drag = {
         index,
         bands,
         quieterDb: store.get(shownEqStateAtom)?.quieterDb ?? null,
-        expected: before.flatMap((b) => (b ? contentOf(b) : [])),
+        expected: before.map(contentOf),
+        seen: new Set(
+          before
+            .filter((b) => b.length === bands.length)
+            .map((b) => same(b[index])),
+        ),
         unwatch: store.sub(eqStateAtom, takeOver),
       };
       show(bands);
