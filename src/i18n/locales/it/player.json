@@ -85,7 +85,7 @@
     "update": "Aggiorna “<name>{{name}}</name>”",
     "presetName": "Nome del preset",
     "reset": "Reimposta",
-    "resetDone": "Regolazioni reimpostate",
+    "resetDone": "Modifiche rimosse",
     "undoGone": "Non si può più annullare",
     "hold": "Tieni premuto per l’originale",
     "editCorrection": "Modifica correzione",
@@ -100,7 +100,50 @@
     "video": "L’equalizzatore non cambia l’audio dei video",
     "sharedByAll": "SONE non distingue le tue uscite, quindi questo vale per tutte",
     "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
-    "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile"
+    "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile",
+    "choose": {
+      "placeholder": "Scrivi il modello, ad esempio HD 650",
+      "search": "Cerca cuffie",
+      "none": "Nessun preset",
+      "yours": "I tuoi preset",
+      "inUse": "In uso",
+      "which": "Che cuffie hai?",
+      "where": "Scrivi il nome qui sopra. Di solito è riportato sulle cuffie o sulla custodia.",
+      "loading": "Caricamento dell’elenco delle cuffie…",
+      "offline": "Controlla la connessione a internet. Il suono resta com’è.",
+      "tryAgain": "Riprova",
+      "noMatch": "Nessun risultato per “{{query}}”",
+      "noMatchHint": "Prova solo con il numero del modello. Se non è nell’elenco, modella il suono a mano o incolla un preset.",
+      "shapeMyself": "Modella a mano",
+      "rename": "Rinomina {{name}}",
+      "remove": "Rimuovi {{name}}",
+      "removed": "“{{name}}” rimosso",
+      "dotsSaved": "I punti sono tornati dove li avevi salvati",
+      "dotsCentered": "I punti sono tornati al centro",
+      "makers": "Preset di <oratory>oratory1990</oratory> e <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA è una raccolta aperta e comunitaria di preset per cuffie. <more>Scopri di più</more>"
+    },
+    "question": {
+      "title": "Quale versione hai?",
+      "hint": "Il suono di {{name}} cambia in base a questo. Scegli ciò che corrisponde alle tue.",
+      "notSure": "Non lo so",
+      "notSureHint": "SONE ne sceglie una. Puoi cambiarla in seguito."
+    },
+    "versions": {
+      "hint": "Ognuna suona un po’ diversa. Fai clic per ascoltarla. L’ultima scelta resta attiva.",
+      "only": "È l’unica versione per queste cuffie.",
+      "recommended": "Consigliata",
+      "reduced": "Meno precise",
+      "reducedHint": "Fatte per equalizzatori più semplici o misurate con cuffie indossate male"
+    },
+    "paste": {
+      "title": "Incolla un preset",
+      "hint": "Funziona con il testo di AutoEq ed Equalizer APO.",
+      "level": "SONE regola il livello da sé, quindi il preamp del testo non viene usato.",
+      "text": "Testo del preset",
+      "use": "Usa questo preset"
+    },
+    "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui."
   },
   "video": {
     "play": "Riproduci video",

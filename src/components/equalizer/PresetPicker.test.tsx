@@ -1,0 +1,618 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, screen } from "@testing-library/react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<object>()),
+  invoke: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/event", async (original) => ({
+  ...(await original<object>()),
+  listen: () => Promise.resolve(() => {}),
+}));
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(() => Promise.resolve()),
+}));
+
+import type { EqState, ModelHit } from "../../api/equalizer";
+import {
+  answers,
+  button,
+  byAutoEq,
+  byOratory,
+  click,
+  eqButton,
+  foundModel,
+  inPanel,
+  key,
+  later,
+  type Later,
+  nameOf,
+  mockBackend,
+  openPanel,
+  option,
+  options,
+  panel,
+  playPause,
+  pressKeyOn,
+  searchBox,
+  sent,
+  sentBy,
+  settle,
+  type,
+} from "./testPanel";
+import { headphones, outputView, ownPreset } from "./testState";
+
+const HD650 = foundModel("Sennheiser HD 650", [
+  byOratory("hd650", "Harman Target"),
+  byAutoEq("hd650", "crinacle • GRAS 43AG-7", "crinacle"),
+]);
+const SUNDARA = foundModel(
+  "HIFIMAN Sundara",
+  [
+    byOratory("new", "Harman Target • 2020 revised earpads"),
+    byOratory("old", "Harman Target • pre 2020 earpad revision"),
+    byAutoEq("sundara", "crinacle • GRAS 43AG-7", "crinacle"),
+  ],
+  {
+    ask: {
+      options: [
+        byOratory("new", "Harman Target • 2020 revised earpads"),
+        byOratory("old", "Harman Target • pre 2020 earpad revision"),
+      ],
+      notSure: "autoeq:sundara",
+    },
+  },
+);
+const hit = ({ model: { id, name } }: typeof HD650): ModelHit => ({ id, name });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  mockBackend();
+  vi.mocked(openUrl).mockClear();
+  answers.eq_load_lists = { incomplete: false };
+  answers.eq_search = [hit(HD650), hit(SUNDARA)];
+  answers.eq_model = ({ modelId }: { modelId?: string }) =>
+    [HD650, SUNDARA].find((m) => m.model.id === modelId);
+  answers.eq_pick = true;
+  answers.eq_use_preset = 7;
+  answers.eq_remove = 8;
+  answers.eq_undo = true;
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const OWN = ownPreset({ taste: [3, 0, 0, 0, 0] });
+/** With two presets, the headphones in use. */
+const CHOSEN: Partial<EqState> = {
+  presets: [headphones(), OWN],
+  current: outputView({ preset: "opra:hd650" }),
+};
+
+async function openChange(over: Partial<EqState> = CHOSEN) {
+  const view = await openPanel(over);
+  await click(button(/^(Change$|Choose )/));
+  return view;
+}
+const text = () => panel()!.textContent;
+const isMain = () => inPanel().queryAllByRole("slider").length === 5;
+const isAlert = (message: string) => screen.queryByText(message) !== null;
+
+describe("with an empty search", () => {
+  it("shows what there is and asks for nothing", async () => {
+    await openChange();
+    expect(options()).toEqual([
+      "No preset",
+      "Sennheiser HD 650",
+      "Late nights",
+    ]);
+    expect(text()).toContain("Your presets");
+    expect(sent).toEqual([]);
+  });
+
+  it("helps on first use", async () => {
+    await openChange({});
+    expect(text()).toContain("Choose your headphones");
+    expect(options()).toEqual(["No preset"]);
+    expect(text()).not.toContain("Your presets");
+    expect(text()).toContain("Which headphones do you have?");
+  });
+
+  it("marks the preset in use, not only by colour", async () => {
+    await openChange();
+    const inUse = () =>
+      options().filter(
+        (name) => option(name).getAttribute("aria-selected") === "true",
+      );
+    expect(inUse()).toEqual(["Sennheiser HD 650"]);
+    expect(inPanel().getAllByRole("img", { name: "In use" })).toHaveLength(1);
+    cleanup();
+    await openChange({ presets: [OWN] });
+    expect(inUse()).toEqual(["No preset"]);
+  });
+
+  it("leaves out presets that are only being tried", async () => {
+    await openChange({ presets: [headphones({ trial: true }), OWN] });
+    expect(options()).toEqual(["No preset", "Late nights"]);
+  });
+
+  it("tells two versions of the same headphones apart", async () => {
+    const credit = {
+      maker: "AutoEq",
+      measuredBy: "crinacle",
+      link: "https://example.org",
+      viaOpra: false,
+    };
+    await openChange({
+      presets: [
+        headphones({ bands: [] }),
+        headphones({ id: "2", version: "crinacle • 711", credit }),
+      ],
+    });
+    expect(text()).toContain("Preset by oratory1990");
+    expect(text()).toContain("Edited by you");
+    expect(text()).toContain("711 · Preset by AutoEq, measured by crinacle");
+  });
+});
+
+describe("a preset of yours", () => {
+  it("is used, with Undo as it moves the dots", async () => {
+    await openChange();
+    await click(option("Late nights"));
+    expect(sentBy("eq_use_preset")).toEqual([
+      { output: "usb:dac", id: "own:1" },
+    ]);
+    expect(isMain()).toBe(true);
+    expect(isAlert("The dots are back where you saved them")).toBe(true);
+    await click(screen.getByRole("button", { name: "Undo" }));
+    expect(sentBy("eq_undo")).toEqual([{ token: 7 }]);
+  });
+
+  it("needs no Undo if the dots stay where they are", async () => {
+    await openChange({
+      ...CHOSEN,
+      current: outputView({ preset: "opra:hd650", taste: [3, 0, 0, 0, 0] }),
+    });
+    await click(option("Late nights"));
+    expect(isMain()).toBe(true);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    cleanup();
+    await openChange({
+      ...CHOSEN,
+      current: outputView({ preset: "own:1", taste: [3, 0, 0, 0, 0] }),
+    });
+    await click(option("Sennheiser HD 650"));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("centres the dots when left for no preset", async () => {
+    await openChange({
+      ...CHOSEN,
+      current: outputView({ preset: "own:1", taste: [3, 0, 0, 0, 0] }),
+    });
+    await click(option("No preset"));
+    expect(sentBy("eq_use_preset")).toEqual([{ output: "usb:dac", id: null }]);
+    expect(isAlert("The dots are centered again")).toBe(true);
+  });
+
+  it("stays when it can't be used", async () => {
+    answers.eq_use_preset = () => Promise.reject({ kind: "unknownPreset" });
+    await openChange();
+    await click(option("Late nights"));
+    expect(isMain()).toBe(false);
+    expect(isAlert("This preset no longer exists")).toBe(true);
+  });
+
+  it("is renamed in place, headphones aren't", async () => {
+    await openChange();
+    expect(
+      inPanel().queryByRole("button", { name: "Rename Sennheiser HD 650" }),
+    ).toBeNull();
+    await click(button("Rename Late nights"));
+    const field = inPanel().getByRole<HTMLInputElement>("textbox");
+    expect(field.value).toBe("Late nights");
+    expect(document.activeElement).toBe(field);
+    await type(field, "Mornings");
+    await click(button("Save"));
+    expect(sentBy("eq_rename")).toEqual([{ id: "own:1", name: "Mornings" }]);
+    expect(inPanel().queryByRole("textbox")).toBeNull();
+  });
+
+  it("keeps its name after Escape and when it wasn't changed", async () => {
+    await openChange();
+    await click(button("Rename Late nights"));
+    await type(inPanel().getByRole("textbox"), "Mornings");
+    await key("Escape");
+    expect(inPanel().queryByRole("textbox")).toBeNull();
+    expect(option("Late nights")).toBeTruthy();
+    await click(button("Rename Late nights"));
+    await click(button("Save"));
+    expect(inPanel().queryByRole("textbox")).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("can be removed, with Undo, and so can headphones", async () => {
+    await openChange();
+    await click(button("Remove Late nights"));
+    await click(button("Remove Sennheiser HD 650"));
+    expect(sentBy("eq_remove")).toEqual([
+      { id: "own:1" },
+      { id: "opra:hd650" },
+    ]);
+    expect(isMain()).toBe(false);
+    expect(isAlert('Removed "Late nights"')).toBe(true);
+    await click(screen.getAllByRole("button", { name: "Undo" })[1]);
+    expect(sentBy("eq_undo")).toEqual([{ token: 8 }]);
+  });
+});
+
+describe("the list of headphones", () => {
+  it("is loaded once, with the first letter", async () => {
+    await openChange();
+    await type(searchBox(), " ");
+    expect(sent).toEqual([]);
+    for (const query of ["h", "hd", "", "s"]) await type(searchBox(), query);
+    expect(sentBy("eq_load_lists")).toHaveLength(1);
+    expect(sentBy("eq_search").slice(-1)).toEqual([{ query: "s" }]);
+    expect(options()).toEqual(["Sennheiser HD 650", "HIFIMAN Sundara"]);
+  });
+
+  it("leaves the rest usable while it loads, then finds what is typed by then", async () => {
+    const lists = later<object>();
+    answers.eq_load_lists = lists.promise;
+    await openChange();
+    await type(searchBox(), "h");
+    expect(text()).toContain("Loading the headphone list…");
+    await type(searchBox(), "");
+    expect(options()).toContain("Late nights");
+    await type(searchBox(), "hd");
+    expect(sentBy("eq_search")).toEqual([]);
+    lists.resolve({ incomplete: false });
+    await settle();
+    expect(sentBy("eq_search")).toEqual([{ query: "hd" }]);
+    expect(options()).toHaveLength(2);
+  });
+
+  it("never shows results for an older text", async () => {
+    const slow = later<ModelHit[]>();
+    answers.eq_search = ({ query }: { query?: string }) =>
+      query === "h" ? slow.promise : [hit(SUNDARA)];
+    await openChange();
+    await type(searchBox(), "h");
+    await type(searchBox(), "hi");
+    expect(options()).toEqual(["HIFIMAN Sundara"]);
+    slow.resolve([hit(HD650)]);
+    await settle();
+    expect(options()).toEqual(["HIFIMAN Sundara"]);
+    await type(searchBox(), "");
+    expect(options()[0]).toBe("No preset");
+  });
+
+  it("says when it can't be loaded, and tries again only when asked", async () => {
+    answers.eq_load_lists = () => Promise.reject({ kind: "listsUnavailable" });
+    await openChange();
+    await type(searchBox(), "h");
+    await type(searchBox(), "hd");
+    expect(text()).toContain("Couldn't load the headphone list");
+    expect(sentBy("eq_load_lists")).toHaveLength(1);
+    answers.eq_load_lists = { incomplete: false };
+    await click(button("Try again"));
+    expect(sentBy("eq_load_lists")).toHaveLength(2);
+    expect(options()).toHaveLength(2);
+    expect(sentBy("eq_search")).toEqual([{ query: "hd" }]);
+  });
+
+  it("shows a general message for an unknown error", async () => {
+    answers.eq_search = () => Promise.reject("invalid args `query`");
+    await openChange();
+    await type(searchBox(), "h");
+    expect(text()).toContain("An unexpected error occurred");
+    expect(text()).not.toContain("invalid args");
+  });
+});
+
+describe("nothing found", () => {
+  beforeEach(() => void (answers.eq_search = []));
+
+  it("offers to shape the sound, which takes the correction away", async () => {
+    await openChange();
+    await type(searchBox(), "  <img src=x> ");
+    expect(text()).toContain('No match for "<img src=x>"');
+    await click(button("Shape it myself"));
+    expect(sentBy("eq_use_preset")).toEqual([{ output: "usb:dac", id: null }]);
+    expect(isMain()).toBe(true);
+  });
+
+  it("offers to paste a preset", async () => {
+    await openChange();
+    await type(searchBox(), "x");
+    await click(button("Paste a preset"));
+    expect(
+      inPanel().getByRole("textbox", { name: "Preset text" }),
+    ).toBeTruthy();
+    await key("Escape");
+    expect((searchBox() as HTMLInputElement).value).toBe("x");
+  });
+});
+
+describe("a model", () => {
+  const search = async (over = CHOSEN) => {
+    const view = await openChange(over);
+    await type(searchBox(), "h");
+    return view;
+  };
+
+  it("is used at once and leads back", async () => {
+    await search();
+    await click(option("Sennheiser HD 650"));
+    expect(sentBy("eq_pick")).toEqual([
+      { output: "usb:dac", versionId: "opra:hd650", trial: false },
+    ]);
+    expect(isMain()).toBe(true);
+  });
+
+  it("shows its download, and a failed one leaves everything as it was", async () => {
+    const download = later<boolean>();
+    answers.eq_pick = download.promise;
+    await search();
+    await click(option("Sennheiser HD 650"));
+    expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("true");
+    expect(isMain()).toBe(false);
+    download.reject({ kind: "presetUnavailable" });
+    await settle();
+    expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("false");
+    expect(isMain()).toBe(false);
+    expect(
+      isAlert("Couldn't download this preset. Your sound stays as it is."),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["is replaced", (d: Later<boolean>) => d.resolve(false)],
+    ["fails", (d: Later<boolean>) => d.reject({ kind: "presetUnavailable" })],
+  ])("gives way to a newer click, also when it %s", async (_, end) => {
+    const older = later<boolean>();
+    const newer = later<boolean>();
+    answers.eq_pick = ({ versionId }: { versionId?: string }) =>
+      versionId === "opra:hd650" ? older.promise : newer.promise;
+    answers.eq_model = ({ modelId }: { modelId?: string }) =>
+      modelId === HD650.model.id
+        ? HD650
+        : { ...SUNDARA, choice: { use: "autoeq:sundara" } };
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await click(option("HIFIMAN Sundara"));
+    await settle(30);
+    expect(sentBy("eq_pick")).toHaveLength(2);
+    end(older);
+    await settle();
+    expect(option("HIFIMAN Sundara").getAttribute("aria-busy")).toBe("true");
+    expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("false");
+    expect(document.querySelector(".sone-toasts")).toBeNull();
+    newer.resolve(true);
+    await settle();
+    expect(isMain()).toBe(true);
+  });
+
+  it("clicked before something else isn't used after all", async () => {
+    const model = later<typeof HD650>();
+    answers.eq_model = model.promise;
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await type(searchBox(), "");
+    await click(option("Late nights"));
+    model.resolve(HD650);
+    await settle();
+    expect(sentBy("eq_pick")).toEqual([]);
+  });
+
+  it("still arrives after leaving, without opening anything", async () => {
+    const download = later<boolean>();
+    answers.eq_pick = download.promise;
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await key("Escape");
+    await key("Escape");
+    expect(panel()).toBeNull();
+    download.reject({ kind: "presetUnavailable" });
+    await settle();
+    expect(
+      isAlert("Couldn't download this preset. Your sound stays as it is."),
+    ).toBe(true);
+    expect(panel()).toBeNull();
+  });
+
+  it("asks which version it is, in plain words", async () => {
+    await search();
+    await click(option("HIFIMAN Sundara"));
+    expect(sentBy("eq_pick")).toEqual([]);
+    expect(text()).toContain("Which version do you have?");
+    expect(text()).not.toContain("Harman");
+    await click(button("Pre 2020 earpad revision"));
+    expect(sentBy("eq_pick")).toEqual([
+      { output: "usb:dac", versionId: "opra:old", trial: false },
+    ]);
+    expect(isMain()).toBe(true);
+  });
+
+  it("can be used without knowing the version", async () => {
+    await search();
+    await click(option("HIFIMAN Sundara"));
+    await click(button(/^Not sure/));
+    expect(sentBy("eq_pick")).toEqual([
+      { output: "usb:dac", versionId: "autoeq:sundara", trial: false },
+    ]);
+  });
+
+  it("leads back to the results from the question", async () => {
+    await search();
+    await click(option("HIFIMAN Sundara"));
+    await key("Escape");
+    expect((searchBox() as HTMLInputElement).value).toBe("h");
+    expect(options()).toHaveLength(2);
+    await click(button("Back"));
+    expect(isMain()).toBe(true);
+  });
+
+  it("is marked if it is the one in use", async () => {
+    await search();
+    expect(option("Sennheiser HD 650").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(option("HIFIMAN Sundara").getAttribute("aria-selected")).toBe(
+      "false",
+    );
+  });
+});
+
+describe("another output", () => {
+  const speakers = outputView({ key: "speakers", name: "Speakers" });
+
+  it("keeps the view and gets nothing of it", async () => {
+    const { becomes } = await openChange();
+    await type(searchBox(), "h");
+    await becomes({ current: speakers });
+    expect(text()).toContain("For iFi Zen DAC");
+    expect(text()).toContain(
+      "SONE now plays on Speakers, so you won't hear changes made here.",
+    );
+    await click(option("HIFIMAN Sundara"));
+    expect(text()).toContain("For iFi Zen DAC");
+    await click(button(/^Not sure/));
+    expect(sentBy("eq_pick")[0].output).toBe("usb:dac");
+    expect(text()).toContain("For Speakers");
+  });
+
+  it("doesn't get a preset of yours either", async () => {
+    const { becomes } = await openChange();
+    await becomes({ current: speakers });
+    expect(option("Sennheiser HD 650").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    await click(option("Late nights"));
+    expect(sentBy("eq_use_preset")[0].output).toBe("usb:dac");
+  });
+
+  it("isn't mentioned while the output isn't known", async () => {
+    const { becomes } = await openChange();
+    await becomes({ current: outputView({ key: "", name: "" }) });
+    expect(searchBox()).toBeTruthy();
+    expect(text()).toContain("For iFi Zen DAC");
+    expect(text()).not.toContain("SONE now plays");
+  });
+});
+
+describe("the credit", () => {
+  it("names the makers and OPRA, with links", async () => {
+    await openChange();
+    expect(text()).toContain("Presets by oratory1990 and AutoEq");
+    expect(text()).toContain("OPRA is an open, community-run collection");
+    expect(inPanel().getByRole("img", { name: "OPRA" })).toBeTruthy();
+    await click(inPanel().getByRole("link", { name: "Learn more" }));
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://github.com/opra-project/OPRA",
+    );
+    expect(isMain()).toBe(false);
+  });
+});
+
+describe("names from outside", () => {
+  it("are plain text everywhere", async () => {
+    const name = "<img src=x> <maker>$t(common:play)</maker>";
+    const model = foundModel(name, SUNDARA.model.versions, {
+      ask: {
+        options: [byOratory("a", `Harman Target • ${name}`)],
+        notSure: "opra:a",
+      },
+    });
+    answers.eq_search = [hit(model)];
+    answers.eq_model = model;
+    await openChange({ ...CHOSEN, presets: [ownPreset({ name })] });
+    expect(options()).toEqual(["No preset", name]);
+    await click(button(`Remove ${name}`));
+    expect(isAlert(`Removed "${name}"`)).toBe(true);
+    await type(searchBox(), "h");
+    await click(option(name));
+    expect(text()).toContain(`${name} sounds different`);
+    expect(button(name)).toBeTruthy();
+    expect(document.querySelector("img[src=x]")).toBeNull();
+  });
+});
+
+describe("the keyboard", () => {
+  it("can type at once, also after a mouse click", async () => {
+    await openChange();
+    expect(document.activeElement).toBe(searchBox());
+    await key(" ");
+    expect(playPause).not.toHaveBeenCalled();
+  });
+
+  const active = () => {
+    const id = searchBox().getAttribute("aria-activedescendant");
+    return id && nameOf(document.getElementById(id)!);
+  };
+
+  it("picks the first result with Enter", async () => {
+    await openChange();
+    await type(searchBox(), "h");
+    expect(active()).toBe("Sennheiser HD 650");
+    await key("Enter");
+    expect(sentBy("eq_pick")[0].versionId).toBe("opra:hd650");
+  });
+
+  it("walks through the results with the arrows", async () => {
+    await openChange();
+    await type(searchBox(), "h");
+    await key("ArrowDown");
+    expect(active()).toBe("HIFIMAN Sundara");
+    await key("ArrowDown");
+    expect(active()).toBe("HIFIMAN Sundara");
+    await key("ArrowUp");
+    expect(active()).toBe("Sennheiser HD 650");
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(searchBox());
+    await key("Enter");
+    expect(text()).toContain("Which version do you have?");
+  });
+
+  it("changes nothing with Enter in an empty search, unless a preset was reached", async () => {
+    await openChange();
+    expect(active()).toBeNull();
+    await key("Enter");
+    expect(sent).toEqual([]);
+    for (let i = 0; i < 3; i++) await key("ArrowDown");
+    expect(active()).toBe("Late nights");
+    await key("Enter");
+    expect(sentBy("eq_use_preset")[0].id).toBe("own:1");
+  });
+
+  it("goes back one step with Escape and returns to where it came from", async () => {
+    await openPanel(CHOSEN);
+    await pressKeyOn(button("Change"));
+    await key("Escape");
+    expect(isMain()).toBe(true);
+    expect(document.activeElement).toBe(button("Change"));
+    await key("Escape");
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(eqButton());
+  });
+
+  it("gets nothing after the mouse, so Space pauses", async () => {
+    await openChange();
+    await key("Escape");
+    expect(isMain()).toBe(true);
+    await key(" ");
+    expect(playPause).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps its place when the first choice replaces the button", async () => {
+    const { becomes } = await openPanel();
+    await pressKeyOn(button(/^Choose/));
+    await type(searchBox(), "h");
+    await key("Enter");
+    await becomes(CHOSEN);
+    expect(document.activeElement).toBe(button("Change"));
+  });
+});

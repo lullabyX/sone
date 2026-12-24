@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Preset } from "../../api/equalizer";
-import { presetName } from "./eqText";
+import { presetName, versionDetail } from "./eqText";
 import PresetCredit from "./PresetCredit";
 
 interface PresetCardProps {
@@ -10,14 +10,6 @@ interface PresetCardProps {
   /** Without them, their controls aren't shown. */
   onChange?: () => void;
   onVersions?: () => void;
-}
-
-/** The version, unless the credit says the same. */
-function versionOf({ version, credit }: Preset): string | null {
-  if (!version || version === credit?.maker || version === credit?.measuredBy)
-    return null;
-  const prefix = `${credit?.measuredBy} • `;
-  return version.startsWith(prefix) ? version.slice(prefix.length) : version;
 }
 
 const linkClass =
@@ -36,6 +28,7 @@ export default function PresetCard({
     return onChange ? (
       <button
         type="button"
+        data-opens="change"
         onClick={onChange}
         className="shrink-0 w-full px-4 py-2.5 rounded-lg text-left text-[14px] font-semibold bg-th-accent text-th-on-accent hover:bg-th-accent-hover transition-colors duration-150"
       >
@@ -54,7 +47,9 @@ export default function PresetCard({
 
   const name = presetName(preset);
   const isOwn = preset.kind === "own";
-  const detail = isOwn ? t("equalizer.ownPreset") : versionOf(preset);
+  const detail = isOwn
+    ? t("equalizer.ownPreset")
+    : versionDetail(preset.version, preset.credit);
   // Not all of a headphone preset's adjustments may be left.
   const hasCorrection = !isOwn || preset.bands.length > 0;
   const hasCredit = preset.credit !== null || preset.basedOn !== null;
@@ -90,7 +85,12 @@ export default function PresetCard({
           </p>
         </div>
         {onChange && (
-          <button type="button" onClick={onChange} className={linkClass}>
+          <button
+            type="button"
+            data-opens="change"
+            onClick={onChange}
+            className={linkClass}
+          >
             {t("equalizer.change")}
           </button>
         )}
@@ -101,7 +101,12 @@ export default function PresetCard({
             <PresetCredit preset={preset} />
           </p>
           {onVersions && (
-            <button type="button" onClick={onVersions} className={linkClass}>
+            <button
+              type="button"
+              data-opens="versions"
+              onClick={onVersions}
+              className={linkClass}
+            >
               {t("equalizer.otherVersions")}
             </button>
           )}

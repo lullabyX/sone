@@ -1,62 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { OutputView, Preset } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
-import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
-import { DISMISS_PRIORITY } from "../../lib/dismissStack";
 import { presetName } from "./eqText";
-import { isFocusByKeyboard } from "./focus";
+import { useFocusBack } from "./focus";
+import NameForm from "./NameForm";
 import { useUndoToast } from "./useUndoToast";
 
-const MAX_NAME = 100;
 const mainClass = "text-[12px] font-semibold text-th-accent hover:underline";
 const quietClass =
   "shrink-0 text-[12px] font-medium text-th-text-muted hover:text-th-text-primary transition-colors duration-150";
-
-interface NameFormProps {
-  onSave: (name: string) => Promise<boolean>;
-  onClose: () => void;
-}
-
-function NameForm({ onSave, onClose }: NameFormProps) {
-  const { t } = useTranslation(["player", "common"]);
-  const [suggested] = useState(() => t("equalizer.unnamed.myPreset"));
-  const [name, setName] = useState(suggested);
-  const [isSaving, setIsSaving] = useState(false);
-  const fieldRef = useRef<HTMLInputElement>(null);
-  useEffect(() => fieldRef.current?.select(), []);
-  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.equalizer);
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    if (isSaving) return;
-    setIsSaving(true);
-    const typed = name.trim();
-    // Without a name it is called the same, but in any language.
-    if (await onSave(typed === suggested ? "" : typed)) onClose();
-    else setIsSaving(false);
-  };
-
-  return (
-    <form onSubmit={save} className="flex w-full items-center gap-3">
-      <input
-        ref={fieldRef}
-        autoFocus
-        value={name}
-        maxLength={MAX_NAME}
-        onChange={(e) => setName(e.target.value)}
-        aria-label={t("equalizer.presetName")}
-        className="min-w-0 flex-1 h-6 px-2 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-primary outline-none focus:border-th-accent"
-      />
-      <button type="submit" className={`shrink-0 ${mainClass}`}>
-        {t("common:save")}
-      </button>
-      <button type="button" onClick={onClose} className={quietClass}>
-        {t("common:cancel")}
-      </button>
-    </form>
-  );
-}
 
 interface TasteActionsProps {
   output: OutputView;
@@ -69,20 +22,15 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
   const { saveOwn, updateOwn, resetTaste } = useEqActions();
   const offerUndo = useUndoToast();
   const [isNaming, setIsNaming] = useState(false);
-  const saveRef = useRef<HTMLButtonElement>(null);
-  const wasNamingRef = useRef(false);
-
-  // The field had the focus, so it goes back to where it came from.
-  useEffect(() => {
-    if (wasNamingRef.current && !isNaming && isFocusByKeyboard())
-      saveRef.current?.focus();
-    wasNamingRef.current = isNaming;
-  }, [isNaming]);
+  const saveRef = useFocusBack(isNaming);
+  const suggested = t("equalizer.unnamed.myPreset");
 
   if (isNaming)
     return (
       <NameForm
-        onSave={(name) => saveOwn(output.key, name)}
+        suggested={suggested}
+        // Without a name it is called the same, but in any language.
+        onSave={(name) => saveOwn(output.key, name === suggested ? "" : name)}
         onClose={() => setIsNaming(false)}
       />
     );
