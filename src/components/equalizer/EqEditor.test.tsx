@@ -325,6 +325,30 @@ describe("the adjustments", () => {
     expect(edits()).toEqual([]);
   });
 
+  it.each([
+    ["at once", 0],
+    ["after a while", PAUSE],
+  ])("say nothing about a wrong one that was left %s", async (_, ms) => {
+    await openEditor();
+    await typeIn("Gain 2", "99");
+    await settle(ms);
+    await blur();
+    await settle(PAUSE);
+    expect(field("Gain 2").value).toBe("-3.5");
+    expect(field("Gain 2").getAttribute("aria-invalid")).toBe("false");
+    expect(inEditor().getByRole("status").textContent).toBe("");
+    expect(edits()).toEqual([]);
+  });
+
+  it("say nothing about a wrong one whose row is gone", async () => {
+    const { becomes } = await openEditor();
+    await typeIn("Gain 2", "99");
+    await settle(PAUSE);
+    expect(inEditor().getByRole("status").textContent).not.toBe("");
+    await becomes({ presets: [headphones({ bands: [LOW] })] });
+    expect(inEditor().getByRole("status").textContent).toBe("");
+  });
+
   it("step with the arrow keys, further with Shift", async () => {
     await openEditor();
     act(() => field("Gain 1").focus());

@@ -38,6 +38,8 @@ export default function NumberField(props: NumberFieldProps) {
   /** What is typed, until it is confirmed. */
   const [text, setText] = useState<string | null>(null);
   const [isWrong, setIsWrong] = useState(false);
+  /** The same, but without waiting for a render. */
+  const hasProblemRef = useRef(false);
   const latest = useRef({ props, text });
   useLayoutEffect(() => {
     latest.current = { props, text };
@@ -47,8 +49,9 @@ export default function NumberField(props: NumberFieldProps) {
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const mark = (problem: FieldProblem | null) => {
+    if (problem || hasProblemRef.current) props.onProblem(problem);
+    hasProblemRef.current = problem !== null;
     setIsWrong(problem !== null);
-    if (isWrong || problem) props.onProblem(problem);
   };
   const forget = () => {
     clearTimeout(timerRef.current);
@@ -74,6 +77,7 @@ export default function NumberField(props: NumberFieldProps) {
       const { props, text } = latest.current;
       const read = text === null ? "notNumber" : readField(props.field, text);
       clearTimeout(timerRef.current);
+      if (hasProblemRef.current) props.onProblem(null);
       if (typeof read === "number" && read !== props.value)
         props.onChange(read);
     },
