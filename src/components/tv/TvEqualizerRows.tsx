@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAtomValue, useStore } from "jotai";
 import { useTranslation } from "react-i18next";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import type {
   EqState,
   OutputView,
@@ -27,6 +27,13 @@ const inUse = ({ presets }: EqState, { preset }: OutputView) =>
 
 const choosable = ({ presets }: EqState, output: OutputView) =>
   presets.filter((p) => !p.trial || p.id === output.preset);
+
+/** Choosing it replaces moved dots by others: own presets bring their own,
+ *  and take them along if nothing replaces them. */
+const losesDots = (of: OutputView, used: Preset | null, next: Preset | null) =>
+  of.tasteMoved &&
+  (next ?? used)?.kind === "own" &&
+  of.taste.some((gain, i) => gain !== (next?.taste?.[i] ?? 0));
 
 const startsLater = (state: EqState | null, key: string) =>
   state?.status === "afterTrack" || state?.next?.key === key;
@@ -70,21 +77,27 @@ export function TvEqualizerRows() {
   const [canOpen, setCanOpen] = useState(false);
   if (!isEmpty && !canOpen) setCanOpen(true);
 
+  const presses = useRef(0);
+
   const nameOf = (preset: Preset | null) =>
     preset ? presetName(preset) : t("player:equalizer.choose.none");
   const say = (message: string) => {
     showToast(message, "success", undefined, undefined, "equalizer");
   };
+  const fromNextTrack = (message: string) =>
+    t("settings.equalizer.fromNextTrack", { message });
 
   const press = async () => {
     if (!isKnown) return toggleFirst();
     const { key } = output;
-    if (await setOn(key, !isOn))
-      sayToggled(isOn ? "off" : "on", startsLater(state, key));
+    if (!(await setOn(key, !isOn))) return;
+    if (isOn && state?.next)
+      say(fromNextTrack(t("player:equalizer.toggled.off")));
+    else sayToggled(isOn ? "off" : "on", startsLater(state, key));
   };
 
-  /** SONE can play elsewhere by now. This is still for the output that the
-   *  menu names, as in the panel. */
+  /** The rows can be about another output by now. This is still for the one
+   *  that the menu names, as in the panel. */
   const change = async (
     { key, name }: OutputView,
     act: (key: string) => Promise<UndoToken | null>,
@@ -94,47 +107,67 @@ export function TvEqualizerRows() {
       return sayToggled("bitPerfect");
     if ((await act(key)) === null) return;
     const now = store.get(shownEqStateAtom);
-    const current = now && outputName(now.current);
-    const hasMoved = ![now?.current.key, now?.next?.key].includes(key);
+    if (outputOf(now)?.key === key) return say(message(startsLater(now, key)));
+    const saved = { output: outputName({ key, name }) };
+    const current = now?.current;
     say(
-      hasMoved && current
+      current?.key && current.key !== key
         ? t("settings.equalizer.savedFor", {
-            output: outputName({ key, name }),
-            current,
+            ...saved,
+            current: outputName(current),
           })
-        : message(startsLater(now, key)),
+        : t("settings.equalizer.saved", saved),
     );
   };
 
   const openPresets = (opened: EqState, of: OutputView) => {
     const used = inUse(opened, of);
     const presets = choosable(opened, of);
-    const choose = (preset: Preset | null) => () =>
+    const says = (message: string) => (isLater: boolean) =>
+      isLater ? fromNextTrack(message) : message;
+    const choose = (preset: Preset | null) =>
       change(
         of,
         (key) => applyPreset(key, preset?.id ?? null),
-        (isLater) =>
-          preset
-            ? t(
+        preset
+          ? (isLater) =>
+              t(
                 isLater
                   ? "settings.equalizer.presetOnAfterTrack"
                   : "settings.equalizer.presetOn",
                 { name: nameOf(preset) },
               )
-            : nameOf(null),
+          : says(nameOf(null)),
       );
+    // The messages have no Undo on a TV, so what is lost is asked about.
+    const pick = (
+      preset: Preset | null,
+    ): Pick<TvMenuItem, "onSelect" | "submenu"> => {
+      if (preset === used) return { onSelect: () => {} };
+      if (!losesDots(of, used, preset))
+        return { onSelect: () => choose(preset) };
+      return {
+        submenu: () =>
+          confirmMenu({
+            title: t("settings.equalizer.discardTitle"),
+            subtitle: t("settings.equalizer.cantUndo"),
+            confirmLabel: t("settings.equalizer.discard"),
+            icon: Trash2,
+            onConfirm: () => choose(preset),
+          }),
+      };
+    };
     const reset: TvMenuItem = {
       label: t("settings.equalizer.reset"),
       icon: RotateCcw,
-      // The message has no Undo on a TV.
       submenu: () =>
         confirmMenu({
           title: t("settings.equalizer.resetTitle"),
-          subtitle: t("settings.equalizer.resetMessage"),
+          subtitle: t("settings.equalizer.cantUndo"),
           confirmLabel: t("settings.equalizer.reset"),
           icon: RotateCcw,
           onConfirm: () =>
-            change(of, resetTaste, () => t("player:equalizer.resetDone")),
+            change(of, resetTaste, says(t("player:equalizer.resetDone"))),
         }),
     };
     nav.openMenu({
@@ -147,7 +180,7 @@ export function TvEqualizerRows() {
           label: nameOf(null),
           checked: !used,
           autoFocus: !used,
-          onSelect: choose(null),
+          ...pick(null),
         },
         presets.length > 0
           ? { label: t("player:equalizer.choose.yours"), heading: true }
@@ -161,19 +194,21 @@ export function TvEqualizerRows() {
           detail: presetDetail(preset),
           checked: preset === used,
           autoFocus: preset === used,
-          onSelect: choose(preset),
+          ...pick(preset),
         })),
       ],
     });
   };
 
   const open = async () => {
+    const mine = ++presses.current;
     const pressed = document.activeElement;
-    if (!isKnown && !(await findOutput())) return;
+    const isWanted = () =>
+      mine === presses.current && document.activeElement === pressed;
+    if (!isKnown && !(await findOutput(isWanted))) return;
     const now = store.get(shownEqStateAtom);
     const of = outputOf(now);
-    if (now && of?.key && document.activeElement === pressed)
-      openPresets(now, of);
+    if (now && of?.key && isWanted()) openPresets(now, of);
   };
 
   const place = () => {

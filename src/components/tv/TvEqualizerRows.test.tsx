@@ -368,12 +368,96 @@ describe("the preset row on TV", () => {
   it("shows names as plain text", async () => {
     const name = "<b>{{x}}</b> $t(common:cancel) " + "w".repeat(70);
     const wild = ownPreset({ name });
-    setup({ ...on({ name, preset: wild.id }), presets: [wild] });
+    const { receives } = setup({
+      ...on({ name, preset: wild.id }),
+      presets: [wild],
+    });
     expect(eqRow().textContent).toBe(`Equalizer${name}`);
     expect(presetRow().textContent).toBe(`Preset${name}`);
+    await receives({ ...on(), presets: [wild] });
     await press(presetRow());
     await choose(name);
     expect(messages()).toEqual([`Preset on: ${name}`]);
+  });
+});
+
+describe("choosing a preset with moved dots on TV", () => {
+  const OTHER = ownPreset({
+    id: "own:2",
+    name: "Morning",
+    taste: [0, 1, 0, 0, 0],
+  });
+  const presets = [...PRESETS, OTHER];
+  const withDots = (preset: string | null, over: Partial<OutputView> = {}) => ({
+    presets,
+    current: outputView({ ...moved, taste: [2, 0, 0, 0, 0], preset, ...over }),
+  });
+
+  it.each([
+    ["an own one", LATE.id, "Late nights"],
+    ["headphones", HD650.id, "Sennheiser HD 650"],
+    ["none", null, "No preset"],
+  ])("leaves %s as it is if it is in use", async (_, preset, name) => {
+    setup(withDots(preset));
+    await press(presetRow());
+    expect(document.activeElement).toBe(entry(name));
+    await choose(name);
+    expect(entries()).toEqual([]);
+    expect(document.activeElement).toBe(presetRow());
+    expect(sent()).toEqual([]);
+    expect(messages()).toEqual([]);
+  });
+
+  it.each([
+    ["another own one", LATE.id, "Morning", OTHER.id, "Preset on: Morning"],
+    ["an own one after none", null, "Morning", OTHER.id, "Preset on: Morning"],
+    [
+      "an own one after headphones",
+      HD650.id,
+      "Morning",
+      OTHER.id,
+      "Preset on: Morning",
+    ],
+    ["none after an own one", LATE.id, "No preset", null, "No preset"],
+  ])("asks before %s", async (_, preset, name, id, message) => {
+    const { back } = setup(withDots(preset));
+    await press(presetRow());
+    await choose(name);
+    expect(screen.getByRole("menu").textContent).toContain(
+      "Discard your changes?This can't be undone.",
+    );
+    expect(document.activeElement).toBe(entry("Cancel"));
+    back();
+    expect(document.activeElement).toBe(entry(name));
+    await choose(name);
+    await choose("Cancel");
+    expect(entries()).toEqual([]);
+    expect(sent()).toEqual([]);
+
+    await press(presetRow());
+    await choose(name);
+    await choose("Discard my changes");
+    expect(sent()).toEqual([["eq_use_preset", { output: "usb:dac", id }]]);
+    expect(messages()).toEqual([message]);
+    expect(document.activeElement).toBe(presetRow());
+  });
+
+  it.each([
+    ["headphones keep them", withDots(LATE.id), "Sennheiser HD 650"],
+    ["none after headphones keeps them", withDots(HD650.id), "No preset"],
+    ["none were moved", { presets, ...on({ preset: LATE.id }) }, "No preset"],
+    ["none were moved", { ...on({ preset: LATE.id }), presets }, "Morning"],
+    [
+      "the new one has the same",
+      withDots(LATE.id, { taste: [0, 1, 0, 0, 0] }),
+      "Morning",
+    ],
+  ])("doesn't ask if %s", async (_, state, name) => {
+    setup(state);
+    await press(presetRow());
+    await choose(name);
+    expect(sent()).toHaveLength(1);
+    expect(entries()).toEqual([]);
   });
 });
 
@@ -452,12 +536,60 @@ describe("another output on TV", () => {
     ]);
   });
 
-  it("resets the one waiting too", async () => {
-    setup({ ...on(), next: { ...SPEAKERS, ...moved } as never });
+  it("says that every change is for the next track", async () => {
+    const next = outputView({
+      ...SPEAKERS,
+      preset: HD650.id,
+      ...(moved as never as object),
+    });
+    setup({ ...on(), next });
     await press(presetRow());
     await choose("Reset my changes");
     await choose("Reset my changes");
     expect(sent()).toEqual([["eq_reset_taste", { output: "pci:0/0" }]]);
+    expect(messages()).toEqual(["Changes reset — from the next track"]);
+    await press(presetRow());
+    await choose("No preset");
+    expect(messages()).toEqual(["No preset — from the next track"]);
+    await press(eqRow());
+    expect(messages()).toEqual(["Equalizer off — from the next track"]);
+  });
+
+  it("is named if the one the menu names isn't the row's any more", async () => {
+    const { receives } = setup(on({ preset: HD650.id }));
+    const SAVED = "Saved for iFi Zen DAC.";
+    await press(presetRow());
+    await receives({ ...on(), next: SPEAKERS });
+    await choose("No preset");
+    expect(sent()).toEqual([
+      ["eq_use_preset", { output: "usb:dac", id: null }],
+    ]);
+    expect(messages()).toEqual([SAVED]);
+
+    await receives(on({ preset: HD650.id }));
+    await press(presetRow());
+    await receives({ presets: PRESETS, current: unknown });
+    await choose("Late nights");
+    expect(messages()).toEqual([SAVED]);
+
+    await receives(on());
+    await press(presetRow());
+    await receives({
+      presets: PRESETS,
+      current: { ...unknown, name: "hw:4,0" },
+    });
+    await choose("Late nights");
+    expect(messages()).toEqual([SAVED]);
+  });
+
+  it("is said to play now if the one waiting was given up", async () => {
+    const { receives } = setup({ ...on(), next: SPEAKERS });
+    await press(presetRow());
+    await receives(on());
+    await choose("Late nights");
+    expect(messages()).toEqual([
+      "Saved for Speakers. SONE now plays on iFi Zen DAC.",
+    ]);
   });
 
   it("doesn't get what was chosen for the one before", async () => {
@@ -467,6 +599,7 @@ describe("another output on TV", () => {
     await receives({ presets: PRESETS, current: SPEAKERS });
     expect(screen.getByRole("menu").textContent).toContain("iFi Zen DAC");
     await choose("Late nights");
+    await choose("Discard my changes");
     expect(sent()).toEqual([
       ["eq_use_preset", { output: "usb:dac", id: LATE.id }],
     ]);
@@ -516,6 +649,41 @@ describe("bit-perfect on TV", () => {
     setup({ status: "bitPerfect", current: unknown });
     expect(eqRow().textContent).toBe(`Equalizer${NOT}`);
     expect(presetRow().textContent).toBe(`Preset${NOT}`);
+  });
+
+  it.each([
+    ["bit-perfect", { ...on(), status: "bitPerfect" as const }],
+    [
+      "an output it doesn't recognize",
+      { presets: PRESETS, current: { ...unknown, name: "hw:4,0" } },
+    ],
+  ])("keeps the focus when %s comes", async (_, state) => {
+    const { receives, back } = setup(on());
+    const isInert = (r: HTMLElement) => {
+      expect(document.activeElement).toBe(r);
+      expect(r.ariaDisabled).toBe("true");
+      expect(r.hasAttribute("disabled")).toBe(false);
+    };
+    // Under the focus.
+    act(() => eqRow().focus());
+    await receives(state);
+    isInert(eqRow());
+    await press(eqRow());
+    expect(sent()).toEqual([]);
+    expect(messages()).toEqual([]);
+    // Once left it is passed over again.
+    act(() => row(/^Exclusive/).focus());
+    expect(eqRow().hasAttribute("disabled")).toBe(true);
+
+    // Under its menu.
+    await receives(on());
+    await press(presetRow());
+    await receives(state);
+    back();
+    isInert(presetRow());
+    await receives(on());
+    expect(presetRow().ariaDisabled).toBeNull();
+    expect(document.activeElement).toBe(presetRow());
   });
 
   it("takes nothing from a list opened before", async () => {
@@ -585,12 +753,52 @@ describe("the first use on TV", () => {
     expect(entries()).toEqual([]);
   });
 
+  const NONE = "SONE can't tell which output is in use";
+
+  it("searches once however often it is pressed", async () => {
+    vi.useFakeTimers();
+    const { receives } = setup({ current: unknown, presets: PRESETS });
+    for (let i = 0; i < 3; i++) await press(presetRow());
+    await later(2100);
+    expect(sent()).toHaveLength(1);
+    expect(messages()).toEqual([NONE]);
+
+    // It can be tried again.
+    await press(presetRow());
+    await receives({ ...found, presets: PRESETS });
+    expect(entries()).toHaveLength(3);
+  });
+
+  it("shares the search with the switch", async () => {
+    vi.useFakeTimers();
+    setup({ current: unknown, presets: PRESETS });
+    backend.eq_toggle = () => {
+      throw { kind: "noOutput" };
+    };
+    await press(presetRow());
+    await later(1000);
+    await press(eqRow());
+    await later(1100);
+    expect(messages()).toEqual([NONE]);
+    await later(3000);
+    expect(messages()).toEqual([]);
+  });
+
+  it("says nothing to someone who moved on", async () => {
+    vi.useFakeTimers();
+    setup({ current: unknown, presets: PRESETS });
+    await press(presetRow());
+    act(() => eqRow().focus());
+    await later(2100);
+    expect(messages()).toEqual([]);
+  });
+
   it("says so if there is none", async () => {
     vi.useFakeTimers();
     setup({ current: unknown, presets: PRESETS });
     await press(presetRow());
     await later(2100);
-    expect(messages()).toEqual(["SONE can't tell which output is in use"]);
+    expect(messages()).toEqual([NONE]);
     expect(entries()).toEqual([]);
   });
 });
