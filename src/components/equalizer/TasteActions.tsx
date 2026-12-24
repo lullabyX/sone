@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { OutputView, Preset } from "../../api/equalizer";
-import { useEqualizer } from "../../hooks/useEqualizer";
+import { useEqActions } from "../../hooks/useEqualizer";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../../lib/dismissStack";
 import { presetName } from "./eqText";
+import { isFocusByKeyboard } from "./focus";
 import { useUndoToast } from "./useUndoToast";
 
 const MAX_NAME = 100;
@@ -65,27 +66,24 @@ interface TasteActionsProps {
 /** What can be done with moved dots. */
 export default function TasteActions({ output, preset }: TasteActionsProps) {
   const { t } = useTranslation("player");
-  const { saveOwn, updateOwn, resetTaste } = useEqualizer();
+  const { saveOwn, updateOwn, resetTaste } = useEqActions();
   const offerUndo = useUndoToast();
   const [isNaming, setIsNaming] = useState(false);
   const saveRef = useRef<HTMLButtonElement>(null);
-  const isBackRef = useRef(false);
+  const wasNamingRef = useRef(false);
 
   // The field had the focus, so it goes back to where it came from.
   useEffect(() => {
-    if (!isNaming && isBackRef.current) saveRef.current?.focus();
-    isBackRef.current = false;
+    if (wasNamingRef.current && !isNaming && isFocusByKeyboard())
+      saveRef.current?.focus();
+    wasNamingRef.current = isNaming;
   }, [isNaming]);
 
   if (isNaming)
     return (
       <NameForm
         onSave={(name) => saveOwn(output.key, name)}
-        onClose={() => {
-          isBackRef.current =
-            document.activeElement instanceof HTMLInputElement;
-          setIsNaming(false);
-        }}
+        onClose={() => setIsNaming(false)}
       />
     );
 

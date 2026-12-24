@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { UndoToken } from "../../api/equalizer";
 import { useToast } from "../../contexts/ToastContext";
-import { useEqualizer } from "../../hooks/useEqualizer";
+import { useEqActions } from "../../hooks/useEqualizer";
 
 const UNDO_MS = 8000;
 
@@ -10,7 +10,7 @@ const UNDO_MS = 8000;
 export function useUndoToast() {
   const { t } = useTranslation(["player", "menus"]);
   const { showToast } = useToast();
-  const { undo } = useEqualizer();
+  const { undo } = useEqActions();
   return useCallback(
     (message: string, token: UndoToken) =>
       showToast(message, "success", UNDO_MS, {

@@ -33,13 +33,14 @@ afterEach(() => {
 function setup() {
   const onHeard = vi.fn<(dim: boolean) => void>();
   const store = createStore();
-  const ui = (output: string, disabled: boolean) => (
+  const ui = (output: string, disabled: boolean, isShortGap = true) => (
     <Provider store={store}>
       <ToastProvider>
         <HoldButton
           output={output}
           delayMs={500}
           disabled={disabled}
+          isShortGap={isShortGap}
           onHeard={onHeard}
         />
       </ToastProvider>
@@ -49,8 +50,8 @@ function setup() {
   return {
     onHeard,
     unmount: view.unmount,
-    becomes: ({ output = "dac", disabled = false }) =>
-      act(async () => view.rerender(ui(output, disabled))),
+    becomes: ({ output = "dac", disabled = false, isShortGap = true }) =>
+      act(async () => view.rerender(ui(output, disabled, isShortGap))),
   };
 }
 const button = () => screen.getByRole("button", { name: "Hold for original" });
@@ -86,6 +87,48 @@ describe("holds while", () => {
   });
 });
 
+describe("goes on while", () => {
+  it.each([" ", "Enter"])("%j is held and the mouse moves", async (key) => {
+    setup();
+    fireEvent.keyDown(button(), { key });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 0 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    fireEvent.keyUp(window, { key: "a" });
+    await wait(1000);
+    expect(sent).toEqual([["dac", true]]);
+    fireEvent.keyUp(window, { key });
+    await wait(0);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("the mouse is held and a key is released", async () => {
+    setup();
+    await press();
+    fireEvent.keyUp(window, { key: "Enter" });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 3 });
+    await wait(0);
+    expect(sent).toEqual([["dac", true]]);
+  });
+});
+
+it.each(["window blur", "output", "disabled", "unmount"])(
+  "a key hold also ends with: %s",
+  async (what) => {
+    const { becomes, unmount } = setup();
+    fireEvent.keyDown(button(), { key: " " });
+    await wait(0);
+    if (what === "window blur") fireEvent.blur(window);
+    if (what === "output") await becomes({ output: "speakers" });
+    if (what === "disabled") await becomes({ disabled: true });
+    if (what === "unmount") unmount();
+    await wait(0);
+    expect(sent).toEqual([
+      ["dac", true],
+      ["dac", false],
+    ]);
+  },
+);
+
 it("doesn't start with another button or key", async () => {
   setup();
   fireEvent.pointerDown(button(), { pointerId: 1, button: 2, buttons: 2 });
@@ -105,6 +148,10 @@ describe("ends when", () => {
     [
       "the release was missed",
       () => fireEvent.pointerMove(window, { pointerId: 1, buttons: 0 }),
+    ],
+    [
+      "only the right button is still down",
+      () => fireEvent.pointerMove(window, { pointerId: 1, buttons: 2 }),
     ],
     ["the output changes", (s) => s.becomes({ output: "speakers" })],
     [
@@ -134,6 +181,53 @@ describe("ends when", () => {
     await wait(1000);
     expect(onHeard).not.toHaveBeenCalledWith(true);
     expect(button().getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("says once", () => {
+  const toasts = () => screen.queryAllByText(/^SONE can't tell/).length;
+  const refuse = { kind: "noOutput" };
+
+  it("that holding failed, and still lets go", async () => {
+    setup();
+    vi.mocked(invoke).mockImplementation((_, args) => {
+      sent.push(Object.values(args as object));
+      return Promise.reject(refuse);
+    });
+    await press();
+    await wait(50);
+    expect(sent).toEqual([
+      ["dac", true],
+      ["dac", false],
+    ]);
+    expect(toasts()).toBe(1);
+  });
+
+  it("also when let go before the refusal", async () => {
+    setup();
+    let answer = () => {};
+    vi.mocked(invoke).mockImplementation((_, args) => {
+      sent.push(Object.values(args as object));
+      return new Promise((_, reject) => (answer = () => reject(refuse)));
+    });
+    await press();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await wait(10);
+    await act(async () => answer());
+    await wait(10);
+    expect(sent).toHaveLength(2);
+    await act(async () => answer());
+    await wait(10);
+    expect(toasts()).toBe(1);
+  });
+
+  it("that letting go failed", async () => {
+    setup();
+    await press();
+    vi.mocked(invoke).mockRejectedValueOnce(refuse);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await wait(50);
+    expect(toasts()).toBe(1);
   });
 });
 
@@ -185,6 +279,12 @@ describe("looks available", () => {
     await becomes({ disabled: false });
     await wait(5000);
     expect(isDisabled()).toBe(false);
+  });
+
+  it("not when switched off or flat", async () => {
+    const { becomes } = setup();
+    await becomes({ disabled: true, isShortGap: false });
+    expect(isDisabled()).toBe(true);
   });
 
   it("while the next song loads", async () => {

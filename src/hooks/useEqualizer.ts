@@ -25,6 +25,7 @@ import {
   type UndoToken,
 } from "../api/equalizer";
 import {
+  dragAtom,
   pendingTasteAtom,
   receiveEqStateAtom,
   shownEqStateAtom,
@@ -113,6 +114,19 @@ function createChanges(store: Store) {
     store.set(pendingTasteAtom, others);
   }
 
+  function addDots(dots: Dots) {
+    // Dots don't overtake other changes, but those of two outputs are
+    // independent.
+    const lastOther = waiting.map((c) => "dots" in c).lastIndexOf(false);
+    const same = waiting.findIndex(
+      (c, i) => i > lastOther && "dots" in c && c.dots.output === dots.output,
+    );
+    if (same >= 0) waiting[same] = { dots };
+    else waiting.push({ dots });
+    if (!dotsDue) awaitFrame();
+    pump();
+  }
+
   return {
     setTaste(output: string, taste: Taste, onError: (err: unknown) => void) {
       // A copy, as `settle` tells by the object whether it is still the last.
@@ -121,16 +135,16 @@ function createChanges(store: Store) {
         ...p,
         [output]: dots.taste,
       }));
-      // Dots don't overtake other changes, but those of two outputs are
-      // independent.
-      const lastOther = waiting.map((c) => "dots" in c).lastIndexOf(false);
-      const same = waiting.findIndex(
-        (c, i) => i > lastOther && "dots" in c && c.dots.output === output,
-      );
-      if (same >= 0) waiting[same] = { dots };
-      else waiting.push({ dots });
-      if (!dotsDue) awaitFrame();
-      pump();
+      if (store.get(dragAtom)?.key === output) store.set(dragAtom, null);
+      addDots(dots);
+    },
+    dragTaste(output: string, taste: Taste, onError: (err: unknown) => void) {
+      const shown = store.get(shownEqStateAtom);
+      if (shown?.current.key === output && !store.get(dragAtom)) {
+        const { current, quieterDb } = shown;
+        store.set(dragAtom, { key: output, taste: current.taste, quieterDb });
+      }
+      addDots({ output, taste, onError });
     },
     flushTaste() {
       for (const c of waiting) if ("dots" in c) c.dots.flushed = true;
@@ -169,6 +183,7 @@ function createActions(
   changes: ReturnType<typeof createChanges>,
   onError: (err: unknown) => void,
 ) {
+  let hasHoldFailed = false;
   /** `failed` stands for an error, which was shown. */
   const change = async <T, F>(call: () => Promise<T>, failed: F) => {
     try {
@@ -195,14 +210,30 @@ function createActions(
     setTaste(output: string, taste: Taste) {
       if (output !== "") changes.setTaste(output, taste, onError);
     },
+    /** A step of a drag: sent, but not shown, so nothing renders. `setTaste`
+     *  must follow at the end. */
+    dragTaste(output: string, taste: Taste) {
+      if (output !== "") changes.dragTaste(output, taste, onError);
+    },
     /** Sends waiting dots now, for the end of a drag. */
     flushTaste: () => changes.flushTaste(),
     resetTaste: (output: string) =>
       forOutput(output, () => undoable(() => eqResetTaste(output)), null),
     setOn: (output: string, isOn: boolean) =>
       forOutput(output, () => succeeds(() => eqSetOn(output, isOn)), false),
-    hold: (output: string, isHeld: boolean) =>
-      forOutput(output, () => succeeds(() => eqHold(output, isHeld)), false),
+    /** The release is always sent, but fails quietly if holding failed. */
+    async hold(output: string, isHeld: boolean) {
+      if (output === "") return false;
+      try {
+        await changes.add(() => eqHold(output, isHeld));
+        hasHoldFailed = false;
+        return true;
+      } catch (err) {
+        if (isHeld || !hasHoldFailed) onError(err);
+        hasHoldFailed = isHeld;
+        return false;
+      }
+    },
     usePreset: (output: string, id: string | null) =>
       forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
     /** False if it failed, or if something newer was chosen meanwhile. It can
@@ -256,18 +287,24 @@ function createActions(
   };
 }
 
-/** The equalizer's state and what can be done with it. The actions never
- *  reject and stay the same; a failure is shown as a toast. */
-export function useEqualizer() {
+/** What can be done with the equalizer, without rendering when its state
+ *  changes. The actions never reject and stay the same; a failure is shown as a
+ *  toast. */
+export function useEqActions() {
   const store = useStore();
   const { showToast } = useToast();
-  const actions = useMemo(
+  return useMemo(
     () =>
       createActions(changesOf(store), (err) =>
         showToast(eqErrorText(err), "error"),
       ),
     [store, showToast],
   );
+}
+
+/** The equalizer's state and what can be done with it. */
+export function useEqualizer() {
+  const actions = useEqActions();
   const state = useAtomValue(shownEqStateAtom);
   return useMemo(() => ({ state, ...actions }), [state, actions]);
 }

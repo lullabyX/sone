@@ -36,29 +36,30 @@ afterEach(async () => {
 
 function setup(start: Taste = FLAT, disabled = false) {
   const onChange = vi.fn<(taste: Taste) => void>();
-  const onCommit = vi.fn();
-  const onCancel = vi.fn();
-  let props = { taste: start, disabled };
+  const onCommit = vi.fn<(taste: Taste) => void>();
+  const onCancel = vi.fn<(taste: Taste) => void>();
+  let props = { taste: start, disabled, correction: CORRECTION };
   const ui = () => (
     <EqCurve
       {...props}
-      correction={CORRECTION}
       heightPx={HEIGHT}
-      onChange={change}
-      onCommit={onCommit}
-      onCancel={onCancel}
+      onChange={onChange}
+      onCommit={(taste) => {
+        onCommit(taste);
+        become({ taste });
+      }}
+      onCancel={(taste) => {
+        onCancel(taste);
+        become({ taste });
+      }}
     />
   );
   const view = render(ui());
-  const become = (next: { taste?: Taste; disabled?: boolean }) => {
+  const become = (next: Partial<typeof props>) => {
     props = { ...props, ...next };
+    if (!view.container.firstChild) return;
     view.rerender(ui());
   };
-  /** As the panel does it: the new dots come back at once. */
-  function change(taste: Taste) {
-    onChange(taste);
-    become({ taste });
-  }
   return { ...view, onChange, onCommit, onCancel, become };
 }
 
@@ -84,7 +85,7 @@ describe("dragging", () => {
     expect(onChange.mock.calls).toEqual([[[0, 2, 3.5, 0, 0]]]);
     expect(values()).toEqual([0, 2, 3.5, 0, 0]);
     release(67);
-    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls).toEqual([[[0, 2, 3.5, 0, 0]]]);
   });
 
   it("stops at 10 dB, and comes back with the pointer", () => {
@@ -120,11 +121,11 @@ describe("dragging", () => {
     press(dot("Bass"));
     move(60);
     release(50);
-    expect(onChange).toHaveBeenLastCalledWith([0, 5, 0, 0, 0]);
-    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls).toEqual([[[0, 5, 0, 0, 0]]]);
     move(0);
     nextFrame();
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(values()).toEqual([0, 5, 0, 0, 0]);
   });
 
   it.each([
@@ -137,6 +138,11 @@ describe("dragging", () => {
       "the release was missed",
       () =>
         fireEvent.pointerMove(window, { pointerId: 1, buttons: 0, clientY: 0 }),
+    ],
+    [
+      "only the right button is still down",
+      () =>
+        fireEvent.pointerMove(window, { pointerId: 1, buttons: 2, clientY: 0 }),
     ],
   ])("ends when %s", (_, end) => {
     const { onCommit } = setup();
@@ -157,13 +163,12 @@ describe("dragging", () => {
     move(60);
     nextFrame();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(onChange).toHaveBeenLastCalledWith([0, 1, 0, 0, 0]);
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel.mock.calls).toEqual([[[0, 1, 0, 0, 0]]]);
     expect(values()).toEqual([0, 1, 0, 0, 0]);
     move(0);
     nextFrame();
     release(0);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onCommit).not.toHaveBeenCalled();
   });
 
@@ -200,7 +205,7 @@ describe("dragging", () => {
     move(0);
     release(0);
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls).toEqual([[[0, 4, 0, 0, 0]]]);
   });
 
   it("takes only the main button and one pointer", () => {
@@ -253,10 +258,9 @@ describe("near a dot", () => {
 
 describe("resetting one dot", () => {
   it("works with a double click", () => {
-    const { onChange, onCommit } = setup([4, 3, 0, 0, 0]);
+    const { onCommit } = setup([4, 3, 0, 0, 0]);
     fireEvent.doubleClick(dot("Deep"));
-    expect(onChange).toHaveBeenLastCalledWith([0, 3, 0, 0, 0]);
-    expect(onCommit).toHaveBeenCalled();
+    expect(onCommit.mock.calls).toEqual([[[0, 3, 0, 0, 0]]]);
   });
 
   it("works with Delete", () => {
@@ -289,12 +293,12 @@ describe("keyboard", () => {
   });
 
   it("moves by half a dB and keeps the key to itself", () => {
-    const { onChange } = setup([0, 9.5, 0, 0, 0]);
+    const { onCommit } = setup([0, 9.5, 0, 0, 0]);
     // False: prevented, so the volume shortcut leaves it alone.
     expect(fireEvent.keyDown(dot("Bass"), { key: "ArrowUp" })).toBe(false);
     fireEvent.keyDown(dot("Bass"), { key: "ArrowUp" });
     expect(values()[1]).toBe(10);
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(dot("Bass"), { key: "ArrowDown" });
     fireEvent.keyDown(dot("Bass"), { key: "ArrowLeft" });
     fireEvent.keyDown(dot("Bass"), { key: "ArrowRight" });
@@ -302,7 +306,7 @@ describe("keyboard", () => {
   });
 
   it("leaves other keys and shortcuts alone", () => {
-    const { onChange } = setup();
+    const { onCommit } = setup();
     for (const init of [
       { key: " " },
       { key: "Tab" },
@@ -310,12 +314,12 @@ describe("keyboard", () => {
       { key: "ArrowUp", altKey: true },
     ])
       expect(fireEvent.keyDown(dot("Bass"), init)).toBe(true);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
   });
 });
 
 it("does nothing while disabled", () => {
-  const { onChange } = setup([2, 0, 0, 0, 0], true);
+  const { onChange, onCommit } = setup([2, 0, 0, 0, 0], true);
   const deep = dot("Deep");
   expect(deep.tabIndex).toBe(-1);
   expect(deep.getAttribute("aria-disabled")).toBe("true");
@@ -326,6 +330,7 @@ it("does nothing while disabled", () => {
   fireEvent.keyDown(deep, { key: "Delete" });
   fireEvent.doubleClick(deep);
   expect(onChange).not.toHaveBeenCalled();
+  expect(onCommit).not.toHaveBeenCalled();
 });
 
 it("draws both lines, and the taste line during a drag", () => {
@@ -341,4 +346,15 @@ it("draws both lines, and the taste line during a drag", () => {
   expect(line("taste")).not.toBe(flat);
   expect(line("correction")).toBe(grey);
   release(50);
+});
+
+it("draws the correction again only when it changed", () => {
+  const { container, become } = setup();
+  const grey = container.querySelector('[data-line="correction"]')!;
+  const before = grey.getAttribute("d");
+  const draws = vi.spyOn(grey, "setAttribute");
+  become({ correction: structuredClone(CORRECTION) });
+  expect(draws).not.toHaveBeenCalled();
+  become({ correction: CORRECTION.slice(1) });
+  expect(grey.getAttribute("d")).not.toBe(before);
 });

@@ -7,6 +7,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { Profiler } from "react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -20,7 +21,11 @@ vi.mock("@tauri-apps/api/event", async (original) => ({
 }));
 
 import type { EqState, OutputView } from "../../api/equalizer";
-import { eqWindowAtom, receiveEqStateAtom } from "../../atoms/equalizer";
+import {
+  eqStateAtom,
+  eqWindowAtom,
+  receiveEqStateAtom,
+} from "../../atoms/equalizer";
 import {
   bitPerfectAtom,
   isPlayingAtom,
@@ -37,6 +42,8 @@ import { eqState, headphones, outputView, ownPreset } from "./testState";
 let backend: EqState;
 let sent: [string, unknown][];
 let answers: Record<string, unknown>;
+/** React commits in the player bar and the panel. */
+let commits: number;
 const offs: (() => void)[] = [];
 
 beforeEach(() => {
@@ -78,7 +85,9 @@ async function setup(over: Partial<EqState> = {}, isOpen = true) {
       <ToastProvider>
         <Shortcuts />
         <main>elsewhere</main>
-        <PlayerBar />
+        <Profiler id="bar" onRender={() => commits++}>
+          <PlayerBar />
+        </Profiler>
       </ToastProvider>
     </Provider>
   );
@@ -89,6 +98,7 @@ async function setup(over: Partial<EqState> = {}, isOpen = true) {
       store.set(receiveEqStateAtom, backend);
     });
   if (isOpen) await click(eqButton());
+  commits = 0;
   return { ...view, store, becomes };
 }
 
@@ -238,6 +248,204 @@ describe("Space", () => {
     act(() => slider("Bass").focus());
     await key(" ");
     expect(playPause).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Runs what was done and says whether Space then pauses the music. */
+const spacePauses = async () => {
+  playPause.mockClear();
+  await key(" ");
+  return playPause.mock.calls.length === 1;
+};
+const dragBass = async () => {
+  await act(async () => {
+    fireEvent.pointerDown(slider("Bass"), {
+      pointerId: 1,
+      buttons: 1,
+      clientY: 100,
+    });
+    fireEvent.mouseDown(slider("Bass"));
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: 60 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientY: 60 });
+  });
+  await wait(50);
+};
+
+describe("Space still pauses after the mouse", () => {
+  it("dragged a dot and Escape closed the panel", async () => {
+    await setup();
+    await dragBass();
+    await key("Escape");
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(await spacePauses()).toBe(true);
+  });
+
+  it("dragged a dot in a panel opened with the keyboard", async () => {
+    await setup({}, false);
+    await pressKeyOn(eqButton());
+    await dragBass();
+    await key("Escape");
+    expect(await spacePauses()).toBe(true);
+    expect(panel()).toBeNull();
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["Escape", () => key("Escape")],
+    ["Cancel", () => click(button("Cancel")!)],
+    ["Save", () => click(button("Save")!)],
+    [
+      "Enter",
+      () => act(async () => void fireEvent.submit(screen.getByRole("textbox"))),
+    ],
+  ])("asked for a name and %s closed the field", async (_, close) => {
+    await setup({ current: moved() });
+    await click(button("Save as preset")!);
+    await close();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(await spacePauses()).toBe(true);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await key("Escape");
+    expect(await spacePauses()).toBe(true);
+    expect(panel()).toBeNull();
+  });
+
+  it("reset the dots", async () => {
+    const { becomes } = await setup({ current: moved() });
+    answers.eq_reset_taste = 7;
+    await click(button("Reset my changes")!);
+    await becomes({ current: outputView() });
+    await key("Escape");
+    expect(await spacePauses()).toBe(true);
+    expect(panel()).toBeNull();
+  });
+});
+
+describe("the keyboard keeps its place", () => {
+  it.each(["Escape", "Cancel"])("after %s in the name field", async (how) => {
+    await setup({ current: moved() }, false);
+    await pressKeyOn(eqButton());
+    await pressKeyOn(button("Save as preset")!);
+    if (how === "Escape") await key("Escape");
+    else await pressKeyOn(button("Cancel")!);
+    expect(document.activeElement).toBe(button("Save as preset"));
+    await key("Escape");
+    expect(document.activeElement).toBe(eqButton());
+  });
+
+  it("in the panel after a reset", async () => {
+    const { becomes } = await setup({ current: moved() }, false);
+    answers.eq_reset_taste = 7;
+    await pressKeyOn(eqButton());
+    await pressKeyOn(button("Reset my changes")!);
+    await becomes({ current: outputView() });
+    expect(document.activeElement).toBe(panel());
+    await key("Escape");
+    expect(document.activeElement).toBe(eqButton());
+  });
+
+  it("after Tab in a panel opened with the mouse", async () => {
+    await setup();
+    await key("Tab");
+    act(() => slider("Bass").focus());
+    await key("Escape");
+    expect(document.activeElement).toBe(eqButton());
+  });
+});
+
+describe("a drag", () => {
+  /** The backend answers each change with a new state, built anew. */
+  const answerDrags = (store: Awaited<ReturnType<typeof setup>>["store"]) => {
+    const usual = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation((cmd, args) => {
+      if (cmd === "eq_set_taste") {
+        const { taste } = args as { taste: OutputView["taste"] };
+        backend = structuredClone({
+          ...backend,
+          rev: backend.rev + 1,
+          quieterDb: Math.max(...taste),
+          changing: true,
+          canHold: true,
+          current: { ...backend.current, taste, tasteMoved: true },
+        });
+        const state = backend;
+        setTimeout(() => act(() => store.set(receiveEqStateAtom, state)), 5);
+      }
+      return usual(cmd, args);
+    });
+  };
+  const start = () =>
+    act(
+      async () =>
+        void fireEvent.pointerDown(slider("Bass"), {
+          pointerId: 1,
+          buttons: 1,
+          clientY: 200,
+        }),
+    );
+  const moveTo = async (clientY: number) => {
+    await act(
+      async () =>
+        void fireEvent.pointerMove(window, {
+          pointerId: 1,
+          buttons: 1,
+          clientY,
+        }),
+    );
+    // One frame for the curve, one for sending.
+    await wait(40);
+  };
+
+  it("needs no render per step, while sound and value follow", async () => {
+    const { store } = await setup({
+      current: outputView({ preset: "opra:hd650" }),
+      presets: [headphones()],
+      changing: true,
+      canHold: true,
+      quieterDb: 2,
+    });
+    answerDrags(store);
+    await wait(500);
+    const grey = vi.spyOn(
+      panel()!.querySelector('[data-line="correction"]')!,
+      "setAttribute",
+    );
+    await start();
+    commits = 0;
+    const heard = [];
+    for (let i = 1; i <= 20; i++) {
+      await moveTo(200 - i * 3.5);
+      const [, args] = changes().slice(-1)[0];
+      heard.push((args as { taste: number[] }).taste[1]);
+      expect(Number(slider("Bass").getAttribute("aria-valuenow"))).toBe(
+        heard[i - 1],
+      );
+      if (i === 1) expect(button("Reset my changes")).toBeTruthy();
+    }
+    expect(new Set(heard).size).toBeGreaterThan(10);
+    // Save and Reset appear with the first step.
+    expect(commits).toBe(1);
+    await act(
+      async () =>
+        void fireEvent.pointerUp(window, { pointerId: 1, clientY: 130 }),
+    );
+    await wait(100);
+    expect(commits).toBeLessThanOrEqual(4);
+    expect(changes().slice(-1)[0][1]).toEqual({
+      output: "usb:dac",
+      taste: store.get(eqStateAtom)!.current.taste,
+    });
+    expect(grey).not.toHaveBeenCalled();
+    expect(panel()!.textContent).toMatch(/Plays about \d+ dB quieter/);
+  });
+
+  it("shows a change of the status at once", async () => {
+    const { store, becomes } = await setup();
+    answerDrags(store);
+    await start();
+    await moveTo(150);
+    await becomes({ status: "afterTrack" });
+    expect(panel()!.textContent).toContain("Starts with the next track");
   });
 });
 
@@ -524,6 +732,22 @@ describe("Hold for original", () => {
     store.set(isPlayingAtom, true);
     await becomes({ canHold: true, changing: true });
     expect(isDisabled()).toBe("false");
+  });
+
+  it("looks unavailable at once when switched off, not between songs", async () => {
+    const { becomes } = await setup({ canHold: true, quieterDb: 3 });
+    const isDisabled = () =>
+      button("Hold for original")!.getAttribute("aria-disabled");
+    await becomes({ canHold: false, changing: false });
+    expect(isDisabled()).toBe("false");
+    await becomes({ canHold: true, changing: true });
+    await becomes({
+      canHold: false,
+      changing: false,
+      quieterDb: 0,
+      current: outputView({ on: false }),
+    });
+    expect(isDisabled()).toBe("true");
   });
 
   it("ends when the panel closes", async () => {

@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
 import { currentVideoAtom } from "../../atoms/video";
-import { useEqualizer } from "../../hooks/useEqualizer";
+import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
 import EqCurve from "./EqCurve";
 import { outputName } from "./eqText";
@@ -59,16 +59,23 @@ function useStatusText({ status, next, quieterDb }: EqState): string | null {
 
 export default function MainView({ state, opener }: MainViewProps) {
   const { t } = useTranslation("player");
-  const { setOn, setTaste, flushTaste } = useEqualizer();
+  const { setOn, dragTaste, setTaste, flushTaste } = useEqActions();
   const { current, presets, canTellOutputs, sharedPorts } = state;
   const { key, on } = current;
   const preset = presets.find((p) => p.id === current.preset) ?? null;
   const [slotRef, curvePx] = useCurveHeight();
   const [isOriginal, setIsOriginal] = useState(false);
   const statusText = useStatusText(state);
-  const onChange = useCallback(
-    (taste: Taste) => setTaste(key, taste),
-    [key, setTaste],
+  const onDrag = useCallback(
+    (taste: Taste) => dragTaste(key, taste),
+    [key, dragTaste],
+  );
+  const onSet = useCallback(
+    (taste: Taste) => {
+      setTaste(key, taste);
+      flushTaste();
+    },
+    [key, setTaste, flushTaste],
   );
   const openEditor = opener("editor");
   const dimmed = on ? "" : "opacity-40";
@@ -113,9 +120,9 @@ export default function MainView({ state, opener }: MainViewProps) {
           correction={preset?.bands ?? NO_BANDS}
           taste={current.taste}
           disabled={!on}
-          onChange={onChange}
-          onCommit={flushTaste}
-          onCancel={flushTaste}
+          onChange={onDrag}
+          onCommit={onSet}
+          onCancel={onSet}
           heightPx={curvePx}
         />
       </div>
@@ -135,6 +142,7 @@ export default function MainView({ state, opener }: MainViewProps) {
           output={key}
           delayMs={state.delayMs}
           disabled={!state.canHold}
+          isShortGap={on && state.quieterDb > 0}
           onHeard={setIsOriginal}
         />
         {openEditor && (

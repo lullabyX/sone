@@ -278,6 +278,51 @@ describe("the shown dots", () => {
   });
 });
 
+describe("a drag", () => {
+  it("sends its steps, but shows only the first and the last", async () => {
+    const { eq, set, flush, shown, store } = setup();
+    const seen = new Set<unknown>();
+    const step = async (bass: number) => {
+      act(() => eq().dragTaste(DAC, dots(bass)));
+      seen.add(eq().state);
+      await nextFrame();
+      truth = { ...state(bass + 1, dots(bass)), quieterDb: bass };
+      await sent[sent.length - 1].answer();
+      act(() => store.set(receiveEqStateAtom, truth));
+      seen.add(eq().state);
+    };
+    for (const bass of [1, 2, 3]) await step(bass);
+    expect(tastes()).toEqual([dots(1), dots(2), dots(3)]);
+    expect(seen.size).toBe(1);
+    expect(shown()).toEqual(dots(0));
+    expect(eq().state!.current.tasteMoved).toBe(true);
+    set(DAC, dots(4));
+    flush();
+    expect(shown()).toEqual(dots(4));
+    expect(tastes().slice(-1)).toEqual([dots(4)]);
+  });
+
+  it("doesn't hide what else changes", () => {
+    const { eq, receives } = setup();
+    act(() => eq().dragTaste(DAC, dots(1)));
+    receives({ ...state(2, dots(1)), status: "afterTrack" });
+    expect(eq().state!.status).toBe("afterTrack");
+    receives(state(3, dots(5), SPEAKER));
+    expect(eq().state!.current.taste).toEqual(dots(5));
+  });
+
+  it("comes back to the backend's dots when it fails", async () => {
+    const { eq, set, flush, shown } = setup();
+    act(() => eq().dragTaste(DAC, dots(1)));
+    await nextFrame();
+    await sent[0].fail({ kind: "noOutput" });
+    set(DAC, dots(2));
+    flush();
+    await sent[1].fail({ kind: "noOutput" });
+    expect(shown()).toEqual(dots(0));
+  });
+});
+
 describe("other changes", () => {
   it("go one at a time, in order, none dropped", async () => {
     const { eq, set } = setup();
@@ -480,6 +525,26 @@ it("sends nothing while the output isn't known", async () => {
   expect(sent).toEqual([]);
   expect(shown()).toEqual(dots(0));
   expect(document.querySelector(".sone-toasts")).toBeNull();
+});
+
+it("says once that holding failed, whatever the release says", async () => {
+  const { eq } = setup();
+  const failed = () => screen.queryAllByText("An unexpected error occurred");
+  act(() => {
+    void eq().hold(DAC, true);
+    void eq().hold(DAC, false);
+  });
+  await sent[0].fail("x");
+  expect(sent[1].args).toEqual({ output: DAC, on: false });
+  await sent[1].fail("x");
+  expect(failed()).toHaveLength(1);
+  act(() => {
+    void eq().hold(DAC, true);
+    void eq().hold(DAC, false);
+  });
+  await sent[2].answer();
+  await sent[3].fail("x");
+  expect(failed()).toHaveLength(2);
 });
 
 it("complains once about a drag that keeps failing", async () => {
