@@ -24,7 +24,7 @@ import { TRACK_SORT_OPTIONS } from "../components/tv/tvSort";
 import { usePlaylists } from "./usePlaylists";
 
 export interface PlaylistReorder {
-  /** Own playlist, custom order, not filtering. */
+  /** Own playlist, in playlist order, not filtering. */
   enabled: boolean;
   blockedReason: string | null;
   /** The sort column's label when sorted. */
@@ -198,6 +198,19 @@ function createReorder() {
     write(pid, n, tracks, steps, null, shown);
   };
 
+  /** Rows past the loaded ones, with a spinner while they come in. */
+  let hideLoading = () => {};
+  const loadRest = async (a: Latest) => {
+    const done = a.showToast(i18n.t("menus:reorder.loadingRest"), "loading");
+    hideLoading = done;
+    try {
+      await a.loadAll();
+    } finally {
+      done();
+      hideLoading = () => {};
+    }
+  };
+
   const sendBurst = async (b: Burst) => {
     let { from, to } = b;
     let steps = planMoves(from, to, b.moved);
@@ -207,7 +220,7 @@ function createReorder() {
     if (a.hasMore && (needsEnd(steps) || needsEnd(back))) {
       try {
         if (a.playlistId !== b.playlistId) throw new Error("page changed");
-        await a.loadAll();
+        await loadRest(a);
       } catch {
         fail(b.playlistId, b.moved.size);
         return;
@@ -258,7 +271,7 @@ function createReorder() {
       if (!p) return;
       if (latest().hasMore && (needsEnd(p.steps) || needsEnd(p.back))) {
         try {
-          await latest().loadAll();
+          await loadRest(latest());
         } catch {
           latest().showToast(
             i18n.t("menus:reorder.moveFailed", { count: p.moved.size }),
@@ -332,6 +345,8 @@ function createReorder() {
       timer = setTimeout(() => void flush(), NUDGE_IDLE_MS);
     },
     flush,
+    /** The rest may still load after leaving; its spinner shouldn't follow. */
+    hideLoading: () => hideLoading(),
   };
 }
 
@@ -347,7 +362,13 @@ export function usePlaylistReorder(
   useLayoutEffect(() => c.sync({ ...args, showToast, movePlaylistEntries }));
 
   // Leaving the playlist (or the page) sends what's pending.
-  useEffect(() => () => void c.flush(), [c, args.playlistId]);
+  useEffect(
+    () => () => {
+      c.hideLoading();
+      void c.flush();
+    },
+    [c, args.playlistId],
+  );
 
   const { isUserPlaylist, sortColumn } = args;
   const enabled = isEnabled(args);

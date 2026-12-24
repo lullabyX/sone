@@ -6,26 +6,29 @@ import {
   type ReactNode,
 } from "react";
 import { useAtomValue } from "jotai";
-import { Check, X, AlertCircle } from "lucide-react";
+import { Check, X, AlertCircle, Loader2 } from "lucide-react";
 import { tvModeAtom } from "../atoms/tv";
 import { selectionPillsAtom } from "../atoms/ui";
 
 // ─── Types ─────────────────────────────────────────────────────
 
+/** "loading" stays up until the returned function dismisses it. */
+type ToastType = "success" | "error" | "info" | "loading";
+
 interface Toast {
   id: string;
   message: string;
-  type: "success" | "error" | "info";
+  type: ToastType;
   action?: { label: string; onClick: () => void };
 }
 
 interface ToastContextType {
   showToast: (
     message: string,
-    type?: "success" | "error" | "info",
+    type?: ToastType,
     duration?: number,
     action?: { label: string; onClick: () => void },
-  ) => void;
+  ) => () => void;
 }
 
 // ─── Context ───────────────────────────────────────────────────
@@ -48,15 +51,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback(
     (
       message: string,
-      type: "success" | "error" | "info" = "success",
+      type: ToastType = "success",
       duration: number = TOAST_DURATION,
       action?: { label: string; onClick: () => void },
     ) => {
       const id = Math.random().toString(36).slice(2, 10);
+      const remove = () => setToasts((prev) => prev.filter((t) => t.id !== id));
       setToasts((prev) => [...prev, { id, message, type, action }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, duration);
+      if (type !== "loading") setTimeout(remove, duration);
+      return remove;
     },
     [],
   );
@@ -111,6 +114,9 @@ function Toaster({
                   strokeWidth={3}
                 />
               </div>
+            )}
+            {toast.type === "loading" && (
+              <Loader2 size={18} className="text-th-accent animate-spin" />
             )}
             {toast.type === "info" && (
               <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">

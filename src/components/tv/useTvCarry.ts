@@ -65,6 +65,8 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
   const live = () => current;
   let carry: Carry | null = null;
   let focusAt: number | null = null;
+  let loading = 0;
+  let hideLoading = () => {};
 
   const set = (c: Carry | null) => {
     carry = c;
@@ -109,7 +111,17 @@ function createCarry(setCarrying: (c: Carry | null) => void) {
   const loadRest = async (n: number, shown: boolean) => {
     if (!live().latest().hasMore) return true;
     const revision = playlistRevision(live().uuid);
-    await live().loadAll();
+    // Moves started while the rest loads share one spinner.
+    if (loading++ === 0)
+      hideLoading = live().showToast(
+        i18n.t("menus:reorder.loadingRest"),
+        "loading",
+      );
+    try {
+      await live().loadAll();
+    } finally {
+      if (--loading === 0) hideLoading();
+    }
     if (live().latest().hasMore) {
       if (shown) fail(n);
       else

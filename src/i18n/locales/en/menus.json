@@ -206,7 +206,8 @@
     "moved_one": "Moved {{count}} song",
     "moved_other": "Moved {{count}} songs",
     "moveFailed_one": "Couldn't move {{count}} song",
-    "moveFailed_other": "Couldn't move {{count}} songs"
+    "moveFailed_other": "Couldn't move {{count}} songs",
+    "loadingRest": "Loading the rest of the playlist…"
   },
   "playback": {
     "playFailed": "Failed to play",

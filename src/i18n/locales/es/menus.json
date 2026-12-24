@@ -237,7 +237,8 @@
     "moved_other": "Se movieron {{count}} canciones",
     "moveFailed_one": "No se pudo mover {{count}} canción",
     "moveFailed_many": "No se pudieron mover {{count}} de canciones",
-    "moveFailed_other": "No se pudieron mover {{count}} canciones"
+    "moveFailed_other": "No se pudieron mover {{count}} canciones",
+    "loadingRest": "Cargando el resto de la playlist…"
   },
   "playback": {
     "playFailed": "No se pudo reproducir",
