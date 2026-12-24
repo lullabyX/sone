@@ -237,7 +237,8 @@
     "moved_other": "{{count}} titres déplacés",
     "moveFailed_one": "Impossible de déplacer {{count}} titre",
     "moveFailed_many": "Impossible de déplacer {{count}} de titres",
-    "moveFailed_other": "Impossible de déplacer {{count}} titres"
+    "moveFailed_other": "Impossible de déplacer {{count}} titres",
+    "loadingRest": "Chargement du reste de la playlist…"
   },
   "playback": {
     "playFailed": "Lecture impossible",

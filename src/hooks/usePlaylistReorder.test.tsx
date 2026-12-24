@@ -13,6 +13,7 @@ import type { Track } from "../types";
 
 const move = vi.hoisted(() => vi.fn());
 const showToast = vi.hoisted(() => vi.fn());
+const dismissLoading = vi.hoisted(() => vi.fn());
 
 vi.mock("./usePlaylists", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./usePlaylists")>()),
@@ -86,6 +87,8 @@ beforeEach(() => {
   move.mockReset();
   move.mockResolvedValue(undefined);
   showToast.mockReset();
+  dismissLoading.mockReset();
+  showToast.mockReturnValue(dismissLoading);
   __resetPlaylistEditsForTests();
 });
 
@@ -170,13 +173,36 @@ describe("usePlaylistReorder", () => {
     expect(args.loadAll).toHaveBeenCalledTimes(1);
     expect(setRows).not.toHaveBeenCalled();
     expect(move).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      "Loading the rest of the playlist…",
+      "loading",
+    );
+    expect(dismissLoading).not.toHaveBeenCalled();
 
     await act(async () => {
       loaded.resolve([]);
       await done;
     });
+    expect(dismissLoading).toHaveBeenCalledTimes(1);
     expect(order()).toEqual(["b", "c", "d", "e", "a"]);
     expect(sent()).toEqual([["p", [{ ids: ["a"], before: null }]]]);
+  });
+
+  it("hides the loading spinner when leaving the playlist", async () => {
+    const rows = five().slice(0, 3);
+    const loaded = deferred<Track[]>();
+    const { reorder, args, unmount } = setup(rows, { hasMore: true });
+    vi.mocked(args.loadAll).mockImplementation(() => loaded.promise);
+
+    act(() => {
+      void reorder().moveToBottom([rows[0]]);
+    });
+    await act(async () => {});
+    expect(dismissLoading).not.toHaveBeenCalled();
+
+    unmount();
+    expect(dismissLoading).toHaveBeenCalled();
+    await act(async () => loaded.resolve([]));
   });
 
   it("loads the rest before moving the last loaded row up, since its undo needs the end", async () => {

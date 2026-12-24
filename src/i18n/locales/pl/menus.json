@@ -268,7 +268,8 @@
     "moveFailed_one": "Nie udało się przenieść {{count}} utworu",
     "moveFailed_few": "Nie udało się przenieść {{count}} utworów",
     "moveFailed_many": "Nie udało się przenieść {{count}} utworów",
-    "moveFailed_other": "Nie udało się przenieść {{count}} utworu"
+    "moveFailed_other": "Nie udało się przenieść {{count}} utworu",
+    "loadingRest": "Wczytywanie reszty playlisty…"
   },
   "playback": {
     "playFailed": "Nie udało się odtworzyć",

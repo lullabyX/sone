@@ -206,7 +206,8 @@
     "moved_one": "{{count}} Titel verschoben",
     "moved_other": "{{count}} Titel verschoben",
     "moveFailed_one": "{{count}} Titel konnte nicht verschoben werden",
-    "moveFailed_other": "{{count}} Titel konnten nicht verschoben werden"
+    "moveFailed_other": "{{count}} Titel konnten nicht verschoben werden",
+    "loadingRest": "Rest der Playlist wird geladen …"
   },
   "playback": {
     "playFailed": "Wiedergabe fehlgeschlagen",

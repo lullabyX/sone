@@ -237,7 +237,8 @@
     "moved_other": "{{count}} brani spostati",
     "moveFailed_one": "Impossibile spostare {{count}} brano",
     "moveFailed_many": "Impossibile spostare {{count}} di brani",
-    "moveFailed_other": "Impossibile spostare {{count}} brani"
+    "moveFailed_other": "Impossibile spostare {{count}} brani",
+    "loadingRest": "Caricamento del resto della playlist…"
   },
   "playback": {
     "playFailed": "Riproduzione non riuscita",

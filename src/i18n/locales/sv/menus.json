@@ -206,7 +206,8 @@
     "moved_one": "{{count}} låt har flyttats",
     "moved_other": "{{count}} låtar har flyttats",
     "moveFailed_one": "Kunde inte flytta {{count}} låt",
-    "moveFailed_other": "Kunde inte flytta {{count}} låtar"
+    "moveFailed_other": "Kunde inte flytta {{count}} låtar",
+    "loadingRest": "Läser in resten av spellistan…"
   },
   "playback": {
     "playFailed": "Uppspelningen misslyckades",
