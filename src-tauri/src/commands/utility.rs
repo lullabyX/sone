@@ -8,13 +8,39 @@ use crate::AppState;
 use crate::SignalPath;
 use crate::SoneError;
 
-/// Open the SONE log directory (`~/.config/sone/logs`) in the system file
-/// manager, creating it if it does not exist yet.
+fn log_dir() -> Result<std::path::PathBuf, String> {
+    crate::config_dir_for_env()
+        .map(|d| d.join("logs"))
+        .ok_or_else(|| "could not resolve config directory".to_string())
+}
+
+/// A path as the user finds it in their file manager, with their home folder
+/// shortened to `~`.
+fn display_path(path: &std::path::Path, home: Option<&std::path::Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// Where the logs are on this install: a Flatpak or Snap keeps its config
+/// folder somewhere other than `~/.config`.
+#[tauri::command]
+pub fn get_log_folder() -> Result<String, String> {
+    // Inside a Snap `$HOME` is the snap's own folder, not the user's.
+    let home = std::env::var_os("SNAP_REAL_HOME")
+        .filter(|home| !home.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(dirs::home_dir);
+    Ok(display_path(&log_dir()?, home.as_deref()))
+}
+
+/// Open the SONE log directory in the system file manager, creating it if it
+/// does not exist yet.
 #[tauri::command]
 pub fn open_log_folder() -> Result<(), String> {
-    let dir = dirs::config_dir()
-        .map(|d| d.join("sone").join("logs"))
-        .ok_or_else(|| "could not resolve config directory".to_string())?;
+    let dir = log_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     std::process::Command::new("xdg-open")
         .arg(&dir)
@@ -815,6 +841,36 @@ pub fn set_enable_logging(enabled: bool) -> Result<(), SoneError> {
 mod tests {
     use super::*;
     use crate::{ProxySettings, ProxyType};
+
+    #[test]
+    fn log_folder_shows_where_each_package_keeps_it() {
+        use std::path::Path;
+        let home = Some(Path::new("/home/ada"));
+        assert_eq!(
+            display_path(Path::new("/home/ada/.config/sone/logs"), home),
+            "~/.config/sone/logs"
+        );
+        assert_eq!(
+            display_path(
+                Path::new("/home/ada/.var/app/io.github.lullabyX.sone/config/sone/logs"),
+                home
+            ),
+            "~/.var/app/io.github.lullabyX.sone/config/sone/logs"
+        );
+        assert_eq!(
+            display_path(Path::new("/home/ada/snap/sone/12/.config/sone/logs"), home),
+            "~/snap/sone/12/.config/sone/logs"
+        );
+        // Not a prefix match on the name: /home/adam is another user's folder.
+        assert_eq!(
+            display_path(Path::new("/home/adam/.config/sone/logs"), home),
+            "/home/adam/.config/sone/logs"
+        );
+        assert_eq!(
+            display_path(Path::new("/srv/cfg/sone/logs"), None),
+            "/srv/cfg/sone/logs"
+        );
+    }
 
     fn caps() -> crate::proxy::HostCaps {
         crate::proxy::HostCaps::assume_all_present()

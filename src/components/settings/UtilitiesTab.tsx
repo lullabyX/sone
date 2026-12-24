@@ -11,12 +11,16 @@ import SettingRow from "./SettingRow";
 export default function UtilitiesTab() {
   const { t } = useTranslation("settings");
   const [enableLogging, setEnableLogging] = useState(true);
+  const [logFolder, setLogFolder] = useState("");
   // A file manager is no use with a remote.
   const tvMode = useAtomValue(tvModeAtom);
 
   useEffect(() => {
     invoke<boolean>("get_enable_logging")
       .then(setEnableLogging)
+      .catch(() => {});
+    invoke<string>("get_log_folder")
+      .then(setLogFolder)
       .catch(() => {});
   }, []);
 
@@ -56,8 +60,11 @@ export default function UtilitiesTab() {
             {t("utilities.logFolder")}
           </span>
           <div className="flex items-center gap-2">
-            <code className="flex-1 min-w-0 px-[11px] py-2 rounded-[9px] bg-th-inset border border-th-border-subtle font-mono text-[11px] text-th-text-secondary whitespace-nowrap overflow-hidden text-ellipsis">
-              ~/.config/sone/logs
+            <code
+              title={logFolder}
+              className="flex-1 min-w-0 px-[11px] py-2 rounded-[9px] bg-th-inset border border-th-border-subtle font-mono text-[11px] text-th-text-secondary whitespace-nowrap overflow-hidden text-ellipsis"
+            >
+              {logFolder || "\u00a0"}
             </code>
             {!tvMode && (
               <button
