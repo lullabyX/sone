@@ -263,11 +263,13 @@ fn end_of_track(generation: u64) -> WriterCommand {
 fn a_pause_in_the_last_moment_holds_the_ending() {
     let fmt = pcm_format("S16LE", 48_000);
     let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
-    w.tx.send(data(&clip(16, 48_000, 300, 11).pcm, &fmt, 0))
-        .unwrap();
+    // Its last moment lasts half a second: a busy machine can be late.
+    let a = clip(16, 48_000, 450, 11);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
     w.tx.send(end_of_track(0)).unwrap();
-    std::thread::sleep(Duration::from_millis(150));
+    wait_for_the_tail(&w, &a.pcm);
     w.paused.store(true, Ordering::Release);
+    assert_eq!(w.count("track-finished"), 0, "paused too late");
     std::thread::sleep(Duration::from_millis(1500));
     assert_eq!(
         w.count("track-finished"),
@@ -1921,4 +1923,264 @@ fn a_24_bit_track_joins_a_float_format_without_losing_a_bit() {
             .collect();
         assert!(sent == samples, "dash={dash}: samples changed");
     }
+}
+
+// Everything a user can do, or a next track can do wrong, around a join.
+
+/// Not even the start of `clip` was sent to the DAC.
+#[track_caller]
+fn assert_never_sent(rig: &Rig, clip: &Clip) {
+    let sent = find(&written(&rig.dac.log()), &clip.pcm[..bytes_in(5)]);
+    assert_eq!(sent, None, "{:?}", rig.events());
+}
+
+/// What was written, without the 16-bit stereo frames that are silence: a clip
+/// has none.
+fn without_silence(rig: &Rig) -> Vec<u8> {
+    let all = written(&rig.dac.log());
+    let frames = all.chunks(4).filter(|frame| *frame != [0; 4]);
+    frames.collect::<Vec<_>>().concat()
+}
+
+/// How many bytes the DAC had accepted when the next track was announced.
+fn advanced_at(rig: &Rig) -> usize {
+    let events = rig.events();
+    let advanced = events.iter().find(|(name, ..)| name == "track-advanced");
+    advanced.expect("a next track took over").2
+}
+
+#[test]
+fn a_missing_next_track_does_not_disturb_the_one_playing() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 1_600, 400);
+    play(&rig, &a);
+    rig.arm_with("file:///nonexistent.wav", 2, 1.0, false);
+    assert_ends_after(&rig, 0);
+    heard(&rig, &a.pcm);
+    assert_only_silence_dropped(&rig.dac);
+}
+
+#[test]
+fn a_refused_next_track_does_not_disturb_the_one_playing() {
+    let rig = Rig::new(&["S24_32LE", "S16LE"], &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 401), clip(32, 48_000, 500, 402));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_ends_after(&rig, 0);
+    heard(&rig, &a.pcm);
+    assert_only_silence_dropped(&rig.dac);
+    assert!(without_silence(&rig) == a.pcm, "some of the refused track");
+}
+
+/// Sends `bytes` down the pipe and hangs up, as a stream that arrives at last.
+fn deliver(mut pipe: std::fs::File, bytes: Vec<u8>) {
+    std::thread::spawn(move || std::io::Write::write_all(&mut pipe, &bytes));
+}
+
+#[test]
+fn a_slow_next_track_takes_over_after_the_first_and_plays_when_it_arrives() {
+    for bit_perfect in [false, true] {
+        let mut rig = Rig::new(F, &[48_000]);
+        if bit_perfect {
+            rig = rig.bit_perfect();
+        }
+        let (a, b) = (clip(16, 48_000, 1_600, 403), clip(16, 48_000, 500, 404));
+        let dir = tempfile::tempdir().unwrap();
+        let (pipe, uri) = slow_stream(&dir);
+        play(&rig, &a);
+        rig.arm_with(&uri, 2, 1.0, false);
+        rig.wait("track-advanced");
+        assert_eq!(rig.count("track-finished"), 0);
+
+        let arrived = rig.dac.written_len();
+        deliver(
+            pipe,
+            std::fs::read(b.uri().strip_prefix("file://").unwrap()).unwrap(),
+        );
+        assert_ends_after(&rig, 1);
+        let a_end = heard(&rig, &a.pcm) + a.pcm.len();
+        assert!(advanced_at(&rig) >= a_end, "bit_perfect={bit_perfect}");
+        // The DAC takes silence in real time until then.
+        let waited = heard(&rig, &b.pcm) - arrived;
+        assert!(
+            waited < bytes_in(1_000),
+            "bit_perfect={bit_perfect}: {waited} bytes of silence after it arrived"
+        );
+        assert_only_silence_dropped(&rig.dac);
+    }
+}
+
+#[test]
+fn an_error_in_the_track_that_took_over_comes_after_its_announcement() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 1_600, 405);
+    let dir = tempfile::tempdir().unwrap();
+    let (pipe, uri) = slow_stream(&dir);
+    play(&rig, &a);
+    rig.arm_with(&uri, 2, 1.0, false);
+    rig.wait("track-advanced");
+    deliver(pipe, b"not a sound\n".repeat(1_000));
+    let error = rig.wait("audio-error");
+    assert_eq!(error["position"], 0.0, "{error}");
+    std::thread::sleep(Duration::from_secs(1));
+    let names: Vec<_> = rig.events().into_iter().map(|(name, ..)| name).collect();
+    assert_eq!(names, ["track-advanced", "audio-error"]);
+    heard(&rig, &a.pcm);
+    assert_only_silence_dropped(&rig.dac);
+}
+
+#[test]
+fn stop_at_the_join_stops() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 406), clip(16, 48_000, 1_500, 407));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    rig.player.stop().unwrap();
+    assert!(rig.player.is_finished().unwrap());
+    let sent = rig.dac.written_len();
+    // Longer than what was left of the track.
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(rig.events().len(), 1, "{:?}", rig.events());
+    assert_eq!(rig.dac.written_len(), sent, "it played on");
+    assert!(rig.player.is_finished().unwrap());
+}
+
+#[test]
+fn stop_just_before_the_join_stops() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_800, 408), clip(16, 48_000, 500, 409));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    std::thread::sleep(Duration::from_millis(900));
+    rig.player.stop().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(rig.events(), []);
+    assert_never_sent(&rig, &b);
+}
+
+#[test]
+fn a_seek_back_before_the_end_keeps_the_next_track_for_later() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 2_500, 410), clip(16, 48_000, 500, 411));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    std::thread::sleep(Duration::from_millis(1_000));
+    rig.player.seek(0.2).unwrap();
+    assert_eq!(rig.count("track-advanced"), 0);
+    assert_ends_after(&rig, 1);
+    let rest = &a.pcm[bytes_in(200)..];
+    let start = heard(&rig, &[rest, &b.pcm].concat());
+    let before_the_seek = heard(&rig, &a.pcm[..bytes_in(1_000)]);
+    assert!(
+        start >= before_the_seek + bytes_in(1_000),
+        "it was not played again"
+    );
+    assert_eq!(advanced_at(&rig), start + rest.len());
+}
+
+#[test]
+fn a_pause_before_the_end_holds_the_join() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_800, 412), clip(16, 48_000, 500, 413));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    std::thread::sleep(Duration::from_millis(900));
+    rig.player.pause().unwrap();
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert_eq!(rig.count("track-advanced"), 0);
+    assert_never_sent(&rig, &b);
+    rig.player.resume().unwrap();
+    assert_ends_after(&rig, 1);
+    assert!(without_silence(&rig) == [a.pcm.as_slice(), &b.pcm].concat());
+}
+
+#[test]
+fn pause_and_resume_after_a_join() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 414), clip(16, 48_000, 1_500, 415));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    rig.player.pause().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    rig.player.resume().unwrap();
+    assert_ends_after(&rig, 1);
+    assert!(without_silence(&rig) == [a.pcm.as_slice(), &b.pcm].concat());
+}
+
+#[test]
+fn a_click_on_another_track_drops_the_prepared_one() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 416), clip(16, 48_000, 500, 417));
+    let c = clip(16, 48_000, 1_000, 418);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    play(&rig, &c);
+    assert_ends_after(&rig, 0);
+    heard(&rig, &c.pcm);
+    assert_never_sent(&rig, &b);
+}
+
+#[test]
+fn a_click_right_after_a_join_plays_the_clicked_track() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 419), clip(16, 48_000, 1_500, 420));
+    let c = clip(16, 48_000, 1_000, 421);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    play(&rig, &c);
+    assert_ends_after(&rig, 1);
+    let end = heard(&rig, &c.pcm) + c.pcm.len();
+    let after = &written(&rig.dac.log())[end..];
+    assert!(after.iter().all(|b| *b == 0), "the joined track came back");
+}
+
+#[test]
+fn the_same_track_twice_in_a_row_joins_with_itself() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 1_600, 422);
+    assert_joins(&rig, &a, &a, &a.pcm.repeat(2));
+}
+
+#[test]
+fn a_track_shorter_than_the_buffer_joins_and_ends() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_500, 423), clip(16, 48_000, 400, 424));
+    let c = clip(16, 48_000, 1_500, 425);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 2);
+    rig.arm(&c, 3);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 3);
+    assert_ends_after(&rig, 2);
+    heard(&rig, &[a.pcm.as_slice(), &b.pcm, &c.pcm].concat());
+}
+
+#[test]
+fn nothing_is_armed_for_a_track_that_already_ended() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 600, 426), clip(16, 48_000, 500, 427));
+    play(&rig, &a);
+    rig.wait("track-finished");
+    let (gain, none) = (1.0, f64::NAN);
+    rig.player
+        .set_next_track(b.uri(), gain, 2, "2".into(), none, none, false)
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    rig.player.stop().unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(rig.events().len(), 1, "{:?}", rig.events());
+    assert_never_sent(&rig, &b);
+}
+
+#[test]
+fn the_open_format_is_known_after_two_tracks_without_audio() {
+    let (w, fmt) = switching_writer(false);
+    let (_deck, _) = w.arm(7, 0, 1.0);
+    assert_eq!(open_fmt(&w), None);
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-advanced");
+    assert_eq!(open_fmt(&w), Some(fmt));
 }
