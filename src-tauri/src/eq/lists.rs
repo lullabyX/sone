@@ -35,7 +35,7 @@ pub struct OpraRow {
 }
 
 /// `recommended` holds paths as in `index`, but the two can come from different days, so some
-/// may be missing there. `incomplete` means that one of the lists is missing.
+/// may be missing there. `incomplete` means that headphones may be missing.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Lists {
     pub index: Vec<AutoEqRow>,

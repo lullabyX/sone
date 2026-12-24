@@ -8,7 +8,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
-import { knownModelsAtom } from "../../atoms/equalizer";
 import { currentVideoAtom } from "../../atoms/video";
 import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
@@ -64,9 +63,6 @@ export default function MainView({ state, opener }: MainViewProps) {
   const { current, presets, canTellOutputs, sharedPorts } = state;
   const { key, on } = current;
   const preset = presets.find((p) => p.id === current.preset) ?? null;
-  const known = useAtomValue(knownModelsAtom);
-  const isOnlyVersion =
-    !!preset && known[preset.id]?.model.versions.length === 1;
   const [slotRef, curvePx] = useCurveHeight();
   const [isOriginal, setIsOriginal] = useState(false);
   const statusText = useStatusText(state);
@@ -111,7 +107,7 @@ export default function MainView({ state, opener }: MainViewProps) {
         hasPresets={presets.length > 0}
         onChange={opener("change")}
         onVersions={
-          preset?.kind === "headphones" && !isOnlyVersion
+          preset?.kind === "headphones" && preset.hasOtherVersions !== false
             ? opener("versions")
             : undefined
         }

@@ -174,6 +174,8 @@ pub struct Catalog {
     /// The place in `models` for each id, and for the keys of `ALIASES`.
     places: HashMap<String, usize>,
     presets: HashMap<String, Preset>,
+    /// As in `Lists`.
+    incomplete: bool,
 }
 
 struct Entry {
@@ -212,7 +214,10 @@ impl Catalog {
         }
 
         let recommended: HashSet<_> = l.recommended.iter().map(String::as_str).collect();
-        let mut catalog = Self::default();
+        let mut catalog = Self {
+            incomplete: l.incomplete,
+            ..Self::default()
+        };
         for (id, rows) in rows {
             catalog.add(id, rows, &recommended);
         }
@@ -245,6 +250,7 @@ impl Catalog {
             })
             .collect();
         let shown = without_duplicates(&rows.opra);
+        let others = self.has_other_versions(rows.autoeq.len() + shown.len());
         for row in &rows.opra {
             let version = opra_version(row);
             let bands = row.bands.clone();
@@ -256,7 +262,7 @@ impl Catalog {
                 });
             } else {
                 // Someone may have saved its id.
-                self.add_preset(&name, &version, bands);
+                self.add_preset(&name, &version, bands, others);
             }
         }
         ranked.sort_by_cached_key(Candidate::order);
@@ -282,7 +288,7 @@ impl Catalog {
 
         let mut versions = Vec::new();
         for Candidate { version, bands, .. } in ranked {
-            self.add_preset(&name, &version, bands);
+            self.add_preset(&name, &version, bands, others);
             versions.push(version);
         }
         let names = autoeq.iter().chain(&opra);
@@ -296,7 +302,21 @@ impl Catalog {
         });
     }
 
-    fn add_preset(&mut self, name: &str, version: &Version, bands: Vec<Band>) {
+    /// For headphones with this many. A list that is missing could have more.
+    pub fn has_other_versions(&self, versions: usize) -> Option<bool> {
+        match versions > 1 {
+            true => Some(true),
+            false => (!self.incomplete).then_some(false),
+        }
+    }
+
+    fn add_preset(
+        &mut self,
+        name: &str,
+        version: &Version,
+        bands: Vec<Band>,
+        has_other_versions: Option<bool>,
+    ) {
         let preset = Preset {
             id: version.id.clone(),
             kind: PresetKind::Headphones,
@@ -304,6 +324,7 @@ impl Catalog {
             unnamed: None,
             version: Some(version.label.clone()),
             credit: Some(version.credit.clone()),
+            has_other_versions,
             based_on: None,
             bands,
             original: Vec::new(),
@@ -1594,6 +1615,42 @@ mod tests {
             ..Lists::default()
         });
         assert_eq!(recommended.search("hd", 9), []);
+    }
+
+    #[test]
+    fn presets_know_whether_there_are_other_versions() {
+        let has = |catalog: &Catalog, id: &str| catalog.preset(id).unwrap().has_other_versions;
+        let one = vec![autoeq("Acme One", "x/in-ear")];
+        let reduced = vec![
+            opra("Two", "Harman Target", 1.0),
+            opra("Two", "Harman Target • 10 band graphic EQ", 2.0),
+        ];
+        let complete = catalog(one.clone(), &[], reduced.clone());
+        assert_eq!(has(&complete, "autoeq:x/in-ear/Acme One"), Some(false));
+        let two = versions(&complete, "two");
+        assert_eq!((two.len(), two[1].reduced), (2, true));
+        for version in two {
+            assert_eq!(has(&complete, &version.id), Some(true));
+        }
+
+        // The same bands twice are one version, and whoever saved the other has no choice either.
+        let same = opra("Three", "Harman Target", 1.0);
+        let twice = catalog(vec![], &[], vec![same.clone(), linked(same.clone())]);
+        assert_eq!(versions(&twice, "three").len(), 1);
+        for id in [&same.id, &linked(same.clone()).id] {
+            assert_eq!(has(&twice, &format!("opra:{id}")), Some(false));
+        }
+
+        // The missing list can have more.
+        let partial = Catalog::build(&Lists {
+            index: one,
+            opra: reduced,
+            incomplete: true,
+            ..Lists::default()
+        });
+        assert_eq!(has(&partial, "autoeq:x/in-ear/Acme One"), None);
+        let two = versions(&partial, "two");
+        assert_eq!(has(&partial, &two[0].id), Some(true));
     }
 
     #[test]

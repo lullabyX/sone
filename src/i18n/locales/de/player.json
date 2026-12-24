@@ -116,6 +116,8 @@
       "tryAgain": "Erneut versuchen",
       "noMatch": "Nichts gefunden für „{{query}}“",
       "noMatchHint": "Versuch es nur mit der Modellnummer. Steht deiner nicht in der Liste, forme den Klang selbst oder füge ein Preset ein.",
+      "incomplete": "Ein Teil der Kopfhörerliste konnte nicht geladen werden",
+      "incompleteHint": "Deiner fehlt vielleicht deshalb. Prüfe deine Internetverbindung und versuche es erneut.",
       "shapeMyself": "Selbst formen",
       "rename": "{{name}} umbenennen",
       "remove": "{{name}} entfernen",

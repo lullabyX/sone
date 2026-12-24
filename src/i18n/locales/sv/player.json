@@ -116,6 +116,8 @@
       "tryAgain": "Försök igen",
       "noMatch": "Inga träffar på ”{{query}}”",
       "noMatchHint": "Prova med bara modellnumret. Finns den inte i listan kan du forma ljudet själv eller klistra in en förinställning.",
+      "incomplete": "En del av listan med hörlurar kunde inte laddas",
+      "incompleteHint": "Dina kan saknas just nu. Kontrollera internetanslutningen och försök igen.",
       "shapeMyself": "Forma själv",
       "rename": "Byt namn på {{name}}",
       "remove": "Ta bort {{name}}",

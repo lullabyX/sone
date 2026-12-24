@@ -103,7 +103,14 @@ export default function PresetPicker({
     }
   };
 
-  const showsNoMatch = search.isCurrent && hits?.length === 0;
+  const isLoading = search.isLoading && !hits?.length;
+  const showsNoMatch =
+    !isLoading && error === null && search.isCurrent && hits?.length === 0;
+  const retry = () => {
+    void search.retry();
+    // The button goes away.
+    boxRef.current?.focus();
+  };
 
   return (
     <>
@@ -181,17 +188,30 @@ export default function PresetPicker({
             )}
           </>
         ) : error !== null ? (
-          <ListProblem message={error} onRetry={() => void search.retry()} />
-        ) : search.isLoading ? (
+          <ListProblem message={error} onRetry={retry} />
+        ) : isLoading ? (
           <ListMessage isBusy>
             <p>{t("equalizer.choose.loading")}</p>
           </ListMessage>
         ) : showsNoMatch ? (
           <ListMessage
-            title={t("equalizer.choose.noMatch", { query: query.trim() })}
+            title={
+              search.isIncomplete
+                ? t("equalizer.choose.incomplete")
+                : t("equalizer.choose.noMatch", { query: query.trim() })
+            }
           >
-            <p>{t("equalizer.choose.noMatchHint")}</p>
+            <p>
+              {search.isIncomplete
+                ? t("equalizer.choose.incompleteHint")
+                : t("equalizer.choose.noMatchHint")}
+            </p>
             <div className="mt-2 flex flex-wrap justify-center gap-2">
+              {search.isIncomplete && (
+                <MessageButton onClick={retry}>
+                  {t("equalizer.choose.tryAgain")}
+                </MessageButton>
+              )}
               <MessageButton onClick={() => void pickPreset(null)}>
                 {t("equalizer.choose.shapeMyself")}
               </MessageButton>

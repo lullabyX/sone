@@ -116,6 +116,8 @@
       "tryAgain": "Riprova",
       "noMatch": "Nessun risultato per “{{query}}”",
       "noMatchHint": "Prova solo con il numero del modello. Se non è nell’elenco, modella il suono a mano o incolla un preset.",
+      "incomplete": "Impossibile caricare una parte dell’elenco delle cuffie",
+      "incompleteHint": "Forse per questo mancano le tue. Controlla la connessione a internet e riprova.",
       "shapeMyself": "Modella a mano",
       "rename": "Rinomina {{name}}",
       "remove": "Rimuovi {{name}}",

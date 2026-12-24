@@ -116,6 +116,8 @@
       "tryAgain": "Spróbuj ponownie",
       "noMatch": "Brak wyników dla „{{query}}”",
       "noMatchHint": "Wpisz sam numer modelu. Jeśli nie ma go na liście, ukształtuj brzmienie samodzielnie lub wklej preset.",
+      "incomplete": "Nie udało się wczytać części listy słuchawek",
+      "incompleteHint": "Możliwe, że dlatego brakuje Twoich. Sprawdź połączenie z internetem i spróbuj ponownie.",
       "shapeMyself": "Ukształtuj samodzielnie",
       "rename": "Zmień nazwę: {{name}}",
       "remove": "Usuń: {{name}}",

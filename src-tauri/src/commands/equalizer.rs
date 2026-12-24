@@ -20,7 +20,7 @@ use crate::AppState;
 
 const MAX_HITS: usize = 30;
 
-/// `incomplete` means that one of the sources is missing.
+/// `incomplete` means that headphones may be missing.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Loaded {
@@ -79,8 +79,12 @@ impl Headphones {
         }
     }
 
-    async fn load(&self) -> Result<Loaded, EqError> {
-        self.sources.lists().await?;
+    /// `retry` asks again for what couldn't be had, and waits for that.
+    async fn load(&self, retry: bool) -> Result<Loaded, EqError> {
+        match retry {
+            true => self.sources.retry().await?,
+            false => self.sources.lists().await?,
+        };
         let _building = self.building.lock().await;
         // Again, as there may be newer ones after waiting here. Now this answers at once.
         let lists = self.sources.lists().await?;
@@ -184,6 +188,7 @@ fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqE
                 unnamed: Some(Unnamed::CustomCorrection),
                 version: None,
                 credit: None,
+                has_other_versions: None,
                 based_on: None,
                 original: bands.clone(),
                 bands,
@@ -192,6 +197,17 @@ fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqE
             },
         )
     })
+}
+
+/// Also tells the saved presets for these headphones whether there are others.
+fn look_up(eq: &Equalizer, headphones: &Headphones, id: &str) -> Result<Found, EqError> {
+    let found = headphones.model(id)?;
+    let versions = &found.model.versions;
+    let has_others = headphones
+        .catalog()
+        .and_then(|c| c.has_other_versions(versions.len()));
+    eq.edit(|s| s.note_other_versions(has_others, |id| versions.iter().any(|v| v.id == id)));
+    Ok(found)
 }
 
 /// False if something else was chosen for the output during the download.
@@ -265,8 +281,8 @@ pub fn eq_use_preset(
 
 /// The only command that downloads the lists.
 #[tauri::command]
-pub async fn eq_load_lists(state: State<'_, AppState>) -> Result<Loaded, EqError> {
-    state.headphones.load().await
+pub async fn eq_load_lists(state: State<'_, AppState>, retry: bool) -> Result<Loaded, EqError> {
+    state.headphones.load(retry).await
 }
 
 #[tauri::command(async)]
@@ -276,7 +292,7 @@ pub fn eq_search(state: State<'_, AppState>, query: String) -> Vec<ModelHit> {
 
 #[tauri::command(async)]
 pub fn eq_model(state: State<'_, AppState>, model_id: String) -> Result<Found, EqError> {
-    state.headphones.model(&model_id)
+    look_up(&state.equalizer, &state.headphones, &model_id)
 }
 
 #[tauri::command]
@@ -424,7 +440,7 @@ mod tests {
             let rig = Self::new().await;
             rig.site.set(HD_650_FILE, gzipped(PRESET));
             rig.site.set(SUNDARA_FILE, gzipped(PRESET));
-            rig.headphones.load().await.unwrap();
+            rig.headphones.load(false).await.unwrap();
             rig.site.asked();
             rig
         }
@@ -815,7 +831,7 @@ mod tests {
             let rig = refreshed;
             rig.site.set("/master/results/INDEX.md", gzipped(index));
             rig.headphones.sources.refresh_index().await;
-            rig.headphones.load().await.unwrap();
+            rig.headphones.load(false).await.unwrap();
         };
         let moved = INDEX_MD.replace(
             "crinacle/GRAS%2043AG-7%20over-ear/Sennheiser%20HD%20650%20(2020)",
@@ -851,7 +867,7 @@ mod tests {
     #[tokio::test]
     async fn one_catalog_for_each_version_of_the_lists() {
         let rig = Rig::new().await;
-        let (a, b) = tokio::join!(rig.headphones.load(), rig.headphones.load());
+        let (a, b) = tokio::join!(rig.headphones.load(false), rig.headphones.load(false));
         assert_eq!(
             (a, b),
             (
@@ -860,12 +876,12 @@ mod tests {
             )
         );
         let first = rig.headphones.catalog().unwrap();
-        rig.headphones.load().await.unwrap();
+        rig.headphones.load(false).await.unwrap();
         assert!(Arc::ptr_eq(&first, &rig.headphones.catalog().unwrap()));
 
         // The sources change lists that nobody else holds in place.
         rig.headphones.sources.refresh_index().await;
-        rig.headphones.load().await.unwrap();
+        rig.headphones.load(false).await.unwrap();
         assert!(!Arc::ptr_eq(&first, &rig.headphones.catalog().unwrap()));
     }
 
@@ -880,16 +896,63 @@ mod tests {
         quiet(&rig);
         assert_eq!(rig.pick(HERE, HD_650).await, Err(EqError::UnknownPreset));
         assert_eq!(rig.site.asked(), [""; 0]);
-        assert_eq!(rig.headphones.load().await, Err(EqError::ListsUnavailable));
+        assert_eq!(
+            rig.headphones.load(false).await,
+            Err(EqError::ListsUnavailable)
+        );
         assert!(!rig.site.asked().is_empty());
         quiet(&rig);
         assert_eq!(rig.site.asked(), [""; 0]);
 
         let rig = Rig::new().await;
         rig.site.set("/opra.jsonl", missing());
-        assert_eq!(rig.headphones.load().await, Ok(Loaded { incomplete: true }));
+        assert_eq!(
+            rig.headphones.load(false).await,
+            Ok(Loaded { incomplete: true })
+        );
         assert!(!rig.headphones.search("hd 650").is_empty());
         assert!(rig.headphones.search("s").len() <= 30);
+    }
+
+    #[tokio::test]
+    async fn looking_up_headphones_updates_what_is_saved() {
+        let id = |rig: &Rig, name: &str| rig.headphones.search(name)[0].id.clone();
+        let noted = |rig: &Rig| rig.saved(OPRA).has_other_versions;
+        let rig = Rig::ready().await;
+        rig.pick(HERE, OPRA).await.unwrap();
+        assert_eq!(noted(&rig), Some(true));
+        assert_eq!(rig.eq.state().presets[0].has_other_versions, Some(true));
+
+        // An older one that doesn't know, or is wrong by now.
+        rig.eq
+            .edit(|s| s.note_other_versions(Some(false), |id| id == OPRA));
+        let before = rig.eq.state();
+        look_up(&rig.eq, &rig.headphones, &id(&rig, "sundara")).unwrap();
+        assert_eq!(rig.eq.state(), before);
+        let hd_650 = id(&rig, "hd 650");
+        look_up(&rig.eq, &rig.headphones, &hd_650).unwrap();
+        assert_eq!(noted(&rig), Some(true));
+        let sent = rig.sent.lock().unwrap().len();
+        look_up(&rig.eq, &rig.headphones, &hd_650).unwrap();
+        assert_eq!(rig.sent.lock().unwrap().len(), sent, "nothing new");
+        assert_eq!(
+            look_up(&rig.eq, &rig.headphones, "nothing").map(json),
+            Err(EqError::UnknownModel)
+        );
+        assert_eq!(rig.site.asked(), [""; 0]);
+    }
+
+    #[tokio::test]
+    async fn trying_again_finds_what_was_missing() {
+        let rig = Rig::new().await;
+        rig.site.set("/master/results/INDEX.md", missing());
+        let incomplete = |incomplete| Ok(Loaded { incomplete });
+        assert_eq!(rig.headphones.load(false).await, incomplete(true));
+        let count = rig.headphones.search("sennheiser").len();
+        rig.site.set("/master/results/INDEX.md", gzipped(INDEX_MD));
+        assert_eq!(rig.headphones.load(false).await, incomplete(true));
+        assert_eq!(rig.headphones.load(true).await, incomplete(false));
+        assert!(rig.headphones.search("sennheiser").len() > count);
     }
 
     #[tokio::test]

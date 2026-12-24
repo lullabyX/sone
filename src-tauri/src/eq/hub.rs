@@ -827,6 +827,7 @@ mod tests {
             unnamed: None,
             version: None,
             credit: None,
+            has_other_versions: None,
             based_on: None,
             original: bands.clone(),
             bands,

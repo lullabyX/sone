@@ -116,6 +116,8 @@
       "tryAgain": "Intentar de nuevo",
       "noMatch": "Sin resultados para “{{query}}”",
       "noMatchHint": "Probar solo con el número de modelo. Si no está en la lista, se puede dar forma al sonido a mano o pegar un preajuste.",
+      "incomplete": "No se pudo cargar una parte de la lista de auriculares",
+      "incompleteHint": "Puede que falten los tuyos. Hay que revisar la conexión a internet e intentar de nuevo.",
       "shapeMyself": "Dar forma a mano",
       "rename": "Cambiar el nombre de {{name}}",
       "remove": "Quitar {{name}}",

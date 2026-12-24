@@ -11,10 +11,10 @@ import {
 import { knownModelsAtom, rememberModelAtom } from "../../atoms/equalizer";
 
 /** The lists have no presets by id, so the headphones are found by name. */
-async function findByName(name: string): Promise<FoundModel> {
-  await eqLoadLists();
+async function findByName(name: string, retry: boolean): Promise<FoundModel> {
+  const { incomplete } = await eqLoadLists(retry);
   const hit = (await eqSearch(name)).find((h) => h.name === name);
-  if (!hit) throw { kind: "unknownModel" };
+  if (!hit) throw { kind: incomplete ? "listsUnavailable" : "unknownModel" };
   return eqModel(hit.id);
 }
 
@@ -29,8 +29,8 @@ export function useVersions({ id, name }: Preset) {
   } | null>(null);
 
   const load = useCallback(
-    () =>
-      findByName(name).then(
+    (retry: boolean) =>
+      findByName(name, retry).then(
         (model) => {
           remember(model);
           setFound(model);
@@ -46,12 +46,12 @@ export function useVersions({ id, name }: Preset) {
 
   const isMissing = found === null;
   useEffect(() => {
-    if (isMissing) void load();
+    if (isMissing) void load(false);
   }, [isMissing, load]);
 
   const retry = () => {
     setProblem(null);
-    void load();
+    void load(true);
   };
   return { found, problem, retry };
 }
