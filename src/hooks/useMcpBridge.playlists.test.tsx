@@ -26,7 +26,7 @@ vi.mock("../api/tidal", async (importOriginal) => ({
 
 import i18n from "../i18n";
 import { useMcpBridge } from "./useMcpBridge";
-import { allPlaylistsAtom } from "../atoms/playlists";
+import { allPlaylistsAtom, updatedPlaylistsAtom } from "../atoms/playlists";
 import {
   playlistRevision,
   __resetPlaylistEditsForTests,
@@ -106,4 +106,11 @@ it("keeps the names it saves with the queue in English", async () => {
     await i18n.changeLanguage("en");
     i18n.removeResourceBundle("de", "common");
   }
+});
+
+it("a playlist's new description leaves its name in the sidebar", () => {
+  handlers["mcp:playlist-updated"]({
+    payload: { uuid: "p", title: null, description: "New" },
+  });
+  expect(store.get(updatedPlaylistsAtom).get("p")?.title).toBeUndefined();
 });

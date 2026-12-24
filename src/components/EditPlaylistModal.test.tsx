@@ -29,7 +29,7 @@ let custom = false;
 let setCover: () => Promise<string | null>;
 let imageLoads = true;
 
-function setup() {
+function setup(accessType?: string) {
   const store = signedIn(42);
   store.set(userPlaylistsAtom, [
     { uuid: "p", title: "Mix", image: "old" } as never,
@@ -39,7 +39,13 @@ function setup() {
   render(
     <Provider store={store}>
       <EditPlaylistModal
-        playlist={{ uuid: "p", title: "Mix", image: "old" }}
+        playlist={{
+          uuid: "p",
+          title: "Mix",
+          description: " As it was ",
+          image: "old",
+          accessType,
+        }}
         onClose={onClose}
         onUpdated={onUpdated}
       />
@@ -48,8 +54,18 @@ function setup() {
   return { store, onClose, onUpdated };
 }
 
+const updates = () =>
+  vi
+    .mocked(invoke)
+    .mock.calls.filter(([c]) => c === "update_playlist")
+    .map(([, args]) => args);
 const coverCalls = () =>
   vi.mocked(invoke).mock.calls.filter(([c]) => c === "set_playlist_cover");
+
+const accessSwitch = () =>
+  screen
+    .getByText("Make it public")
+    .parentElement!.parentElement!.querySelector("button")!;
 
 async function pickCover() {
   fireEvent.change(screen.getByLabelText("Cover image"), {
@@ -68,7 +84,6 @@ describe("EditPlaylistModal cover", () => {
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === "playlist_has_custom_cover") return custom;
-      if (cmd === "update_playlist") return { uuid: "p", title: "Mix" };
       if (cmd === "set_playlist_cover") return setCover();
       return undefined;
     });
@@ -134,11 +149,14 @@ describe("EditPlaylistModal cover", () => {
 
   it("stays open when the upload fails, with the details saved", async () => {
     setCover = () => Promise.reject(new Error("no"));
-    const { onClose, onUpdated } = setup();
+    const { onClose } = setup();
     await pickCover();
+    fireEvent.change(screen.getByDisplayValue("Mix"), {
+      target: { value: "Mix 2" },
+    });
     fireEvent.click(screen.getByText("Save"));
     await screen.findByText(/Couldn't upload the cover/);
-    expect(onUpdated).toHaveBeenCalled();
+    expect(updates()).toEqual([{ playlistId: "p", title: "Mix 2" }]);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("Save")).toBeTruthy();
   });
@@ -161,5 +179,35 @@ describe("EditPlaylistModal cover", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await screen.findByText("Edit playlist");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("sends only what was changed", async () => {
+    const { onClose, onUpdated } = setup("PUBLIC");
+    fireEvent.change(screen.getByPlaceholderText(/description/i), {
+      target: { value: "New " },
+    });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updates()).toEqual([{ playlistId: "p", description: "New" }]);
+    expect(onUpdated).toHaveBeenCalledWith({ description: "New" });
+  });
+
+  it("sends nothing when nothing was changed", async () => {
+    const { onClose } = setup("PUBLIC");
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updates()).toEqual([]);
+  });
+
+  it("changes the visibility only from its switch, once it is known", async () => {
+    const { onClose } = setup("PUBLIC");
+    fireEvent.click(accessSwitch());
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updates()).toEqual([{ playlistId: "p", accessType: "UNLISTED" }]);
+    cleanup();
+
+    setup();
+    expect(accessSwitch()).toHaveProperty("disabled", true);
   });
 });

@@ -614,15 +614,20 @@ pub async fn create_playlist(
 pub async fn update_playlist(
     state: State<'_, AppState>,
     playlist_id: String,
-    title: String,
-    description: String,
-    access_type: String,
-) -> Result<TidalPlaylist, SoneError> {
+    title: Option<String>,
+    description: Option<String>,
+    access_type: Option<String>,
+) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
-    log::debug!("[update_playlist]: playlist_id={}, title={}", playlist_id, title);
-    let client = state.tidal_client.lock().await;
-    let playlist = client
-        .update_playlist(&playlist_id, &title, &description, Some(&access_type))
+    log::debug!("[update_playlist]: playlist_id={}, title={:?}", playlist_id, title);
+    let mut client = state.tidal_client.lock().await;
+    client
+        .update_playlist(
+            &playlist_id,
+            title.as_deref(),
+            description.as_deref(),
+            access_type.as_deref(),
+        )
         .await?;
     let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
     drop(client);
@@ -630,7 +635,7 @@ pub async fn update_playlist(
         state.disk_cache.invalidate_tag(&format!("user:{}", uid)).await;
     }
     state.disk_cache.invalidate_tag("folders").await;
-    Ok(playlist)
+    Ok(())
 }
 
 /// Whether the playlist's cover was uploaded rather than made from its tracks.

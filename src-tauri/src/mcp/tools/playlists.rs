@@ -232,26 +232,13 @@ impl SoneMcpServer {
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
         let mut client = state.tidal_client.lock().await;
-        // Fetch current playlist details to use as fallback for unchanged fields.
-        let current = client
-            .get_playlist_details(&args.playlist_uuid)
-            .await
-            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-        let current_name = current
-            .get("title")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let current_desc = current
-            .get("description")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let current_access = playlist_access(&current);
-        let new_name = args.name.as_deref().unwrap_or(&current_name);
-        let new_desc = args.description.as_deref().unwrap_or(&current_desc);
         client
-            .update_playlist(&args.playlist_uuid, new_name, new_desc, current_access)
+            .update_playlist(
+                &args.playlist_uuid,
+                args.name.as_deref(),
+                args.description.as_deref(),
+                None,
+            )
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
         let user_id = require_user_id(&client)?;
@@ -398,33 +385,5 @@ impl SoneMcpServer {
         Ok(CallToolResult::success(vec![rmcp::model::ContentBlock::text(
             json.to_string(),
         )]))
-    }
-}
-
-/// A playlist's visibility, to send back unchanged with an edit. The details
-/// say it as `publicPlaylist`; None when they don't.
-fn playlist_access(details: &serde_json::Value) -> Option<&str> {
-    if let Some(access) = details.get("accessType").and_then(|v| v.as_str()) {
-        return Some(access);
-    }
-    let public = details.get("publicPlaylist")?.as_bool()?;
-    Some(if public { "PUBLIC" } else { "UNLISTED" })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::playlist_access;
-    use serde_json::json;
-
-    #[test]
-    fn an_edit_keeps_the_playlists_visibility() {
-        assert_eq!(playlist_access(&json!({ "publicPlaylist": false })), Some("UNLISTED"));
-        assert_eq!(playlist_access(&json!({ "publicPlaylist": true })), Some("PUBLIC"));
-        assert_eq!(playlist_access(&json!({ "accessType": "UNLISTED" })), Some("UNLISTED"));
-    }
-
-    #[test]
-    fn an_unknown_visibility_is_not_guessed() {
-        assert_eq!(playlist_access(&json!({ "title": "Mine" })), None);
     }
 }

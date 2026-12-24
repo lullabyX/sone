@@ -86,19 +86,20 @@ const editButton = () => screen.getByRole("button", { name: "Edit playlist" });
 const accessButton = (to: "private" | "public") =>
   screen.queryByRole("button", { name: new RegExp(`make.*${to}`, "i") });
 
+const updates = () =>
+  invoke.mock.calls.filter(([c]) => c === "update_playlist").map(([, a]) => a);
+function rename(from: string, to: string) {
+  fireEvent.change(screen.getByDisplayValue(from), { target: { value: to } });
+  fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+}
+
 describe("Opening a playlist", () => {
   beforeEach(() => {
     for (const m of Object.values(api)) m.mockReset();
     listProps = {};
     __resetPlaylistEditsForTests();
     invoke.mockReset();
-    invoke.mockImplementation((command: string, args) =>
-      Promise.resolve(
-        command === "update_playlist"
-          ? { uuid: "p", title: args.title, accessType: args.accessType }
-          : undefined,
-      ),
-    );
+    invoke.mockResolvedValue(undefined);
     api.getPlaylistDetails.mockResolvedValue({
       uuid: "p",
       title: "From the server",
@@ -206,24 +207,61 @@ describe("Opening a playlist", () => {
     await screen.findByRole("button", { name: "Edit playlist" });
   });
 
-  it("offers no edit or visibility change before it knows the visibility", async () => {
+  it("hides the visibility until it is known, and an edit leaves it alone", async () => {
     const details = deferred<unknown>();
     api.getPlaylistDetails.mockReturnValue(details.promise);
     open({ title: "Mine", isUserPlaylist: true });
     await screen.findByText("Mine");
-    expect(editButton()).toHaveProperty("disabled", true);
     expect(accessButton("public")).toBeNull();
     expect(accessButton("private")).toBeNull();
 
-    await act(async () => details.resolve({ uuid: "p", accessType: "PUBLIC" }));
-    expect(editButton()).toHaveProperty("disabled", false);
     fireEvent.click(editButton());
-    fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+    rename("Mine", "Renamed");
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith(
-        "update_playlist",
-        expect.objectContaining({ accessType: "PUBLIC" }),
-      ),
+      expect(updates()).toEqual([{ playlistId: "p", title: "Renamed" }]),
+    );
+    await act(async () => details.resolve({ uuid: "p", accessType: "PUBLIC" }));
+    expect(accessButton("private")).toBeTruthy();
+  });
+
+  it("an edit doesn't bring back an outdated visibility", async () => {
+    const details = deferred<unknown>();
+    api.getPlaylistDetails.mockReturnValue(details.promise);
+    const store = signedIn(42);
+    store.set(userPlaylistsAtom, [
+      { uuid: "p", title: "Mine", accessType: "PUBLIC" } as Playlist,
+    ]);
+    open({ title: "Mine", isUserPlaylist: true }, store);
+    await screen.findByText("Mine");
+    fireEvent.click(editButton());
+    await act(async () =>
+      details.resolve({ uuid: "p", accessType: "UNLISTED" }),
+    );
+    rename("Mine", "Renamed");
+    await waitFor(() =>
+      expect(updates()).toEqual([{ playlistId: "p", title: "Renamed" }]),
+    );
+  });
+
+  it("a visibility change after a rename keeps the new name", async () => {
+    const store = signedIn(42);
+    const info = { title: "Mine", isUserPlaylist: true };
+    open(info, store);
+    await waitFor(() => expect(accessButton("private")).toBeTruthy());
+    fireEvent.click(editButton());
+    rename("Mine", "Renamed");
+    await screen.findByText("Renamed");
+    cleanup();
+
+    open(info, store);
+    await screen.findByText("Renamed");
+    await waitFor(() => expect(accessButton("private")).toBeTruthy());
+    fireEvent.click(accessButton("private")!);
+    await waitFor(() =>
+      expect(updates().slice(-1)[0]).toEqual({
+        playlistId: "p",
+        accessType: "UNLISTED",
+      }),
     );
   });
 
@@ -236,7 +274,6 @@ describe("Opening a playlist", () => {
     open({ title: "Mine", isUserPlaylist: true }, store);
     await screen.findByText("Mine");
     expect(accessButton("private")).toBeTruthy();
-    expect(editButton()).toHaveProperty("disabled", false);
   });
 
   it("keeps a new visibility when older details arrive before it is saved", async () => {
