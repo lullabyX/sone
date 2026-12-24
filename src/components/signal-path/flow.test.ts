@@ -312,6 +312,44 @@ describe("the equalizer", () => {
       ).toBe(0);
     });
 
+    it("fills the float again when SONE's own level changes the samples", () => {
+      const quiet = { eq: null, userVolume: 0.5 };
+      const leveled = {
+        eq: null,
+        volumeNormalization: true,
+        normGainFactor: 0.7,
+      };
+      const LEVELS = ["VOLUME", "REPLAYGAIN"];
+      const cuts = (sp: SignalPath) =>
+        summary(sp)
+          .allAlterations.filter((a) => !LEVELS.includes(a.label))
+          .map((a) => [a.state, a.reason]);
+      for (const over of [quiet, leveled]) {
+        for (const sink of ["float32le", "s16le"]) {
+          const sp = viaMixer("S16LE", sink, "S16_LE", over);
+          expect(cuts(sp)).toEqual([["lossy", REDUCED]]);
+          expect(summary(sp).verdict).toBe("lossy");
+        }
+        expect(cuts(viaMixer("S16LE", "s32le", "S24_LE", over))).toEqual([
+          ["altered", PRESERVED],
+          ["altered", PRESERVED],
+        ]);
+      }
+      // Switched on, but the track plays at its own level.
+      const unity = { ...leveled, normGainFactor: 1 };
+      const unused = { ...leveled, volumeNormalization: false };
+      for (const over of [unity, unused])
+        expect(cuts(viaMixer("S16LE", "s16le", "S16_LE", over))).toEqual([
+          ["altered", PRESERVED],
+        ]);
+      // Never built for the equalizer: as before.
+      const whole = { ...quiet, outputFormat: "S16LE" };
+      expect(cuts(viaMixer("S16LE", "float32le", "S16_LE", whole))).toEqual([
+        ["altered", PRESERVED],
+        ["altered", PRESERVED],
+      ]);
+    });
+
     it("says so in exclusive mode", () => {
       const cut = exclusive({
         decodedFormat: "S24_32LE",
