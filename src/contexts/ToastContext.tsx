@@ -3,12 +3,17 @@ import {
   useContext,
   useState,
   useCallback,
+  useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useAtomValue } from "jotai";
 import { Check, X, AlertCircle, Loader2 } from "lucide-react";
+import { eqWindowAtom } from "../atoms/equalizer";
 import { tvModeAtom } from "../atoms/tv";
-import { selectionPillsAtom } from "../atoms/ui";
+import { maximizedPlayerAtom, selectionPillsAtom } from "../atoms/ui";
+import { toastSpace } from "../components/equalizer/toastSpace";
+import { rootZoom } from "../lib/containerColumns";
 
 // ─── Types ─────────────────────────────────────────────────────
 
@@ -70,10 +75,61 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={{ showToast }}>
-      {children}
+      {/* First, so that a dialog with the same z-index is above it. */}
       <Toaster toasts={toasts} onDismiss={dismiss} />
+      {children}
     </ToastContext.Provider>
   );
+}
+
+const onResize = (notify: () => void) => {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+};
+const layoutWidth = () => Math.round(window.innerWidth / rootZoom());
+
+const LOW =
+  "left-1/2 -translate-x-1/2 flex-col-reverse items-center gap-2 transition-transform duration-200 ease-out";
+
+/** Where messages cover no controls: low in the middle, unless something else
+ *  is there. */
+function useToastPlace(): {
+  className: string;
+  style?: CSSProperties;
+  isHigh?: boolean;
+} {
+  const tvMode = useAtomValue(tvModeAtom);
+  const isFullscreen = useAtomValue(maximizedPlayerAtom);
+  const overPill = useAtomValue(selectionPillsAtom) > 0;
+  const eqWindow = useAtomValue(eqWindowAtom);
+  const width = useSyncExternalStore(onResize, layoutWidth);
+
+  const bottom = overPill ? "bottom-[164px]" : "bottom-[104px]";
+  if (tvMode) return { className: `${bottom} ${LOW} z-[10001]` };
+  if (isFullscreen)
+    return {
+      className:
+        "top-6 left-1/2 -translate-x-1/2 flex-col items-center gap-2 z-[10000]",
+      isHigh: true,
+    };
+  if (eqWindow === "closed") return { className: `${bottom} ${LOW} z-[9900]` };
+  const end = toastSpace(eqWindow, width);
+  if (end === null)
+    return {
+      // On the title bar, beside the window's buttons.
+      className: "top-1 left-2 flex-col items-start gap-2 z-[9900]",
+      style: { maxWidth: width - 120 },
+      isHigh: true,
+    };
+  const right = `${end - width / 2}px`;
+  return {
+    className: `${bottom} ${LOW} z-[9900]`,
+    // In the middle, or as far to the left as it must be.
+    style: {
+      maxWidth: end - 16,
+      translate: `min(-50%, calc(${right} - 100%))`,
+    },
+  };
 }
 
 // ─── Toaster (renders the stack of toasts) ─────────────────────
@@ -86,12 +142,15 @@ function Toaster({
   onDismiss: (id: string) => void;
 }) {
   const tvMode = useAtomValue(tvModeAtom);
-  const overPill = useAtomValue(selectionPillsAtom) > 0;
+  const { className, style, isHigh } = useToastPlace();
   if (toasts.length === 0) return null;
 
   return (
     <div
-      className={`sone-toasts fixed ${overPill ? "bottom-[164px]" : "bottom-[104px]"} left-1/2 -translate-x-1/2 ${tvMode ? "z-[10001]" : "z-[9900]"} flex flex-col-reverse items-center gap-2 pointer-events-none`}
+      // They come in again instead of jumping there.
+      key={String(isHigh)}
+      style={style}
+      className={`sone-toasts fixed ${className} flex pointer-events-none`}
     >
       {toasts.map((toast) => (
         <div

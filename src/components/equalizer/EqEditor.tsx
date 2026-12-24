@@ -37,6 +37,7 @@ import {
   useKeptFocus,
 } from "./focus";
 import { Heading } from "./MainView";
+import { SIDE_BY_SIDE_PX } from "./toastSpace";
 import { useBandEdits, type Place } from "./useBandEdits";
 import { useClosedByLayers } from "./useClosedByLayers";
 import { useFreshState } from "./useFreshState";
@@ -63,8 +64,6 @@ export default function EqEditor({ onBack, onClose }: EqEditorProps) {
 }
 
 const NO_BANDS: Band[] = [];
-/** Narrower than this, the table goes below the graph. */
-const SIDE_BY_SIDE_PX = 640;
 const WINDOW =
   "fixed right-4 bottom-[98px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn";
 const lineClass = "truncate text-[12px] leading-[18px] text-th-text-muted";
