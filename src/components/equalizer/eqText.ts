@@ -102,11 +102,14 @@ export const canUndoEdits = (preset: Preset) =>
 export const hasCorrection = (preset: Preset | null) =>
   preset !== null && (preset.kind === "headphones" || preset.bands.length > 0);
 
-/** Not longer than `max` characters, as people count them. */
+/** Not longer than `max` characters, as people count them where the web view
+ *  can tell. */
 export function shorten(text: string, max: number): string {
-  let count = 0;
-  const characters = new Intl.Segmenter().segment(text);
-  for (const { index } of characters)
-    if (count++ === max) return `${text.slice(0, index).trimEnd()}…`;
-  return text;
+  const characters =
+    "Segmenter" in Intl
+      ? Array.from(new Intl.Segmenter().segment(text), (c) => c.segment)
+      : Array.from(text);
+  return characters.length > max
+    ? `${characters.slice(0, max).join("").trimEnd()}…`
+    : text;
 }

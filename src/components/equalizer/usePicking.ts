@@ -36,7 +36,7 @@ export function usePicking() {
     null,
   );
   const forgetProblem = useCallback(() => setFailed(null), []);
-  /** The ids on display. */
+  /** The ids on display, unless they are about to go. */
   const rowsRef = useRef<string[]>([]);
   const showRows = useCallback((ids: string[]) => {
     rowsRef.current = ids;

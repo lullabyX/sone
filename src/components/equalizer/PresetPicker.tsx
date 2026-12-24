@@ -105,11 +105,6 @@ export default function PresetPicker({
   const optionId = (i: number) => `${listId}-${i}`;
   const option = (i: number) => ({ id: optionId(i), isActive: i === active });
   const activeId = active >= 0 ? optionId(active) : undefined;
-  useEffect(() => {
-    if (activeId)
-      document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
-  }, [activeId]);
-
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isSearching)
@@ -117,10 +112,14 @@ export default function PresetPicker({
         ?.querySelector("[aria-selected=true]")
         ?.scrollIntoView?.({ block: "nearest" });
   }, [isSearching]);
-  usePickRows(
-    picking,
-    isSearching && error === null ? (hits ?? []).map(({ id }) => id) : [],
-  );
+  // After that, as Enter picks this one.
+  useEffect(() => {
+    if (activeId)
+      document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId, isSearching]);
+  // Those of an older text are about to go.
+  const isLasting = isSearching && error === null && search.isCurrent;
+  usePickRows(picking, isLasting ? (hits ?? []).map(({ id }) => id) : []);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;

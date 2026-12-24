@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -400,6 +408,26 @@ describe("many presets", () => {
     expect(scrolled.mock.calls).toEqual([["Mine 17"]]);
   });
 
+  it("show the row that Enter picks after a search", async () => {
+    await openChange({ presets, current: outputView({ preset: "own:17" }) });
+    for (let i = 0; i < 3; i++) await key("ArrowDown");
+    const row = document.getElementById(
+      searchBox().getAttribute("aria-activedescendant")!,
+    )!;
+    const name = nameOf(row);
+    expect(name).not.toBe("Mine 17");
+    await type(searchBox(), "h");
+    await type(searchBox(), "");
+    expect(scrolled.mock.lastCall).toEqual([name]);
+    expect(
+      nameOf(
+        document.getElementById(
+          searchBox().getAttribute("aria-activedescendant")!,
+        )!,
+      ),
+    ).toBe(name);
+  });
+
   it("stay where they are when something changes later", async () => {
     const { becomes } = await openChange({
       presets,
@@ -503,6 +531,15 @@ describe("nothing found", () => {
     await type(searchBox(), query);
     expect(isAlert(`No match for "${shown}"`)).toBe(true);
     expect(sentBy("eq_search").slice(-1)).toEqual([{ query: query.trim() }]);
+  });
+
+  it("shortens by code points where the web view can't tell characters", async () => {
+    const { Segmenter } = Intl;
+    Reflect.deleteProperty(Intl, "Segmenter");
+    onTestFinished(() => void Object.assign(Intl, { Segmenter }));
+    await openChange();
+    await type(searchBox(), "😀".repeat(61));
+    expect(isAlert(`No match for "${"😀".repeat(60)}…"`)).toBe(true);
   });
 
   it("offers to paste a preset", async () => {
@@ -675,6 +712,21 @@ describe("a model", () => {
       });
       expect(failedRows()).toEqual([]);
       expect(isAlert(FAILED)).toBe(true);
+    });
+
+    it("says so in a message while its row is about to go", async () => {
+      const results = later<ModelHit[]>();
+      await fail(async () => {
+        answers.eq_search = results.promise;
+        await type(searchBox(), "sundara");
+      });
+      expect(option("Sennheiser HD 650")).toBeTruthy();
+      expect(failedRows()).toEqual([]);
+      expect(isAlert(FAILED)).toBe(true);
+      results.resolve([hit(SUNDARA)]);
+      await settle();
+      expect(failedRows()).toEqual([]);
+      expect(screen.getAllByText(FAILED)).toHaveLength(1);
     });
 
     it("says so beside the answer that was clicked", async () => {
