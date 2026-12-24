@@ -107,6 +107,7 @@
     "sharedByAll": "SONE non distingue le tue uscite, quindi questo vale per tutte",
     "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
     "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile",
+    "notSaved": "Impossibile salvare le impostazioni dell’equalizzatore. SONE riproverà.",
     "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui.",
     "choose": {
       "placeholder": "Scrivi il modello, ad esempio HD 650",

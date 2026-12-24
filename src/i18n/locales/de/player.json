@@ -107,6 +107,7 @@
     "sharedByAll": "SONE kann deine Ausgabegeräte nicht unterscheiden, daher gilt dies für alle",
     "sharedPorts": "Bei exklusiver Ausgabe gilt dies für Lautsprecher und Kopfhörer dieses Geräts",
     "notRecognized": "SONE erkennt dieses Ausgabegerät nicht, daher ist der Equalizer nicht verfügbar",
+    "notSaved": "Die Einstellungen des Equalizers konnten nicht gespeichert werden. SONE versucht es erneut.",
     "movedAway": "SONE spielt jetzt über {{output}}. Änderungen hier hörst du gerade nicht.",
     "choose": {
       "placeholder": "Modell eingeben, z. B. HD 650",

@@ -63,5 +63,6 @@ export const eqState = (over: Partial<EqState> = {}): EqState => ({
   delayMs: 200,
   canTellOutputs: true,
   sharedPorts: false,
+  saveFailed: false,
   ...over,
 });

@@ -540,6 +540,43 @@ describe("equalizer state", () => {
     expect(store.get(eqStateAtom)?.rev).toBe(8);
   });
 
+  describe("that couldn't be saved", () => {
+    const SAYS =
+      "The equalizer's settings couldn't be saved. SONE will try again.";
+    const said = () => screen.queryAllByText(SAYS).length;
+    const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("is told once, and again only if it was saved in between", async () => {
+      const { receives } = await start(() => Promise.resolve({ rev: 1 }));
+      expect(said()).toBe(0);
+      receives({ rev: 2, saveFailed: true });
+      expect(said()).toBe(1);
+      later(10_000);
+      receives({ rev: 3, saveFailed: true });
+      expect(said()).toBe(0);
+      receives({ rev: 4, saveFailed: false });
+      expect(said()).toBe(0);
+      receives({ rev: 5, saveFailed: true });
+      expect(said()).toBe(1);
+    });
+
+    it("is told if it happened before the window was there", async () => {
+      await start(() => Promise.resolve({ rev: 1, saveFailed: true }));
+      expect(said()).toBe(1);
+    });
+
+    it("is told in TV mode", async () => {
+      const { store, receives } = await start(() =>
+        Promise.resolve({ rev: 1 }),
+      );
+      act(() => store.set(tvModeAtom, true));
+      receives({ rev: 2, saveFailed: true });
+      expect(said()).toBe(1);
+    });
+  });
+
   it("stops listening when it goes", async () => {
     const stop = vi.fn();
     vi.mocked(listen).mockImplementation((name, cb) => {

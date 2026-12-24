@@ -98,6 +98,8 @@ pub struct EqState {
     pub can_tell_outputs: bool,
     /// The current exclusive output has several ports, and exclusive mode can't see which is used.
     pub shared_ports: bool,
+    /// The last changes aren't in the file yet, as it couldn't be written.
+    pub save_failed: bool,
 }
 
 impl EqState {
@@ -198,7 +200,7 @@ impl Equalizer {
             state: EqState::default(),
         };
         facts.refresh();
-        Arc::new(Self {
+        let hub = Arc::new(Self {
             normal,
             sys,
             proc,
@@ -207,7 +209,14 @@ impl Equalizer {
             stop: OnceLock::new(),
             wake: OnceLock::new(),
             facts: Mutex::new(facts),
-        })
+        });
+        let told = Arc::downgrade(&hub);
+        hub.lock().store.on_save_turned(move || {
+            if let Some(hub) = told.upgrade() {
+                hub.change(|_| ());
+            }
+        });
+        hub
     }
 
     pub fn normal_slot(&self) -> Arc<EqSlot> {
@@ -649,6 +658,7 @@ impl Facts {
             can_tell_outputs: place.exclusive || self.has_pactl != Some(false),
             shared_ports: place.exclusive
                 && self.known_outputs().any(|(k, _)| is_port_of_current(k)),
+            save_failed: self.store.save_failed(),
             next: place.next.as_ref().map(|o| self.view_output(o)),
             current: self.view_output(&place.current),
         }
@@ -1464,6 +1474,76 @@ mod tests {
         std::thread::spawn(move || made.output_seen(None, false));
         let (sent, read) = rx.recv_timeout(Duration::from_secs(10)).expect("deadlock");
         assert_eq!(sent, read);
+    }
+
+    /// Its file is in a folder that isn't there.
+    fn unsaved() -> (TempDir, PathBuf, EqStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("later");
+        let store = EqStore::open(folder.join("equalizer.json"));
+        (dir, folder, store)
+    }
+
+    #[test]
+    fn says_when_saving_fails_and_when_it_works_again() {
+        let (dir, folder, store) = unsaved();
+        let (tx, rx) = mpsc::channel();
+        let hub = Equalizer::new(
+            store,
+            dir.path().into(),
+            dir.path().into(),
+            Box::new(move |s| tx.send(s.save_failed).unwrap()),
+        );
+        let wait = Duration::from_secs(10);
+        let change = |on| hub.change(|f| f.store.set_on(DAC, on));
+        // The sound didn't change, so only the save can bring news.
+        change(false);
+        assert_eq!(rx.recv_timeout(wait), Ok(true));
+        assert!(hub.state().save_failed);
+
+        // It fails again, which is nothing new.
+        change(true);
+        let waiting = || hub.lock().store.is_save_due();
+        let deadline = std::time::Instant::now() + wait;
+        while waiting() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        fs::create_dir(&folder).unwrap();
+        change(false);
+        assert_eq!(rx.recv_timeout(wait), Ok(false));
+        assert!(!hub.state().save_failed);
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Empty));
+    }
+
+    #[test]
+    fn can_end_while_it_says_that_saving_failed() {
+        let (dir, folder, store) = unsaved();
+        let file = folder.join("equalizer.json");
+        let (told, is_told) = mpsc::channel();
+        let (go_on, may_go_on) = mpsc::channel::<()>();
+        let may_go_on = Mutex::new(may_go_on);
+        let hub = Equalizer::new(
+            store,
+            dir.path().into(),
+            dir.path().into(),
+            Box::new(move |_| {
+                told.send(()).unwrap();
+                may_go_on.lock().unwrap().recv().unwrap();
+            }),
+        );
+        hub.change(|f| f.store.set_on(DAC, false));
+        is_told.recv_timeout(Duration::from_secs(10)).unwrap();
+        // Now only the thread that saves holds it, so the store ends there.
+        drop(hub);
+        fs::create_dir(&folder).unwrap();
+        go_on.send(()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !file.exists() {
+            assert!(std::time::Instant::now() < deadline, "nothing was saved");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]

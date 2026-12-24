@@ -107,6 +107,7 @@
     "sharedByAll": "O SONE não consegue diferenciar suas saídas, então isto vale para todas",
     "sharedPorts": "Na saída exclusiva, isto vale para os alto-falantes e os fones deste dispositivo",
     "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível",
+    "notSaved": "Não foi possível salvar as configurações do equalizador. O SONE vai tentar de novo.",
     "movedAway": "O SONE agora toca em {{output}}, então você não vai ouvir as mudanças feitas aqui.",
     "choose": {
       "placeholder": "Digite o modelo, como HD 650",
