@@ -127,6 +127,11 @@
     "writeLogsHint": "Bra att ha när du rapporterar fel. Högst cirka 12 MB.",
     "logFolder": "Loggmapp",
     "openFolder": "Öppna mappen",
+    "systemInfo": "Systeminfo",
+    "systemInfoHint": "Uppgifter om ditt system, redo att klistra in i en felrapport.",
+    "copySystemInfo": "Kopiera",
+    "systemInfoCopied": "Kopierat",
+    "systemInfoCopyFailed": "Det gick inte att kopiera till urklipp",
     "refreshApp": "Ladda om appen",
     "refreshAppHint": "Rensa cacheminnet och ladda om appen",
     "refreshAppButton": "Ladda om"

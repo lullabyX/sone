@@ -127,6 +127,11 @@
     "writeLogsHint": "Utile pour signaler un bug. Environ 12 Mo au maximum.",
     "logFolder": "Dossier des journaux",
     "openFolder": "Ouvrir le dossier",
+    "systemInfo": "Infos système",
+    "systemInfoHint": "Les détails de votre système, prêts à coller dans un rapport de bug.",
+    "copySystemInfo": "Copier",
+    "systemInfoCopied": "Copié",
+    "systemInfoCopyFailed": "Impossible de copier dans le presse-papiers",
     "refreshApp": "Recharger l’application",
     "refreshAppHint": "Vide le cache et recharge l’application",
     "refreshAppButton": "Recharger"

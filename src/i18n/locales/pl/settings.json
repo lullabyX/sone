@@ -127,6 +127,11 @@
     "writeLogsHint": "Pomaga przy zgłaszaniu błędów. Limit ok. 12 MB.",
     "logFolder": "Folder z logami",
     "openFolder": "Otwórz folder",
+    "systemInfo": "Informacje o systemie",
+    "systemInfoHint": "Dane twojego systemu, gotowe do wklejenia w zgłoszeniu błędu.",
+    "copySystemInfo": "Kopiuj",
+    "systemInfoCopied": "Skopiowano",
+    "systemInfoCopyFailed": "Nie udało się skopiować do schowka",
     "refreshApp": "Odśwież aplikację",
     "refreshAppHint": "Czyści pamięć podręczną i wczytuje aplikację od nowa",
     "refreshAppButton": "Odśwież"

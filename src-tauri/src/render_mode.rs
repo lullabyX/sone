@@ -473,6 +473,14 @@ pub fn remember_launch_env(env: Vec<(OsString, OsString)>) {
     let _ = LAUNCH_ENV.set(env);
 }
 
+/// The environment SONE was started with, before `main` edited it.
+pub fn launch_env() -> Vec<(OsString, OsString)> {
+    LAUNCH_ENV
+        .get()
+        .cloned()
+        .unwrap_or_else(|| std::env::vars_os().collect())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveTrial {
@@ -545,10 +553,7 @@ fn relaunch_binary(snapshot: &[(OsString, OsString)], current_exe: PathBuf) -> P
 pub fn exec_relaunch() {
     use std::os::unix::process::CommandExt;
 
-    let env: Vec<(OsString, OsString)> = LAUNCH_ENV
-        .get()
-        .cloned()
-        .unwrap_or_else(|| std::env::vars_os().collect());
+    let env = launch_env();
     let current_exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(e) => {
