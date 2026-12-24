@@ -2206,7 +2206,9 @@ fn spawn_alsa_writer(
                                     frames_written.store(0, Ordering::Relaxed);
                                     current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
                                     pending_promotion_from = None;
-                                    shared.set_open_fmt(None);
+                                    // Without audio yet, it may be waiting
+                                    // for this to choose its format.
+                                    shared.set_open_fmt((!deck.has_audio()).then_some(&current_fmt));
                                     if !bit_perfect {
                                         let amp = f32::from_bits(shared.user_amp.load(Ordering::Relaxed));
                                         combined_vol.store(((amp as f64 * deck.norm_gain) as f32).to_bits(), Ordering::Relaxed);

@@ -28,7 +28,8 @@ pub(super) struct DeckShared {
     /// next track's normalization itself.
     pub user_amp: AtomicU32,
     /// The format the device is open in, once the playing track has had audio
-    /// written in it. None between tracks.
+    /// written in it, or at once if it took over without any. None between
+    /// tracks.
     pub open_fmt: Mutex<Option<PcmFormat>>,
     /// Wakes the worker after a switch.
     pub wake: Box<dyn Fn() + Send + Sync>,
@@ -213,6 +214,11 @@ impl Deck {
             WriterCommand::FormatHint(fmt, _) => Some(fmt),
             _ => None,
         })
+    }
+
+    /// Whether `peek` has found audio.
+    pub fn has_audio(&self) -> bool {
+        matches!(self.prefetched.back(), Some(WriterCommand::Data(_)))
     }
 
     /// `prefetched` without any `FormatHint` ahead of the first `Data`: that
