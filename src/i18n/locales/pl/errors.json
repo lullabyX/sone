@@ -9,7 +9,7 @@
     "presetSwitched": "W międzyczasie zmieniono preset, więc nic nie zapisano",
     "notOwn": "W ten sposób można zmieniać tylko własne presety",
     "noOriginal": "Ten preset nie ma wcześniejszej wersji",
-    "tooManyBands": "Za dużo korekt w presecie (limit: {{max}})",
+    "tooManyBands": "Maksymalna liczba korekt w presecie: {{max}}",
     "bandOutOfRange": "Korekta jest poza dozwolonym zakresem",
     "nothingToRead": "W tym tekście nie ma żadnych korekt",
     "textTooLong": "Ten tekst jest za długi",
