@@ -151,6 +151,33 @@
       "level": "SONE regula el nivel por su cuenta, así que el preamp del texto no se usa.",
       "text": "Texto del preajuste",
       "use": "Usar este preajuste"
+    },
+    "shapes": {
+      "peak": "Pico",
+      "lowShelf": "Shelf de graves",
+      "highShelf": "Shelf de agudos"
+    },
+    "editor": {
+      "hint": "Arrastrar un punto o escribir valores exactos.",
+      "dotsApply": "Los cinco puntos del sonido se siguen sumando.",
+      "graph": "Curva de corrección",
+      "shape": "Forma",
+      "shapeOf": "Forma {{number}}",
+      "frequency": "Frecuencia {{number}}",
+      "gain": "Ganancia {{number}}",
+      "remove": "Quitar ajuste {{number}}",
+      "empty": "Todavía no hay nada. Hay que agregar el primer ajuste.",
+      "add": "Agregar",
+      "undoAll": "Deshacer todo",
+      "undone": "Se deshicieron todos los cambios",
+      "alsoUsedOn": "También en uso en {{outputs}}",
+      "done": "Listo",
+      "notNumber": "Hay que escribir un número",
+      "range": {
+        "freq": "La frecuencia debe estar entre {{min}} y {{max}} Hz",
+        "gain": "La ganancia debe estar entre {{min}} y +{{max}} dB",
+        "q": "Q debe estar entre {{min}} y {{max}}"
+      }
     }
   },
   "video": {

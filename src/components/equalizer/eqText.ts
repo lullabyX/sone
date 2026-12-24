@@ -35,6 +35,13 @@ export function optionName(label: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+const isChanged = ({ bands, original }: Preset) =>
+  JSON.stringify(bands) !== JSON.stringify(original);
+
 /** Someone changed the adjustments of a headphone preset. */
-export const isEdited = ({ kind, bands, original }: Preset) =>
-  kind === "headphones" && JSON.stringify(bands) !== JSON.stringify(original);
+export const isEdited = (preset: Preset) =>
+  preset.kind === "headphones" && isChanged(preset);
+
+/** There are earlier adjustments to go back to. */
+export const canUndoEdits = (preset: Preset) =>
+  preset.original.length > 0 && isChanged(preset);

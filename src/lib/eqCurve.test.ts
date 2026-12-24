@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import rows from "../../src-tauri/src/eq/fixtures/response.json";
 import type { Band } from "../api/equalizer";
-import { curvePath, DOTS, dbToY, freqToX, responseDb } from "./eqCurve";
+import {
+  curvePath,
+  DOTS,
+  dbToY,
+  freqToX,
+  rangeFor,
+  reachDb,
+  responseDb,
+} from "./eqCurve";
 
 const peak = (freq: number, gain: number, q = 1): Band => ({
   shape: "peak",
@@ -132,4 +140,39 @@ it("has the five dots, drawn where their height is their value", () => {
     const db = responseDb([{ shape, freq, q, gain: 10 }], drawAt);
     expect(Math.abs(db - 10)).toBeLessThan(0.8);
   }
+});
+
+describe("the scale", () => {
+  it("knows how far a curve goes, also between its steps", () => {
+    expect(reachDb([])).toBe(0);
+    expect(reachDb([peak(1234, -21, 40)])).toBeCloseTo(21, 1);
+    // Two on the same spot add up.
+    expect(reachDb([peak(1000, 8), peak(1000, 8)])).toBeCloseTo(16, 1);
+    // One takes away what the other adds, but its point is still at 8.
+    expect(reachDb([peak(1000, 8), peak(1000, -8)])).toBeCloseTo(8, 1);
+  });
+
+  it.each([
+    [0, 12],
+    [10.7, 12],
+    [11, 18],
+    [-21, 24],
+    [30, 36],
+  ])("shows %d dB within %d", (gain, range) =>
+    expect(rangeFor([peak(1000, gain)])).toBe(range),
+  );
+
+  it("has room for the sum of many", () => {
+    const many = Array.from({ length: 32 }, () => peak(1000, 30));
+    const range = rangeFor(many);
+    expect(range).toBeGreaterThan(960);
+    expect(range).toBeLessThan(2000);
+  });
+
+  it("stays as it is until something is far too small for it", () => {
+    expect(rangeFor([peak(1000, 15)], 36)).toBe(36);
+    expect(rangeFor([peak(1000, 14)], 36)).toBe(18);
+    expect(rangeFor([], 36)).toBe(12);
+    expect(rangeFor([peak(1000, 1)], 12)).toBe(12);
+  });
 });

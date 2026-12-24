@@ -184,6 +184,23 @@ fn use_preset(eq: &Equalizer, output: &str, id: Option<&str>) -> Result<UndoToke
     change(eq, output, |s| s.use_preset(output, id))
 }
 
+/// Changes the correction of `preset`, or makes a preset from nothing without one. Gives the
+/// preset's id, or `None` if the output uses another one by now; nothing changes then.
+fn edit_bands(
+    eq: &Equalizer,
+    output: &str,
+    preset: Option<&str>,
+    bands: Vec<Band>,
+) -> Result<Option<String>, EqError> {
+    change(eq, output, |s| {
+        if s.profile(output).preset.as_deref() != preset {
+            return Ok(None);
+        }
+        s.edit_bands(output, bands)?;
+        Ok(s.profile(output).preset)
+    })
+}
+
 fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqError> {
     known(output)?;
     let bands = parse_preset(text)?;
@@ -348,16 +365,18 @@ pub fn eq_paste(
     paste(&state.equalizer, &output, &name, &text)
 }
 
+/// Gives the id of the new preset.
 #[tauri::command]
 pub fn eq_save_own(
     state: State<'_, AppState>,
     output: String,
     name: String,
-) -> Result<(), EqError> {
-    change(&state.equalizer, &output, |s| {
-        s.save_own(&output, &name);
-        Ok(())
-    })
+) -> Result<String, EqError> {
+    change(
+        &state.equalizer,
+        &output,
+        |s| Ok(s.save_own(&output, &name)),
+    )
 }
 
 #[tauri::command]
@@ -369,9 +388,10 @@ pub fn eq_update_own(state: State<'_, AppState>, output: String) -> Result<(), E
 pub fn eq_edit_bands(
     state: State<'_, AppState>,
     output: String,
+    preset: Option<String>,
     bands: Vec<Band>,
-) -> Result<(), EqError> {
-    change(&state.equalizer, &output, |s| s.edit_bands(&output, bands))
+) -> Result<Option<String>, EqError> {
+    edit_bands(&state.equalizer, &output, preset.as_deref(), bands)
 }
 
 #[tauri::command]
@@ -1016,6 +1036,27 @@ mod tests {
         assert_eq!(rig.headphones.load(false).await, incomplete(true));
         assert_eq!(rig.headphones.load(true).await, incomplete(false));
         assert!(rig.headphones.search("sennheiser").len() > count);
+    }
+
+    #[tokio::test]
+    async fn an_edit_never_reaches_another_preset() {
+        let rig = Rig::ready().await;
+        let mine = vec![band(100.0, 1.0)];
+        assert_eq!(edit_bands(&rig.eq, HERE, None, vec![]), Ok(None));
+        let own = edit_bands(&rig.eq, HERE, None, mine.clone()).unwrap();
+        assert_eq!(own.as_deref(), Some("own:1"));
+        let louder = vec![band(100.0, 2.0)];
+        let edited = edit_bands(&rig.eq, HERE, own.as_deref(), louder.clone());
+        assert_eq!(edited, Ok(own.clone()));
+
+        rig.pick(HERE, OPRA).await.unwrap();
+        let before = rig.eq.state();
+        assert_eq!(edit_bands(&rig.eq, HERE, None, mine.clone()), Ok(None));
+        let late = edit_bands(&rig.eq, HERE, own.as_deref(), mine.clone());
+        assert_eq!(late, Ok(None));
+        assert_eq!(rig.eq.state(), before);
+        let unknown = edit_bands(&rig.eq, "", None, mine);
+        assert_eq!(unknown, Err(EqError::NoOutput));
     }
 
     #[tokio::test]

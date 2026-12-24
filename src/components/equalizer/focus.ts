@@ -1,4 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefObject,
+} from "react";
 import { claimKey } from "../../lib/keyClaim";
 
 let isByKeyboard = false;
@@ -59,4 +66,30 @@ export function useFocusBack(isOpen: boolean) {
     wasOpenRef.current = isOpen;
   }, [isOpen]);
   return ref;
+}
+
+/** For a window: what had the focus can go away with its state. The focus then
+ *  goes to the first match of `next`, or to the window. With `hadFocus` it does
+ *  so at once, for one that takes the place of another. */
+export function useKeptFocus(
+  windowRef: RefObject<HTMLElement | null>,
+  next?: () => string,
+  hadFocus = false,
+) {
+  const hasFocusRef = useRef(hadFocus);
+  useLayoutEffect(() => {
+    if (
+      !hasFocusRef.current ||
+      document.activeElement !== document.body ||
+      !isFocusByKeyboard()
+    )
+      return;
+    const el = windowRef.current;
+    const found = next && el?.querySelector<HTMLElement>(next());
+    (found ?? el)?.focus({ preventScroll: true });
+  });
+  return {
+    onFocus: () => void (hasFocusRef.current = true),
+    onBlur: () => void (hasFocusRef.current = false),
+  };
 }

@@ -151,6 +151,33 @@
       "level": "SONE regelt den Pegel selbst. Der Preamp-Wert im Text wird nicht verwendet.",
       "text": "Text des Presets",
       "use": "Dieses Preset verwenden"
+    },
+    "shapes": {
+      "peak": "Peak",
+      "lowShelf": "Low-Shelf",
+      "highShelf": "High-Shelf"
+    },
+    "editor": {
+      "hint": "Ziehe an einem Punkt oder gib genaue Werte ein.",
+      "dotsApply": "Deine fünf Klangpunkte wirken zusätzlich.",
+      "graph": "Korrekturkurve",
+      "shape": "Form",
+      "shapeOf": "Form {{number}}",
+      "frequency": "Frequenz {{number}}",
+      "gain": "Verstärkung {{number}}",
+      "remove": "Anpassung {{number}} entfernen",
+      "empty": "Noch nichts da. Füge deine erste Anpassung hinzu.",
+      "add": "Hinzufügen",
+      "undoAll": "Alles rückgängig",
+      "undone": "Alle Bearbeitungen rückgängig gemacht",
+      "alsoUsedOn": "Auch verwendet für {{outputs}}",
+      "done": "Fertig",
+      "notNumber": "Gib eine Zahl ein",
+      "range": {
+        "freq": "Die Frequenz muss zwischen {{min}} und {{max}} Hz liegen",
+        "gain": "Die Verstärkung muss zwischen {{min}} und +{{max}} dB liegen",
+        "q": "Q muss zwischen {{min}} und {{max}} liegen"
+      }
     }
   },
   "video": {

@@ -85,6 +85,41 @@ export const freqToX = (freq: number, w: number) =>
 export const dbToY = (db: number, h: number, rangeDb: number) =>
   (h / 2) * (1 - db / rangeDb);
 
+const STEPS_PER_CURVE = 250;
+
+/** How far the curve or an adjustment gets from the middle, in dB. */
+export function reachDb(bands: Band[]): number {
+  const filters = designAll(bands, RATE);
+  const freqs = Array.from(
+    { length: STEPS_PER_CURVE + 1 },
+    (_, i) => LOWEST * (HIGHEST / LOWEST) ** (i / STEPS_PER_CURVE),
+  );
+  return Math.max(
+    0,
+    ...freqs.map((freq) => Math.abs(sumDb(filters, freq, RATE))),
+    ...bands.filter(isUsable).flatMap(({ freq, gain }) => [
+      Math.abs(gain),
+      // A narrow peak would fall between two steps.
+      Math.abs(sumDb(filters, freq, RATE)),
+    ]),
+  );
+}
+
+const SMALLEST_RANGE = 12;
+
+/** How many dB a graph shows up and down, so that all of it fits. It takes 12,
+ *  18, 24, 36, 48 and so on, and stays with `current` unless that is too small
+ *  or much too big. */
+export function rangeFor(bands: Band[], current = SMALLEST_RANGE): number {
+  const reach = reachDb(bands);
+  const fits = (range: number) => reach <= range * 0.9;
+  if (fits(current) && (reach > current * 0.4 || current === SMALLEST_RANGE))
+    return current;
+  let range = SMALLEST_RANGE;
+  while (!fits(range)) range *= Math.log2(range / 12) % 1 === 0 ? 3 / 2 : 4 / 3;
+  return range;
+}
+
 /** The curve as an SVG path, `rangeDb` up and down from the middle. It can
  *  leave the top or bottom; the SVG clips it. */
 export function curvePath(

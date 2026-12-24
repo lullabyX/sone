@@ -128,12 +128,18 @@ export const eqPick = (output: string, versionId: string, trial: boolean) =>
 export const eqEndTrial = () => invoke<void>("eq_end_trial");
 export const eqPaste = (output: string, name: string, text: string) =>
   invoke<void>("eq_paste", { output, name, text });
+/** The id of the new preset. */
 export const eqSaveOwn = (output: string, name: string) =>
-  invoke<void>("eq_save_own", { output, name });
+  invoke<string>("eq_save_own", { output, name });
 export const eqUpdateOwn = (output: string) =>
   invoke<void>("eq_update_own", { output });
-export const eqEditBands = (output: string, bands: Band[]) =>
-  invoke<void>("eq_edit_bands", { output, bands });
+/** Edits `preset`, or a new one without it, and gives its id. Null if the
+ *  output uses another one by now; nothing changes then. */
+export const eqEditBands = (
+  output: string,
+  preset: string | null,
+  bands: Band[],
+) => invoke<string | null>("eq_edit_bands", { output, preset, bands });
 export const eqUndoEdits = (id: string) =>
   invoke<UndoToken>("eq_undo_edits", { id });
 export const eqRename = (id: string, name: string) =>
