@@ -1227,6 +1227,35 @@ describe("a click while the next track is armed", () => {
     expect(events).toEqual(["played", "rearm"]);
   });
 
+  it("exclusive: re-arms when the clicked track fails, the old one back", async () => {
+    const { store, result } = setup();
+    store.set(exclusiveModeAtom, true);
+    store.set(currentTrackAtom, track({ id: 1 }));
+    playResult = async () => {
+      events.push("failed");
+      throw { kind: "Api", message: { status: 404, body: "" } };
+    };
+    let currentAtRearm: number | undefined;
+    const readCurrent = () => {
+      currentAtRearm = store.get(currentTrackAtom)?.id;
+    };
+    window.addEventListener(GAPLESS_REARM_EVENT, readCurrent);
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    window.removeEventListener(GAPLESS_REARM_EVENT, readCurrent);
+    expect(slotCommands()).toEqual(["clear_next_track", "play_tidal_track"]);
+    expect(events).toEqual(["failed", "rearm"]);
+    expect(currentAtRearm).toBe(1);
+  });
+
+  it("normal mode: a failing play re-arms nothing", async () => {
+    const { result } = setup();
+    playResult = () =>
+      Promise.reject({ kind: "Api", message: { status: 404, body: "" } });
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    expect(slotCommands()).toEqual(["play_tidal_track"]);
+    expect(events).toEqual([]);
+  });
+
   it("exclusive: plays even if the disarm fails", async () => {
     const { store, result } = setup();
     store.set(exclusiveModeAtom, true);

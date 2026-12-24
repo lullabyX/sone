@@ -462,6 +462,9 @@ export function usePlaybackActions() {
         // Rollback eager UI updates
         store.set(currentTrackAtom, previousTrack);
         store.set(historyAtom, previousHistory);
+        // The old track may play on, and the backend dropped its next one.
+        if (exclusiveOutput)
+          window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
         console.error("Failed to play track:", error);
         store.set(isPlayingAtom, false);
         markPlaybackLoading(false);
