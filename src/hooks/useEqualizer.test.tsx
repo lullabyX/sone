@@ -490,7 +490,7 @@ describe("picking a version", () => {
 
   it("says nothing when something newer was chosen", async () => {
     const { eq } = setup();
-    let picked: boolean | undefined;
+    let picked: boolean | null | undefined;
     act(
       () =>
         void eq()
@@ -504,10 +504,46 @@ describe("picking a version", () => {
 
   it("says when the download failed", async () => {
     const { eq } = setup();
-    act(() => void eq().pick(DAC, "a", false));
+    let picked: boolean | null | undefined;
+    act(
+      () =>
+        void eq()
+          .pick(DAC, "a", false)
+          .then((r) => (picked = r)),
+    );
     await sent[0].fail({ kind: "presetUnavailable" });
+    expect(picked).toBeNull();
     expect(screen.getByText(/Couldn't download this preset/)).toBeTruthy();
   });
+});
+
+it("counts what can end a waiting pick", async () => {
+  const { eq } = setup();
+  const counted = (act: (actions: ReturnType<typeof eq>) => unknown) => {
+    const before = eq().choices();
+    act(eq());
+    return eq().choices() - before;
+  };
+  const e = eq();
+  for (const act of [
+    () => e.pick(DAC, "a", true),
+    () => e.usePreset(DAC, null),
+    () => e.paste(DAC, "", "x"),
+    () => e.saveOwn(DAC, ""),
+    () => e.updateOwn(DAC),
+    () => e.editBands(DAC, []),
+    () => e.undoEdits("own:1"),
+    () => e.remove("own:1"),
+    () => e.undo(1),
+  ])
+    expect(counted(act)).toBe(1);
+  for (const act of [
+    () => e.setOn(DAC, true),
+    () => e.hold(DAC, true),
+    () => e.endTrial(),
+    () => e.rename("own:1", "x"),
+  ])
+    expect(counted(act)).toBe(0);
 });
 
 it("sends nothing while the output isn't known", async () => {
@@ -517,7 +553,7 @@ it("sends nothing while the output isn't known", async () => {
   await act(async () => {
     expect(await eq().setOn("", true)).toBe(false);
     expect(await eq().usePreset("", "own:1")).toBeNull();
-    expect(await eq().pick("", "a", false)).toBe(false);
+    expect(await eq().pick("", "a", false)).toBeNull();
     expect(await eq().paste("", "", "x")).not.toBeNull();
     await eq().hold("", true);
   });

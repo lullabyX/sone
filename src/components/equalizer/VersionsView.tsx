@@ -6,7 +6,7 @@ import { useEqActions } from "../../hooks/useEqualizer";
 import { versionDetail } from "./eqText";
 import { isFocusByKeyboard } from "./focus";
 import HoldButton from "./HoldButton";
-import { isGeneralPage, makerPage, openPage } from "./links";
+import { isGeneralPage, makerPage, openPage, OPRA } from "./links";
 import ListProblem from "./ListProblem";
 import OutLink from "./OutLink";
 import PickRow, { ListMessage, RowArea, rowButtonClass } from "./PickRow";
@@ -33,7 +33,10 @@ function MakerHeading({ id, credit }: { id: string; credit: Credit }) {
         components={{ maker: page ? <OutLink href={page} /> : <span /> }}
       />
       {viaOpra && (
-        <span className="font-normal"> {t("equalizer.credit.viaOpra")}</span>
+        <span className="font-normal">
+          {" "}
+          <OutLink href={OPRA}>{t("equalizer.credit.viaOpra")}</OutLink>
+        </span>
       )}
     </p>
   );
@@ -107,17 +110,18 @@ export default function VersionsView({
         ? [t("equalizer.versions.measured", { person: measuredBy }), detail]
         : [label, null];
     const source = t("equalizer.versions.source");
+    const name = (
+      <>
+        <CreditLine credit={credit} isPlain />
+        {detail && ` ${detail}`}
+      </>
+    );
     return (
       <PickRow
         key={id}
         title={title}
         detail={rest}
-        name={
-          <>
-            <CreditLine credit={credit} isPlain />
-            {detail && ` ${detail}`}
-          </>
-        }
+        name={name}
         tag={
           id === recommended ? t("equalizer.versions.recommended") : undefined
         }
@@ -129,11 +133,13 @@ export default function VersionsView({
           <button
             type="button"
             title={source}
-            aria-label={`${source}: ${label}`}
             onClick={() => openPage(link)}
-            className={rowButtonClass}
+            className={`relative ${rowButtonClass}`}
           >
             <ExternalLink size={14} />
+            <span className="sr-only">
+              {source}: {name}
+            </span>
           </button>
         )}
       </PickRow>

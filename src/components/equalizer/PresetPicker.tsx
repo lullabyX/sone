@@ -87,6 +87,11 @@ export default function PresetPicker({
   const isNamed =
     !isSearching && namingId !== null && yours[at - 1]?.id === namingId;
   const active = isNamed ? -1 : at;
+  const type = (text: string) => {
+    search.type(text);
+    // The form would come back with the presets and take the cursor.
+    if (text.trim() !== "") setNamingId(null);
+  };
   const optionId = (i: number) => `${listId}-${i}`;
   const option = (i: number) => ({ id: optionId(i), isActive: i === active });
   const activeId = active >= 0 ? optionId(active) : undefined;
@@ -137,7 +142,7 @@ export default function PresetPicker({
           spellCheck={false}
           value={query}
           placeholder={t("equalizer.choose.placeholder")}
-          onChange={(e) => search.type(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onKeyDown={onKeyDown}
           className="w-full h-9 px-9 rounded-lg bg-th-inset border border-th-border-subtle text-[13px] text-th-text-primary placeholder:text-th-text-muted outline-none focus:border-th-accent"
         />
@@ -147,7 +152,7 @@ export default function PresetPicker({
             title={t("equalizer.choose.clear")}
             aria-label={t("equalizer.choose.clear")}
             onClick={() => {
-              search.type("");
+              type("");
               boxRef.current?.focus();
             }}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-th-text-muted hover:text-th-text-primary transition-colors duration-150"
@@ -182,7 +187,11 @@ export default function PresetPicker({
                       option={option(i + 1)}
                       onPick={() => void pickPreset(preset)}
                       isNaming={preset.id === namingId}
-                      onNaming={(is) => setNamingId(is ? preset.id : null)}
+                      onNaming={(is) =>
+                        setNamingId((id) =>
+                          is ? preset.id : id === preset.id ? null : id,
+                        )
+                      }
                     />
                   ))}
                 </div>
