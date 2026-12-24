@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Preset } from "../../api/equalizer";
-import { presetName, versionDetail } from "./eqText";
+import { hasCorrection, presetName, versionDetail } from "./eqText";
 import PresetCredit from "./PresetCredit";
 
 interface PresetCardProps {
@@ -50,8 +50,7 @@ export default function PresetCard({
   const detail = isOwn
     ? t("equalizer.ownPreset")
     : versionDetail(preset.version, preset.credit);
-  // Not all of a headphone preset's adjustments may be left.
-  const hasCorrection = !isOwn || preset.bands.length > 0;
+  const isCorrecting = hasCorrection(preset);
   const hasCredit = preset.credit !== null || preset.basedOn !== null;
 
   return (
@@ -65,7 +64,7 @@ export default function PresetCard({
             {name}
           </p>
           <p className="flex items-center gap-1.5 text-[12px] leading-[18px] text-th-text-muted">
-            {hasCorrection && (
+            {isCorrecting && (
               <>
                 {/* The grey line of the curve. */}
                 <span
@@ -76,7 +75,7 @@ export default function PresetCard({
                 <span className="shrink-0">{t("equalizer.correction")}</span>
               </>
             )}
-            {hasCorrection && detail && <span aria-hidden="true">·</span>}
+            {isCorrecting && detail && <span aria-hidden="true">·</span>}
             {detail && (
               <span data-version title={detail} className="truncate">
                 {detail}

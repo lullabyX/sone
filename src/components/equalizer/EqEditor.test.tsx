@@ -181,10 +181,12 @@ async function openEditor({
     return own.id;
   };
   answers.eq_undo = true;
+  const used = presets.find((p) => p.id === current.preset);
   const opener = within(panel()!).getByRole("button", {
-    name: presets.some((p) => p.id === current.preset)
-      ? "Edit correction"
-      : "Advanced editor",
+    name:
+      used?.kind === "headphones" || used?.bands.length
+        ? "Edit correction"
+        : "Advanced editor",
   });
   if (byKeyboard) {
     await key("Tab");
@@ -209,6 +211,13 @@ describe("opening and closing", () => {
     cleanup();
     await openEditor({ presets: [] });
     expect(editor()!.getAttribute("aria-label")).toBe("Advanced editor");
+    cleanup();
+    await openEditor({ presets: [ownPreset()] });
+    expect(editor()!.getAttribute("aria-label")).toBe("Advanced editor");
+    cleanup();
+    // It is still a correction for these headphones.
+    await openEditor({ presets: [headphones({ bands: [] })] });
+    expect(editor()!.getAttribute("aria-label")).toBe("Edit correction");
   });
 
   it.each(["Done", "Escape"])("goes back to the panel with %s", async (how) => {
@@ -1165,6 +1174,26 @@ describe("the graph", () => {
     await settle(100);
     expect(editor()).toBeNull();
     expect(lastBands()[1].gain).toBe(-4);
+  });
+});
+
+describe("where else it is used", () => {
+  const open = async (needed: number) => {
+    const alsoUsedOn = [{ key: SPEAKERS.key, name: SPEAKERS.name }];
+    await openEditor({ current: { preset: OPRA, alsoUsedOn } });
+    const line = inEditor().getByText("Also used on Laptop speakers");
+    // It is 600 px wide.
+    Object.defineProperty(line, "scrollWidth", { value: needed });
+    act(() => void fireEvent.pointerEnter(line));
+    return line.title;
+  };
+
+  it("needs no tip if it can be read", async () => {
+    expect(await open(600)).toBe("");
+  });
+
+  it("has a tip if it is cut off", async () => {
+    expect(await open(601)).toBe("Laptop speakers");
   });
 });
 

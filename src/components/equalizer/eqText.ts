@@ -96,3 +96,7 @@ export const isEdited = (preset: Preset) =>
 /** There are earlier adjustments to go back to. */
 export const canUndoEdits = (preset: Preset) =>
   preset.original.length > 0 && isChanged(preset);
+
+/** Not all of a headphone preset's adjustments may be left. */
+export const hasCorrection = (preset: Preset | null) =>
+  preset !== null && (preset.kind === "headphones" || preset.bands.length > 0);
