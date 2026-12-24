@@ -284,11 +284,12 @@ function createActions(
         return eqErrorText(err);
       }
     }),
-    /** The id of the new preset, null if it failed. */
-    saveOwn: choice((output: string, name: string) =>
+    /** The id of the copy, null if it failed, as it does when the output uses
+     *  another one than `preset` by now. */
+    saveOwn: choice((output: string, preset: string | null, name: string) =>
       forOutput(
         output,
-        () => change(() => eqSaveOwn(output, name), null),
+        () => change(() => eqSaveOwn(output, preset, name), null),
         null,
       ),
     ),

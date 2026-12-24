@@ -27,23 +27,20 @@ import {
 import BandTable from "./BandTable";
 import BitPerfectNotice from "./BitPerfectNotice";
 import CorrectionGraph from "./CorrectionGraph";
-import { canUndoEdits, outputName, presetName } from "./eqText";
+import EditorActions from "./EditorActions";
+import EditorHeader from "./EditorHeader";
+import { outputName } from "./eqText";
 import {
   clickWithoutFocus,
   isFocusByKeyboard,
   keepSpaceOnButtons,
-  useFocusBack,
   useKeptFocus,
 } from "./focus";
-import HoldButton from "./HoldButton";
-import { Heading, OnSwitch } from "./MainView";
-import NameForm from "./NameForm";
-import PresetCredit from "./PresetCredit";
-import { useBandEdits } from "./useBandEdits";
+import { Heading } from "./MainView";
+import { useBandEdits, type Place } from "./useBandEdits";
 import { useClosedByLayers } from "./useClosedByLayers";
 import { useFreshState } from "./useFreshState";
 import { useStatusText } from "./useStatusText";
-import { useUndoToast } from "./useUndoToast";
 
 interface EqEditorProps {
   /** Back to the panel. */
@@ -71,18 +68,17 @@ const SIDE_BY_SIDE_PX = 640;
 const WINDOW =
   "fixed right-4 bottom-[98px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn";
 const lineClass = "truncate text-[12px] leading-[18px] text-th-text-muted";
-const buttonClass =
-  "shrink-0 h-8 px-2.5 rounded-lg text-[13px] font-medium transition-colors duration-150";
-const buttonLook = (disabled: boolean) =>
-  disabled
-    ? "bg-th-hl-faint text-th-text-disabled cursor-default"
-    : "bg-th-button text-th-text-primary hover:bg-th-button-hover";
 
 const rowOf = (el: HTMLElement | null, index: number) =>
   el?.querySelector<HTMLElement>(`[data-band="${index}"]`);
 
 /** For a point that is dragged, as nothing renders then. */
-function showNumbers(el: HTMLElement | null, index: number, band: Band) {
+function showNumbers(
+  el: HTMLElement | null,
+  index: number,
+  band: Band | undefined,
+) {
+  if (!band) return;
   const inputs = rowOf(el, index)?.querySelectorAll("input") ?? [];
   for (const input of inputs) {
     const field = input.dataset.field as Field;
@@ -98,8 +94,7 @@ interface OpenEditorProps extends EqEditorProps {
 
 function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   const { t } = useTranslation(["player", "errors"]);
-  const { setOn, undoEdits } = useEqualizer();
-  const offerUndo = useUndoToast();
+  const { setOn } = useEqualizer();
   const windowRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const [sizeRef, { w: width }] = useElementSize<HTMLDivElement>();
@@ -112,7 +107,6 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   const [focused, setFocused] = useState<number | null>(null);
   const [isOriginal, setIsOriginal] = useState(false);
   const [isNaming, setIsNaming] = useState(false);
-  const saveRef = useFocusBack(isNaming);
   const statusText = useStatusText(state);
   useFreshState();
 
@@ -140,7 +134,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
     ? seen.preset !== opened.preset
     : opened.preset !== null && !preset;
   useEffect(() => {
-    if (isReplaced && !edits.isChangingPreset()) onBack();
+    if (isReplaced && !isNaming && !edits.isChangingPreset()) onBack();
   });
 
   const unsaved = useAtomValue(bandEditAtom);
@@ -197,11 +191,10 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
     setPointed(index);
   }, [bands.length]);
 
-  const undoAll = async () => {
-    if (isOff || !preset) return;
-    await edits.finish();
-    const token = await undoEdits(preset.id);
-    if (token !== null) offerUndo(t("equalizer.editor.undone"), token);
+  const changeOn = async (on: boolean) => {
+    // While SONE plays elsewhere, the state doesn't have this output.
+    if (await setOn(output.key, on))
+      setOpened((o) => ({ ...o, output: { ...o.output, on } }));
   };
 
   const isDraggingRef = useRef(false);
@@ -210,26 +203,24 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
       isDraggingRef.current = true;
       setPointed(index);
       rowOf(windowRef.current, index)?.scrollIntoView({ block: "nearest" });
-      edits.startDrag();
+      // Confirms what is being typed, which the drag then starts from.
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement) field.blur();
+      return edits.startDrag(index);
     },
     [edits],
   );
   const onDrag = useCallback(
-    (next: Band[], index: number) => {
-      showNumbers(windowRef.current, index, next[index]);
-      edits.drag(next);
+    (index: number, place: Place) => {
+      edits.drag(place);
+      showNumbers(windowRef.current, index, edits.now()[index]);
     },
     [edits],
   );
-  const onDragEnd = useCallback(
-    (next: Band[] | null, index: number) => {
-      isDraggingRef.current = false;
-      if (!next) return edits.endDrag();
-      showNumbers(windowRef.current, index, next[index]);
-      edits.change(next);
-    },
-    [edits],
-  );
+  const onDragEnd = useCallback(() => {
+    isDraggingRef.current = false;
+    edits.endDrag();
+  }, [edits]);
   const onPoint = useCallback((index: number | null) => {
     if (!isDraggingRef.current) setPointed(index);
   }, []);
@@ -273,7 +264,6 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   const marked = pointed ?? focused;
   const isWide = width === 0 || width >= SIDE_BY_SIDE_PX;
   const dimmed = isOff ? "opacity-40" : "";
-  const suggested = t("equalizer.unnamed.myPreset");
   const others = output.alsoUsedOn.map(outputName).join(", ");
   const problemText = () => {
     if (!problem) return null;
@@ -292,51 +282,17 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
       {...windowProps}
       className={`w-[960px] gap-3 ${WINDOW}`}
     >
-      <div
-        ref={sizeRef}
-        className="shrink-0 flex flex-wrap items-center justify-between gap-x-6 gap-y-2"
-      >
-        <div className="min-w-0 flex-[1_1_260px]">
-          <Heading title={title} output={output} />
-          {/* The first adjustment makes a preset, which moves nothing. */}
-          <p className="min-h-[18px] text-[12px] leading-[18px] text-th-text-muted break-words">
-            {preset && (
-              <>
-                <span className="font-semibold text-th-text-primary">
-                  {presetName(preset)}
-                </span>
-                {(preset.credit ?? preset.basedOn) && " · "}
-                <PresetCredit preset={preset} isInline />
-              </>
-            )}
-          </p>
-        </div>
-        <div className="flex max-w-full items-center gap-3">
-          <div className="flex min-w-[180px]">
-            <HoldButton
-              output={output.key}
-              delayMs={state.delayMs}
-              disabled={hasMoved || !state.canHold}
-              isShortGap={!hasMoved && output.on && state.quieterDb > 0}
-              onHeard={setIsOriginal}
-            />
-          </div>
-          <OnSwitch
-            on={output.on}
-            onChange={async (on) => {
-              // While SONE plays elsewhere, the state doesn't have this output.
-              if (await setOn(output.key, on))
-                setOpened((o) => ({ ...o, output: { ...o.output, on } }));
-            }}
-          />
-          <button
-            type="button"
-            onClick={onBack}
-            className="shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold bg-th-accent text-th-on-accent hover:bg-th-accent-hover transition-colors duration-150"
-          >
-            {t("equalizer.editor.done")}
-          </button>
-        </div>
+      <div ref={sizeRef} className="shrink-0">
+        <EditorHeader
+          title={title}
+          output={output}
+          preset={preset}
+          state={state}
+          hasMoved={hasMoved}
+          onOn={changeOn}
+          onHeard={setIsOriginal}
+          onDone={onBack}
+        />
       </div>
       {hasMoved && outputName(current) && (
         <p className="shrink-0 -mt-1 text-[12px] leading-4 text-th-text-primary break-words">
@@ -358,6 +314,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
               bands={bands}
               marked={marked}
               disabled={isOff}
+              playingOn={current.key}
               onPoint={onPoint}
               onDragStart={onDragStart}
               onDrag={onDrag}
@@ -413,49 +370,16 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
               )
             )}
           </p>
-          <div className="shrink-0 flex h-8 items-center gap-2">
-            {isNaming ? (
-              <NameForm
-                suggested={suggested}
-                // Without a name it is called the same, but in any language.
-                onSave={(name) => edits.saveAs(name === suggested ? "" : name)}
-                onClose={() => setIsNaming(false)}
-              />
-            ) : (
-              <>
-                <button
-                  ref={addRef}
-                  type="button"
-                  aria-disabled={isOff || isFull}
-                  onClick={add}
-                  className={`${buttonClass} ${buttonLook(isOff || isFull)}`}
-                >
-                  {t("equalizer.editor.add")}
-                </button>
-                {preset && canUndoEdits(preset) && (
-                  <button
-                    type="button"
-                    aria-disabled={isOff}
-                    onClick={() => void undoAll()}
-                    className={`${buttonClass} ${buttonLook(isOff)}`}
-                  >
-                    {t("equalizer.editor.undoAll")}
-                  </button>
-                )}
-                {preset && (
-                  <button
-                    ref={saveRef}
-                    type="button"
-                    aria-disabled={isOff}
-                    onClick={() => !isOff && setIsNaming(true)}
-                    className={`ml-auto ${buttonClass} ${buttonLook(isOff)}`}
-                  >
-                    {t("equalizer.saveNew")}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          <EditorActions
+            preset={preset}
+            isOff={isOff}
+            isFull={isFull}
+            isNaming={isNaming}
+            addRef={addRef}
+            edits={edits}
+            onAdd={add}
+            onNaming={setIsNaming}
+          />
           {others && (
             <p title={others} className={`shrink-0 mt-1.5 ${lineClass}`}>
               {t("equalizer.editor.alsoUsedOn", { outputs: others })}

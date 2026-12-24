@@ -201,6 +201,21 @@ fn edit_bands(
     })
 }
 
+/// Copies `preset`, or only the dots without one, and never another preset. Gives the new id.
+fn save_own(
+    eq: &Equalizer,
+    output: &str,
+    preset: Option<&str>,
+    name: &str,
+) -> Result<String, EqError> {
+    change(eq, output, |s| {
+        if s.profile(output).preset.as_deref() != preset {
+            return Err(EqError::PresetSwitched);
+        }
+        Ok(s.save_own(output, name))
+    })
+}
+
 fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqError> {
     known(output)?;
     let bands = parse_preset(text)?;
@@ -365,18 +380,14 @@ pub fn eq_paste(
     paste(&state.equalizer, &output, &name, &text)
 }
 
-/// Gives the id of the new preset.
 #[tauri::command]
 pub fn eq_save_own(
     state: State<'_, AppState>,
     output: String,
+    preset: Option<String>,
     name: String,
 ) -> Result<String, EqError> {
-    change(
-        &state.equalizer,
-        &output,
-        |s| Ok(s.save_own(&output, &name)),
-    )
+    save_own(&state.equalizer, &output, preset.as_deref(), &name)
 }
 
 #[tauri::command]
@@ -1057,6 +1068,26 @@ mod tests {
         assert_eq!(rig.eq.state(), before);
         let unknown = edit_bands(&rig.eq, "", None, mine);
         assert_eq!(unknown, Err(EqError::NoOutput));
+    }
+
+    #[tokio::test]
+    async fn saving_never_copies_another_preset() {
+        let rig = Rig::ready().await;
+        rig.pick(HERE, OPRA).await.unwrap();
+        let before = rig.eq.state();
+        for other in [None, Some("own:1")] {
+            let late = save_own(&rig.eq, HERE, other, "Mine");
+            assert_eq!(late, Err(EqError::PresetSwitched));
+        }
+        assert_eq!(rig.eq.state(), before);
+        let unknown = save_own(&rig.eq, "", None, "Mine");
+        assert_eq!(unknown, Err(EqError::NoOutput));
+
+        let copy = save_own(&rig.eq, HERE, Some(OPRA), "Mine").unwrap();
+        let state = rig.eq.state();
+        assert_eq!(state.current.preset.as_deref(), Some(copy.as_str()));
+        rig.eq.edit(|s| s.use_preset(HERE, None)).unwrap();
+        assert!(save_own(&rig.eq, HERE, None, "Dots only").is_ok());
     }
 
     #[tokio::test]

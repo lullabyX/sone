@@ -14,18 +14,21 @@ import { rootZoom } from "../../lib/containerColumns";
 import { DISMISS_PRIORITY, registerDismissable } from "../../lib/dismissStack";
 import { curvePath, dbToY, freqToX, rangeFor } from "../../lib/eqCurve";
 import { fit } from "./bandFields";
+import type { Place } from "./useBandEdits";
 
 interface CorrectionGraphProps {
   bands: Band[];
   marked: number | null;
   disabled: boolean;
+  /** The output that plays. A drag ends when it changes. */
+  playingOn: string;
   /** The pointer is near this point, or near none. */
   onPoint: (index: number | null) => void;
-  onDragStart: (index: number) => void;
+  /** Gives the adjustment as it is before. */
+  onDragStart: (index: number) => Band;
   /** A step of a drag. It shows by itself, so `bands` can wait for the end. */
-  onDrag: (bands: Band[], index: number) => void;
-  /** After a drag, or null if nothing was moved. */
-  onDragEnd: (bands: Band[] | null, index: number) => void;
+  onDrag: (index: number, place: Place) => void;
+  onDragEnd: () => void;
 }
 
 const LOWEST = 20;
@@ -46,18 +49,20 @@ const xOf = ({ freq }: Band, w: number) =>
 
 interface Drag {
   index: number;
-  bands: Band[];
-  end: (how: "commit" | "cancel") => void;
+  /** Null until it is moved. */
+  place: Place | null;
+  end: (how: "commit" | "cancel" | "drop") => void;
 }
 
 /** The sum of the adjustments in grey, with a point for each. What moves is
  *  drawn by hand, once per frame, so a drag needs no render. */
 export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
-  const { bands, marked, disabled, onPoint } = props;
+  const { bands, marked, disabled, playingOn, onPoint } = props;
   const { t } = useTranslation("player");
   const [range, setRange] = useState(() => rangeFor(bands));
   const fitting = rangeFor(bands, range);
-  if (fitting !== range) setRange(fitting);
+  const [isDragging, setIsDragging] = useState(false);
+  if (fitting !== range && !isDragging) setRange(fitting);
 
   const latest = useRef({ ...props, range });
   const boxRef = useRef<HTMLDivElement>(null);
@@ -71,8 +76,11 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
     const box = boxRef.current;
     if (!box) return;
     const { range } = latest.current;
-    const bands = dragRef.current?.bands ?? latest.current.bands;
-    const marked = dragRef.current?.index ?? latest.current.marked;
+    const { index = null, place } = dragRef.current ?? {};
+    const bands = latest.current.bands.map((b, i) =>
+      i === index ? { ...b, ...place } : b,
+    );
+    const marked = index ?? latest.current.marked;
     const { clientWidth: w, clientHeight: h } = box;
     const line = bands.length ? curvePath(bands, w, h, range) : "";
     lineRef.current?.setAttribute("d", line);
@@ -105,8 +113,12 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
     return () => observer.disconnect();
   }, [draw]);
   useEffect(() => {
-    if (disabled) dragRef.current?.end("commit");
-  }, [disabled]);
+    dragRef.current?.end("commit");
+  }, [disabled, playingOn]);
+  // Its number could belong to another point now.
+  useLayoutEffect(() => {
+    dragRef.current?.end("drop");
+  }, [bands.length]);
   useEffect(() => () => dragRef.current?.end("commit"), []);
 
   /** The point nearest to the pointer, or null if none is within reach. */
@@ -137,18 +149,19 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
     const index = pointAt(e);
     if (index === null) return;
     const { pointerId, clientX: fromX, clientY: fromY } = e;
-    const before = bands;
-    const from = bands[index];
+    const from = props.onDragStart(index);
     const px = {
       x: 1 / rootZoom() / box.clientWidth,
       y: 1 / rootZoom() / box.clientHeight,
     };
+    // Above and below, the graph ends, unless it was typed further out.
+    const limit = Math.max(range, Math.abs(from.gain));
     let [x, y] = [fromX, fromY];
     let frame: number | null = null;
 
     /** False if the point stays where it is. */
     const follow = () => {
-      const old = drag.bands[index];
+      const old = drag.place ?? from;
       const sideways = x - fromX;
       const isSideways =
         old.freq !== from.freq ||
@@ -157,28 +170,26 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
       const freq = start * (HIGHEST / LOWEST) ** (sideways * px.x);
       const gain = from.gain + (fromY - y) * px.y * 2 * range;
       const next = {
-        ...from,
         freq: isSideways
           ? fit(
               "freq",
               Number(Math.max(LOWEST, Math.min(HIGHEST, freq)).toPrecision(3)),
             )
           : from.freq,
-        // Above and below, the graph ends.
         gain:
           y === fromY
             ? from.gain
-            : fit("gain", Math.max(-range, Math.min(range, gain))),
+            : fit("gain", Math.max(-limit, Math.min(limit, gain))),
       };
       if (next.freq === old.freq && next.gain === old.gain) return false;
-      drag.bands = before.map((b, i) => (i === index ? next : b));
+      drag.place = next;
       return true;
     };
     const nextFrame = () => {
       frame = null;
       if (!follow()) return;
       draw();
-      latest.current.onDrag(drag.bands, index);
+      latest.current.onDrag(index, drag.place!);
     };
     const listeners = new AbortController();
     const offEscape = registerDismissable(DISMISS_PRIORITY.equalizer, () =>
@@ -186,26 +197,23 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
     );
     const drag: Drag = {
       index,
-      bands: before,
+      place: null,
       end(how) {
         if (dragRef.current !== drag) return;
         if (frame !== null) cancelAnimationFrame(frame);
         listeners.abort();
         offEscape();
-        if (how === "commit") follow();
-        const hasMoved = drag.bands !== before;
+        const { onDrag, onDragEnd } = latest.current;
+        if (how === "commit" && follow()) onDrag(index, drag.place!);
+        if (how === "cancel" && drag.place) onDrag(index, from);
         dragRef.current = null;
-        boxRef.current?.removeAttribute("data-dragging");
-        latest.current.onDragEnd(
-          !hasMoved ? null : how === "cancel" ? before : drag.bands,
-          index,
-        );
+        setIsDragging(false);
+        onDragEnd();
         draw();
       },
     };
     dragRef.current = drag;
-    box.setAttribute("data-dragging", "");
-    props.onDragStart(index);
+    setIsDragging(true);
 
     const { signal } = listeners;
     const onMove = (ev: PointerEvent) => {
@@ -240,8 +248,12 @@ export default memo(function CorrectionGraph(props: CorrectionGraphProps) {
       onPointerLeave={() => {
         if (!dragRef.current) onPoint(null);
       }}
-      className={`relative w-full h-full touch-none rounded-lg bg-th-hl-faint data-dragging:cursor-grabbing ${
-        marked !== null && !disabled ? "cursor-grab" : ""
+      className={`relative w-full h-full touch-none rounded-lg bg-th-hl-faint ${
+        isDragging
+          ? "cursor-grabbing"
+          : marked !== null && !disabled
+            ? "cursor-grab"
+            : ""
       }`}
     >
       <div

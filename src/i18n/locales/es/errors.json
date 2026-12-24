@@ -6,6 +6,7 @@
     "noOutput": "SONE no puede detectar qué salida se está usando",
     "unknownModel": "Estos auriculares ya no están en la lista. Buscar de nuevo.",
     "unknownPreset": "Este preajuste ya no existe",
+    "presetSwitched": "El preajuste se cambió mientras tanto, así que no se guardó nada",
     "notOwn": "Solo los preajustes propios se pueden cambiar así",
     "noOriginal": "Este preajuste no tiene una versión anterior",
     "tooManyBands": "Un preajuste puede tener {{max}} ajustes como máximo",

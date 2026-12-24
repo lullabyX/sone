@@ -129,8 +129,11 @@ export const eqEndTrial = () => invoke<void>("eq_end_trial");
 export const eqPaste = (output: string, name: string, text: string) =>
   invoke<void>("eq_paste", { output, name, text });
 /** The id of the new preset. */
-export const eqSaveOwn = (output: string, name: string) =>
-  invoke<string>("eq_save_own", { output, name });
+export const eqSaveOwn = (
+  output: string,
+  preset: string | null,
+  name: string,
+) => invoke<string>("eq_save_own", { output, preset, name });
 export const eqUpdateOwn = (output: string) =>
   invoke<void>("eq_update_own", { output });
 /** Edits `preset`, or a new one without it, and gives its id. Null if the

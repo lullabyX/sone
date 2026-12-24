@@ -52,7 +52,7 @@ it("has a text for every error", () => {
   const kinds = [...body.matchAll(/^ {4}([A-Z]\w*)/gm)].map(
     ([, name]) => name[0].toLowerCase() + name.slice(1),
   );
-  expect(kinds).toHaveLength(12);
+  expect(kinds).toHaveLength(13);
   expect(Object.keys(en.equalizer).sort()).toEqual(kinds.sort());
 });
 

@@ -6,6 +6,7 @@
     "noOutput": "O SONE não consegue identificar qual saída está em uso",
     "unknownModel": "Estes fones de ouvido não estão mais na lista. Busque de novo.",
     "unknownPreset": "Esta predefinição não existe mais",
+    "presetSwitched": "A predefinição foi trocada nesse meio-tempo, por isso nada foi salvo",
     "notOwn": "Só as suas próprias predefinições podem ser alteradas assim",
     "noOriginal": "Esta predefinição não tem uma versão anterior",
     "tooManyBands": "Uma predefinição pode ter no máximo {{max}} ajustes",

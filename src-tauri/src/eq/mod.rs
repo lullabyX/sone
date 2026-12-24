@@ -34,6 +34,8 @@ pub enum EqError {
     UnknownModel,
     #[error("no such preset")]
     UnknownPreset,
+    #[error("the output uses another preset by now")]
+    PresetSwitched,
     #[error("only your own presets can be changed this way")]
     NotOwn,
     #[error("this preset has nothing to go back to")]

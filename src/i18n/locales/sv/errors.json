@@ -6,6 +6,7 @@
     "noOutput": "SONE kan inte avgöra vilken utgång som används",
     "unknownModel": "De här hörlurarna finns inte längre i listan. Sök igen.",
     "unknownPreset": "Förinställningen finns inte längre",
+    "presetSwitched": "Förinställningen byttes under tiden, så inget sparades",
     "notOwn": "Bara dina egna förinställningar kan ändras så här",
     "noOriginal": "Förinställningen har ingen tidigare version",
     "tooManyBands": "En förinställning kan ha högst {{max}} justeringar",

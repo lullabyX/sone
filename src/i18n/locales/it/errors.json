@@ -6,6 +6,7 @@
     "noOutput": "SONE non riesce a capire quale uscita è in uso",
     "unknownModel": "Queste cuffie non sono più nell’elenco. Cerca di nuovo.",
     "unknownPreset": "Questo preset non esiste più",
+    "presetSwitched": "Nel frattempo il preset è stato cambiato, quindi non è stato salvato nulla",
     "notOwn": "Solo i tuoi preset si possono modificare così",
     "noOriginal": "Questo preset non ha una versione precedente",
     "tooManyBands": "Un preset può avere al massimo {{max}} regolazioni",

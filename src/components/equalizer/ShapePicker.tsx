@@ -57,6 +57,8 @@ export default function ShapePicker({
       <button
         ref={buttonRef}
         type="button"
+        // Its text is then read as its value.
+        role="combobox"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}
