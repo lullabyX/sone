@@ -57,6 +57,9 @@ pub struct Preset {
     pub unnamed: Option<Unnamed>,
     pub version: Option<String>,
     pub credit: Option<Credit>,
+    /// Whether the lists have other versions for the same headphones. `None` if nobody knows.
+    #[serde(default, deserialize_with = "bool_or_none")]
+    pub has_other_versions: Option<bool>,
     /// The name of the headphone preset an own one was built on.
     pub based_on: Option<String>,
     #[serde(default, deserialize_with = "usable_bands")]
@@ -91,6 +94,10 @@ impl Default for Profile {
             taste: None,
         }
     }
+}
+
+fn bool_or_none<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_bool())
 }
 
 fn usable_bands<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Band>, D::Error> {
@@ -690,6 +697,26 @@ impl EqStore {
         true
     }
 
+    /// What the lists say now about the headphone presets with these ids. It isn't a change
+    /// anyone made, so it leaves undo and waiting picks alone.
+    pub fn note_other_versions(&mut self, has: Option<bool>, is_one: impl Fn(&str) -> bool) {
+        if has.is_none() {
+            return;
+        }
+        let mut is_new = false;
+        let undone = self.newest.iter_mut().filter_map(|s| s.preset.as_mut());
+        let presets = self.data.presets.iter_mut();
+        for p in presets.chain(undone.map(|(_, p)| p)) {
+            if p.kind == PresetKind::Headphones && p.has_other_versions != has && is_one(&p.id) {
+                p.has_other_versions = has;
+                is_new = true;
+            }
+        }
+        if is_new {
+            self.save();
+        }
+    }
+
     pub fn moved_to(&self) -> Option<String> {
         self.data.moved_to.clone()
     }
@@ -797,6 +824,7 @@ impl EqStore {
             unnamed: Some(unnamed),
             version: None,
             credit: source.and_then(|p| p.credit.clone()),
+            has_other_versions: None,
             based_on: source.and_then(|p| match p.kind {
                 PresetKind::Headphones => Some(p.name.clone()),
                 PresetKind::Own => p.based_on.clone(),
@@ -988,6 +1016,7 @@ impl Drop for Saver {
 mod tests {
     use super::*;
     use crate::eq::filter::Shape;
+    use serde_json::json;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
@@ -1076,6 +1105,7 @@ mod tests {
                 link: Some("https://example.org/hd650.pdf".into()),
                 via_opra: true,
             }),
+            has_other_versions: None,
             based_on: None,
             original: bands.clone(),
             bands,
@@ -1732,6 +1762,97 @@ mod tests {
             (store.presets(), store.profile(A), store.profile(B)),
             before
         );
+    }
+
+    #[test]
+    fn an_unusable_note_about_other_versions_is_no_problem() {
+        let (dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        store.edit_bands(A, vec![peak(200.0, 1.0)]).unwrap();
+        store.set_taste(A, X);
+        store.flush();
+        let before = (preset(&store, "opra:hd650"), store.profile(A));
+        assert_eq!(before.0.has_other_versions, None);
+        drop(store);
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(file(&dir)).unwrap()).unwrap();
+        for (value, expected) in [
+            (Some(json!(true)), Some(true)),
+            (Some(json!(false)), Some(false)),
+            (None, None),
+            (Some(json!(null)), None),
+            (Some(json!("yes")), None),
+            (Some(json!(1)), None),
+            (Some(json!({"a": [1]})), None),
+        ] {
+            let mut json = saved.clone();
+            let note = json["presets"][0].as_object_mut().unwrap();
+            match value {
+                Some(value) => note.insert("hasOtherVersions".into(), value),
+                None => note.remove("hasOtherVersions"),
+            };
+            fs::write(file(&dir), json.to_string()).unwrap();
+            let store = EqStore::open(file(&dir));
+            let expected = Preset {
+                has_other_versions: expected,
+                ..before.0.clone()
+            };
+            assert_eq!(preset(&store, "opra:hd650"), expected);
+            assert_eq!(store.profile(A), before.1);
+            assert!(broken_files(dir.path()).is_empty());
+        }
+    }
+
+    #[test]
+    fn noting_other_versions_changes_nothing_else() {
+        let (dir, mut store) = fresh();
+        store.add_and_use(A, hd650()).unwrap();
+        store.add_and_use(B, trial("opra:tried")).unwrap();
+        store.add_and_use(B, headphones("opra:else")).unwrap();
+        let note = |store: &mut EqStore, has| {
+            store.note_other_versions(has, |id| id != "opra:else");
+        };
+        let noted = |store: &EqStore| {
+            let presets = store.presets().into_iter();
+            presets.map(|p| p.has_other_versions).collect::<Vec<_>>()
+        };
+        store.edit_bands(A, vec![peak(200.0, 1.0)]).unwrap();
+        let undo = store.undo_edits("opra:hd650").unwrap();
+        let ticket = store.begin_pick(B);
+        note(&mut store, Some(true));
+        assert_eq!(noted(&store), [Some(true), Some(true), None]);
+        // Unknown is no news.
+        note(&mut store, None);
+        assert_eq!(noted(&store), [Some(true), Some(true), None]);
+        assert!(preset(&store, "opra:tried").trial);
+        assert_eq!(preset(&store, "opra:hd650").bands, hd650().bands);
+
+        // What was done before can still be undone, and what is awaited still arrives.
+        assert!(store.undo(undo));
+        assert_eq!(
+            preset(&store, "opra:hd650").bands,
+            [peak(200.0, 1.0)],
+            "the edits are back"
+        );
+        assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(true));
+        assert_eq!(
+            store.finish_pick(ticket, Ok(headphones("opra:new"))),
+            Ok(true)
+        );
+
+        // Also for one that comes back.
+        let removed = store.remove("opra:hd650").unwrap();
+        note(&mut store, Some(false));
+        assert!(store.undo(removed));
+        assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(false));
+
+        // An own one has no versions.
+        let own = store.save_own(A, "Mine");
+        store.note_other_versions(Some(true), |_| true);
+        assert_eq!(preset(&store, &own).has_other_versions, None);
+        store.end_trial();
+        let store = reopen(&dir, store);
+        assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(true));
     }
 
     #[test]

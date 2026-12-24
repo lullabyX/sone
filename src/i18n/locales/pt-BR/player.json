@@ -116,6 +116,8 @@
       "tryAgain": "Tentar de novo",
       "noMatch": "Nada encontrado para “{{query}}”",
       "noMatchHint": "Tente só o número do modelo. Se ele não estiver na lista, molde o som por conta própria ou cole uma predefinição.",
+      "incomplete": "Não foi possível carregar parte da lista de fones de ouvido",
+      "incompleteHint": "Talvez os seus estejam faltando por isso. Verifique sua conexão com a internet e tente de novo.",
       "shapeMyself": "Moldar por conta própria",
       "rename": "Renomear {{name}}",
       "remove": "Remover {{name}}",

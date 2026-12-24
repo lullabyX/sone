@@ -213,8 +213,12 @@ it("says so if there is only one, and doesn't offer it again", async () => {
   answers.eq_model = foundModel("Sennheiser HD 650", [
     byOratory("hd650", "Harman Target"),
   ]);
-  await openVersions();
+  const { becomes } = await openVersions();
   expect(text()).toContain("This is the only version for these headphones.");
+  await becomes({
+    ...CHOSEN,
+    presets: [headphones({ hasOtherVersions: false })],
+  });
   await key("Escape");
   expect(
     inPanel().queryByRole("button", { name: "Other versions" }),
@@ -241,6 +245,7 @@ it("says when the list can't be loaded, and tries again", async () => {
   answers.eq_load_lists = { incomplete: false };
   await click(button("Try again"));
   await settle();
+  expect(sentBy("eq_load_lists")).toEqual([{ retry: false }, { retry: true }]);
   expect(rows()).toHaveLength(4);
 });
 
@@ -248,6 +253,30 @@ it("says when the headphones are no longer listed", async () => {
   answers.eq_search = [LIKE_IT];
   await openVersions();
   expect(text()).toContain("These headphones are no longer in the list");
+});
+
+it("doesn't say so while part of the list is missing", async () => {
+  answers.eq_search = [LIKE_IT];
+  answers.eq_load_lists = { incomplete: true };
+  await openVersions();
+  expect(text()).not.toContain("no longer in the list");
+  expect(text()).toContain("Couldn't load the headphone list");
+  expect(button("Try again")).toBeTruthy();
+});
+
+it("is offered unless it is known that there are none", async () => {
+  const { becomes } = await openPanel(CHOSEN);
+  const offered = () =>
+    inPanel().queryByRole("button", { name: "Other versions" }) !== null;
+  for (const [hasOtherVersions, expected] of [
+    [true, true],
+    [false, false],
+    [null, true],
+  ] as const) {
+    await becomes({ ...CHOSEN, presets: [headphones({ hasOtherVersions })] });
+    expect(offered()).toBe(expected);
+  }
+  expect(sent).toEqual([]);
 });
 
 it("can be walked through with the arrow keys", async () => {

@@ -13,6 +13,7 @@ export type HeadphoneSearch = ReturnType<typeof useHeadphoneSearch>;
 export function useHeadphoneSearch() {
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isIncomplete, setIsIncomplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<{
     query: string;
@@ -40,42 +41,51 @@ export function useHeadphoneSearch() {
     }
   }, [fail]);
 
-  const load = useCallback(async () => {
-    listsRef.current = "loading";
-    setError(null);
-    setIsLoading(true);
-    try {
-      await eqLoadLists();
-      listsRef.current = "ready";
-    } catch (err) {
-      fail(err);
-    }
-    setIsLoading(false);
-    if (listsRef.current === "ready") await search();
-  }, [search, fail]);
+  const load = useCallback(
+    async (retry: boolean) => {
+      // While the missing part is loaded, the rest can be searched.
+      if (listsRef.current !== "ready") listsRef.current = "loading";
+      setError(null);
+      setIsLoading(true);
+      try {
+        const { incomplete } = await eqLoadLists(retry);
+        listsRef.current = "ready";
+        await search();
+        setIsIncomplete(incomplete);
+      } catch (err) {
+        fail(err);
+      }
+      setIsLoading(false);
+    },
+    [search, fail],
+  );
 
   const type = useCallback(
     (text: string) => {
       setQuery(text);
       queryRef.current = text;
       if (listsRef.current === "ready") void search();
-      else if (listsRef.current === "none" && text.trim()) void load();
+      else if (listsRef.current === "none" && text.trim()) void load(false);
     },
     [search, load],
   );
+
+  const retry = useCallback(() => load(true), [load]);
 
   const wanted = query.trim();
   return useMemo(
     () => ({
       query,
       type,
-      retry: load,
+      retry,
       error,
       isLoading,
+      /** Headphones may be missing from the lists. */
+      isIncomplete,
       /** Of an older text for as long as the newest is being looked up. */
       hits: wanted && found ? found.hits : null,
       isCurrent: found?.query === wanted,
     }),
-    [query, wanted, type, load, error, isLoading, found],
+    [query, wanted, type, retry, error, isLoading, isIncomplete, found],
   );
 }

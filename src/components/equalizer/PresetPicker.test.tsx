@@ -300,7 +300,12 @@ describe("the list of headphones", () => {
     answers.eq_load_lists = { incomplete: false };
     await click(button("Try again"));
     expect(sentBy("eq_load_lists")).toHaveLength(2);
+    expect(sentBy("eq_load_lists")).toEqual([
+      { retry: false },
+      { retry: true },
+    ]);
     expect(options()).toHaveLength(2);
+    expect(document.activeElement).toBe(searchBox());
     expect(sentBy("eq_search")).toEqual([{ query: "hd" }]);
   });
 
@@ -334,6 +339,75 @@ describe("nothing found", () => {
     ).toBeTruthy();
     await key("Escape");
     expect((searchBox() as HTMLInputElement).value).toBe("x");
+  });
+});
+
+describe("part of the list missing", () => {
+  const TITLE = "Part of the headphone list couldn't be loaded";
+  const hits = [{ id: "hd650", name: "Sennheiser HD 650" }];
+  beforeEach(() => {
+    answers.eq_load_lists = { incomplete: true };
+    answers.eq_search = [];
+  });
+
+  it("says so instead of that nothing matches, with the same ways on", async () => {
+    await openChange();
+    await type(searchBox(), "x");
+    expect(text()).toContain(TITLE);
+    expect(text()).not.toContain("No match");
+    await click(button("Paste a preset"));
+    await key("Escape");
+    await click(button("Shape it myself"));
+    expect(sentBy("eq_use_preset")).toEqual([{ output: "usb:dac", id: null }]);
+    expect(sentBy("eq_load_lists")).toEqual([{ retry: false }]);
+  });
+
+  it("is no topic while something is found", async () => {
+    answers.eq_search = hits;
+    await openChange();
+    await type(searchBox(), "hd");
+    expect(options()).toHaveLength(1);
+    expect(text()).not.toContain(TITLE);
+    expect(inPanel().queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("asks again when asked, and shows what was missing", async () => {
+    await openChange();
+    await type(searchBox(), "hd");
+    const lists = later<object>();
+    answers.eq_load_lists = lists.promise;
+    await click(button("Try again"));
+    expect(sentBy("eq_load_lists")).toEqual([
+      { retry: false },
+      { retry: true },
+    ]);
+    expect(text()).toContain("Loading the headphone list");
+    expect(text()).not.toContain(TITLE);
+    expect(document.activeElement).toBe(searchBox());
+    answers.eq_search = hits;
+    lists.resolve({ incomplete: false });
+    await settle();
+    expect(options()).toHaveLength(1);
+    answers.eq_search = [];
+    await type(searchBox(), "x");
+    expect(text()).toContain('No match for "x"');
+  });
+
+  it("keeps searching what is there meanwhile", async () => {
+    await openChange();
+    await type(searchBox(), "x");
+    const lists = later<object>();
+    answers.eq_load_lists = lists.promise;
+    await click(button("Try again"));
+    answers.eq_search = hits;
+    await type(searchBox(), "hd");
+    expect(options()).toHaveLength(1);
+    lists.resolve({ incomplete: true });
+    await settle();
+    expect(options()).toHaveLength(1);
+    answers.eq_search = [];
+    await type(searchBox(), "x");
+    expect(text()).toContain(TITLE);
   });
 });
 

@@ -116,6 +116,8 @@
       "tryAgain": "Try again",
       "noMatch": "No match for \"{{query}}\"",
       "noMatchHint": "Try just the model number. If yours isn't listed, shape the sound yourself or paste a preset.",
+      "incomplete": "Part of the headphone list couldn't be loaded",
+      "incompleteHint": "Yours may be missing for now. Check your internet connection and try again.",
       "shapeMyself": "Shape it myself",
       "rename": "Rename {{name}}",
       "remove": "Remove {{name}}",

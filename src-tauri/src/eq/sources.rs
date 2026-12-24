@@ -262,7 +262,9 @@ impl State {
             Rows::Recommended(rows) => lists.recommended = rows,
             Rows::Opra(rows) => lists.opra = rows,
         }
-        lists.incomplete = self.copies.iter().any(|copy| copy.from.is_none());
+        // The recommendations have no headphones of their own.
+        let is_missing = |kind: Kind| self.copies[kind as usize].from.is_none();
+        lists.incomplete = is_missing(Kind::Index) || is_missing(Kind::Opra);
     }
 
     fn is_searchable(&self) -> bool {
@@ -644,6 +646,31 @@ impl Sources {
             .ok()
             .and_then(|answer| answer.clone())
             .unwrap_or(Err(EqError::ListsUnavailable))
+    }
+
+    /// For someone who asks for what is missing: tries that now, however short ago it failed, and
+    /// answers after that.
+    pub async fn retry(&self) -> Result<Arc<Lists>, EqError> {
+        let asked = Instant::now();
+        self.lists().await?;
+        let missing: Vec<_> = {
+            let copies = &self.0.state().copies;
+            let is_due = |kind: &Kind| {
+                let copy = &copies[*kind as usize];
+                copy.from.is_none() && copy.tried.is_none_or(|at| at < asked)
+            };
+            KINDS.into_iter().filter(is_due).collect()
+        };
+        let inner = self.0.clone();
+        // On its own, so that it goes on if the caller leaves.
+        let refresh = async move {
+            let refresh = |kind| inner.refresh(kind, Duration::ZERO);
+            join_all(missing.into_iter().map(refresh)).await;
+        };
+        if let Err(e) = tokio::spawn(refresh).await {
+            log::error!("[eq] couldn't try again: {e}");
+        }
+        Ok(self.0.state().lists.clone())
     }
 
     /// `path` is that of an `AutoEqRow`.
@@ -1288,6 +1315,73 @@ pub(crate) mod tests {
         site.set(OPRA, reply(OPRA_JSONL));
         let lists = site.sources(&dir).lists().await.unwrap();
         assert_eq!((lists.incomplete, lists.opra.len()), (true, 11));
+    }
+
+    #[tokio::test]
+    async fn trying_again_asks_at_once_for_what_is_missing() {
+        let (site, dir) = (Site::working().await, cache());
+        for path in [INDEX, PINNED_INDEX] {
+            site.set(path, status(500));
+        }
+        let sources = site.sources(&dir);
+        assert!(sources.lists().await.unwrap().incomplete);
+        site.asked();
+
+        // Still down: says so after asking, each time.
+        for _ in 0..2 {
+            assert!(sources.retry().await.unwrap().incomplete);
+            assert_eq!(site.asked(), [INDEX, PINNED_INDEX]);
+        }
+
+        // Two at a time ask once, and get what came.
+        site.set(INDEX, gzipped(INDEX_MD));
+        let (a, b) = tokio::join!(sources.retry(), sources.retry());
+        for lists in [a.unwrap(), b.unwrap()] {
+            assert_eq!((lists.incomplete, lists.index.len()), (false, 39));
+        }
+        assert_eq!(site.asked(), [INDEX]);
+        assert!(!sources.retry().await.unwrap().incomplete);
+        assert_eq!(site.asked(), [""; 0], "nothing was missing");
+    }
+
+    #[tokio::test]
+    async fn trying_again_also_works_from_the_start() {
+        // Each list is asked for once, not again by what comes after.
+        let (site, dir) = (Site::working().await, cache());
+        site.set(OPRA, status(500));
+        let sources = site.sources(&dir);
+        assert!(sources.retry().await.unwrap().incomplete);
+        assert_eq!(
+            site.asked(),
+            sorted([OPRA_BACKUP, INDEX, RECOMMENDED, OPRA])
+        );
+
+        // With a copy of the others, it waits for the one that is on its way.
+        let gate = Arc::new(Semaphore::new(0));
+        site.set(OPRA, gzipped(OPRA_JSONL).behind(&gate));
+        let sources = site.sources(&dir);
+        assert!(sources.lists().await.unwrap().incomplete);
+        let release = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            gate.add_permits(1);
+        };
+        let (lists, ()) = tokio::join!(sources.retry(), release);
+        assert_eq!(lists.unwrap().opra.len(), 11);
+        assert_eq!(site.asked(), [OPRA]);
+
+        let (site, dir) = (Site::new().await, cache());
+        let sources = site.sources(&dir);
+        assert_eq!(sources.retry().await, Err(EqError::ListsUnavailable));
+        assert_eq!(site.asked().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn without_the_recommendations_no_headphones_are_missing() {
+        let (site, dir) = (Site::working().await, cache());
+        site.set(RECOMMENDED, status(500));
+        let lists = site.sources(&dir).lists().await.unwrap();
+        assert!(lists.recommended.is_empty());
+        assert!(!lists.incomplete);
     }
 
     #[tokio::test]

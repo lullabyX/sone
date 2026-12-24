@@ -116,6 +116,8 @@
       "tryAgain": "Réessayer",
       "noMatch": "Aucun résultat pour « {{query}} »",
       "noMatchHint": "Essayez avec le seul numéro du modèle. S’il n’est pas dans la liste, façonnez le son vous-même ou collez un préréglage.",
+      "incomplete": "Une partie de la liste des casques n’a pas pu être chargée",
+      "incompleteHint": "Le vôtre manque peut-être pour cette raison. Vérifiez votre connexion internet et réessayez.",
       "shapeMyself": "Façonner moi-même",
       "rename": "Renommer {{name}}",
       "remove": "Retirer {{name}}",

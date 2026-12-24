@@ -28,6 +28,8 @@ export interface Preset {
   unnamed: "myPreset" | "customCorrection" | null;
   version: string | null;
   credit: Credit | null;
+  /** Whether there are others for the same headphones; null if unknown. */
+  hasOtherVersions: boolean | null;
   basedOn: string | null;
   bands: Band[];
   /** What "Undo all edits" returns to; empty when started from nothing. */
@@ -109,8 +111,9 @@ export const eqHold = (output: string, on: boolean) =>
   invoke<void>("eq_hold", { output, on });
 export const eqUsePreset = (output: string, id: string | null) =>
   invoke<UndoToken>("eq_use_preset", { output, id });
-export const eqLoadLists = () =>
-  invoke<{ incomplete: boolean }>("eq_load_lists");
+/** With `retry` it asks again for what couldn't be loaded, and waits for it. */
+export const eqLoadLists = (retry = false) =>
+  invoke<{ incomplete: boolean }>("eq_load_lists", { retry });
 export const eqSearch = (query: string) =>
   invoke<ModelHit[]>("eq_search", { query });
 export const eqModel = (modelId: string) =>
