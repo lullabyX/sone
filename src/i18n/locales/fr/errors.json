@@ -6,6 +6,7 @@
     "noOutput": "SONE ne parvient pas à déterminer quelle sortie est utilisée",
     "unknownModel": "Ce casque n’est plus dans la liste. Relancez la recherche.",
     "unknownPreset": "Ce préréglage n’existe plus",
+    "presetSwitched": "Le préréglage a été changé entre-temps, rien n’a donc été enregistré",
     "notOwn": "Seuls vos propres préréglages peuvent être modifiés ainsi",
     "noOriginal": "Ce préréglage n’a pas de version antérieure",
     "tooManyBands": "Un préréglage peut contenir {{max}} ajustements au maximum",

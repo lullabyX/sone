@@ -22,6 +22,8 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
   const { saveOwn, updateOwn, resetTaste } = useEqActions();
   const offerUndo = useUndoToast();
   const [isNaming, setIsNaming] = useState(false);
+  /** The preset shown when the name was asked for. */
+  const [copied, setCopied] = useState(output.preset);
   const saveRef = useFocusBack(isNaming);
   const suggested = t("equalizer.unnamed.myPreset");
 
@@ -30,9 +32,10 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
       <NameForm
         suggested={suggested}
         // Without a name it is called the same, but in any language.
-        onSave={async (name) =>
-          (await saveOwn(output.key, name === suggested ? "" : name)) !== null
-        }
+        onSave={async (name) => {
+          const given = name === suggested ? "" : name;
+          return (await saveOwn(output.key, copied, given)) !== null;
+        }}
         onClose={() => setIsNaming(false)}
       />
     );
@@ -64,7 +67,10 @@ export default function TasteActions({ output, preset }: TasteActionsProps) {
         <button
           ref={saveRef}
           type="button"
-          onClick={() => setIsNaming(true)}
+          onClick={() => {
+            setCopied(output.preset);
+            setIsNaming(true);
+          }}
           className={isOwn ? quietClass : `shrink-0 ${mainClass}`}
         >
           {isOwn ? t("equalizer.saveNew") : t("equalizer.save")}

@@ -650,7 +650,7 @@ describe("moved dots", () => {
     fireEvent.change(field, { target: { value: "  Late nights " } });
     await act(async () => void fireEvent.submit(field));
     expect(changes()).toEqual([
-      ["eq_save_own", { output: "usb:dac", name: "Late nights" }],
+      ["eq_save_own", { output: "usb:dac", preset: null, name: "Late nights" }],
     ]);
     expect(screen.queryByRole("textbox")).toBeNull();
   });
@@ -660,7 +660,42 @@ describe("moved dots", () => {
     await click(button("Save as preset")!);
     await click(button("Save")!);
     expect(changes()).toEqual([
-      ["eq_save_own", { output: "usb:dac", name: "" }],
+      ["eq_save_own", { output: "usb:dac", preset: null, name: "" }],
+    ]);
+  });
+
+  it("are saved with the preset that is shown", async () => {
+    const own = ownPreset();
+    await setup({ presets: [own], current: moved({ preset: own.id }) });
+    await click(button("Save as new")!);
+    vi.mocked(invoke).mockRejectedValueOnce({ kind: "presetSwitched" });
+    const field = screen.getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(field, { target: { value: "Mine" } });
+    await click(button("Save")!);
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("eq_save_own", {
+      output: "usb:dac",
+      preset: own.id,
+      name: "Mine",
+    });
+    expect(screen.getByText(/^The preset was switched/)).toBeTruthy();
+    expect(field.value).toBe("Mine");
+    expect(field.isConnected).toBe(true);
+  });
+
+  it("aren't saved with a preset that came while the name was typed", async () => {
+    const [mine, other] = [ownPreset(), ownPreset({ id: "own:2" })];
+    const presets = [mine, other];
+    const { store } = await setup({
+      presets,
+      current: moved({ preset: mine.id }),
+    });
+    await click(button("Save as new")!);
+    const current = moved({ preset: other.id });
+    backend = eqState({ rev: 50, presets, current });
+    act(() => store.set(receiveEqStateAtom, backend));
+    await click(button("Save")!);
+    expect(changes()).toEqual([
+      ["eq_save_own", { output: "usb:dac", preset: mine.id, name: "" }],
     ]);
   });
 

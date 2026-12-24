@@ -72,6 +72,9 @@ const button = (name: string | RegExp) =>
 const maybe = (name: string) => inEditor().queryByRole("button", { name });
 const field = (name: string) =>
   inEditor().getByRole<HTMLInputElement>("spinbutton", { name });
+/** The one in this row, whose text is its value. */
+const shape = (row: number) =>
+  inEditor().getByRole("combobox", { name: `Shape ${row}` });
 const fields = () =>
   inEditor()
     .queryAllByRole<HTMLInputElement>("spinbutton")
@@ -265,8 +268,8 @@ describe("the adjustments", () => {
   it("are listed in the preset's order", async () => {
     await openEditor();
     expect(fields()).toEqual(["105", "+5.5", "0.70", "3300", "-3.5", "2.70"]);
-    expect(button("Shape 1").textContent).toBe("Low shelf");
-    expect(button("Shape 2").textContent).toBe("Peak");
+    expect(shape(1).textContent).toBe("Low shelf");
+    expect(shape(2).textContent).toBe("Peak");
   });
 
   it("take exact values, one after the other", async () => {
@@ -393,7 +396,7 @@ describe("the adjustments", () => {
 
   it("change their shape", async () => {
     await openEditor();
-    await click(button("Shape 2"));
+    await click(shape(2));
     const list = screen.getByRole("listbox");
     expect(
       within(list)
@@ -406,9 +409,33 @@ describe("the adjustments", () => {
     expect(lastBands()[1]).toEqual({ ...PEAK, shape: "highShelf" });
   });
 
+  it("say which shape is set, and which one is marked in the list", async () => {
+    await openEditor({ byKeyboard: true });
+    const picker = shape(2);
+    expect(picker.textContent).toBe("Peak");
+    expect(picker.getAttribute("aria-expanded")).toBe("false");
+    const marked = () =>
+      document.getElementById(picker.getAttribute("aria-activedescendant")!);
+    act(() => picker.focus());
+    await key("ArrowDown");
+    expect(marked()).toBe(screen.getByRole("option", { name: "Peak" }));
+    await key("ArrowDown");
+    expect(marked()).toBe(screen.getByRole("option", { name: "Low shelf" }));
+    expect(marked()!.getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe(
+      "Peak",
+    );
+    expect(picker.getAttribute("aria-controls")).toBe(
+      screen.getByRole("listbox").id,
+    );
+    await pressKeyOn(picker);
+    expect(picker.textContent).toBe("Low shelf");
+    expect(picker.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
   it("change their shape with the keyboard", async () => {
     await openEditor({ byKeyboard: true });
-    act(() => button("Shape 1").focus());
+    act(() => shape(1).focus());
     await key("ArrowDown");
     expect(screen.getByRole("listbox")).toBeTruthy();
     await key("Escape");
@@ -416,10 +443,10 @@ describe("the adjustments", () => {
     expect(editor()).toBeTruthy();
     await key("ArrowDown");
     await key("ArrowUp");
-    await pressKeyOn(button("Shape 1"));
+    await pressKeyOn(shape(1));
     await settle(100);
     expect(lastBands()[0].shape).toBe("peak");
-    expect(document.activeElement).toBe(button("Shape 1"));
+    expect(document.activeElement).toBe(shape(1));
   });
 
   it("can be removed, down to the last", async () => {
@@ -614,7 +641,7 @@ describe("a separate copy", () => {
     await act(async () => void fireEvent.submit(name));
     await settle(100);
     expect(sentBy("eq_save_own")).toEqual([
-      { output: "usb:dac", name: "Mine" },
+      { output: "usb:dac", preset: OPRA, name: "Mine" },
     ]);
     expect(editor()!.textContent).toContain("Mine");
     await click(button("Remove adjustment 1"));
@@ -627,7 +654,29 @@ describe("a separate copy", () => {
     await click(button("Save as new"));
     await act(async () => void fireEvent.submit(screen.getByRole("textbox")));
     await settle(100);
-    expect(sentBy("eq_save_own")).toEqual([{ output: "usb:dac", name: "" }]);
+    expect(sentBy("eq_save_own")).toEqual([
+      { output: "usb:dac", preset: OPRA, name: "" },
+    ]);
+  });
+
+  it("isn't made of another preset, and keeps the name that was typed", async () => {
+    const { becomes } = await openEditor();
+    await click(button("Save as new"));
+    answers.eq_save_own = () => Promise.reject({ kind: "presetSwitched" });
+    const name = screen.getByRole<HTMLInputElement>("textbox");
+    await type(name, "Mine");
+    await act(async () => void fireEvent.submit(name));
+    await becomes({ current: outputView() });
+    await settle(100);
+    expect(
+      screen.getByText(
+        "The preset was switched in the meantime, so nothing was saved",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("Mine");
+    await click(button("Cancel"));
+    expect(editor()).toBeNull();
+    expect(panel()).toBeTruthy();
   });
 
   it("keeps the name if it can't be saved", async () => {
@@ -647,15 +696,13 @@ describe("the graph", () => {
     clientX: (parseFloat(el.style.left) / 100) * 600,
     clientY: (parseFloat(el.style.top) / 100) * 300,
   });
+  /** As a browser does it: the second one takes the focus from a field. */
   const press = (i: number) =>
-    act(
-      async () =>
-        void fireEvent.pointerDown(point(i), {
-          pointerId: 1,
-          buttons: 1,
-          ...at(point(i)),
-        }),
-    );
+    act(async () => {
+      const init = { buttons: 1, ...at(point(i)) };
+      fireEvent.pointerDown(point(i), { pointerId: 1, ...init });
+      fireEvent.mouseDown(point(i), init);
+    });
   const move = async (clientX: number, clientY: number) => {
     await act(
       async () =>
@@ -775,6 +822,163 @@ describe("the graph", () => {
     expect(editor()).toBeTruthy();
     await key(" ");
     expect(playPause).toHaveBeenCalled();
+  });
+
+  const scale = () => editor()!.querySelector("[data-scale]")!.textContent;
+  const gains = () => lastBands().map((b) => b.gain);
+
+  it.each([0, 120])(
+    "keeps what was just typed when a point is dragged, %d ms per answer",
+    async (ms) => {
+      await openEditor();
+      const answer = answers.eq_edit_bands as (args: unknown) => unknown;
+      answers.eq_edit_bands = async (args: unknown) => {
+        await new Promise((r) => setTimeout(r, ms));
+        return answer(args);
+      };
+      await typeIn("Gain 1", "-30");
+      const before = scale();
+      await press(1);
+      const { clientX, clientY } = at(point(1));
+      await move(clientX, clientY + 10);
+      commits.count = 0;
+      for (let i = 1; i <= 10; i++) await move(clientX, clientY + i * 5);
+      expect(commits.count).toBe(0);
+      expect(scale()).toBe(before);
+      expect(field("Gain 1").value).toBe("-30.0");
+      await release(clientX, clientY + 50);
+      await settle(500);
+      expect(gains()).toEqual([-30, -7.5]);
+      expect(scale()).not.toBe(before);
+    },
+  );
+
+  it("drags on from what was just typed for the same point", async () => {
+    await openEditor();
+    await typeIn("Gain 2", "-9");
+    const { clientX, clientY } = at(point(1));
+    await press(1);
+    await move(clientX, clientY + 25);
+    expect(field("Gain 2").value).toBe("-11.0");
+    await key("Escape");
+    await settle(100);
+    expect(gains()).toEqual([LOW.gain, -9]);
+    expect(field("Gain 2").value).toBe("-9.0");
+  });
+
+  it("puts only the point back with Escape, not what was typed", async () => {
+    await openEditor();
+    await typeIn("Gain 1", "-9");
+    await press(1);
+    await move(200, 200);
+    await key("Escape");
+    await settle(100);
+    expect(lastBands()).toEqual([{ ...LOW, gain: -9 }, PEAK]);
+    expect(editor()).toBeTruthy();
+  });
+
+  it("keeps a shape chosen during a drag", async () => {
+    await openEditor();
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 25);
+    act(() => shape(2).focus());
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await pressKeyOn(shape(2));
+    await move(clientX, clientY + 50);
+    await release(clientX, clientY + 50);
+    expect(lastBands()).toEqual([
+      LOW,
+      { ...PEAK, shape: "lowShelf", gain: -7.5 },
+    ]);
+  });
+
+  it.each([
+    [0, 2],
+    [1, 1],
+  ])(
+    "ends a drag of point %d where it is when adjustment %d is removed",
+    async (dragged, removed) => {
+      await openEditor();
+      await press(dragged);
+      const { clientX, clientY } = at(point(dragged));
+      await move(clientX, clientY + 25);
+      await pressKeyOn(button(`Remove adjustment ${removed}`));
+      await settle(50);
+      const place = at(point(0));
+      await move(clientX, clientY + 50);
+      expect(at(point(0))).toEqual(place);
+      await release(clientX, clientY + 50);
+      const band = CORRECTION[dragged];
+      expect(lastBands()).toEqual([{ ...band, gain: band.gain - 2 }]);
+    },
+  );
+
+  it("takes over what the backend changes during a drag", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 25);
+    const louder = headphones({ bands: [{ ...LOW, gain: 1 }, PEAK] });
+    await becomes({ presets: [louder] });
+    expect(field("Gain 1").value).toBe("+1.0");
+    await move(clientX, clientY + 50);
+    await release(clientX, clientY + 50);
+    expect(gains()).toEqual([1, -7.5]);
+  });
+
+  it("ends a drag when the backend changes the number of points", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    await move(at(point(1)).clientX, 200);
+    await settle(50);
+    const before = edits().length;
+    await becomes({ presets: [headphones({ bands: [PEAK] })] });
+    await move(300, 50);
+    await release(300, 50);
+    expect(edits()).toHaveLength(before);
+    expect(fields()).toEqual(["3300", "-3.5", "2.70"]);
+  });
+
+  it("shows the numbers of the backend when it ends a drag", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    await move(at(point(1)).clientX, 200);
+    expect(field("Gain 2").value).toBe("-4.0");
+    await becomes({ presets: [headphones({ bands: [LOW, PEAK, LOW] })] });
+    expect(field("Gain 2").value).toBe("-3.5");
+  });
+
+  it("doesn't pull in a point that was typed further out", async () => {
+    await openEditor();
+    await typeIn("Gain 2", "-30");
+    const { clientX, clientY } = at(point(1));
+    await press(1);
+    await move(clientX - 50, clientY - 5);
+    expect(Number(field("Gain 2").value)).toBeLessThan(-29);
+  });
+
+  it("ends a drag when the output changes", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 25);
+    await becomes({ current: SPEAKERS });
+    await settle(50);
+    await move(clientX, clientY + 100);
+    await release(clientX, clientY + 100);
+    expect(edits().slice(-1)[0]).toEqual({
+      output: "usb:dac",
+      preset: OPRA,
+      bands: [LOW, { ...PEAK, gain: -5.5 }],
+    });
+    expect(field("Gain 2").value).toBe("-5.5");
+    expect(editor()).toBeTruthy();
+    await press(1);
+    await move(clientX, clientY + 50);
+    await release(clientX, clientY + 50);
+    expect(gains()).toEqual([LOW.gain, -7.5]);
   });
 
   it("can't be dragged while the equalizer is off", async () => {

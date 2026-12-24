@@ -6,6 +6,7 @@
     "noOutput": "SONE nie może rozpoznać, które wyjście jest używane",
     "unknownModel": "Tych słuchawek nie ma już na liście. Wyszukaj ponownie.",
     "unknownPreset": "Ten preset już nie istnieje",
+    "presetSwitched": "W międzyczasie zmieniono preset, więc nic nie zapisano",
     "notOwn": "W ten sposób można zmieniać tylko własne presety",
     "noOriginal": "Ten preset nie ma wcześniejszej wersji",
     "tooManyBands": "Za dużo korekt w presecie (limit: {{max}})",

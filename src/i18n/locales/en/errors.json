@@ -6,6 +6,7 @@
     "noOutput": "SONE can't tell which output is in use",
     "unknownModel": "These headphones are no longer in the list. Search again.",
     "unknownPreset": "This preset no longer exists",
+    "presetSwitched": "The preset was switched in the meantime, so nothing was saved",
     "notOwn": "Only your own presets can be changed this way",
     "noOriginal": "This preset has no earlier version to go back to",
     "tooManyBands": "A preset can have at most {{max}} adjustments",

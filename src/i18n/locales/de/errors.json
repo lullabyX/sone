@@ -6,6 +6,7 @@
     "noOutput": "SONE erkennt nicht, welches Ausgabegerät benutzt wird",
     "unknownModel": "Dieser Kopfhörer steht nicht mehr in der Liste. Suche noch einmal.",
     "unknownPreset": "Dieses Preset gibt es nicht mehr",
+    "presetSwitched": "Das Preset wurde inzwischen gewechselt, daher wurde nichts gespeichert",
     "notOwn": "So lassen sich nur deine eigenen Presets ändern",
     "noOriginal": "Für dieses Preset gibt es keine frühere Version",
     "tooManyBands": "Ein Preset kann höchstens {{max}} Anpassungen haben",
