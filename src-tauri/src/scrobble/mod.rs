@@ -91,6 +91,15 @@ pub enum ScrobbleResult {
     Unreachable(String),
 }
 
+/// What became of one batch of the startup retry.
+enum Retry {
+    Answer(Result<ScrobbleResult, tokio::time::error::Elapsed>),
+    /// The provider was disconnected meanwhile.
+    Gone,
+    /// The provider is now connected to another account or server.
+    OtherAccount,
+}
+
 /// Whose scrobbles a provider sends: a queued scrobble only ever goes to the
 /// account and server it failed for.
 async fn account_of(provider: &dyn ScrobbleProvider) -> String {
@@ -405,11 +414,14 @@ impl ScrobbleManager {
             // by then gets the scrobble from the queue at the next launch.
             let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
             for name in self.connected_names().await {
+                let Some(account) = self.account_for(&name).await else {
+                    continue;
+                };
                 let answered =
                     tokio::time::timeout_at(deadline, self.scrobble_to(&name, &track)).await;
                 if answered.is_err() {
                     log::warn!("No answer from {name} before closing, scrobble queued");
-                    self.queue_for(&name, &track).await;
+                    self.queue.push(&name, &account, track.clone()).await;
                 }
             }
         }
@@ -446,6 +458,9 @@ impl ScrobbleManager {
         let Some(provider) = providers.iter().find(|p| p.name() == name) else {
             return;
         };
+        // Read under the lock the send holds: a failed scrobble is queued
+        // for the account it was sent to, whoever is connected afterwards.
+        let account = account_of(provider.as_ref()).await;
         let result = provider.scrobble(std::slice::from_ref(track)).await;
         drop(providers);
 
@@ -459,21 +474,16 @@ impl ScrobbleManager {
             }
             ScrobbleResult::Retryable(msg) | ScrobbleResult::Unreachable(msg) => {
                 log::warn!("Scrobble failed for {name} (will retry): {msg}");
-                self.queue_for(name, track).await;
+                self.queue.push(name, &account, track.clone()).await;
             }
         }
     }
 
-    /// Keep a scrobble for the account a provider is connected to now.
-    async fn queue_for(&self, name: &str, track: &ScrobbleTrack) {
-        let account = {
-            let providers = self.providers.read().await;
-            match providers.iter().find(|p| p.name() == name) {
-                Some(provider) => account_of(provider.as_ref()).await,
-                None => return,
-            }
-        };
-        self.queue.push(name, &account, track.clone()).await;
+    /// The account a provider is connected to, `None` if it is not there.
+    async fn account_for(&self, name: &str) -> Option<String> {
+        let providers = self.providers.read().await;
+        let provider = providers.iter().find(|p| p.name() == name)?;
+        Some(account_of(provider.as_ref()).await)
     }
 
     /// Drain the retry queue: send queued scrobbles to their providers.
@@ -523,30 +533,39 @@ impl ScrobbleManager {
                 chunk_idx += 1;
                 let tracks: Vec<ScrobbleTrack> = chunk.iter().map(|(t, _)| t.clone()).collect();
 
-                // Acquire lock, find provider, drop lock before network call
-                let provider_exists = {
+                // The account is checked under the lock the send holds, so
+                // these scrobbles cannot go to an account connected meanwhile.
+                let sent = {
                     let providers = self.providers.read().await;
-                    providers.iter().any(|p| p.name() == provider_name)
-                };
-                if !provider_exists {
-                    // Provider removed — requeue this chunk and all remaining
-                    failed.extend(chunk.iter().cloned());
-                    for remaining in &chunks[chunk_idx..] {
-                        failed.extend(remaining.iter().cloned());
+                    match providers.iter().find(|p| p.name() == provider_name) {
+                        None => Retry::Gone,
+                        Some(p) if Some(account_of(p.as_ref()).await) != account => {
+                            Retry::OtherAccount
+                        }
+                        Some(p) => {
+                            // Longer than the request's own limit, so its
+                            // answer about what went wrong comes first.
+                            let limit = SCROBBLE_TIMEOUT + Duration::from_secs(5);
+                            Retry::Answer(tokio::time::timeout(limit, p.scrobble(&tracks)).await)
+                        }
                     }
-                    break;
-                }
-
-                let result = {
-                    let providers = self.providers.read().await;
-                    let provider = providers
-                        .iter()
-                        .find(|p| p.name() == provider_name)
-                        .unwrap();
-                    // Longer than the request's own limit, so its answer
-                    // about what went wrong comes first.
-                    let limit = SCROBBLE_TIMEOUT + Duration::from_secs(5);
-                    tokio::time::timeout(limit, provider.scrobble(&tracks)).await
+                };
+                let result = match sent {
+                    Retry::Answer(result) => result,
+                    Retry::Gone => {
+                        // Provider removed — requeue this chunk and all remaining
+                        failed.extend(chunk.iter().cloned());
+                        for remaining in &chunks[chunk_idx..] {
+                            failed.extend(remaining.iter().cloned());
+                        }
+                        break;
+                    }
+                    Retry::OtherAccount => {
+                        log::warn!(
+                            "{provider_name} was connected to another account during the retry, dropping what was queued for the old one"
+                        );
+                        break;
+                    }
                 };
 
                 match result {
