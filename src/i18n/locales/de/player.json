@@ -146,7 +146,7 @@
     },
     "paste": {
       "title": "Preset einfügen",
-      "hint": "Nimm den Text „ParametricEQ“ von AutoEq oder einen aus Equalizer APO.",
+      "hint": "„ParametricEQ“-Text von AutoEq oder Text aus Equalizer APO.",
       "graphicEq": "Zeile {{line}} ist „GraphicEQ“. Das kann SONE nicht lesen. Nimm stattdessen den Text „ParametricEQ“.",
       "level": "SONE regelt den Pegel selbst. Der Preamp-Wert im Text wird nicht verwendet.",
       "text": "Text des Presets",

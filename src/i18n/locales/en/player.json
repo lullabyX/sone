@@ -146,7 +146,7 @@
     },
     "paste": {
       "title": "Paste a preset",
-      "hint": "Use AutoEq's text called \"ParametricEQ\", or one from Equalizer APO.",
+      "hint": "Use AutoEq's \"ParametricEQ\" text or one from Equalizer APO.",
       "graphicEq": "Line {{line}} is \"GraphicEQ\", which SONE can't read. Use the text called \"ParametricEQ\" instead.",
       "level": "SONE sets the level itself, so the preamp in the text isn't used.",
       "text": "Preset text",
