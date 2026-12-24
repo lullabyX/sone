@@ -35,7 +35,7 @@ export default function PresetPicker({
   onDone,
 }: PresetPickerProps) {
   const { t } = useTranslation("player");
-  const { usePreset: applyPreset, setOn } = useEqActions();
+  const { usePreset: applyPreset, resumePreset } = useEqActions();
   const offerUndo = useUndoToast();
   const listId = useId();
   const boxRef = useRef<HTMLInputElement>(null);
@@ -57,7 +57,7 @@ export default function PresetPicker({
     const movesDots = dots.some((db, i) => db !== output.taste[i]);
     // To hear it again as it was.
     if (movesDots && preset && preset === inUse && !output.on) {
-      if (await setOn(output.key, true)) onDone();
+      if (await resumePreset(output.key, preset.id)) onDone();
       return;
     }
     const token = await applyPreset(output.key, preset?.id ?? null);

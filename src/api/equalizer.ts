@@ -113,6 +113,9 @@ export const eqHold = (output: string, on: boolean) =>
   invoke<void>("eq_hold", { output, on });
 export const eqUsePreset = (output: string, id: string | null) =>
   invoke<UndoToken>("eq_use_preset", { output, id });
+/** The same, but the dots stay. */
+export const eqResumePreset = (output: string, id: string | null) =>
+  invoke<void>("eq_resume_preset", { output, id });
 /** With `retry` it asks again for what couldn't be loaded, and waits for it. */
 export const eqLoadLists = (retry = false) =>
   invoke<{ incomplete: boolean }>("eq_load_lists", { retry });

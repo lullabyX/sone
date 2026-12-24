@@ -528,6 +528,7 @@ it("counts what can end a waiting pick", async () => {
   for (const act of [
     () => e.pick(DAC, "a", true),
     () => e.usePreset(DAC, null),
+    () => e.resumePreset(DAC, null),
     () => e.paste(DAC, "", "x"),
     () => e.saveOwn(DAC, null, ""),
     () => e.updateOwn(DAC),
@@ -553,6 +554,7 @@ it("sends nothing while the output isn't known", async () => {
   await act(async () => {
     expect(await eq().setOn("", true)).toBe(false);
     expect(await eq().usePreset("", "own:1")).toBeNull();
+    expect(await eq().resumePreset("", "own:1")).toBe(false);
     expect(await eq().pick("", "a", false)).toBeNull();
     expect(await eq().paste("", "", "x")).not.toBeNull();
     await eq().hold("", true);

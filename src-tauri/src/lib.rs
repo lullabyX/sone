@@ -1355,6 +1355,7 @@ pub fn run() {
             commands::equalizer::eq_reset_taste,
             commands::equalizer::eq_hold,
             commands::equalizer::eq_use_preset,
+            commands::equalizer::eq_resume_preset,
             commands::equalizer::eq_load_lists,
             commands::equalizer::eq_search,
             commands::equalizer::eq_model,

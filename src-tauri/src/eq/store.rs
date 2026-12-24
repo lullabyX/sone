@@ -531,6 +531,14 @@ impl EqStore {
         Ok(self.undoable(None, vec![(output.into(), before)]))
     }
 
+    /// Like `use_preset`, but the dots stay.
+    pub fn resume_preset(&mut self, output: &str, id: Option<&str>) -> Result<(), EqError> {
+        let taste = self.effective_taste(output);
+        self.use_preset(output, id)?;
+        self.set_taste(output, taste);
+        Ok(())
+    }
+
     /// An own preset without an id gets the next one. One without dots takes
     /// the output's current ones.
     pub fn add_and_use(&mut self, output: &str, mut p: Preset) -> Result<(), EqError> {
@@ -1338,6 +1346,49 @@ mod tests {
         assert_eq!(store.effective_taste(A), X);
         assert!(store.undo(undo));
         assert_eq!(store.effective_taste(A), Y);
+    }
+
+    #[test]
+    fn going_on_with_the_preset_in_use_keeps_its_dots() {
+        let (_dir, mut store) = fresh();
+        let own = store.save_own(A, "Mine");
+        store.set_taste(A, X);
+        for on in [true, false] {
+            store.set_on(A, on);
+            store.resume_preset(A, Some(&own)).unwrap();
+            let profile = store.profile(A);
+            assert_eq!((profile.on, profile.taste), (true, Some(X)));
+        }
+
+        // Another one is in use by now, but has the same dots.
+        store.add_and_use(A, hd650()).unwrap();
+        store.resume_preset(A, Some(&own)).unwrap();
+        assert_eq!(store.profile(A).preset.as_ref(), Some(&own));
+        assert_eq!(store.effective_taste(A), X);
+
+        // Dots that weren't moved still follow the preset.
+        store.set_taste(A, store.preset(&own).unwrap().taste.unwrap());
+        store.resume_preset(A, Some(&own)).unwrap();
+        assert_eq!(store.profile(A).taste, None);
+
+        // No preset doesn't switch on.
+        store.set_on(B, false);
+        store.resume_preset(B, None).unwrap();
+        assert!(!store.profile(B).on);
+
+        assert_eq!(
+            store.resume_preset(A, Some("gone")),
+            Err(EqError::UnknownPreset)
+        );
+        assert_eq!(store.profile(A).preset, Some(own));
+    }
+
+    #[test]
+    fn going_on_with_a_tried_preset_keeps_it() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, trial("opra:a")).unwrap();
+        store.resume_preset(A, Some("opra:a")).unwrap();
+        assert!(!preset(&store, "opra:a").trial);
     }
 
     #[test]

@@ -73,6 +73,7 @@ function setup(state: Partial<EqState> | null = {}, store = createStore()) {
     list_audio_devices: () => [],
     set_exclusive_device: () => undefined,
     eq_set_on: answer("eq_set_on", null),
+    eq_resume_preset: answer("eq_resume_preset", null),
     eq_use_preset: answer("eq_use_preset", 7),
     eq_reset_taste: answer("eq_reset_taste", 8),
     eq_toggle: answer("eq_toggle", "off"),
@@ -122,6 +123,10 @@ const entry = (text: string) =>
   entries().find((e) => e.textContent!.startsWith(text))!;
 const isChecked = (e: HTMLElement) => !!e.querySelector(".lucide-check");
 const choose = (text: string) => press(entry(text));
+const resumed = (id: string | null, output = "usb:dac") => [
+  "eq_resume_preset",
+  { output, id },
+];
 const sent = () =>
   vi
     .mocked(invoke)
@@ -404,7 +409,8 @@ describe("choosing a preset with moved dots on TV", () => {
     await choose(name);
     expect(entries()).toEqual([]);
     expect(document.activeElement).toBe(presetRow());
-    expect(sent()).toEqual([]);
+    // It is a choice nevertheless, newer than one that still downloads.
+    expect(sent()).toEqual([resumed(preset)]);
     expect(messages()).toEqual([]);
   });
 
@@ -412,25 +418,38 @@ describe("choosing a preset with moved dots on TV", () => {
     ["an own one", LATE.id, "Late nights"],
     ["headphones", HD650.id, "Sennheiser HD 650"],
   ])("switches on with %s in use, dots kept", async (_, preset, name) => {
+    vi.useFakeTimers();
     const { receives } = setup(withDots(preset, { on: false }));
     await press(presetRow());
     await choose(name);
     expect(entries()).toEqual([]);
     expect(document.activeElement).toBe(presetRow());
-    const switchedOn = ["eq_set_on", { output: "usb:dac", on: true }];
-    expect(sent()).toEqual([switchedOn]);
+    expect(sent()).toEqual([resumed(preset)]);
     expect(messages()).toEqual([`Preset on: ${name}`]);
 
     // Switched off or on while the menu is open.
     await receives(withDots(preset));
     await press(presetRow());
     await receives(withDots(preset, { on: false }));
+    await later(3000);
     await choose(name);
-    expect(sent()).toEqual([switchedOn, switchedOn]);
+    expect(sent()).toEqual([resumed(preset), resumed(preset)]);
+    expect(messages()).toEqual([`Preset on: ${name}`]);
     await press(presetRow());
     await receives(withDots(preset));
+    await later(3000);
     await choose(name);
-    expect(sent()).toHaveLength(2);
+    expect(sent()).toHaveLength(3);
+    expect(messages()).toEqual([]);
+  });
+
+  it("says so if another one came while the menu was open", async () => {
+    const { receives } = setup(withDots(LATE.id));
+    await press(presetRow());
+    await receives(withDots(HD650.id));
+    await choose("Late nights");
+    expect(sent()).toEqual([resumed(LATE.id)]);
+    expect(messages()).toEqual(["Preset on: Late nights"]);
   });
 
   it("stays off with none in use", async () => {
@@ -438,7 +457,7 @@ describe("choosing a preset with moved dots on TV", () => {
     await press(presetRow());
     await choose("No preset");
     expect(entries()).toEqual([]);
-    expect(sent()).toEqual([]);
+    expect(sent()).toEqual([resumed(null)]);
     expect(messages()).toEqual([]);
   });
 
@@ -455,17 +474,14 @@ describe("choosing a preset with moved dots on TV", () => {
     await press(presetRow());
     await receives({ ...on(), current: SPEAKERS });
     await choose("Late nights");
-    expect(sent()).toEqual([
-      ["eq_set_on", { output: "pci:0/0", on: true }],
-      ["eq_set_on", { output: "usb:dac", on: true }],
-    ]);
+    expect(sent()).toEqual([resumed(LATE.id, "pci:0/0"), resumed(LATE.id)]);
     expect(messages()).toEqual([
       "Saved for iFi Zen DAC. SONE now plays on Speakers.",
     ]);
   });
 
   it("says nothing if switching on fails", async () => {
-    backend.eq_set_on = () => Promise.reject({ kind: "noOutput" });
+    backend.eq_resume_preset = () => Promise.reject({ kind: "noOutput" });
     setup(withDots(LATE.id, { on: false }));
     await press(presetRow());
     await choose("Late nights");

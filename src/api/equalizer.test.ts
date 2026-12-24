@@ -40,7 +40,7 @@ it("has one wrapper per command, with the arguments Rust expects", async () => {
       .mocked(invoke)
       .mock.calls.map(([name, args]) => [name, Object.keys(args ?? {}).sort()]),
   );
-  expect(Object.keys(declared)).toHaveLength(22);
+  expect(Object.keys(declared)).toHaveLength(23);
   expect(sent).toEqual(declared);
   expect(wrappers.map(([name]) => name).sort()).toEqual(
     Object.keys(declared).map(camel).sort(),

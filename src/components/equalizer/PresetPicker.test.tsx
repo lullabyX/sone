@@ -198,7 +198,9 @@ describe("a preset of yours", () => {
       }),
     });
     await click(option("Late nights"));
-    expect(sentBy("eq_set_on")).toEqual([{ output: "usb:dac", on: true }]);
+    expect(sentBy("eq_resume_preset")).toEqual([
+      { output: "usb:dac", id: "own:1" },
+    ]);
     expect(sentBy("eq_use_preset")).toEqual([]);
     expect(isMain()).toBe(true);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
