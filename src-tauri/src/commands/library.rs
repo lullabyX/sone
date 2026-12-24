@@ -622,7 +622,7 @@ pub async fn update_playlist(
     log::debug!("[update_playlist]: playlist_id={}, title={}", playlist_id, title);
     let client = state.tidal_client.lock().await;
     let playlist = client
-        .update_playlist(&playlist_id, &title, &description, &access_type)
+        .update_playlist(&playlist_id, &title, &description, Some(&access_type))
         .await?;
     let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
     drop(client);
