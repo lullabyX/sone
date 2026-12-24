@@ -199,6 +199,31 @@ describe("EditPlaylistModal cover", () => {
     expect(updates()).toEqual([]);
   });
 
+  it("sends nothing for a change that was undone", async () => {
+    const { onClose } = setup("PUBLIC");
+    const text = screen.getByPlaceholderText(/description/i);
+    fireEvent.change(text, { target: { value: "New" } });
+    fireEvent.change(text, { target: { value: " As it was " } });
+    const name = screen.getByDisplayValue("Mix");
+    fireEvent.change(name, { target: { value: "Mix 2" } });
+    fireEvent.change(name, { target: { value: "Mix" } });
+    fireEvent.click(accessSwitch());
+    fireEvent.click(accessSwitch());
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updates()).toEqual([]);
+  });
+
+  it("saves a cleared description", async () => {
+    const { onClose } = setup("PUBLIC");
+    fireEvent.change(screen.getByPlaceholderText(/description/i), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updates()).toEqual([{ playlistId: "p", description: "" }]);
+  });
+
   it("changes the visibility only from its switch, once it is known", async () => {
     const { onClose } = setup("PUBLIC");
     fireEvent.click(accessSwitch());

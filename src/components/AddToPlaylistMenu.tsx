@@ -306,12 +306,12 @@ export function EditPlaylistModal({
     setError(null);
     setSaving(true);
     const changes: PlaylistChanges = {};
-    if (newTitle !== undefined) changes.title = newTitle.trim();
-    if (newDescription !== undefined) {
-      changes.description = newDescription.trim();
+    if (title !== playlist.title) changes.title = title.trim();
+    if (description !== (playlist.description ?? "")) {
+      changes.description = description.trim();
     }
-    if (newIsPublic !== undefined) {
-      changes.accessType = newIsPublic ? "PUBLIC" : "UNLISTED";
+    if (isPublic !== (playlist.accessType === "PUBLIC")) {
+      changes.accessType = isPublic ? "PUBLIC" : "UNLISTED";
     }
     try {
       if (Object.keys(changes).length > 0) {
@@ -340,14 +340,13 @@ export function EditPlaylistModal({
     if (openRef.current) onClose();
   }, [
     title,
-    newTitle,
-    newDescription,
-    newIsPublic,
+    description,
+    isPublic,
     saving,
     cover,
     updatePlaylist,
     updatePlaylistCover,
-    playlist.uuid,
+    playlist,
     showToast,
     onUpdated,
     t,
