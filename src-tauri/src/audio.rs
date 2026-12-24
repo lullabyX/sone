@@ -2455,8 +2455,8 @@ fn spawn_alsa_writer(
                         // Silence now would be a hole in the track if more
                         // audio is only a moment late. A device that has not
                         // started needs it to start.
-                        let two_periods = (current_fmt.sample_rate / 10) as alsa::pcm::Frames;
-                        if pcm.is_running() && pcm.delay().is_ok_and(|queued| queued >= two_periods) {
+                        let reserve = (current_fmt.sample_rate / 4) as alsa::pcm::Frames;
+                        if pcm.is_running() && pcm.delay().is_ok_and(|queued| queued >= reserve) {
                             continue;
                         }
                         match write_silence(&pcm, &silence_buf, &stop) {
