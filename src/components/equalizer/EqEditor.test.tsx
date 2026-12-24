@@ -1023,6 +1023,25 @@ describe("the graph", () => {
     expect(lastBands()).toEqual([LOW, { ...other, gain: 2 }]);
   });
 
+  it("goes on when only another point changes meanwhile", async () => {
+    const { becomes } = await openEditor();
+    await press(1);
+    const { clientX, clientY } = at(point(1));
+    await move(clientX, clientY + 25);
+    await settle(50);
+    const [, step] = lastBands();
+    expect(step).not.toEqual(PEAK);
+    await move(clientX, clientY + 50);
+    await settle(50);
+    const other = { ...LOW, gain: 1 };
+    await becomes({ presets: [headphones({ bands: [other, step] })] });
+    await move(clientX, clientY + 75);
+    await release(clientX, clientY + 75);
+    const [first, second] = lastBands();
+    expect(first).toEqual(other);
+    expect(second.gain).toBeLessThan(step.gain - 1);
+  });
+
   it("goes on from an earlier place of the same point", async () => {
     const { becomes } = await openEditor();
     await typeIn("Gain 2", "-6");

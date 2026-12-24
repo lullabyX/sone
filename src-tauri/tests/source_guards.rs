@@ -951,6 +951,20 @@ fn a_bit_perfect_writer_never_gets_an_equalizer() {
     );
 }
 
+/// Without this call the signal path never shows the equalizer, and nothing
+/// fails: the hub and the tracker are each tested alone.
+#[test]
+fn the_signal_path_hears_every_state_of_the_equalizer() {
+    let body = without_comments(&fs::read_to_string("src/lib.rs").unwrap());
+    let hub = &body[body.find("Equalizer::new(").expect("the hub is made here")..];
+    let event = hub.find("emit(\"eq-changed\"");
+    let told = &hub[..event.expect("it tells the interface")];
+    assert!(
+        told.contains("signal_path.set_eq(state.rev, state.path());"),
+        "pass each state on to the SignalPathTracker, beside the event"
+    );
+}
+
 /// With no proxy, `souphttpsrc` must win HTTP source selection over
 /// `curlhttpsrc`, which is true only while soup outranks curl in the registry.
 ///
