@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { useState, useEffect, useRef, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { X, Heart, CircleDot } from "lucide-react";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { REPO_URL } from "../lib/projectLinks";
+import { AUTOEQ, OPRA, OPRA_LICENSE, ORATORY } from "./equalizer/links";
 
 interface AboutModalProps {
   open: boolean;
@@ -21,6 +22,21 @@ const PATREON_URL = "https://patreon.com/lullabyX";
 const openExternal = (url: string) => {
   openUrl(url).catch(() => {});
 };
+
+const SourceLink = ({
+  href,
+  children,
+}: {
+  href: string;
+  children?: ReactNode;
+}) => (
+  <button
+    onClick={() => openExternal(href)}
+    className="text-th-text-secondary hover:text-th-accent transition-colors"
+  >
+    {children}
+  </button>
+);
 
 const GithubMark = ({ size = 14 }: { size?: number }) => (
   <svg
@@ -148,8 +164,21 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
           </div>
         </div>
 
-        {/* Disclaimer */}
+        {/* Credits + disclaimer */}
         <div className="border-t border-th-border-subtle px-5 py-3 space-y-1">
+          <p className="pb-1 text-[11px] text-th-text-muted text-center">
+            <Trans
+              t={t}
+              i18nKey="about.presets"
+              components={{
+                autoeq: <SourceLink href={AUTOEQ} />,
+                oratory: <SourceLink href={ORATORY} />,
+                opra: <SourceLink href={OPRA} />,
+                license: <SourceLink href={OPRA_LICENSE} />,
+                nowrap: <span className="whitespace-nowrap" />,
+              }}
+            />
+          </p>
           <p className="text-[10px] text-th-text-muted/70 text-center">
             {t("about.disclaimer")}
           </p>

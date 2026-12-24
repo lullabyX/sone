@@ -52,6 +52,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Signal path** — shows every step from decoder to DAC and flags any resample, format or volume change (PRISTINE / MODIFIED / LOSSY).
 - **Gapless playback** — on by default, in every output mode.
 - **Volume normalization** — ReplayGain, album or track gain by context.
+- **Equalizer** — choose your headphones by name for a ready-made correction, and drag five dots to taste. Works in normal and exclusive output and remembers the sound for each output.
 - **Autoplay** — plays similar tracks when the queue ends.
 
 See [how the three output modes compare](#exclusive-and-bit-perfect-output).
@@ -665,7 +666,7 @@ nix develop github:lullabyX/sone   # then: pnpm tauri dev
 
 </details>
 
-`pactl` (from `pulseaudio-utils`, or `libpulse` on Arch) lets the signal path panel read OS mixer state (sink format/rate, volume, mute) in normal mode. SONE runs without it, but the panel shows less. Exclusive mode is unaffected.
+`pactl` (from `pulseaudio-utils`, or `libpulse` on Arch) lets the signal path panel read OS mixer state (sink format/rate, volume, mute) and the equalizer tell your outputs apart in normal mode. SONE runs without it, but the panel shows less and all outputs share one equalizer setting. Exclusive mode is unaffected.
 
 **Build and run:**
 
@@ -720,6 +721,10 @@ Issues and pull requests are welcome on [GitHub](https://github.com/lullabyX/son
 **Reporting a bug?** In **Settings → Utilities**, copy **System info** into the issue. If you can, turn on **Write logs to disk**, reproduce the problem and attach the log; the **Log folder** row shows where it is.
 
 If you find SONE useful, a star on the repository helps others find it.
+
+## Credits
+
+The equalizer's headphone presets come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) and from [oratory1990](https://www.reddit.com/r/oratory1990/) via [OPRA](https://github.com/opra-project/OPRA), an open, community-run collection of headphone presets licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Disclaimer
 
