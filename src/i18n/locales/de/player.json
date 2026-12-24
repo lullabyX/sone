@@ -81,7 +81,7 @@
     },
     "quieter": "Etwa {{db}} dB leiser, damit nichts verzerrt",
     "save": "Als Preset speichern",
-    "saveNew": "Neues Preset",
+    "saveNew": "Als neu speichern",
     "update": "„<name>{{name}}</name>“ aktualisieren",
     "presetName": "Name des Presets",
     "reset": "Zurücksetzen",
