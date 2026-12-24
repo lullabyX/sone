@@ -209,7 +209,7 @@ impl Deck {
     pub fn format(&self) -> Option<&PcmFormat> {
         self.prefetched.iter().rev().find_map(|cmd| match cmd {
             WriterCommand::Data(chunk) => Some(&chunk.format),
-            WriterCommand::FormatHint(fmt) => Some(fmt),
+            WriterCommand::FormatHint(fmt, _) => Some(fmt),
             _ => None,
         })
     }
@@ -221,7 +221,7 @@ impl Deck {
         let mut audio_seen = false;
         pending.retain(|cmd| {
             audio_seen |= matches!(cmd, WriterCommand::Data(_));
-            audio_seen || !matches!(cmd, WriterCommand::FormatHint(_))
+            audio_seen || !matches!(cmd, WriterCommand::FormatHint(..))
         });
         pending
     }
@@ -309,9 +309,11 @@ impl Inbox {
 fn generation_of(cmd: &WriterCommand) -> Option<u64> {
     match cmd {
         WriterCommand::Data(chunk) => Some(chunk.generation),
-        WriterCommand::EndOfTrack { generation, .. }
+        WriterCommand::FormatHint(_, generation)
+        | WriterCommand::Resampling { generation, .. }
+        | WriterCommand::EndOfTrack { generation, .. }
         | WriterCommand::PendingPromotion { generation, .. } => Some(*generation),
-        _ => None,
+        WriterCommand::Flush | WriterCommand::SeekFlush | WriterCommand::Shutdown => None,
     }
 }
 
@@ -352,9 +354,10 @@ mod rules {
             WriterCommand::Resampling {
                 from: 192_000,
                 to: 96_000,
+                generation: 0,
             },
-            WriterCommand::FormatHint(high),
-            WriterCommand::FormatHint(low.clone()),
+            WriterCommand::FormatHint(high, 0),
+            WriterCommand::FormatHint(low.clone(), 0),
             data(&[1; 4], &low, 0),
             data(&[2; 4], &low, 0),
         ] {
@@ -368,7 +371,7 @@ mod rules {
         assert!(matches!(&pending[1], WriterCommand::Data(c) if c.data == [1; 4]));
         assert!(!pending
             .iter()
-            .any(|cmd| matches!(cmd, WriterCommand::FormatHint(_))));
+            .any(|cmd| matches!(cmd, WriterCommand::FormatHint(..))));
         assert_eq!(
             pending.len() + fed.rx.len(),
             3,
@@ -388,9 +391,9 @@ mod rules {
     fn a_deck_that_took_over_without_audio_keeps_no_hint_but_its_format_is_known() {
         let fmt = pcm_format("S16LE", 96_000);
         let (tx, mut slow) = deck(1);
-        tx.send(WriterCommand::FormatHint(pcm_format("S16LE", 192_000)))
+        tx.send(WriterCommand::FormatHint(pcm_format("S16LE", 192_000), 0))
             .unwrap();
-        tx.send(WriterCommand::FormatHint(fmt.clone())).unwrap();
+        tx.send(WriterCommand::FormatHint(fmt.clone(), 0)).unwrap();
         assert_eq!(slow.peek(), Peek::Waiting);
         assert_eq!(slow.format(), Some(&fmt));
         assert!(slow.take_pending().is_empty());

@@ -631,8 +631,9 @@ enum WriterCommand {
         emit_finished: bool,
         generation: u64,
     },
-    FormatHint(PcmFormat),
-    Resampling { from: u32, to: u32 },
+    /// The format, and the generation it was sent in.
+    FormatHint(PcmFormat, u64),
+    Resampling { from: u32, to: u32, generation: u64 },
     PendingPromotion { from: String, generation: u64 },
     Flush,
     /// A seek's flush: drops what the device holds and nothing queued. The
@@ -2108,7 +2109,10 @@ fn spawn_alsa_writer(
                         }
                     }
 
-                    Ok(WriterCommand::FormatHint(new_fmt)) => {
+                    Ok(WriterCommand::FormatHint(new_fmt, generation)) => {
+                        if generation < writer_gen.load(Ordering::Acquire) {
+                            continue;
+                        }
                         sp.set_decoded(&new_fmt.gst_format, new_fmt.sample_rate, new_fmt.channels);
                         if new_fmt != current_fmt {
                             log::info!("[alsa-writer] format hint: {current_fmt:?} -> {new_fmt:?}");
@@ -2145,7 +2149,10 @@ fn spawn_alsa_writer(
                         }
                     }
 
-                    Ok(WriterCommand::Resampling { from, to }) => {
+                    Ok(WriterCommand::Resampling { from, to, generation }) => {
+                        if generation < writer_gen.load(Ordering::Acquire) {
+                            continue;
+                        }
                         log::info!("[alsa-writer] resampling: {}kHz -> {}kHz", from / 1000, to / 1000);
                         sp.record_resample(from, to);
                         app_handle.emit("audio-resampled",
@@ -2364,7 +2371,10 @@ fn spawn_alsa_writer(
                                     pcm.prepare().ok();
                                     break;
                                 }
-                                Ok(WriterCommand::FormatHint(new_fmt)) => {
+                                Ok(WriterCommand::FormatHint(new_fmt, generation)) => {
+                                    if generation < writer_gen.load(Ordering::Acquire) {
+                                        continue;
+                                    }
                                     sp.set_decoded(&new_fmt.gst_format, new_fmt.sample_rate, new_fmt.channels);
                                     if new_fmt != current_fmt {
                                         log::info!("[alsa-writer] format hint (idle): {current_fmt:?} -> {new_fmt:?}");
@@ -2398,7 +2408,10 @@ fn spawn_alsa_writer(
                                         }
                                     }
                                 }
-                                Ok(WriterCommand::Resampling { from, to }) => {
+                                Ok(WriterCommand::Resampling { from, to, generation }) => {
+                                    if generation < writer_gen.load(Ordering::Acquire) {
+                                        continue;
+                                    }
                                     sp.record_resample(from, to);
                                 }
                                 Ok(WriterCommand::PendingPromotion { from, generation }) => {
@@ -5300,8 +5313,8 @@ fn build_appsink_pipeline(
             log::error!("Failed to link uridecodebin pad: {e:?}");
         }
 
-        // A format hint carries no generation, so one from a pipeline being
-        // closed would pass for the next track's.
+        // Closed means the generation is about to move on, and what is sent
+        // from here on could carry the next track's.
         let tell_writer = |cmd| {
             if !pad_closing.load(Ordering::Acquire) {
                 let _ = resample_tx.try_send(cmd);
@@ -5321,7 +5334,11 @@ fn build_appsink_pipeline(
                                 .min_by_key(|&r| (r as i64 - native as i64).unsigned_abs())
                                 .unwrap_or(48000);
                             tell_writer(
-                                WriterCommand::Resampling { from: native, to: closest },
+                                WriterCommand::Resampling {
+                                    from: native,
+                                    to: closest,
+                                    generation: pad_gen.load(Ordering::Acquire),
+                                },
                             );
                         }
                     }
@@ -5414,7 +5431,10 @@ fn build_appsink_pipeline(
                                         channels: device_channels,
                                         bytes_per_sample: bps,
                                     };
-                                    tell_writer(WriterCommand::FormatHint(hint_fmt));
+                                    tell_writer(WriterCommand::FormatHint(
+                                        hint_fmt,
+                                        pad_gen.load(Ordering::Acquire),
+                                    ));
                                 }
                             }
                         }
@@ -5474,6 +5494,7 @@ fn build_appsink_pipeline(
     if let Some(sink_pad) = appsink.static_pad("sink") {
         let output_cell_for_probe = Arc::clone(&output_cell);
         let probe_closing = Arc::clone(&sink_closing);
+        let probe_gen = Arc::clone(&writer_gen);
         sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
             if let Some(gst::PadProbeData::Event(ref event)) = info.data {
                 if let gst::EventView::Caps(caps_event) = event.view() {
@@ -5487,8 +5508,10 @@ fn build_appsink_pipeline(
                                 channels: fmt.channels,
                             });
                         }
+                        // Read first, as in the appsink callback.
+                        let generation = probe_gen.load(Ordering::Acquire);
                         if !probe_closing.load(Ordering::Acquire) {
-                            let _ = probe_tx.try_send(WriterCommand::FormatHint(fmt));
+                            let _ = probe_tx.try_send(WriterCommand::FormatHint(fmt, generation));
                         }
                     }
                 }
@@ -6745,7 +6768,7 @@ mod proxy_source_tests {
                         played.audio.extend_from_slice(&chunk.data);
                         chunk.format.gst_format
                     }
-                    WriterCommand::FormatHint(fmt) => fmt.gst_format,
+                    WriterCommand::FormatHint(fmt, _) => fmt.gst_format,
                     _ => continue,
                 };
                 if played.formats.last() != Some(&format) {

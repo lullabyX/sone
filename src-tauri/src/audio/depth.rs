@@ -214,7 +214,9 @@ mod tests {
                 generation: 0,
             })
             .unwrap();
-        rig.tx.send(WriterCommand::FormatHint(fmt.clone())).unwrap();
+        rig.tx
+            .send(WriterCommand::FormatHint(fmt.clone(), 0))
+            .unwrap();
         rig.tx.send(WriterCommand::SeekFlush).unwrap();
         let audio = clip(24, 48_000, 100, 10).pcm;
         rig.tx.send(data(&audio, &fmt, 0)).unwrap();
