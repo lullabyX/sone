@@ -300,6 +300,17 @@
     "noDevices": "Aucun périphérique de sortie trouvé",
     "noDevicesHint": "Branchez le périphérique, puis appuyez sur OK pour relancer la recherche",
     "outputDevice": "Périphérique de sortie",
+    "equalizer": {
+      "preset": "Préréglage",
+      "changed": "{{name}}, avec vos changements",
+      "empty": "Choisissez d’abord un casque ou créez un préréglage dans l’interface de bureau",
+      "reset": "Réinitialiser mes changements",
+      "resetTitle": "Réinitialiser vos changements ?",
+      "resetMessage": "Cette action est irréversible.",
+      "presetOn": "Préréglage activé : {{name}}",
+      "presetOnAfterTrack": "Préréglage activé à partir du prochain titre : {{name}}",
+      "savedFor": "Enregistré pour {{output}}. SONE utilise maintenant {{current}}."
+    },
     "content": "Contenu",
     "theme": "Thème",
     "showLyrics": "Afficher les paroles dans « En cours de lecture »",

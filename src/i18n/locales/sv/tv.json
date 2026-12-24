@@ -289,6 +289,17 @@
     "noDevices": "Inga utenheter hittades",
     "noDevicesHint": "Anslut enheten och tryck på OK här för att söka igen",
     "outputDevice": "Utenhet",
+    "equalizer": {
+      "preset": "Förinställning",
+      "changed": "{{name}}, med dina ändringar",
+      "empty": "Välj först hörlurar eller skapa en förinställning i skrivbordsläget",
+      "reset": "Återställ mina ändringar",
+      "resetTitle": "Återställa dina ändringar?",
+      "resetMessage": "Det går inte att ångra.",
+      "presetOn": "Förinställningen är på: {{name}}",
+      "presetOnAfterTrack": "Förinställningen är på från nästa låt: {{name}}",
+      "savedFor": "Sparat för {{output}}. SONE spelar nu på {{current}}."
+    },
     "content": "Innehåll",
     "theme": "Tema",
     "showLyrics": "Visa låttext i Spelas nu",

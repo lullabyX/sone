@@ -163,6 +163,12 @@ function createChanges(store: Store) {
     });
   }
 
+  /** The same, for someone who hasn't used the equalizer yet. */
+  async function startFinding(): Promise<boolean> {
+    store.set(receiveEqStateAtom, await eqGetState(true));
+    return findOutput();
+  }
+
   /** The first use has to find the output. Null if that is still going on. */
   async function toggle(): Promise<Toggled | null> {
     if (isFindingOutput) return null;
@@ -180,6 +186,7 @@ function createChanges(store: Store) {
 
   return {
     toggle,
+    startFinding,
     complain,
     /** How often something was chosen that can end a waiting pick. */
     choices: () => choices,
@@ -357,6 +364,17 @@ function createActions(
     remove: choice((id: string) => undoable(() => eqRemove(id))),
     /** False if it can't be undone any more. */
     undo: choice((token: UndoToken) => change(() => eqUndo(token), false)),
+    /** Follows the output from now on. False if there is none after a moment,
+     *  which is shown. */
+    async findOutput() {
+      try {
+        if (await changes.startFinding()) return true;
+        onError({ kind: "noOutput" });
+      } catch (err) {
+        onError(err);
+      }
+      return false;
+    },
     /** For the output playing now. Null if it failed, or if an earlier one
      *  still waits for the output. */
     async toggle() {

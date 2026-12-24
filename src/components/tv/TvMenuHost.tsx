@@ -1474,10 +1474,21 @@ const TvMenuHost = forwardRef<
                 </div>
               );
             }
+            if (item.heading) {
+              return (
+                <div
+                  key={`${item.id ?? ""}:${i}`}
+                  className="px-[0.9rem] pt-[0.9rem] pb-[0.3rem] text-[0.75rem] font-bold uppercase tracking-[0.15em] text-th-text-muted"
+                >
+                  {item.label}
+                </div>
+              );
+            }
             return (
               <button
                 key={`${item.id ?? ""}:${i}`}
                 data-tv-focusable
+                data-tv-autofocus={item.autoFocus || undefined}
                 role="menuitem"
                 aria-disabled={(!actionable && !item.info) || undefined}
                 onClick={() => void select(item, i)}

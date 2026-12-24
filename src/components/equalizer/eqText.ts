@@ -38,6 +38,45 @@ export function optionName(label: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** What tells a preset apart from another one with the same name, for where
+ *  only text can be shown. Says the same as its row in the panel. */
+export function presetDetail(preset: Preset): string {
+  const { kind, version, credit, basedOn } = preset;
+  if (!credit && kind === "own")
+    return basedOn
+      ? i18n.t("player:equalizer.credit.basedOn", { name: basedOn })
+      : i18n.t("player:equalizer.ownPreset");
+  return [
+    isEdited(preset) && i18n.t("player:equalizer.credit.edited"),
+    kind === "headphones" && versionDetail(version, credit),
+    credit && creditText(credit, kind === "own" ? basedOn : null),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The sentence `CreditLine` shows, without its link. */
+function creditText(credit: Credit, basedOn: string | null): string {
+  const { maker, measuredBy, viaOpra } = credit;
+  const sentence = basedOn
+    ? measuredBy
+      ? "basedOnMeasured"
+      : "basedOnMaker"
+    : measuredBy
+      ? "measured"
+      : "maker";
+  const text = i18n
+    .t(`player:equalizer.credit.${sentence}`, {
+      maker,
+      person: measuredBy,
+      name: basedOn,
+    })
+    .replace(/<\/?maker>/g, "");
+  return viaOpra
+    ? `${text} ${i18n.t("player:equalizer.credit.viaOpra")}`
+    : text;
+}
+
 const isChanged = ({ bands, original }: Preset) =>
   JSON.stringify(bands) !== JSON.stringify(original);
 

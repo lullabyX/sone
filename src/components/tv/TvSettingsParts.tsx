@@ -66,14 +66,14 @@ export function TvSettingsRow({
     <>
       <span className="flex-1 min-w-0">
         <span
-          className={`block text-[0.85rem] font-semibold ${
+          className={`block break-words text-[0.85rem] font-semibold ${
             checked ? "text-th-accent" : "text-th-text-primary"
           }`}
         >
           {title}
         </span>
         {subtitle && (
-          <span className="block text-[0.75rem] text-th-text-muted mt-[0.1rem]">
+          <span className="block break-words text-[0.75rem] text-th-text-muted mt-[0.1rem]">
             {subtitle}
           </span>
         )}
