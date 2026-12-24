@@ -346,7 +346,7 @@ impl NextDeck {
             Arc::clone(&gen),
             Arc::clone(&eos_gen),
             worker,
-            !super::is_partial_stream(&track.uri),
+            &track.uri,
         );
         let deck = Deck::new(id, rx, Arc::clone(&gen), track.norm_gain, announce);
         let next = NextDeck {
@@ -540,8 +540,8 @@ pub(super) fn wait_open_fmt(
 }
 
 /// The open format, if the next track may go out in it to join; on its own it
-/// would be sent as `format`. `source` as in `pin`. Blocks its streaming thread until the playing
-/// track has had audio written.
+/// would be sent as `format`. `source` as in `pin`. Blocks its streaming
+/// thread until the playing track has had audio written.
 pub(super) fn format_to_join(
     shared: &DeckShared,
     source: &str,
@@ -563,7 +563,9 @@ pub(super) fn format_to_join(
     };
     let open = wait_open_fmt(shared, closing, OPEN_FMT_WAIT)?;
     let joins = pin(source, &own, &open);
-    log::info!("[audio] next track: {source}, {own:?} on its own, device open in {open:?}, joins={joins}");
+    log::info!(
+        "[audio] next track: {source}, {own:?} on its own, device open in {open:?}, joins={joins}"
+    );
     joins.then_some(open)
 }
 
@@ -833,7 +835,11 @@ mod rules {
             (f("F32LE", 48_000), f("S32LE", 48_000), false), // AAC joins only into its own format
             (f("F32LE", 48_000), f("F32LE", 48_000), true),
         ] {
-            assert_eq!(pin(&own.gst_format, &own, &open), join, "{own:?} into {open:?}");
+            assert_eq!(
+                pin(&own.gst_format, &own, &open),
+                join,
+                "{own:?} into {open:?}"
+            );
         }
         // The DAC lacks the source's format, so its own is a wider container.
         for (source, own, open, join) in [
