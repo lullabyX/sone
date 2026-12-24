@@ -85,7 +85,7 @@
     "update": "Uppdatera ”<name>{{name}}</name>”",
     "presetName": "Förinställningens namn",
     "reset": "Återställ",
-    "resetDone": "Ändringarna är återställda",
+    "resetDone": "Justeringarna är återställda",
     "undoGone": "Det går inte att ångra längre",
     "hold": "Håll in för original",
     "editCorrection": "Redigera korrigering",

@@ -74,7 +74,7 @@
       "maker": "Preajuste de <maker>{{maker}}</maker>",
       "measured": "Preajuste de <maker>{{maker}}</maker>, medido por {{person}}",
       "viaOpra": "vía OPRA",
-      "edited": "Con cambios propios",
+      "edited": "Con tus cambios",
       "basedOn": "Basado en {{name}}",
       "basedOnMaker": "Basado en {{name}} de <maker>{{maker}}</maker>",
       "basedOnMeasured": "Basado en {{name}} de <maker>{{maker}}</maker>, medido por {{person}}"
@@ -85,7 +85,7 @@
     "update": "Actualizar “<name>{{name}}</name>”",
     "presetName": "Nombre del preajuste",
     "reset": "Restablecer",
-    "resetDone": "Cambios descartados",
+    "resetDone": "Ajustes restablecidos",
     "undoGone": "Ya no se puede deshacer",
     "hold": "Mantener para oír el original",
     "editCorrection": "Editar corrección",

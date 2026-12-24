@@ -85,7 +85,7 @@
     "update": "Atualizar “<name>{{name}}</name>”",
     "presetName": "Nome da predefinição",
     "reset": "Redefinir",
-    "resetDone": "Alterações desfeitas",
+    "resetDone": "Ajustes redefinidos",
     "undoGone": "Não é mais possível desfazer",
     "hold": "Segurar para ouvir o original",
     "editCorrection": "Editar correção",
