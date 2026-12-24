@@ -41,6 +41,7 @@ import { SIDE_BY_SIDE_PX } from "./toastSpace";
 import { useBandEdits, type Place } from "./useBandEdits";
 import { useClosedByLayers } from "./useClosedByLayers";
 import { useFreshState } from "./useFreshState";
+import { usePointerMoved } from "./usePointerMoved";
 import { useStatusText } from "./useStatusText";
 
 interface EqEditorProps {
@@ -95,6 +96,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   const { t } = useTranslation(["player", "errors"]);
   const { setOn } = useEqualizer();
   const windowRef = useRef<HTMLDivElement>(null);
+  const hasPointerMoved = usePointerMoved();
   const addRef = useRef<HTMLButtonElement>(null);
   const [sizeRef, { w: width }] = useElementSize<HTMLDivElement>();
   const problemId = useId();
@@ -385,9 +387,10 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
           {others && (
             <p
               // Only if it is cut off, as the tip covers the buttons above.
-              onPointerEnter={({ currentTarget: line }) => {
+              onPointerEnter={(e) => {
+                const line = e.currentTarget;
                 const isCut = line.scrollWidth > line.clientWidth;
-                line.title = isCut ? others : "";
+                line.title = isCut && hasPointerMoved(e) ? others : "";
               }}
               className={`shrink-0 mt-1.5 ${lineClass}`}
             >
