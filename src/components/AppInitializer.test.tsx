@@ -57,7 +57,7 @@ import {
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
-import { eqStateAtom } from "../atoms/equalizer";
+import { eqStateAtom, eqWindowAtom } from "../atoms/equalizer";
 import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
@@ -574,6 +574,60 @@ describe("equalizer state", () => {
       act(() => store.set(tvModeAtom, true));
       receives({ rev: 2, saveFailed: true });
       expect(said()).toBe(1);
+    });
+  });
+
+  describe("from a file with a problem", () => {
+    const said = () =>
+      [...document.querySelectorAll(".sone-toasts span")].map(
+        (e) => e.textContent,
+      );
+    const LAST = "Changes made now last only until SONE closes.";
+    const NEWER = `Your presets were saved by a newer version of SONE. They are kept, but this version can't read them. ${LAST}`;
+    const newer = { rev: 1, fileProblem: { kind: "newer" } };
+
+    it.each([
+      [{ kind: "newer" }, NEWER],
+      [
+        { kind: "unreadable" },
+        `SONE can't read the file with your presets. The file is kept. ${LAST}`,
+      ],
+      [
+        { kind: "setAside", name: "equalizer.json.broken-1766500000" },
+        "The file with your presets was damaged. SONE started fresh and kept the old file: equalizer.json.broken-1766500000",
+      ],
+    ])("is told when a window opens: $kind", async (fileProblem, text) => {
+      const { store } = await start(() =>
+        Promise.resolve({ rev: 1, fileProblem }),
+      );
+      expect(said()).toEqual([]);
+      act(() => store.set(eqWindowAtom, "panel"));
+      expect(said()).toEqual([text]);
+    });
+
+    it("is told when something is changed without one", async () => {
+      const { receives } = await start(() => Promise.resolve(newer));
+      receives({ ...newer, rev: 2 });
+      expect(said()).toEqual([]);
+      receives({ ...newer, rev: 3, changedDespiteProblem: true });
+      expect(said()).toEqual([NEWER]);
+    });
+
+    it("is told only once", async () => {
+      vi.useFakeTimers();
+      const { store, receives } = await start(() => Promise.resolve(newer));
+      act(() => store.set(eqWindowAtom, "panel"));
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(said()).toEqual([]);
+      act(() => store.set(eqWindowAtom, "closed"));
+      act(() => store.set(eqWindowAtom, "editor"));
+      receives({
+        rev: 2,
+        fileProblem: { kind: "newer" },
+        changedDespiteProblem: true,
+      });
+      expect(said()).toEqual([]);
+      vi.useRealTimers();
     });
   });
 

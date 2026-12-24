@@ -108,6 +108,11 @@
     "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
     "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile",
     "notSaved": "Impossibile salvare le impostazioni dell’equalizzatore. SONE riproverà.",
+    "fileProblem": {
+      "newer": "I tuoi preset sono stati salvati da una versione più recente di SONE. Vengono conservati, ma questa versione non può leggerli. Le modifiche fatte ora valgono solo fino alla chiusura di SONE.",
+      "unreadable": "SONE non può leggere il file con i tuoi preset. Il file viene conservato. Le modifiche fatte ora valgono solo fino alla chiusura di SONE.",
+      "setAside": "Il file con i tuoi preset era danneggiato. SONE è ripartito da zero e ha conservato il vecchio file: {{name}}"
+    },
     "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui.",
     "choose": {
       "placeholder": "Scrivi il modello, ad esempio HD 650",

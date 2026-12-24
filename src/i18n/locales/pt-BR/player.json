@@ -108,6 +108,11 @@
     "sharedPorts": "Na saída exclusiva, isto vale para os alto-falantes e os fones deste dispositivo",
     "notRecognized": "O SONE não reconhece esta saída, então o equalizador não está disponível",
     "notSaved": "Não foi possível salvar as configurações do equalizador. O SONE vai tentar de novo.",
+    "fileProblem": {
+      "newer": "Suas predefinições foram salvas por uma versão mais recente do SONE. Elas continuam guardadas, mas esta versão não consegue ler esse arquivo. As mudanças feitas agora só valem até o SONE ser fechado.",
+      "unreadable": "O SONE não consegue ler o arquivo com suas predefinições. O arquivo continua guardado. As mudanças feitas agora só valem até o SONE ser fechado.",
+      "setAside": "O arquivo com suas predefinições estava danificado. O SONE começou do zero e guardou o arquivo antigo: {{name}}"
+    },
     "movedAway": "O SONE agora toca em {{output}}, então você não vai ouvir as mudanças feitas aqui.",
     "choose": {
       "placeholder": "Digite o modelo, como HD 650",

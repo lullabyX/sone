@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::engine::{EqSlot, EqTarget};
 use super::filter::{design, level, Band, Taste};
 use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading, DEFAULT_OUTPUT};
-use super::store::{EqStore, Preset, UndoSteps};
+use super::store::{EqStore, FileProblem, Preset, UndoSteps};
 use super::watch::{watch, Pactl, SystemPactl};
 use super::OutputId;
 use crate::signal_path::EqPath;
@@ -100,6 +100,9 @@ pub struct EqState {
     pub shared_ports: bool,
     /// The last changes aren't in the file yet, as it couldn't be written.
     pub save_failed: bool,
+    /// Only worth a word once someone looks at the equalizer or changes something.
+    pub file_problem: Option<FileProblem>,
+    pub changed_despite_problem: bool,
     pub undo: UndoSteps,
 }
 
@@ -660,6 +663,8 @@ impl Facts {
             shared_ports: place.exclusive
                 && self.known_outputs().any(|(k, _)| is_port_of_current(k)),
             save_failed: self.store.save_failed(),
+            file_problem: self.store.file_problem().cloned(),
+            changed_despite_problem: self.store.changed_despite_problem(),
             undo: self.store.undo_steps(),
             next: place.next.as_ref().map(|o| self.view_output(o)),
             current: self.view_output(&place.current),
@@ -1458,6 +1463,29 @@ mod tests {
         rig.dots(SPEAKER, X);
         plays(&rig.hub.normal_slot(), X);
         rig.hub.flush();
+    }
+
+    #[test]
+    fn the_interface_hears_what_was_wrong_with_the_file() {
+        for (text, kind) in [(r#"{"version":2}"#, "newer"), ("garbage", "setAside")] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("equalizer.json"), text).unwrap();
+            let rig = Rig::on(dir);
+            rig.sees(SPEAKER, "Laptop, Speaker");
+            rig.hub.set_playing(Playing::Normal);
+            rig.hub.hold(SPEAKER, true);
+            let json = |rig: &Rig| serde_json::to_value(rig.hub.state()).unwrap();
+            let state = json(&rig);
+            assert_eq!(state["fileProblem"]["kind"], kind);
+            assert_eq!(state["fileProblem"]["name"].is_string(), kind == "setAside");
+            assert_eq!(state["changedDespiteProblem"], false, "nobody did anything");
+            rig.hub.toggle();
+            assert_eq!(json(&rig)["changedDespiteProblem"], true);
+            rig.hub.flush();
+            assert_eq!(json(&rig)["saveFailed"], false);
+        }
+        let state = serde_json::to_value(Rig::new().hub.state()).unwrap();
+        assert!(state["fileProblem"].is_null());
     }
 
     #[test]

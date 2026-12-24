@@ -800,6 +800,20 @@ describe("an output that is known already", () => {
   });
 });
 
+describe("a file that couldn't be read", () => {
+  const SAYS =
+    "SONE can't read the file with your presets. The file is kept. Changes made now last only until SONE closes.";
+  const problem: Partial<EqState> = { fileProblem: { kind: "unreadable" } };
+
+  it("is told once, when the rows are there", async () => {
+    const { store } = setup({ current: unknown, ...problem });
+    expect(messages()).toEqual([SAYS]);
+    cleanup();
+    setup(null, store);
+    expect(messages()).toEqual([]);
+  });
+});
+
 describe("the first use on TV", () => {
   const found = { current: outputView() };
 

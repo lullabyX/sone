@@ -22,6 +22,16 @@ export const eqSaveFailedAtom = atom(
   (get) => get(eqStateAtom)?.saveFailed ?? false,
 );
 
+export const eqFileProblemAtom = selectAtom(
+  eqStateAtom,
+  (state) => state?.fileProblem ?? null,
+  (a, b) => JSON.stringify(a) === JSON.stringify(b),
+);
+export const eqChangedDespiteProblemAtom = atom(
+  (get) => get(eqStateAtom)?.changedDespiteProblem ?? false,
+);
+export const isFileProblemToldAtom = atom(false);
+
 /** Whether `token` can't be undone any more. The answer with it can overtake the
  *  state that knows it. */
 export const isUndoOverAtom = (token: UndoToken) =>
