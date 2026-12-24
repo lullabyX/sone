@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
+import { AlertCircle } from "lucide-react";
 import { pasteDraftAtom } from "../../atoms/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { MAX_NAME } from "./NameForm";
@@ -89,9 +90,10 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
           id={id}
           ref={showWhole}
           role="alert"
-          className="shrink-0 text-[12px] leading-4 text-th-error break-words"
+          className="shrink-0 flex gap-2 text-[12px] leading-4 text-th-text-primary"
         >
-          {error}
+          <AlertCircle size={16} className="shrink-0 text-th-error" />
+          <span className="min-w-0 break-words">{error}</span>
         </p>
       )}
       <button
