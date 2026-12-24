@@ -300,7 +300,6 @@
     "noDevices": "No se encontraron dispositivos de salida",
     "noDevicesHint": "Con el dispositivo ya conectado, OK busca de nuevo",
     "outputDevice": "Dispositivo de salida",
-    "gaplessNormalOnly": "Disponible solo en el modo de salida normal",
     "content": "Contenido",
     "theme": "Tema",
     "showLyrics": "Mostrar la letra en “Reproduciendo”",

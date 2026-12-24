@@ -3,8 +3,15 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import React from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useGaplessPrefetch } from "./useGaplessPrefetch";
-import { currentTrackAtom, queueAtom, gaplessAtom } from "../atoms/playback";
+import { useGaplessPrefetch, type PendingNext } from "./useGaplessPrefetch";
+import {
+  bitPerfectAtom,
+  currentTrackAtom,
+  exclusiveModeAtom,
+  gaplessAtom,
+  queueAtom,
+  volumeNormalizationAtom,
+} from "../atoms/playback";
 import { PROXY_SAVED_EVENT } from "../atoms/proxy";
 import type { Track } from "../types";
 
@@ -19,16 +26,15 @@ afterEach(cleanup);
 const DEAD = { id: 42, title: "dead", _qid: "q42" } as unknown as Track;
 const LIVE = { id: 43, title: "live", _qid: "q43" } as unknown as Track;
 
-function setup(store: ReturnType<typeof createStore>, predict: () => Track) {
-  const pendingNextRef = { current: null };
+function setup(
+  store: ReturnType<typeof createStore>,
+  predict: () => Track | null,
+) {
+  const pendingNextRef: { current: PendingNext | null } = { current: null };
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(Provider, { store }, children);
-  return renderHook(
-    () => useGaplessPrefetch(predict, pendingNextRef as never),
-    {
-      wrapper,
-    },
-  );
+  renderHook(() => useGaplessPrefetch(predict, pendingNextRef), { wrapper });
+  return { pendingNextRef };
 }
 
 function attempts() {
@@ -115,5 +121,144 @@ describe("useGaplessPrefetch proxy invalidation", () => {
     window.dispatchEvent(new Event(PROXY_SAVED_EVENT));
     await waitFor(() => expect(attempts()).toHaveLength(2));
     expect(attempts()[1][1]).toMatchObject({ trackId: LIVE.id });
+  });
+});
+
+describe("useGaplessPrefetch in exclusive and bit-perfect", () => {
+  beforeEach(() => vi.mocked(invoke).mockReset());
+
+  it.each(["exclusiveModeAtom", "bitPerfectAtom"] as const)(
+    "arms with %s on even when the concat element is missing",
+    async (mode) => {
+      // The hook caches the support probe per module, and the tests above
+      // already cached "supported".
+      vi.resetModules();
+      const core = await import("@tauri-apps/api/core");
+      const atoms = await import("../atoms/playback");
+      const hook = await import("./useGaplessPrefetch");
+      const mocked = vi.mocked(core.invoke);
+      mocked.mockReset();
+      mocked.mockImplementation(async (cmd: string) =>
+        cmd === "get_gapless_supported" ? false : {},
+      );
+      const armed = () => mocked.mock.calls.map((c) => c[0]);
+
+      const store = createStore();
+      store.set(atoms.currentTrackAtom, { id: 1 } as unknown as Track);
+      renderHook(() => hook.useGaplessPrefetch(() => LIVE, { current: null }), {
+        wrapper: ({ children }: { children: React.ReactNode }) =>
+          React.createElement(Provider, { store }, children),
+      });
+      await waitFor(() => expect(armed()).toContain("clear_next_track"));
+      expect(armed()).not.toContain("set_next_track");
+
+      store.set(atoms[mode], true);
+      await waitFor(() => expect(armed()).toContain("set_next_track"));
+    },
+  );
+
+  it("re-arms the same track after every mode or normalization change", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    store.set(exclusiveModeAtom, true);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "get_gapless_supported" ? true : {},
+    );
+    setup(store, () => LIVE);
+    await waitFor(() => expect(attempts()).toHaveLength(1));
+
+    const changes = [
+      () => store.set(exclusiveModeAtom, false),
+      () => store.set(exclusiveModeAtom, true),
+      () => store.set(bitPerfectAtom, true),
+      () => store.set(volumeNormalizationAtom, true),
+    ];
+    for (const [i, change] of changes.entries()) {
+      change();
+      await waitFor(() => expect(attempts()).toHaveLength(i + 2));
+      expect(attempts()[i + 1][1]).toMatchObject({ trackId: LIVE.id });
+    }
+  });
+});
+
+describe("useGaplessPrefetch leaves no stale track armed", () => {
+  beforeEach(() => vi.mocked(invoke).mockReset());
+
+  const commands = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.map((c) => c[0])
+      .filter((c) => c !== "get_gapless_supported");
+
+  it("clears the slot when replacing the armed track fails", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    let next: Track = LIVE;
+    vi.mocked(invoke).mockImplementation(
+      async (cmd: string, args?: unknown) => {
+        if (cmd === "get_gapless_supported") return true;
+        if (
+          cmd === "set_next_track" &&
+          (args as { trackId: number }).trackId === DEAD.id
+        )
+          throw { kind: "Api", message: { status: 429, body: "" } };
+        return {};
+      },
+    );
+    const pending = setup(store, () => next).pendingNextRef;
+    await waitFor(() => expect(pending.current).not.toBeNull());
+
+    next = DEAD;
+    store.set(queueAtom, [DEAD]);
+    await waitFor(() =>
+      expect(commands()).toEqual([
+        "set_next_track",
+        "set_next_track",
+        "clear_next_track",
+      ]),
+    );
+    expect(pending.current).toBeNull();
+  });
+
+  it.each([
+    ["there is no next track any more", "resolves"],
+    ["there is no next track any more", "fails"],
+    ["gapless was switched off", "resolves"],
+  ])("clears again when %s before the arm %s", async (reason, outcome) => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    let settle!: () => void;
+    const arming = new Promise<object>((resolve, reject) => {
+      settle = () => (outcome === "fails" ? reject("late") : resolve({}));
+    });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "get_gapless_supported") return true;
+      if (cmd === "set_next_track") return arming;
+      return undefined;
+    });
+    let next: Track | null = LIVE;
+    const pending = setup(store, () => next).pendingNextRef;
+    await waitFor(() => expect(commands()).toEqual(["set_next_track"]));
+
+    if (reason === "gapless was switched off") {
+      store.set(gaplessAtom, false);
+    } else {
+      next = null;
+      store.set(queueAtom, [LIVE]);
+    }
+    await waitFor(() =>
+      expect(commands()).toEqual(["set_next_track", "clear_next_track"]),
+    );
+
+    // The backend arms when the call returns, after that first clear.
+    settle();
+    await waitFor(() =>
+      expect(commands()).toEqual([
+        "set_next_track",
+        "clear_next_track",
+        "clear_next_track",
+      ]),
+    );
+    expect(pending.current).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, fireEvent, cleanup } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 
 const invokeMock = vi.fn((..._a: unknown[]) => Promise.resolve(undefined));
@@ -11,7 +11,10 @@ import PlaybackTab from "./PlaybackTab";
 import {
   allowAiAtom,
   allowExplicitAtom,
+  bitPerfectAtom,
   currentTrackAtom,
+  exclusiveModeAtom,
+  gaplessAtom,
   queueAtom,
 } from "../../atoms/playback";
 
@@ -145,5 +148,33 @@ describe("gapless", () => {
         .closest("[data-setting-row]")!
         .getAttribute("title"),
     ).toBe("Not available with this GStreamer installation");
+  });
+
+  it.each([
+    ["exclusive", exclusiveModeAtom],
+    ["bit-perfect", bitPerfectAtom],
+  ])("can be switched in %s mode without that support", async (_, mode) => {
+    const store = createStore();
+    store.set(mode, true);
+    const { getByText } = render(
+      <Provider store={store}>
+        <PlaybackTab />
+      </Provider>,
+    );
+    await act(async () => {});
+    const row = getByText("Gapless playback").closest("[data-setting-row]")!;
+    expect(row.getAttribute("title")).toBeNull();
+    expect(row.textContent).toBe(
+      "Gapless playbackSeamless transitions between continuous tracks",
+    );
+    const button = toggleFor(getByText, "Gapless playback");
+    expect(button.disabled).toBe(false);
+    const on = button.innerHTML;
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(store.get(gaplessAtom)).toBe(false);
+    expect(button.innerHTML).not.toBe(on);
+    expect(invokeMock).toHaveBeenCalledWith("set_gapless", { enabled: false });
   });
 });

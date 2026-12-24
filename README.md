@@ -50,7 +50,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **DAC format matching** — opens your DAC in the track's own format and sample rate where the DAC supports it.
 - **Clean DAC hand-back** — turning exclusive output off, or quitting, frees the DAC for other apps right away.
 - **Signal path** — shows every step from decoder to DAC and flags any resample, format or volume change (PRISTINE / MODIFIED / LOSSY).
-- **Gapless playback** — on by default in normal output mode.
+- **Gapless playback** — on by default, in every output mode.
 - **Volume normalization** — ReplayGain, album or track gain by context.
 - **Autoplay** — plays similar tracks when the queue ends.
 
@@ -311,7 +311,9 @@ In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfe
 | Other apps on the device | Yes | No | No |
 | Resampling | Up to the sound server | Only if the DAC can't play the rate | Never |
 | Volume and normalization | Yes | Yes | Fixed at 100%, off |
-| Gapless | Yes | No | No |
+| Gapless | Yes | Yes | Yes |
+
+In exclusive and bit-perfect, tracks join when the DAC would get the same format and sample rate; otherwise the DAC reopens between them.
 
 The signal path panel shows what is in effect for the playing track. More in the [FAQ](#faq).
 

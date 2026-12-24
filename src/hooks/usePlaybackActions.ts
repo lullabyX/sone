@@ -220,6 +220,9 @@ async function invokePlayWithRetry(
       // Changed meanwhile: an error that beat the reply set one for this very
       // play, or a seek moved it, which the caller applies.
       if (currentResumePoint() === before) clearResumePoint();
+      // Nothing was playing during the wait, so the backend ignored the arm
+      // that followed the track change.
+      if (attempt > 0) window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
       return info;
     } catch (err: unknown) {
       if (isDeviceBusy(err) && attempt < DEVICE_MAX_RETRIES) {

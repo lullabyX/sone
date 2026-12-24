@@ -133,7 +133,7 @@ export default function TvSettings() {
     if (row && (!active || active === document.body)) focusElement(row);
   }, [devices]);
 
-  const gaplessDisabled = !gaplessSupported || exclusive || bitPerfect;
+  const gaplessDisabled = !gaplessSupported && !exclusive && !bitPerfect;
 
   // As on the desktop: turning a content type off clears the queue, so it is
   // confirmed first when something is playing or queued.
@@ -264,11 +264,9 @@ export default function TvSettings() {
         <TvSettingsRow
           title={t("settings:playback.gapless")}
           subtitle={
-            !gaplessSupported
+            gaplessDisabled
               ? t("settings:playback.gaplessUnsupported")
-              : exclusive || bitPerfect
-                ? t("settings.gaplessNormalOnly")
-                : t("settings:playback.gaplessHint")
+              : t("settings:playback.gaplessHint")
           }
           toggle={gapless && !gaplessDisabled}
           disabled={gaplessDisabled}
