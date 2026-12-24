@@ -2259,6 +2259,7 @@ fn spawn_alsa_writer(
                                             // Its own start will report it.
                                             log::warn!("[alsa-writer] the next track's format was refused: {e}");
                                             refused = Some(id);
+                                            if stop.load(Ordering::Acquire) { break 'main; }
                                             match reopen_alsa(&device, &current_fmt, &rate, &mut silence_buf, bit_perfect) {
                                                 Ok((new_pcm, negotiated)) => {
                                                     pcm = new_pcm;
