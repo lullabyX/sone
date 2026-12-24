@@ -769,6 +769,43 @@ fn a_next_track_the_dac_refuses_leaves_the_first_to_end_normally() {
     assert_eq!((last.1.as_str(), last.2), ("S16LE", 48_000));
 }
 
+/// Plays 16-bit audio with a 24-bit next track armed, on a DAC whose next
+/// `failing` opens fail, until the first is over.
+fn end_with_failing_opens(failing: u32, seed: u32) -> WriterRig {
+    let (w, fmt) = switching_writer(true);
+    let (a, b) = (clip(16, 48_000, 700, seed), clip(24, 48_000, 300, seed + 1));
+    let (deck, _) = w.arm(7, 0, 1.0);
+    deck.send(data(&b.pcm, &pcm_format("S24LE", 48_000), 0))
+        .unwrap();
+    w.dac.fail_opens(failing);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.tx.send(end_of_track(0)).unwrap();
+    w.wait("track-finished");
+    std::thread::sleep(Duration::from_millis(300));
+    let names: Vec<_> = w.events().into_iter().map(|(name, ..)| name).collect();
+    assert_eq!(names, ["track-finished"]);
+    assert_only_silence_dropped(&w.dac);
+    assert!(find(&written(&w.dac.log()), &a.pcm).is_some());
+    w
+}
+
+#[test]
+fn a_format_the_dac_will_not_open_in_is_followed_by_the_old_one() {
+    let w = end_with_failing_opens(1, 152);
+    let opens: Vec<_> = opens(&w.dac.log()).into_iter().map(|o| o.1).collect();
+    assert_eq!(opens, ["S16LE", "S16LE"]);
+}
+
+#[test]
+fn a_dac_that_opens_in_neither_format_ends_the_track_normally() {
+    let w = end_with_failing_opens(2, 154);
+    assert_eq!(opens(&w.dac.log()).len(), 1);
+    assert!(
+        w.tx.send(WriterCommand::Flush).is_err(),
+        "the writer is still there without a device"
+    );
+}
+
 #[test]
 fn a_stale_hint_does_not_reopen_the_device_after_a_join() {
     let (w, fmt) = switching_writer(true);

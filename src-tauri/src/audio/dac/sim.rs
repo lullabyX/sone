@@ -5,7 +5,7 @@
 
 use crate::audio::{rate_unsupported, PcmFormat};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,7 @@ pub struct SimDac {
     formats: Vec<&'static str>,
     rates: Vec<u32>,
     pauses: AtomicBool,
+    failing_opens: AtomicU32,
     state: Mutex<State>,
 }
 
@@ -56,6 +57,7 @@ impl SimDac {
             formats: formats.to_vec(),
             rates: rates.to_vec(),
             pauses: AtomicBool::new(false),
+            failing_opens: AtomicU32::new(0),
             state: Mutex::default(),
         });
         lock(&DACS).insert(key.to_string(), Arc::clone(&dac));
@@ -65,6 +67,11 @@ impl SimDac {
     /// Makes it a DAC with hardware pause.
     pub fn let_it_pause(&self) {
         self.pauses.store(true, Ordering::Relaxed);
+    }
+
+    /// The next `n` opens fail, as on a device that went wrong.
+    pub fn fail_opens(&self, n: u32) {
+        self.failing_opens.store(n, Ordering::Relaxed);
     }
 
     /// Bytes accepted and not played yet.
@@ -138,6 +145,14 @@ impl Attached {
             .get(key)
             .cloned()
             .ok_or_else(|| alsa::Error::new("sim_open", libc::ENODEV))?;
+        let one_less = |n: u32| n.checked_sub(1);
+        let failing = &dac.failing_opens;
+        if failing
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, one_less)
+            .is_ok()
+        {
+            return Err(alsa::Error::new("sim_open", libc::EIO));
+        }
         if std::mem::replace(&mut lock(&dac.state).open, true) {
             return Err(alsa::Error::new("sim_open", libc::EBUSY));
         }

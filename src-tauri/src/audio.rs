@@ -2189,6 +2189,14 @@ fn spawn_alsa_writer(
                         let mut heard = false;
                         // The deck whose format the device turned down.
                         let mut refused = None;
+                        let finish = || {
+                            played_out_gen.store(generation, Ordering::Release);
+                            shared.set_open_fmt(None);
+                            if emit_finished && !tearing_down.load(Ordering::SeqCst) {
+                                log::debug!("[alsa-writer] emitting track-finished");
+                                app_handle.emit("track-finished", ()).ok();
+                            }
+                        };
                         loop {
                             if stop.load(Ordering::Acquire) { break 'main; }
                             // A seek meanwhile: what is queued now is the
@@ -2279,7 +2287,15 @@ fn spawn_alsa_writer(
                                                 Err(e) => {
                                                     let e = worker_error(e);
                                                     log::error!("[alsa-writer] reopen after a refused format failed: {e}");
-                                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                                    if stop.load(Ordering::Acquire) { return; }
+                                                    if generation < writer_gen.load(Ordering::Acquire) {
+                                                        // A seek meanwhile: the track was to play on.
+                                                        report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                                    } else {
+                                                        // Heard to its end; starting the next
+                                                        // track reports what is wrong.
+                                                        finish();
+                                                    }
                                                     return;
                                                 }
                                             }
@@ -2288,13 +2304,7 @@ fn spawn_alsa_writer(
                                 }
                             }
                         }
-                        played_out_gen.store(generation, Ordering::Release);
-                        shared.set_open_fmt(None);
-
-                        if emit_finished && !tearing_down.load(Ordering::SeqCst) {
-                            log::debug!("[alsa-writer] emitting track-finished");
-                            app_handle.emit("track-finished", ()).ok();
-                        }
+                        finish();
 
                         // Idle silence loop — keep DAC clock alive between tracks
                         log::debug!("[alsa-writer] entering idle silence loop");
