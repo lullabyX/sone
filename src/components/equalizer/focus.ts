@@ -48,12 +48,13 @@ export function keepSpaceOnButtons(e: KeyboardEvent): void {
 }
 
 /** For a button that opens something in its place: gives it the focus back
- *  afterwards, as `isFocusByKeyboard` allows. */
+ *  afterwards, as `isFocusByKeyboard` allows, unless another form has it. */
 export function useFocusBack(isOpen: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(isOpen);
   useEffect(() => {
-    if (wasOpenRef.current && !isOpen && isFocusByKeyboard())
+    const isTaken = document.activeElement?.closest("form");
+    if (wasOpenRef.current && !isOpen && !isTaken && isFocusByKeyboard())
       ref.current?.focus();
     wasOpenRef.current = isOpen;
   }, [isOpen]);

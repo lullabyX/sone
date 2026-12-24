@@ -61,6 +61,7 @@ function createChanges(store: Store) {
   let dotsDue = false;
   let frame: number | null = null;
   let complainedAt = -Infinity;
+  let choices = 0;
 
   function pump() {
     if (busy || waiting.length === 0) return;
@@ -128,6 +129,15 @@ function createChanges(store: Store) {
   }
 
   return {
+    /** How often something was chosen that can end a waiting pick. */
+    choices: () => choices,
+    /** Makes `act` count as such. */
+    choice:
+      <A extends unknown[], R>(act: (...args: A) => R) =>
+      (...args: A): R => {
+        choices++;
+        return act(...args);
+      },
     setTaste(output: string, taste: Taste, onError: (err: unknown) => void) {
       // A copy, as `settle` tells by the object whether it is still the last.
       const dots: Dots = { output, taste: [...taste], onError };
@@ -184,6 +194,7 @@ function createActions(
   onError: (err: unknown) => void,
 ) {
   let hasHoldFailed = false;
+  const { choices, choice } = changes;
   /** `failed` stands for an error, which was shown. */
   const change = async <T, F>(call: () => Promise<T>, failed: F) => {
     try {
@@ -206,6 +217,8 @@ function createActions(
   ) => (output === "" ? failed : act());
 
   return {
+    /** Goes up when a pick that waits may have been replaced. */
+    choices,
     /** Shows the dots at once and sends the last ones. */
     setTaste(output: string, taste: Taste) {
       if (output !== "") changes.setTaste(output, taste, onError);
@@ -234,28 +247,31 @@ function createActions(
         return false;
       }
     },
-    usePreset: (output: string, id: string | null) =>
+    usePreset: choice((output: string, id: string | null) =>
       forOutput(output, () => undoable(() => eqUsePreset(output, id)), null),
-    /** False if it failed, or if something newer was chosen meanwhile. It can
-     *  take a download, so the changes after it don't wait for it. A failure is
-     *  only shown if it `isWanted` by then. */
-    async pick(
-      output: string,
-      versionId: string,
-      trial: boolean,
-      isWanted = () => true,
-    ) {
-      if (output === "") return false;
-      try {
-        return await changes.start(() => eqPick(output, versionId, trial));
-      } catch (err) {
-        if (isWanted()) onError(err);
-        return false;
-      }
-    },
+    ),
+    /** False if something newer was chosen meanwhile, null if it failed, which
+     *  is only shown if it `isWanted` by then. It can take a download, so the
+     *  changes after it don't wait for it. */
+    pick: choice(
+      async (
+        output: string,
+        versionId: string,
+        trial: boolean,
+        isWanted: () => boolean = () => true,
+      ) => {
+        if (output === "") return null;
+        try {
+          return await changes.start(() => eqPick(output, versionId, trial));
+        } catch (err) {
+          if (isWanted()) onError(err);
+          return null;
+        }
+      },
+    ),
     endTrial: () => succeeds(eqEndTrial),
     /** The error to show beside the text, or null. */
-    async paste(output: string, name: string, text: string) {
+    paste: choice(async (output: string, name: string, text: string) => {
       if (output === "") return eqErrorText({ kind: "noOutput" });
       try {
         await changes.add(() => eqPaste(output, name, text));
@@ -263,22 +279,25 @@ function createActions(
       } catch (err) {
         return eqErrorText(err);
       }
-    },
-    saveOwn: (output: string, name: string) =>
+    }),
+    saveOwn: choice((output: string, name: string) =>
       forOutput(output, () => succeeds(() => eqSaveOwn(output, name)), false),
-    updateOwn: (output: string) =>
+    ),
+    updateOwn: choice((output: string) =>
       forOutput(output, () => succeeds(() => eqUpdateOwn(output)), false),
-    editBands: (output: string, bands: Band[]) =>
+    ),
+    editBands: choice((output: string, bands: Band[]) =>
       forOutput(
         output,
         () => succeeds(() => eqEditBands(output, bands)),
         false,
       ),
-    undoEdits: (id: string) => undoable(() => eqUndoEdits(id)),
+    ),
+    undoEdits: choice((id: string) => undoable(() => eqUndoEdits(id))),
     rename: (id: string, name: string) => succeeds(() => eqRename(id, name)),
-    remove: (id: string) => undoable(() => eqRemove(id)),
+    remove: choice((id: string) => undoable(() => eqRemove(id))),
     /** False if it can't be undone any more. */
-    undo: (token: UndoToken) => change(() => eqUndo(token), false),
+    undo: choice((token: UndoToken) => change(() => eqUndo(token), false)),
     /** For the output playing now. Null if it failed. */
     toggle: () => change(eqToggle, null),
     /** Null if it failed, which is only shown if it `isWanted` by then. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup } from "@testing-library/react";
+import { act, cleanup, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({
@@ -142,29 +142,55 @@ it("has the maker of the recommended version first", async () => {
   ]);
 });
 
-it("links to the makers and to each preset without choosing it", async () => {
-  const general = byOratory("other", "USound Target");
-  general.credit.link = "https://github.com/opra-project/OPRA";
-  answers.eq_model_of = foundModel("Sennheiser HD 650", [
-    ...HD650.model.versions,
-    general,
-  ]);
+const opened = () => vi.mocked(openUrl).mock.calls.map(([url]) => url);
+const OPRA = "https://github.com/opra-project/OPRA";
+const withoutPage = (id: string, label: string, reduced = false) => {
+  const version = byOratory(id, label, reduced);
+  return { ...version, credit: { ...version.credit, link: OPRA } };
+};
+
+it("links to the makers, OPRA and each preset without choosing it", async () => {
   await openVersions();
   const links = inPanel().getAllByRole("link", { name: "AutoEq" });
   expect(links).toHaveLength(1);
   await click(links[0]);
-  await click(button("Source of this preset: crinacle • 711"));
-  await click(button("Source of this preset: Harman Target"));
-  expect(vi.mocked(openUrl).mock.calls.map(([url]) => url)).toEqual([
+  await click(inPanel().getByRole("link", { name: "via OPRA" }));
+  await click(button(`Source of this preset: ${CRINACLE}`));
+  await click(
+    button(
+      "Source of this preset: Preset by oratory1990 via OPRA Harman Target",
+    ),
+  );
+  expect(opened()).toEqual([
     "https://github.com/jaakkopasanen/AutoEq",
+    OPRA,
     "https://example.org/crinacle",
     "https://example.org/hd650.pdf",
   ]);
-  // Without a page of its own, the maker's says all there is.
-  expect(
-    inPanel().queryByRole("button", { name: /^Source.*USound Target$/ }),
-  ).toBeNull();
   expect(sentBy("eq_pick")).toEqual([]);
+});
+
+it("says whose preset it is where it links to its source", async () => {
+  await openVersions();
+  // Only measured by oratory1990.
+  await click(
+    button("Source of this preset: Preset by AutoEq, measured by oratory1990"),
+  );
+  expect(opened()).toEqual(["https://example.org/oratory"]);
+});
+
+it("links to OPRA for presets without a page of their own", async () => {
+  answers.eq_model_of = foundModel("Sennheiser HD 650", [
+    withoutPage("hd650", "Harman Target"),
+    withoutPage("small", "Harman Target • 6 Band EQ", true),
+  ]);
+  await openVersions();
+  const [main, reduced] = inPanel().getAllByRole("group");
+  await click(within(main).getByRole("link", { name: "via OPRA" }));
+  await click(within(reduced).getByRole("link", { name: "oratory1990" }));
+  expect(opened()).toEqual([OPRA, OPRA]);
+  // The heading has that link already.
+  expect(inPanel().queryByRole("button", { name: /^Source/ })).toBeNull();
 });
 
 it("tries a version on click and marks the one in use", async () => {

@@ -38,9 +38,9 @@ export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
             ),
         }}
       />
+      {viaOpra && " "}
       {viaOpra && (
         <span className="text-[11px] text-th-text-muted whitespace-nowrap">
-          {" "}
           {t("equalizer.credit.viaOpra")}
         </span>
       )}

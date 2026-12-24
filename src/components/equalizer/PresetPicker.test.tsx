@@ -258,6 +258,51 @@ describe("a preset of yours", () => {
     expect(sent).toEqual([]);
   });
 
+  it("isn't being renamed any more after a search", async () => {
+    await openChange();
+    await click(button("Rename Late nights"));
+    await click(searchBox());
+    await type(searchBox(), "h");
+    await type(searchBox(), "");
+    expect(option("Late nights")).toBeTruthy();
+    expect(inPanel().queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  describe("renamed after another", () => {
+    const TWO = {
+      ...CHOSEN,
+      presets: [OWN, ownPreset({ id: "own:2", name: "Mornings" })],
+    };
+    const field = () => inPanel().getByRole<HTMLInputElement>("textbox");
+
+    it.each([
+      ["Late nights", "Mornings"],
+      ["Mornings", "Late nights"],
+    ])("has the cursor: first %s, then %s", async (first, second) => {
+      await openChange(TWO);
+      await pressKeyOn(button(`Rename ${first}`));
+      await pressKeyOn(button(`Rename ${second}`));
+      expect(field().value).toBe(second);
+      expect(document.activeElement).toBe(field());
+      await key("Escape");
+      expect(document.activeElement).toBe(button(`Rename ${second}`));
+    });
+
+    it("stays open when the first name is saved late", async () => {
+      const saved = later<null>();
+      answers.eq_rename = saved.promise;
+      await openChange(TWO);
+      await click(button("Rename Late nights"));
+      await type(field(), "Evenings");
+      await click(button("Save"));
+      await click(button("Rename Mornings"));
+      saved.resolve(null);
+      await settle();
+      expect(field().value).toBe("Mornings");
+    });
+  });
+
   it("can be removed, with Undo, and so can headphones", async () => {
     await openChange();
     await click(button("Remove Late nights"));
@@ -587,6 +632,91 @@ describe("a model", () => {
     download.resolve(true);
     await settle();
     expect(isMain()).toBe(true);
+  });
+
+  it("is picked anew after a version was tried meanwhile", async () => {
+    const first = later<boolean>();
+    answers.eq_pick = first.promise;
+    answers.eq_model_of = HD650;
+    await search();
+    await click(option("Sennheiser HD 650"));
+    await key("Escape");
+    await click(button("Other versions"));
+    await settle();
+    answers.eq_pick = true;
+    await click(button(/^Preset by AutoEq, measured by crinacle/));
+    await key("Escape");
+    await click(button("Change"));
+    await type(searchBox(), "h");
+    await settle(30);
+    expect(option("Sennheiser HD 650").getAttribute("aria-busy")).toBe("true");
+    await click(option("Sennheiser HD 650"));
+    await settle(30);
+    expect(sentBy("eq_pick").map(({ versionId }) => versionId)).toEqual([
+      "opra:hd650",
+      "autoeq:hd650",
+      "opra:hd650",
+    ]);
+    expect(isMain()).toBe(true);
+    first.resolve(false);
+    await settle(30);
+    expect(sentBy("eq_pick")).toHaveLength(3);
+  });
+
+  describe("dropped by the backend", () => {
+    const drop = async (clicks: number, meanwhile = async () => {}) => {
+      const picks = [later<boolean>(), later<boolean>()];
+      answers.eq_pick = () => picks[sentBy("eq_pick").length - 1].promise;
+      await search();
+      for (let i = 0; i < clicks; i++) await click(option("Sennheiser HD 650"));
+      await meanwhile();
+      picks[0].resolve(false);
+      await settle(30);
+      return picks[1];
+    };
+    const isBusy = () =>
+      option("Sennheiser HD 650").getAttribute("aria-busy") === "true";
+
+    it("is picked once more if it was clicked again", async () => {
+      const second = await drop(3);
+      expect(sentBy("eq_pick")).toHaveLength(2);
+      expect(isBusy()).toBe(true);
+      second.resolve(true);
+      await settle(30);
+      expect(isMain()).toBe(true);
+    });
+
+    it("isn't picked a third time", async () => {
+      const second = await drop(2);
+      second.resolve(false);
+      await settle(30);
+      expect(sentBy("eq_pick")).toHaveLength(2);
+      expect(isBusy()).toBe(false);
+    });
+
+    it("stays dropped if it was clicked only once", async () => {
+      await drop(1);
+      expect(sentBy("eq_pick")).toHaveLength(1);
+      expect(isBusy()).toBe(false);
+    });
+
+    it("stays dropped if something else was chosen after the clicks", async () => {
+      await drop(2, async () => {
+        await type(searchBox(), "");
+        await click(button("Remove Late nights"));
+      });
+      expect(sentBy("eq_pick")).toHaveLength(1);
+    });
+  });
+
+  it("isn't downloaded again by itself when that failed", async () => {
+    const download = later<boolean>();
+    answers.eq_pick = download.promise;
+    await search();
+    for (let i = 0; i < 2; i++) await click(option("Sennheiser HD 650"));
+    download.reject({ kind: "presetUnavailable" });
+    await settle(30);
+    expect(sentBy("eq_pick")).toHaveLength(1);
   });
 
   it("can be tried again after it failed", async () => {

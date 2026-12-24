@@ -6,65 +6,118 @@ import { useEqActions } from "../../hooks/useEqualizer";
 
 export type Picking = ReturnType<typeof usePicking>;
 
+interface Click {
+  /** `choices` when it was made or sent. */
+  choices: number;
+  /** The same was clicked again while it waited. */
+  isRepeated: boolean;
+}
+
 /** Picks headphones and versions. That can take a download, so only the newest
  *  click counts: it is the one shown as waiting, and only its failure is told.
  *  Another click on what is waiting gets the same answer. */
 export function usePicking() {
-  const { pick, findModel } = useEqActions();
+  const { pick, findModel, choices } = useEqActions();
   const remember = useSetAtom(rememberModelAtom);
-  const newestRef = useRef(0);
+  const newestRef = useRef<Click | null>(null);
   /** The id of what was clicked. */
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
 
-  const start = useCallback((id: string | null) => {
-    const number = ++newestRef.current;
-    setWaitingFor(id);
-    return () => newestRef.current === number;
+  const begin = useCallback(
+    (id: string) => {
+      const click: Click = { choices: choices(), isRepeated: false };
+      newestRef.current = click;
+      setWaitingFor(id);
+      return click;
+    },
+    [choices],
+  );
+  /** For choosing something that needs no download. */
+  const supersede = useCallback(() => {
+    newestRef.current = null;
+    setWaitingFor(null);
   }, []);
+  /** False if it wasn't the newest any more. */
+  const end = useCallback(
+    (click: Click) => {
+      if (newestRef.current !== click) return false;
+      supersede();
+      return true;
+    },
+    [supersede],
+  );
+  const canWin = useCallback(
+    (click: Click) =>
+      newestRef.current === click && click.choices === choices(),
+    [choices],
+  );
+
+  /** True if it is used now. */
+  const send = useCallback(
+    async (
+      click: Click,
+      output: string,
+      versionId: string,
+      trial: boolean,
+    ): Promise<boolean> => {
+      const ask = () => {
+        const isNewest = () => newestRef.current === click;
+        const answer = pick(output, versionId, trial, isNewest);
+        click.choices = choices();
+        return answer;
+      };
+      const isUsed = await ask();
+      // Something else was chosen, but the last click was on this.
+      const isMeant = isUsed === false && click.isRepeated && canWin(click);
+      return (isMeant ? await ask() : isUsed) === true;
+    },
+    [pick, choices, canWin],
+  );
 
   /** True if it is used now. */
   const pickVersion = useShared(
-    newestRef,
+    begin,
+    canWin,
     useCallback(
-      async (output: string, versionId: string, trial: boolean) => {
-        const isNewest = start(versionId);
-        const isUsed = await pick(output, versionId, trial, isNewest);
-        if (!isNewest()) return false;
-        setWaitingFor(null);
-        return isUsed;
+      async (
+        click: Click,
+        output: string,
+        versionId: string,
+        trial: boolean,
+      ) => {
+        const isUsed = await send(click, output, versionId, trial);
+        return end(click) && isUsed;
       },
-      [start, pick],
+      [send, end],
     ),
   );
 
   /** "used", the model if someone has to say which version it is, or null if
    *  nothing changed. */
   const pickModel = useShared(
-    newestRef,
+    begin,
+    canWin,
     useCallback(
       async (
+        click: Click,
         output: string,
         modelId: string,
       ): Promise<"used" | FoundModel | null> => {
-        const isNewest = start(modelId);
+        const isNewest = () => newestRef.current === click;
         const found = await findModel(modelId, isNewest);
         if (!isNewest()) return null;
         if (found) remember(found);
         const isUsed =
           found !== null &&
           "use" in found.choice &&
-          (await pick(output, found.choice.use, false, isNewest));
-        if (!isNewest()) return null;
-        setWaitingFor(null);
+          (await send(click, output, found.choice.use, false));
+        if (!end(click)) return null;
         if (isUsed) return "used";
         return found && "ask" in found.choice ? found : null;
       },
-      [start, findModel, remember, pick],
+      [findModel, remember, send, end],
     ),
   );
-
-  /** For choosing something that needs no download. */
-  const supersede = useCallback(() => void start(null), [start]);
 
   return useMemo(
     () => ({ waitingFor, pickVersion, pickModel, supersede }),
@@ -72,32 +125,31 @@ export function usePicking() {
   );
 }
 
-/** While the newest call waits, the same one again shares its answer. */
-function useShared<A extends unknown[], R>(
-  newestRef: { readonly current: number },
-  call: (...args: A) => Promise<R>,
+/** While the newest call can still win, the same one again shares its answer. */
+function useShared<A extends [string, string, ...unknown[]], R>(
+  begin: (id: string) => Click,
+  canWin: (click: Click) => boolean,
+  call: (click: Click, ...args: A) => Promise<R>,
 ): (...args: A) => Promise<R> {
-  const waitingRef = useRef<{
-    number: number;
-    args: A;
-    answer: Promise<R>;
-  } | null>(null);
+  const lastRef = useRef<{ click: Click; args: A; answer: Promise<R> } | null>(
+    null,
+  );
   return useCallback(
     (...args: A) => {
-      const waiting = waitingRef.current;
+      const last = lastRef.current;
       if (
-        waiting?.number === newestRef.current &&
-        waiting.args.every((arg, i) => arg === args[i])
-      )
-        return waiting.answer;
-      const answer = call(...args);
-      const mine = { number: newestRef.current, args, answer };
-      waitingRef.current = mine;
-      void answer.finally(() => {
-        if (waitingRef.current === mine) waitingRef.current = null;
-      });
+        last &&
+        canWin(last.click) &&
+        last.args.every((arg, i) => arg === args[i])
+      ) {
+        last.click.isRepeated = true;
+        return last.answer;
+      }
+      const click = begin(args[1]);
+      const answer = call(click, ...args);
+      lastRef.current = { click, args, answer };
       return answer;
     },
-    [newestRef, call],
+    [begin, canWin, call],
   );
 }
