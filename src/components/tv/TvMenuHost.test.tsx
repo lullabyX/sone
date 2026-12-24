@@ -1522,7 +1522,7 @@ it("a disabled entry is greyed out with its reason and does nothing", () => {
       items: [
         {
           label: "Move",
-          detail: "Only in custom order",
+          detail: "Only in playlist order",
           disabled: true,
           onSelect,
           submenu,
@@ -1533,7 +1533,7 @@ it("a disabled entry is greyed out with its reason and does nothing", () => {
   const move = screen.getByRole("menuitem", { name: /Move/ });
   expect(move.getAttribute("aria-disabled")).toBe("true");
   expect(move.hasAttribute("data-tv-focusable")).toBe(true);
-  expect(move.textContent).toContain("Only in custom order");
+  expect(move.textContent).toContain("Only in playlist order");
   fireEvent.click(move);
   expect(onSelect).not.toHaveBeenCalled();
   expect(submenu).not.toHaveBeenCalled();

@@ -78,7 +78,7 @@ const labels = () =>
 function fakeReorder(enabled = true) {
   return {
     enabled,
-    blockedReason: enabled ? null : "Only in custom order",
+    blockedReason: enabled ? null : "Only in playlist order",
     sortLabel: null,
     moveBefore: vi.fn(() => Promise.resolve()),
     moveToTop: vi.fn(() => Promise.resolve()),
@@ -297,7 +297,7 @@ describe("TrackContextMenu move", () => {
     await vi.waitFor(() => expect(removals()).toHaveLength(1));
   });
 
-  it("is disabled outside custom order", () => {
+  it("is disabled outside playlist order", () => {
     const reorder = fakeReorder(false);
     const { row } = setup([mkTrack(1), mkTrack(2)], {
       playlistId: "p",
@@ -307,7 +307,7 @@ describe("TrackContextMenu move", () => {
     fireEvent.contextMenu(row("entry-2"));
     expect((item("Move to top") as HTMLButtonElement).disabled).toBe(true);
     expect((item("Move to top") as HTMLButtonElement).title).toBe(
-      "Only in custom order",
+      "Only in playlist order",
     );
     fireEvent.click(item("Move to top")!);
     expect(reorder.moveToTop).not.toHaveBeenCalled();

@@ -28,7 +28,7 @@ import TrackList from "./TrackList";
 function fakeReorder(enabled = true) {
   return {
     enabled,
-    blockedReason: enabled ? null : "Only in custom order",
+    blockedReason: enabled ? null : "Only in playlist order",
     sortLabel: null,
     moveBefore: vi.fn(() => Promise.resolve()),
     moveToTop: vi.fn(() => Promise.resolve()),
@@ -107,7 +107,7 @@ describe("SelectionContextMenu move", () => {
     expect(reorder.moveToBottom).toHaveBeenCalledWith([tracks[0], tracks[2]]);
   });
 
-  it("is disabled outside custom order", () => {
+  it("is disabled outside playlist order", () => {
     const reorder = fakeReorder(false);
     const { row, pick } = setup([mkTrack(1), mkTrack(2)], {
       playlistId: "p",
@@ -118,7 +118,7 @@ describe("SelectionContextMenu move", () => {
     fireEvent.contextMenu(row("entry-1"));
     for (const label of ["Move to top", "Move to bottom"]) {
       expect(item(label)!.disabled).toBe(true);
-      expect(item(label)!.title).toBe("Only in custom order");
+      expect(item(label)!.title).toBe("Only in playlist order");
     }
     fireEvent.click(item("Move to top")!);
     expect(reorder.moveToTop).not.toHaveBeenCalled();

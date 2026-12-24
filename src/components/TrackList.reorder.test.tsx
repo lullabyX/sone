@@ -286,16 +286,16 @@ describe("TrackList drag to rearrange", () => {
     expect(reorder.moveBefore).not.toHaveBeenCalled();
   });
 
-  it("outside custom order dragging explains why and moves nothing", () => {
+  it("outside playlist order dragging explains why and moves nothing", () => {
     const sorted = fakeReorder({
       enabled: false,
-      blockedReason: "Only in custom order",
+      blockedReason: "Only in playlist order",
       sortLabel: "Title",
     });
     const { row, onPlay } = setup(tracks, sorted);
     drag(row(1), 30, 40, 130);
     expect(toast.showToast).toHaveBeenCalledWith(
-      "Sorted by Title — switch to custom order to rearrange",
+      "Sorted by Title — switch to playlist order to rearrange",
       "info",
     );
     expect(sorted.moveBefore).not.toHaveBeenCalled();
@@ -305,12 +305,12 @@ describe("TrackList drag to rearrange", () => {
 
     const filtering = fakeReorder({
       enabled: false,
-      blockedReason: "Only in custom order",
+      blockedReason: "Only in playlist order",
     });
     const second = setup(tracks, filtering);
     drag(second.row(1), 30, 40, 130);
     expect(toast.showToast).toHaveBeenLastCalledWith(
-      "Only in custom order",
+      "Only in playlist order",
       "info",
     );
   });
@@ -372,10 +372,10 @@ describe("TrackList Alt+arrow nudges", () => {
     expect(reorder.nudge).not.toHaveBeenCalled();
   });
 
-  it("does nothing outside custom order", () => {
+  it("does nothing outside playlist order", () => {
     const reorder = fakeReorder({
       enabled: false,
-      blockedReason: "Only in custom order",
+      blockedReason: "Only in playlist order",
       sortLabel: "Title",
     });
     const { row } = setup(tracks, reorder);
