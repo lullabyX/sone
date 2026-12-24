@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type FocusEvent, type ReactNode } from "react";
 import { Check } from "lucide-react";
 
 export function TvSettingsSection({
@@ -59,6 +59,14 @@ export function TvSettingsRow({
   autoFocus?: boolean;
   onSelect?: () => void;
 }) {
+  // Disabled under the focus or under its menu, it would lose the focus to
+  // nowhere. So it is only passed over once that has left.
+  const [hasFocus, setHasFocus] = useState(false);
+  const onBlur = ({ currentTarget, relatedTarget }: FocusEvent) => {
+    const isInMenu = !!relatedTarget?.closest("[data-tv-modal]");
+    const isWindow = document.activeElement === currentTarget;
+    if (!isInMenu && !isWindow) setHasFocus(false);
+  };
   const layout = `flex items-center gap-[1rem] w-full px-[1rem] py-[0.75rem] rounded-[0.6rem] text-left ${
     disabled ? "opacity-40" : ""
   }`;
@@ -90,8 +98,11 @@ export function TvSettingsRow({
     <button
       data-tv-focusable
       data-tv-autofocus={autoFocus || undefined}
-      disabled={disabled}
-      onClick={() => onSelect()}
+      disabled={disabled && !hasFocus}
+      aria-disabled={(disabled && hasFocus) || undefined}
+      onFocus={() => setHasFocus(true)}
+      onBlur={onBlur}
+      onClick={() => !disabled && onSelect()}
       className={`tv-track ${layout}`}
     >
       {content}
