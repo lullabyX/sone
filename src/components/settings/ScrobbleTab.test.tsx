@@ -251,9 +251,14 @@ describe("ScrobbleTab ListenBrainz server", () => {
       target: { value: " abc " },
     });
     if (server !== undefined)
-      fireEvent.change(screen.getByPlaceholderText("Server URL (optional)"), {
-        target: { value: server },
-      });
+      fireEvent.change(
+        screen.getByPlaceholderText(
+          "Custom ListenBrainz server URL (optional)",
+        ),
+        {
+          target: { value: server },
+        },
+      );
     fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[2]);
   };
 
@@ -344,4 +349,30 @@ describe("ScrobbleTab ListenBrainz token page", () => {
     ).toBeNull();
     expect(screen.getByPlaceholderText("User token")).toBeTruthy();
   });
+
+  it.each([false, true])(
+    "does not point to listenbrainz.org for the token of the user's own server (TV mode: %s)",
+    async (tvMode) => {
+      const store = createStore();
+      store.set(tvModeAtom, tvMode);
+      render(
+        <Provider store={store}>
+          <ScrobbleTab />
+        </Provider>,
+      );
+      const tokenPage = () =>
+        screen.queryByRole("button", { name: /listenbrainz\.org\/settings/ }) ??
+        screen.queryByRole("img", { name: "ListenBrainz settings" });
+      const server = await screen.findByPlaceholderText(
+        "Custom ListenBrainz server URL (optional)",
+      );
+      expect(tokenPage()).toBeTruthy();
+
+      fireEvent.change(server, { target: { value: "nas:8080" } });
+      expect(tokenPage()).toBeNull();
+
+      fireEvent.change(server, { target: { value: "  " } });
+      expect(tokenPage()).toBeTruthy();
+    },
+  );
 });

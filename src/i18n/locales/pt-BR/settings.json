@@ -205,7 +205,7 @@
     "invalidToken": "Token inválido",
     "pasteToken": "Cole o token para conectar",
     "userToken": "Token de usuário",
-    "serverUrl": "URL do servidor (opcional)",
+    "serverUrl": "URL de um servidor ListenBrainz próprio (opcional)",
     "serverHint": "Deixe em branco para usar listenbrainz.org ou digite o endereço do seu próprio servidor compatível com ListenBrainz.",
     "tokenPage": "Obtenha seu token em <page>listenbrainz.org/settings</page>",
     "tokenPageCode": "QR code das configurações do ListenBrainz",

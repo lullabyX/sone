@@ -149,18 +149,17 @@ pub async fn connect_listenbrainz(
     token: String,
     server: Option<String>,
 ) -> Result<String, SoneError> {
-    // Validation needs a live client, so a blocked proxy fails the connect
-    // outright rather than reaching the server directly.
-    let client = state
-        .proxied_http
-        .client()
-        .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
-    let provider = ListenBrainzProvider::new(state.proxied_http.clone(), server.as_deref());
-    let username = provider.validate_token(&client, &token).await?;
+    // The proxy carries every request, one to the user's own network included.
+    let proxied = state.load_settings().is_some_and(|s| s.proxy.enabled);
+    let (provider, username) = ListenBrainzProvider::connect(
+        state.proxied_http.clone(),
+        server.as_deref(),
+        &token,
+        proxied,
+    )
+    .await?;
     let server = provider.server();
 
-    // Register the provider
-    provider.set_token(token.clone(), username.clone()).await;
     state
         .scrobble_manager
         .add_provider(Box::new(provider))

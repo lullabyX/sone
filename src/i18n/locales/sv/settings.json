@@ -205,7 +205,7 @@
     "invalidToken": "Ogiltig token",
     "pasteToken": "Klistra in en token för att ansluta",
     "userToken": "Användartoken",
-    "serverUrl": "Serveradress (valfritt)",
+    "serverUrl": "Adress till en egen ListenBrainz-server (valfritt)",
     "serverHint": "Lämna tomt för listenbrainz.org eller ange adressen till din egen ListenBrainz-kompatibla server.",
     "tokenPage": "Hämta din token på <page>listenbrainz.org/settings</page>",
     "tokenPageCode": "QR-kod till ListenBrainz inställningar",
