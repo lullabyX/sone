@@ -25,8 +25,8 @@ const STEP_PX = 2;
 type Filter = { over: number[]; under: number[] };
 
 /** Audio EQ Cookbook (RBJ), the Q variants, as in `eq/filter.rs`. */
-function design({ shape, freq, gain, q }: Band, rate: number): Filter {
-  const w = (2 * Math.PI * freq) / rate;
+function design({ shape, freq, gain, q }: Band): Filter {
+  const w = (2 * Math.PI * freq) / RATE;
   const cos = Math.cos(w);
   const a = 10 ** (gain / 40);
   const alpha = Math.sin(w) / (2 * q);
@@ -57,13 +57,14 @@ function design({ shape, freq, gain, q }: Band, rate: number): Filter {
 const isUsable = ({ freq, gain, q }: Band) =>
   freq > 0 && q > 0 && [freq, gain, q].every(Number.isFinite);
 
-const designAll = (bands: Band[], rate: number) =>
+const designAll = (bands: Band[]) =>
   bands
-    .filter((b) => isUsable(b) && b.gain !== 0 && b.freq < rate / 2)
-    .map((b) => design(b, rate));
+    .filter((b) => isUsable(b) && b.gain !== 0 && b.freq < RATE / 2)
+    .map(design);
 
-function sumDb(filters: Filter[], freq: number, rate: number): number {
-  const w = (2 * Math.PI * freq) / rate;
+/** How much they raise or lower a frequency, in dB. */
+function sumDb(filters: Filter[], freq: number): number {
+  const w = (2 * Math.PI * freq) / RATE;
   const [cos1, sin1] = [Math.cos(w), Math.sin(w)];
   const [cos2, sin2] = [Math.cos(2 * w), Math.sin(2 * w)];
   const power = ([c0, c1, c2]: number[]) =>
@@ -72,11 +73,6 @@ function sumDb(filters: Filter[], freq: number, rate: number): number {
     (db, f) => db + 10 * Math.log10(power(f.over) / power(f.under)),
     0,
   );
-}
-
-/** How much the bands raise or lower a frequency, in dB. */
-export function responseDb(bands: Band[], freq: number, rate = RATE): number {
-  return sumDb(designAll(bands, rate), freq, rate);
 }
 
 export const freqToX = (freq: number, w: number) =>
@@ -89,18 +85,18 @@ const STEPS_PER_CURVE = 250;
 
 /** How far the curve or an adjustment gets from the middle, in dB. */
 export function reachDb(bands: Band[]): number {
-  const filters = designAll(bands, RATE);
+  const filters = designAll(bands);
   const freqs = Array.from(
     { length: STEPS_PER_CURVE + 1 },
     (_, i) => LOWEST * (HIGHEST / LOWEST) ** (i / STEPS_PER_CURVE),
   );
   return Math.max(
     0,
-    ...freqs.map((freq) => Math.abs(sumDb(filters, freq, RATE))),
+    ...freqs.map((freq) => Math.abs(sumDb(filters, freq))),
     ...bands.filter(isUsable).flatMap(({ freq, gain }) => [
       Math.abs(gain),
       // A narrow peak would fall between two steps.
-      Math.abs(sumDb(filters, freq, RATE)),
+      Math.abs(sumDb(filters, freq)),
     ]),
   );
 }
@@ -129,7 +125,7 @@ export function curvePath(
   rangeDb: number,
 ): string {
   if (w <= 0) return "";
-  const filters = designAll(bands, RATE);
+  const filters = designAll(bands);
   const steps = Math.ceil(w / STEP_PX);
   const freqs = Array.from(
     { length: steps + 1 },
@@ -141,7 +137,7 @@ export function curvePath(
   return `M${freqs
     .sort((a, b) => a - b)
     .map((freq) => {
-      const y = dbToY(sumDb(filters, freq, RATE), h, rangeDb);
+      const y = dbToY(sumDb(filters, freq), h, rangeDb);
       return `${+freqToX(freq, w).toFixed(2)},${+y.toFixed(2)}`;
     })
     .join("L")}`;
