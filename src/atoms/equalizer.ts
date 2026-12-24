@@ -17,6 +17,10 @@ export const receiveEqStateAtom = atom(null, (get, set, state: EqState) => {
   if (!known || state.rev > known.rev) set(eqStateAtom, state);
 });
 
+export const eqSaveFailedAtom = atom(
+  (get) => get(eqStateAtom)?.saveFailed ?? false,
+);
+
 /** Output → dots the backend hasn't confirmed yet. */
 export const pendingTasteAtom = atom<Record<string, Taste>>({});
 

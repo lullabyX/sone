@@ -35,6 +35,7 @@ function state(rev: number, taste: Taste, key = DAC): EqState {
     delayMs: 200,
     canTellOutputs: true,
     sharedPorts: false,
+    saveFailed: false,
   };
 }
 

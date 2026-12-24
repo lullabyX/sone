@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -433,6 +434,25 @@ impl EqStore {
                 shared.write();
             }
         }
+    }
+
+    /// The last write failed. It is tried again with the next change and at the end.
+    pub fn save_failed(&self) -> bool {
+        let saver = self.saver.as_ref();
+        saver.is_some_and(|s| s.shared.failed.load(Ordering::SeqCst))
+    }
+
+    /// Runs on the thread that saves, whenever `save_failed` has changed there.
+    pub fn on_save_turned(&self, f: impl Fn() + Send + Sync + 'static) {
+        if let Some(saver) = &self.saver {
+            let _ = saver.shared.on_turned.set(Box::new(f));
+        }
+    }
+
+    #[cfg(test)]
+    pub fn is_save_due(&self) -> bool {
+        let saver = self.saver.as_ref().unwrap();
+        saver.shared.queue_guard().due.is_some()
     }
 
     /// Key and name of every saved output.
@@ -1033,6 +1053,9 @@ struct Shared {
     /// Held from taking the data to the end of the write, so an older state
     /// can't land last.
     writing: Mutex<()>,
+    /// The last write didn't work.
+    failed: AtomicBool,
+    on_turned: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl Shared {
@@ -1047,21 +1070,24 @@ impl Shared {
         self.wake.notify_one();
     }
 
-    fn write(&self) {
+    /// True if this one worked and the last one didn't, or the other way round.
+    fn write(&self) -> bool {
         let _writing = self.writing.lock().unwrap_or_else(|p| p.into_inner());
         let data = {
             let mut q = self.queue_guard();
             q.due = None;
             q.unsaved.take()
         };
-        let Some(data) = data else { return };
+        let Some(data) = data else { return false };
         let saved = serde_json::to_vec_pretty(&data)
             .map_err(SoneError::from)
             .and_then(|json| write_atomic(&self.path, &json));
+        let failed = saved.is_err();
         if let Err(e) = saved {
             log::error!("Cannot save the equalizer file: {e}");
             self.queue_guard().unsaved.get_or_insert(data);
         }
+        self.failed.swap(failed, Ordering::SeqCst) != failed
     }
 
     fn run(&self) {
@@ -1074,7 +1100,11 @@ impl Shared {
                 None => self.wake.wait(q).unwrap_or_else(|p| p.into_inner()),
                 Some(Duration::ZERO) => {
                     drop(q);
-                    self.write();
+                    if self.write() {
+                        if let Some(tell) = self.on_turned.get() {
+                            tell();
+                        }
+                    }
                     self.queue_guard()
                 }
                 Some(left) => {
@@ -1100,6 +1130,8 @@ impl Saver {
             queue: Mutex::default(),
             wake: Condvar::new(),
             writing: Mutex::new(()),
+            failed: AtomicBool::new(false),
+            on_turned: OnceLock::new(),
         });
         let thread = std::thread::Builder::new()
             .name("eq-saver".into())
@@ -1117,7 +1149,9 @@ impl Drop for Saver {
     fn drop(&mut self) {
         self.shared.queue_guard().closed = true;
         self.shared.wake.notify_one();
-        if let Some(thread) = self.thread.take() {
+        // `on_save_turned` may have been the last to hold the store: then this is that thread.
+        let thread = self.thread.take();
+        if let Some(thread) = thread.filter(|t| t.thread().id() != std::thread::current().id()) {
             let _ = thread.join();
         }
         self.shared.write();

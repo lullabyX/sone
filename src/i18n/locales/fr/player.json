@@ -107,6 +107,7 @@
     "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
     "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
     "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible",
+    "notSaved": "Impossible d’enregistrer les paramètres de l’égaliseur. SONE va réessayer.",
     "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici.",
     "choose": {
       "placeholder": "Saisissez votre modèle, comme HD 650",

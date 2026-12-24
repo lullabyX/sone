@@ -107,6 +107,7 @@
     "sharedByAll": "SONE no puede distinguir las salidas, así que esto vale para todas",
     "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
     "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible",
+    "notSaved": "No se pudo guardar la configuración del ecualizador. SONE lo volverá a intentar.",
     "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan.",
     "choose": {
       "placeholder": "Escribir el modelo, como HD 650",

@@ -71,6 +71,8 @@ export interface EqState {
   delayMs: number;
   canTellOutputs: boolean;
   sharedPorts: boolean;
+  /** The last changes aren't in the file yet, as it couldn't be written. */
+  saveFailed: boolean;
 }
 
 export interface Version {

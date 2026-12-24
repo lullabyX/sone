@@ -107,6 +107,7 @@
     "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
     "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
     "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig",
+    "notSaved": "Det gick inte att spara equalizerns inställningar. SONE försöker igen.",
     "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här.",
     "choose": {
       "placeholder": "Skriv din modell, till exempel HD 650",
