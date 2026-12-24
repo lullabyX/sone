@@ -55,13 +55,18 @@ export const shownEqStateAtom = selectAtom(
 export type EqWindow = "closed" | "panel" | "editor";
 export const eqWindowAtom = atom<EqWindow>("closed");
 
-/** Version → its headphones, for those looked up since SONE started. */
+/** Version → its headphones, for those looked up since SONE started. Not from an
+ *  incomplete list, as the missing part can still arrive. */
 export const knownModelsAtom = atom<Partial<Record<string, FoundModel>>>({});
 export const rememberModelAtom = atom(null, (_get, set, found: FoundModel) =>
-  set(knownModelsAtom, (known) => ({
-    ...known,
-    ...Object.fromEntries(found.model.versions.map((v) => [v.id, found])),
-  })),
+  set(knownModelsAtom, (known) =>
+    found.incomplete
+      ? known
+      : {
+          ...known,
+          ...Object.fromEntries(found.model.versions.map((v) => [v.id, found])),
+        },
+  ),
 );
 
 /** People copy from a browser, so this outlives the panel. Without a name of

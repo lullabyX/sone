@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Each one sounds a little different. Click to listen. Your last choice stays on.",
       "only": "This is the only version for these headphones.",
+      "by": "Presets by <maker>{{maker}}</maker>",
+      "measured": "Measured by {{person}}",
+      "source": "Source of this preset",
+      "incomplete": "Part of the headphone list couldn't be loaded, so there may be more versions.",
       "recommended": "Recommended",
       "reduced": "Less accurate",
       "reducedHint": "Made for simpler equalizers, or measured with a poor fit"
     },
     "paste": {
       "title": "Paste a preset",
-      "hint": "Works with text from AutoEq and Equalizer APO.",
+      "hint": "Use AutoEq's text called \"ParametricEQ\", or one from Equalizer APO.",
+      "graphicEq": "Line {{line}} is \"GraphicEQ\", which SONE can't read. Use the text called \"ParametricEQ\" instead.",
       "level": "SONE sets the level itself, so the preamp in the text isn't used.",
       "text": "Preset text",
       "use": "Use this preset"

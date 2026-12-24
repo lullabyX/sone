@@ -40,7 +40,7 @@ it("has one wrapper per command, with the arguments Rust expects", async () => {
       .mocked(invoke)
       .mock.calls.map(([name, args]) => [name, Object.keys(args ?? {}).sort()]),
   );
-  expect(Object.keys(declared)).toHaveLength(20);
+  expect(Object.keys(declared)).toHaveLength(21);
   expect(sent).toEqual(declared);
   expect(wrappers.map(([name]) => name).sort()).toEqual(
     Object.keys(declared).map(camel).sort(),
@@ -63,8 +63,8 @@ it("says what went wrong, in the person's language", async () => {
   expect(eqErrorText({ kind: "tooManyBands", max: 32 })).toContain("32");
   await loadLanguage("de");
   expect(
-    eqErrorText({ kind: "unreadableLine", line: 3, text: "GraphicEQ: 20 0" }),
-  ).toBe("Zeile 3 ist nicht lesbar: GraphicEQ: 20 0");
+    eqErrorText({ kind: "unreadableLine", line: 3, text: "Channel: L" }),
+  ).toBe("Zeile 3 ist nicht lesbar: Channel: L");
 });
 
 it("shows a pasted line as it is", () => {

@@ -3,20 +3,27 @@ import { ListMessage, MessageButton } from "./PickRow";
 
 interface ListProblemProps {
   message: string;
-  /** Without it, trying again wouldn't help. */
-  onRetry?: () => void;
+  /** What to do about it. Without one, trying again wouldn't help. */
+  hint: string | null;
+  onRetry: () => void;
+  isRetrying?: boolean;
 }
 
 /** The headphone list can't be had. */
-export default function ListProblem({ message, onRetry }: ListProblemProps) {
+export default function ListProblem({
+  message,
+  hint,
+  onRetry,
+  isRetrying,
+}: ListProblemProps) {
   const { t } = useTranslation("player");
   return (
     <ListMessage title={message}>
-      {onRetry && (
+      {hint && (
         <>
-          <p>{t("equalizer.choose.offline")}</p>
+          <p>{hint}</p>
           <div className="mt-2">
-            <MessageButton onClick={onRetry}>
+            <MessageButton onClick={onRetry} isBusy={isRetrying}>
               {t("equalizer.choose.tryAgain")}
             </MessageButton>
           </div>

@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Każda brzmi trochę inaczej. Kliknij, aby posłuchać. Ostatnio wybrana zostanie włączona.",
       "only": "To jedyna wersja dla tych słuchawek.",
+      "by": "Autor presetów: <maker>{{maker}}</maker>",
+      "measured": "Pomiary: {{person}}",
+      "source": "Źródło tego presetu",
+      "incomplete": "Nie udało się wczytać części listy słuchawek. Wersji może być więcej.",
       "recommended": "Zalecana",
       "reduced": "Mniej dokładne",
       "reducedHint": "Przygotowane dla prostszych korektorów lub zmierzone przy złym dopasowaniu"
     },
     "paste": {
       "title": "Wklej preset",
-      "hint": "Działa z tekstem z AutoEq i Equalizer APO.",
+      "hint": "Użyj tekstu „ParametricEQ” z AutoEq lub tekstu z Equalizer APO.",
+      "graphicEq": "Wiersz {{line}} to „GraphicEQ”, którego SONE nie odczyta. Użyj zamiast niego tekstu „ParametricEQ”.",
       "level": "SONE sam ustawia poziom, więc wartość preamp z tekstu nie jest używana.",
       "text": "Tekst presetu",
       "use": "Użyj tego presetu"

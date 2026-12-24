@@ -32,6 +32,8 @@ pub struct Loaded {
 pub struct Found {
     pub model: Model,
     pub choice: Choice,
+    /// There may be more versions, as in `Loaded`.
+    pub incomplete: bool,
 }
 
 /// The headphones of the preset lists. Only `load` and picking a version use the network.
@@ -121,14 +123,22 @@ impl Headphones {
     }
 
     fn model(&self, id: &str) -> Result<Found, EqError> {
+        self.find(|catalog| catalog.model(id))
+    }
+
+    /// For a saved preset with this name.
+    fn model_of(&self, version: &str, name: &str) -> Result<Found, EqError> {
+        self.find(|catalog| catalog.model_of(version, name))
+    }
+
+    fn find(&self, model: impl FnOnce(&Catalog) -> Option<&Model>) -> Result<Found, EqError> {
         let catalog = self.catalog().ok_or(EqError::UnknownModel)?;
-        match (catalog.model(id), catalog.choose(id)) {
-            (Some(model), Some(choice)) => Ok(Found {
-                model: model.clone(),
-                choice,
-            }),
-            _ => Err(EqError::UnknownModel),
-        }
+        let model = model(&catalog).ok_or(EqError::UnknownModel)?;
+        Ok(Found {
+            choice: catalog.choose(&model.id).ok_or(EqError::UnknownModel)?,
+            model: model.clone(),
+            incomplete: catalog.is_incomplete(),
+        })
     }
 
     /// The version with its bands, from the network if it is one of AutoEq's.
@@ -199,15 +209,26 @@ fn paste(eq: &Equalizer, output: &str, name: &str, text: &str) -> Result<(), EqE
     })
 }
 
-/// Also tells the saved presets for these headphones whether there are others.
 fn look_up(eq: &Equalizer, headphones: &Headphones, id: &str) -> Result<Found, EqError> {
     let found = headphones.model(id)?;
+    note_versions(eq, headphones, &found);
+    Ok(found)
+}
+
+fn look_up_saved(eq: &Equalizer, headphones: &Headphones, id: &str) -> Result<Found, EqError> {
+    let name = eq.edit(|s| s.preset(id).map(|p| p.name.clone()));
+    let found = headphones.model_of(id, &name.unwrap_or_default())?;
+    note_versions(eq, headphones, &found);
+    Ok(found)
+}
+
+/// Tells the saved presets for these headphones whether there are others.
+fn note_versions(eq: &Equalizer, headphones: &Headphones, found: &Found) {
     let versions = &found.model.versions;
     let has_others = headphones
         .catalog()
         .and_then(|c| c.has_other_versions(versions.len()));
     eq.edit(|s| s.note_other_versions(has_others, |id| versions.iter().any(|v| v.id == id)));
-    Ok(found)
 }
 
 /// False if something else was chosen for the output during the download.
@@ -293,6 +314,12 @@ pub fn eq_search(state: State<'_, AppState>, query: String) -> Vec<ModelHit> {
 #[tauri::command(async)]
 pub fn eq_model(state: State<'_, AppState>, model_id: String) -> Result<Found, EqError> {
     look_up(&state.equalizer, &state.headphones, &model_id)
+}
+
+/// The headphones of a saved preset.
+#[tauri::command(async)]
+pub fn eq_model_of(state: State<'_, AppState>, preset_id: String) -> Result<Found, EqError> {
+    look_up_saved(&state.equalizer, &state.headphones, &preset_id)
 }
 
 #[tauri::command]
@@ -943,6 +970,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn versions_of_a_saved_preset() {
+        let rig = Rig::new().await;
+        rig.site.set("/master/results/INDEX.md", missing());
+        rig.headphones.load(false).await.unwrap();
+        rig.pick(HERE, OPRA).await.unwrap();
+        // By the name OPRA has for it, and with an id AutoEq has changed since.
+        let renamed = Preset {
+            id: "autoeq:oratory1990/over-ear/Sennheiser HD650".into(),
+            name: "Sennheiser HD650".into(),
+            ..rig.saved(OPRA)
+        };
+        let ids = [OPRA, &renamed.id.clone()];
+        rig.eq.edit(|s| s.add_and_use(THERE, renamed)).unwrap();
+        let look = |id| look_up_saved(&rig.eq, &rig.headphones, id);
+
+        let partial = look(OPRA).unwrap();
+        assert!(partial.incomplete);
+        rig.site.set("/master/results/INDEX.md", gzipped(INDEX_MD));
+        rig.headphones.load(true).await.unwrap();
+        rig.site.asked();
+        for id in ids {
+            let found = look(id).unwrap();
+            assert!(!found.incomplete);
+            assert_eq!(found.model.name, "Sennheiser HD 650");
+            assert!(found.model.versions.len() > partial.model.versions.len());
+        }
+        assert_eq!(rig.saved(OPRA).has_other_versions, Some(true));
+        for unknown in ["", "opra:gone", "own:1"] {
+            assert_eq!(look(unknown).map(json), Err(EqError::UnknownModel));
+        }
+        assert_eq!(rig.site.asked(), [""; 0]);
+    }
+
+    #[tokio::test]
     async fn trying_again_finds_what_was_missing() {
         let rig = Rig::new().await;
         rig.site.set("/master/results/INDEX.md", missing());
@@ -1290,6 +1351,7 @@ mod tests {
         assert_eq!(found["model"]["versions"][0]["id"], OPRA);
         assert_eq!(found["model"]["versions"][0]["credit"]["viaOpra"], true);
         assert_eq!(found["choice"], json!({"use": OPRA}));
+        assert_eq!(found["incomplete"], false);
         let hits = rig.headphones.search("sundara");
         let found = json(rig.headphones.model(&hits[0].id).unwrap());
         assert!(found["choice"]["ask"]["options"][0]["label"].is_string());

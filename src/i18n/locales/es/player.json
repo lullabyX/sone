@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Cada una suena un poco distinta. Hacer clic para escucharla. Queda la última elegida.",
       "only": "Es la única versión para estos auriculares.",
+      "by": "Preajustes de <maker>{{maker}}</maker>",
+      "measured": "Medido por {{person}}",
+      "source": "Fuente de este preajuste",
+      "incomplete": "No se pudo cargar una parte de la lista de auriculares. Puede que haya más versiones.",
       "recommended": "Recomendada",
       "reduced": "Menos precisas",
       "reducedHint": "Hechas para ecualizadores más simples o medidas con los auriculares mal colocados"
     },
     "paste": {
       "title": "Pegar un preajuste",
-      "hint": "Funciona con texto de AutoEq y Equalizer APO.",
+      "hint": "Sirve el texto “ParametricEQ” de AutoEq o uno de Equalizer APO.",
+      "graphicEq": "La línea {{line}} es “GraphicEQ” y SONE no puede leerla. Hay que usar el texto “ParametricEQ”.",
       "level": "SONE regula el nivel por su cuenta, así que el preamp del texto no se usa.",
       "text": "Texto del preajuste",
       "use": "Usar este preajuste"

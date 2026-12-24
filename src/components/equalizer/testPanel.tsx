@@ -81,6 +81,7 @@ export const foundModel = (
 ): FoundModel => ({
   model: { id: name.toLowerCase().replace(/ /g, ""), name, versions },
   choice,
+  incomplete: false,
 });
 
 export async function openPanel(over: Partial<EqState> = {}) {

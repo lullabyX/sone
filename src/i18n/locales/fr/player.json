@@ -136,13 +136,18 @@
     "versions": {
       "hint": "Chacune sonne un peu différemment. Cliquez pour écouter. La dernière choisie reste active.",
       "only": "C’est la seule version pour ce casque.",
+      "by": "Préréglages d’<maker>{{maker}}</maker>",
+      "measured": "Mesures de {{person}}",
+      "source": "Source de ce préréglage",
+      "incomplete": "Une partie de la liste des casques n’a pas pu être chargée. Il existe peut-être d’autres versions.",
       "recommended": "Recommandée",
       "reduced": "Moins précises",
       "reducedHint": "Faites pour des égaliseurs plus simples, ou mesurées avec un casque mal ajusté"
     },
     "paste": {
       "title": "Coller un préréglage",
-      "hint": "Fonctionne avec le texte d’AutoEq et d’Equalizer APO.",
+      "hint": "Utilisez le texte « ParametricEQ » d’AutoEq ou un texte d’Equalizer APO.",
+      "graphicEq": "La ligne {{line}} est au format « GraphicEQ », que SONE ne peut pas lire. Utilisez plutôt le texte « ParametricEQ ».",
       "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
       "text": "Texte du préréglage",
       "use": "Utiliser ce préréglage"

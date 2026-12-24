@@ -1356,6 +1356,7 @@ pub fn run() {
             commands::equalizer::eq_load_lists,
             commands::equalizer::eq_search,
             commands::equalizer::eq_model,
+            commands::equalizer::eq_model_of,
             commands::equalizer::eq_pick,
             commands::equalizer::eq_end_trial,
             commands::equalizer::eq_paste,

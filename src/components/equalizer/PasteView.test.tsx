@@ -56,6 +56,7 @@ it("suggests a name and says what happens to the level", async () => {
   await openPaste();
   expect(field("Preset name").value).toBe("Custom correction");
   expect(text()).toContain("SONE sets the level itself");
+  expect(text()).toContain('text called "ParametricEQ"');
   expect(document.activeElement).toBe(area());
 });
 
@@ -90,6 +91,11 @@ it.each<[string, unknown, string]>([
     "a line it can't read",
     { kind: "unreadableLine", line: 2, text: "<img src=x> $t(common:play)" },
     "Line 2 can't be read: <img src=x> $t(common:play)",
+  ],
+  [
+    "the wrong text from AutoEq",
+    { kind: "unreadableLine", line: 1, text: "GraphicEQ: 20 -7.6; 21 -7.6" },
+    'Line 1 is "GraphicEQ", which SONE can\'t read. Use the text called "ParametricEQ" instead.',
   ],
   [
     "too many adjustments",

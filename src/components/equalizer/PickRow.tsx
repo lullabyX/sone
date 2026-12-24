@@ -5,8 +5,8 @@ import { Check, Loader2 } from "lucide-react";
 interface PickRowProps {
   title: ReactNode;
   detail?: ReactNode;
-  /** The title alone doesn't tell the rows apart. */
-  isDetailInName?: boolean;
+  /** What it is called where the title alone says too little. */
+  name?: ReactNode;
   /** A short remark at the end. */
   tag?: string;
   isInUse: boolean;
@@ -18,12 +18,16 @@ interface PickRowProps {
   children?: ReactNode;
 }
 
+/** For a button at the end of a row, which shows while the row is used. */
+export const rowButtonClass =
+  "p-1.5 rounded-md text-th-text-muted hover:text-th-text-primary hover:bg-th-hl-med opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
+
 /** One thing to choose. The button lies under the text, so links in the text
  *  and buttons beside it keep working. */
 export default function PickRow({
   title,
   detail,
-  isDetailInName = false,
+  name,
   tag,
   isInUse,
   isWaiting = false,
@@ -49,18 +53,20 @@ export default function PickRow({
       <button
         type="button"
         data-row
-        aria-labelledby={
-          detail && isDetailInName ? `${id}-title ${id}-detail` : `${id}-title`
-        }
-        aria-describedby={
-          detail && !isDetailInName ? `${id}-detail` : undefined
-        }
+        aria-labelledby={name ? `${id}-name` : `${id}-title`}
+        aria-describedby={detail && !name ? `${id}-detail` : undefined}
         aria-busy={isWaiting}
         aria-current={!option && isInUse ? "true" : undefined}
         onClick={onPick}
         className="absolute inset-0 rounded-lg"
         {...asOption}
-      />
+      >
+        {name && (
+          <span id={`${id}-name`} className="sr-only">
+            {name}
+          </span>
+        )}
+      </button>
       <div className="relative min-w-0 flex-1 pointer-events-none [&_[role=link]]:pointer-events-auto">
         <div
           id={`${id}-title`}
@@ -158,15 +164,23 @@ export function ListMessage({ title, children, isBusy }: ListMessageProps) {
 
 interface MessageButtonProps {
   onClick: () => void;
+  /** It stays while that is being done, and keeps the focus. */
+  isBusy?: boolean;
   children: ReactNode;
 }
 
-export const MessageButton = ({ onClick, children }: MessageButtonProps) => (
+export const MessageButton = ({
+  onClick,
+  isBusy = false,
+  children,
+}: MessageButtonProps) => (
   <button
     type="button"
+    aria-disabled={isBusy}
     onClick={onClick}
-    className="h-8 px-3 rounded-lg text-[12px] font-medium bg-th-button text-th-text-primary hover:bg-th-button-hover transition-colors duration-150"
+    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-medium bg-th-button text-th-text-primary hover:bg-th-button-hover transition-colors duration-150"
   >
+    {isBusy && <Loader2 size={14} className="animate-spin" />}
     {children}
   </button>
 );

@@ -1406,6 +1406,31 @@ mod tests {
         assert_eq!(store.profile(A).preset.as_deref(), Some("opra:5"));
     }
 
+    /// Someone compares for A. SONE plays on B for a while, as when Bluetooth drops.
+    #[test]
+    fn only_the_version_in_use_when_leaving_stays() {
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, trial("opra:a")).unwrap();
+        store.set_taste(B, X);
+        store.use_preset(B, None).unwrap();
+        store.add_and_use(A, trial("opra:b")).unwrap();
+        store.end_trial();
+        assert_eq!(ids(&store), ["opra:b"]);
+        assert_eq!(store.profile(A).preset.as_deref(), Some("opra:b"));
+        assert_eq!(store.profile(B).preset, None);
+
+        // The view is left before A is back.
+        let (_dir, mut store) = fresh();
+        store.add_and_use(A, trial("opra:a")).unwrap();
+        store.add_and_use(A, trial("opra:b")).unwrap();
+        store.add_and_use(B, headphones("opra:there")).unwrap();
+        store.end_trial();
+        assert_eq!(ids(&store), ["opra:b", "opra:there"]);
+        assert!(store.presets().iter().all(|p| !p.trial));
+        assert_eq!(store.profile(A).preset.as_deref(), Some("opra:b"));
+        assert_eq!(store.profile(B).preset.as_deref(), Some("opra:there"));
+    }
+
     #[test]
     fn choosing_a_tried_preset_for_good_keeps_it() {
         let (_dir, mut store) = fresh();
