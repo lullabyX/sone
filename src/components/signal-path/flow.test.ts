@@ -232,6 +232,138 @@ describe("the equalizer", () => {
     sp.outputFormat = "S32LE";
     expect(summary(sp).lossyCount).toBe(1);
   });
+
+  describe("on the way to fewer bits", () => {
+    /** Built with the equalizer on, so in float. */
+    const viaMixer = (
+      decodedFormat: string,
+      sinkFormat: string,
+      dacFormat: string,
+      over: Partial<SignalPath> = {},
+    ) => {
+      const sp = shared(44100, {
+        decodedFormat,
+        decodedRate: 44100,
+        outputFormat: "F32LE",
+        outputRate: 44100,
+        eq,
+        ...over,
+      });
+      sp.osMixer!.sinkFormat = sinkFormat;
+      sp.dac!.format = dacFormat;
+      return sp;
+    };
+    /** Without the equalizer's own row. */
+    const rows = (sp: SignalPath) =>
+      summary(sp)
+        .allAlterations.filter((a) => a.label !== "EQ")
+        .map((a) => [a.state, a.short ?? a.detail, a.reason]);
+    const PRESERVED = expect.stringContaining("audio bits preserved");
+    const REDUCED = expect.stringContaining("reduced bit depth");
+
+    it("loses some in the mixer, whatever the track has", () => {
+      for (const track of ["S16LE", "S24_32LE", "S32LE"]) {
+        const sp = viaMixer(track, "s16le", "S16_LE");
+        expect(rows(sp)).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+        const s = summary(sp);
+        expect(s.verdict).toBe("lossy");
+        expect(s.headline).toBe("Bit depth reduced F32LE → S16LE by PipeWire");
+      }
+    });
+
+    it("loses some on the way to the DAC, whatever the track has", () => {
+      for (const track of ["S16LE", "S24_32LE"]) {
+        const sp = viaMixer(track, "float32le", "S16_LE");
+        expect(rows(sp)).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+        expect(summary(sp).verdict).toBe("lossy");
+      }
+      expect(rows(viaMixer("S16LE", "s32le", "S16_LE"))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S32LE/44.1 kHz", PRESERVED],
+        ["lossy", "S32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+      ]);
+    });
+
+    it("loses none where 24 bits fit", () => {
+      expect(rows(viaMixer("S32LE", "s32le", "S24_LE"))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S32LE/44.1 kHz", PRESERVED],
+        ["altered", "S32LE/44.1 kHz → S24_32LE/44.1 kHz", PRESERVED],
+      ]);
+    });
+
+    it("has the track's bits again once it is off", () => {
+      const off = { eq: null };
+      expect(rows(viaMixer("S16LE", "float32le", "S16_LE", off))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S16LE/44.1 kHz", PRESERVED],
+      ]);
+      expect(rows(viaMixer("S16LE", "s16le", "S16_LE", off))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S16LE/44.1 kHz", PRESERVED],
+      ]);
+      for (const sink of ["float32le", "s16le"])
+        expect(rows(viaMixer("S24_32LE", sink, "S16_LE", off))).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+      // The float took no more than 24.
+      expect(
+        summary(viaMixer("S32LE", "s32le", "S24_LE", off)).lossyCount,
+      ).toBe(0);
+    });
+
+    it("says so in exclusive mode", () => {
+      const cut = exclusive({
+        decodedFormat: "S24_32LE",
+        outputFormat: "S16LE",
+        dac: { ...dac, format: "S16_LE", rate: 44100 },
+      });
+      const s = summary(cut);
+      expect(s.verdict).toBe("lossy");
+      expect(s.headline).toBe("Bit-depth reduced S24_32LE → S16LE");
+      expect(s.cables[1].alterations).toEqual([
+        expect.objectContaining({
+          state: "lossy",
+          detail: "S24_32LE → S16LE",
+          reason: "Bit-depth reduced S24_32LE → S16LE",
+        }),
+      ]);
+      const before = summary({ ...cut, eq: null });
+      expect(before.headline).toBe(s.headline);
+      expect(before.cables[1].state).toBe("altered");
+      const wide = exclusive({
+        dac: { ...dac, format: "S16_LE", rate: 44100 },
+      });
+      expect(summary(wide).verdict).toBe("lossy");
+      expect(summary(exclusive({ decodedFormat: "S24_32LE" })).lossyCount).toBe(
+        0,
+      );
+    });
+
+    it("leaves the other formats as they were", () => {
+      // Float is only the equalizer's in normal mode, and only float is.
+      const float = exclusive({
+        decodedFormat: "S32LE",
+        outputFormat: "F32LE",
+        dac: { ...dac, format: "FLOAT_LE", rate: 44100 },
+        eq: null,
+      });
+      const narrow = viaMixer("S24_32LE", "s16le", "S16_LE", {
+        outputFormat: "S16LE",
+        eq: null,
+      });
+      expect(summary(float).headline).toBe("Bit-depth reduced S32LE → F32LE");
+      expect(summary(narrow).headline).toBe(
+        "Bit-depth reduced S24_32LE → S16LE",
+      );
+    });
+  });
+
+  it("names the last cable before the system volume does", () => {
+    const sp = shared(192000, { eq });
+    sp.osMixer!.sinkVolume = 0.5;
+    expect(summary(sp).cables[2].caption).toBe("EQ");
+  });
 });
 
 describe("in another language", () => {
