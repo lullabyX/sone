@@ -3,6 +3,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useEffect,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
@@ -24,6 +25,7 @@ interface Toast {
   id: string;
   message: string;
   type: ToastType;
+  duration: number;
   action?: { label: string; onClick: () => void };
   slot?: string;
 }
@@ -65,13 +67,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       slot?: string,
     ) => {
       const id = Math.random().toString(36).slice(2, 10);
-      const remove = () => setToasts((prev) => prev.filter((t) => t.id !== id));
       setToasts((prev) => [
         ...prev.filter((t) => !slot || t.slot !== slot),
-        { id, message, type, action, slot },
+        { id, message, type, duration, action, slot },
       ]);
-      if (type !== "loading") setTimeout(remove, duration);
-      return remove;
+      return () => setToasts((prev) => prev.filter((t) => t.id !== id));
     },
     [],
   );
@@ -84,9 +84,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {/* First, so that a dialog with the same z-index is above it. */}
       <Toaster toasts={toasts} onDismiss={dismiss} />
+      {toasts.map(
+        (toast) =>
+          toast.type !== "loading" && (
+            <Expiry key={toast.id} toast={toast} onEnd={dismiss} />
+          ),
+      )}
       {children}
     </ToastContext.Provider>
   );
+}
+
+/** Counts the time of a message, also while it isn't shown. */
+function Expiry({
+  toast: { id, duration },
+  onEnd,
+}: {
+  toast: Toast;
+  onEnd: (id: string) => void;
+}) {
+  useEffect(() => {
+    const timer = setTimeout(() => onEnd(id), duration);
+    return () => clearTimeout(timer);
+  }, [id, duration, onEnd]);
+  return null;
 }
 
 const onLayoutWidth = (notify: () => void) => {
