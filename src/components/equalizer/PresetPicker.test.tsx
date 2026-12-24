@@ -212,13 +212,22 @@ describe("a preset of yours", () => {
       const id = box.getAttribute("aria-activedescendant");
       return id && nameOf(document.getElementById(id)!);
     };
-    while (pointed() !== "Late nights") await key("ArrowDown");
+    let before: string | null = null;
+    while (pointed() !== "Late nights") {
+      before = pointed();
+      await key("ArrowDown");
+    }
     await click(button("Rename Late nights"));
     expect(pointed()).toBeNull();
     await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
     expect(sentBy("eq_use_preset")).toEqual([]);
     await click(button("Cancel"));
     expect(pointed()).toBe("Late nights");
+    // The arrows go on from there meanwhile.
+    await click(button("Rename Late nights"));
+    await act(async () => void fireEvent.keyDown(box, { key: "ArrowUp" }));
+    expect(before).not.toBeNull();
+    expect(pointed()).toBe(before);
   });
 
   it("is renamed in place, headphones aren't", async () => {
