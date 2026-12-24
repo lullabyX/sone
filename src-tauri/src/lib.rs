@@ -1254,6 +1254,7 @@ pub fn run() {
             commands::utility::get_enable_logging,
             commands::utility::set_enable_logging,
             commands::utility::open_log_folder,
+            commands::utility::get_log_folder,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
             commands::utility::get_webkit_version,
