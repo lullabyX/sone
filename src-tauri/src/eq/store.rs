@@ -1846,13 +1846,16 @@ mod tests {
         assert!(store.undo(removed));
         assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(false));
 
+        // It is saved without any other change.
+        store.flush();
+        note(&mut store, Some(true));
+        let mut store = reopen(&dir, store);
+        assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(true));
+
         // An own one has no versions.
         let own = store.save_own(A, "Mine");
         store.note_other_versions(Some(true), |_| true);
         assert_eq!(preset(&store, &own).has_other_versions, None);
-        store.end_trial();
-        let store = reopen(&dir, store);
-        assert_eq!(preset(&store, "opra:hd650").has_other_versions, Some(true));
     }
 
     #[test]
