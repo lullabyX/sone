@@ -186,10 +186,10 @@ function OpenPanel({
     )
       return;
     const panel = panelRef.current;
-    const opener = panel?.querySelector<HTMLElement>(
-      `[data-opens="${leftRef.current}"]`,
+    const next = panel?.querySelector<HTMLElement>(
+      `[data-opens="${leftRef.current}"], [role="combobox"]`,
     );
-    (opener ?? panel)?.focus({ preventScroll: true });
+    (next ?? panel)?.focus({ preventScroll: true });
   });
 
   if (!isShown) return null;

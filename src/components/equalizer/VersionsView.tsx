@@ -62,9 +62,11 @@ export default function VersionsView({
 
   const isLoaded = found !== null;
   useLayoutEffect(() => {
-    if (!isLoaded || !isFocusByKeyboard()) return;
+    if (!isLoaded) return;
     const rows = listRef.current;
     const inUse = rows?.querySelector<HTMLElement>("[aria-current]");
+    inUse?.scrollIntoView?.({ block: "nearest" });
+    if (!isFocusByKeyboard()) return;
     (inUse ?? rows?.querySelector<HTMLElement>("[data-row]"))?.focus();
   }, [isLoaded]);
 

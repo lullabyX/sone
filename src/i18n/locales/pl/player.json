@@ -101,9 +101,11 @@
     "sharedByAll": "SONE nie rozróżnia Twoich wyjść, więc to ustawienie dotyczy wszystkich",
     "sharedPorts": "W trybie exclusive to ustawienie dotyczy głośników i słuchawek tego urządzenia",
     "notRecognized": "SONE nie rozpoznaje tego wyjścia, więc korektor jest niedostępny",
+    "movedAway": "SONE używa teraz wyjścia {{output}}, więc nie usłyszysz zmian wprowadzonych tutaj.",
     "choose": {
       "placeholder": "Wpisz model, np. HD 650",
       "search": "Szukaj słuchawek",
+      "clear": "Wyczyść wyszukiwanie",
       "none": "Bez presetu",
       "yours": "Twoje presety",
       "inUse": "W użyciu",
@@ -142,8 +144,7 @@
       "level": "SONE sam ustawia poziom, więc wartość preamp z tekstu nie jest używana.",
       "text": "Tekst presetu",
       "use": "Użyj tego presetu"
-    },
-    "movedAway": "SONE używa teraz wyjścia {{output}}, więc nie usłyszysz zmian wprowadzonych tutaj."
+    }
   },
   "video": {
     "play": "Odtwórz wideo",

@@ -101,9 +101,11 @@
     "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
     "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
     "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible",
+    "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici.",
     "choose": {
       "placeholder": "Saisissez votre modèle, comme HD 650",
       "search": "Rechercher un casque",
+      "clear": "Effacer la recherche",
       "none": "Aucun préréglage",
       "yours": "Vos préréglages",
       "inUse": "Utilisé",
@@ -142,8 +144,7 @@
       "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
       "text": "Texte du préréglage",
       "use": "Utiliser ce préréglage"
-    },
-    "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici."
+    }
   },
   "video": {
     "play": "Lire la vidéo",

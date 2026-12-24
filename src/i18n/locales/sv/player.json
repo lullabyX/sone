@@ -101,9 +101,11 @@
     "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
     "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
     "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig",
+    "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här.",
     "choose": {
       "placeholder": "Skriv din modell, till exempel HD 650",
       "search": "Sök hörlurar",
+      "clear": "Rensa sökningen",
       "none": "Ingen förinställning",
       "yours": "Dina förinställningar",
       "inUse": "Används",
@@ -142,8 +144,7 @@
       "level": "SONE ställer in nivån själv, så textens preamp används inte.",
       "text": "Förinställningens text",
       "use": "Använd förinställningen"
-    },
-    "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här."
+    }
   },
   "video": {
     "play": "Spela videon",

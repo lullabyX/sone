@@ -101,9 +101,11 @@
     "sharedByAll": "SONE can't tell your outputs apart, so this applies to all of them",
     "sharedPorts": "In exclusive mode, this applies to both the speakers and the headphones of this device",
     "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available",
+    "movedAway": "SONE now plays on {{output}}, so you won't hear changes made here.",
     "choose": {
       "placeholder": "Type your model, like HD 650",
       "search": "Search headphones",
+      "clear": "Clear search",
       "none": "No preset",
       "yours": "Your presets",
       "inUse": "In use",
@@ -142,8 +144,7 @@
       "level": "SONE sets the level itself, so the preamp in the text isn't used.",
       "text": "Preset text",
       "use": "Use this preset"
-    },
-    "movedAway": "SONE now plays on {{output}}, so you won't hear changes made here."
+    }
   },
   "video": {
     "play": "Play video",

@@ -8,6 +8,10 @@ import { MAX_NAME } from "./NameForm";
 const SAMPLE = `Filter 1: ON PK Fc 200 Hz Gain -3.0 dB Q 1.41
 Filter 2: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70`;
 
+/** In a short window the panel scrolls. */
+const showWhole = (el: HTMLElement | null) =>
+  el?.scrollIntoView?.({ block: "nearest" });
+
 const fieldClass =
   "w-full px-3 rounded-lg bg-th-inset border border-th-border-subtle text-th-text-primary placeholder:text-th-text-muted outline-none focus:border-th-accent";
 
@@ -83,6 +87,7 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
       {error !== null && (
         <p
           id={id}
+          ref={showWhole}
           role="alert"
           className="shrink-0 text-[12px] leading-4 text-th-error break-words"
         >
