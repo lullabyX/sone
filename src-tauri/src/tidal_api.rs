@@ -1936,6 +1936,22 @@ pub struct TidalClient {
     rejected: bool,
 }
 
+/// Without `access_type` the playlist keeps the visibility it has.
+fn playlist_update_body(
+    playlist_id: &str,
+    title: &str,
+    description: &str,
+    access_type: Option<&str>,
+) -> serde_json::Value {
+    let mut attributes = serde_json::json!({ "name": title, "description": description });
+    if let Some(access_type) = access_type {
+        attributes["accessType"] = access_type.into();
+    }
+    serde_json::json!({
+        "data": { "id": playlist_id, "type": "playlists", "attributes": attributes }
+    })
+}
+
 impl TidalClient {
     pub fn new(http: crate::proxy_http::ProxiedHttp) -> Self {
         Self {
@@ -2632,21 +2648,11 @@ impl TidalClient {
         playlist_id: &str,
         title: &str,
         description: &str,
-        access_type: &str,
+        access_type: Option<&str>,
     ) -> Result<TidalPlaylist, SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
 
-        let body = serde_json::json!({
-            "data": {
-                "id": playlist_id,
-                "type": "playlists",
-                "attributes": {
-                    "name": title,
-                    "description": description,
-                    "accessType": access_type
-                }
-            }
-        });
+        let body = playlist_update_body(playlist_id, title, description, access_type);
 
         log::debug!(
             "[update_playlist]: url={}/playlists/{}, body={}",
@@ -2693,7 +2699,7 @@ impl TidalClient {
                 playlist_type: Some("USER".to_string()),
                 duration: None,
                 last_updated: None,
-                access_type: Some(access_type.to_string()),
+                access_type: access_type.map(str::to_string),
             });
         }
 
@@ -9050,6 +9056,22 @@ mod view_all_tests {
         );
         assert_eq!(title(serde_json::json!({ "title": "", "items": items.clone() })), None);
         assert_eq!(title(serde_json::json!({ "items": items })), None);
+    }
+}
+
+#[cfg(test)]
+mod playlist_update_tests {
+    use super::playlist_update_body;
+
+    #[test]
+    fn an_unknown_visibility_is_left_out() {
+        let known = playlist_update_body("p", "Mine", "", Some("UNLISTED"));
+        assert_eq!(known["data"]["attributes"]["accessType"], "UNLISTED");
+        let unknown = playlist_update_body("p", "Mine", "", None);
+        assert_eq!(
+            unknown["data"]["attributes"],
+            serde_json::json!({ "name": "Mine", "description": "" })
+        );
     }
 }
 
