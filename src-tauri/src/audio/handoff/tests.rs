@@ -607,8 +607,8 @@ fn opens(log: &[Wrote]) -> Vec<(usize, String, u32)> {
     opens
 }
 
-fn assert_only_silence_dropped(w: &WriterRig) {
-    for lost in dropped(&w.dac) {
+fn assert_only_silence_dropped(dac: &SimDac) {
+    for lost in dropped(dac) {
         assert!(
             lost.iter().all(|b| *b == 0),
             "{} bytes were never played",
@@ -689,7 +689,7 @@ fn a_track_in_another_format_waits_for_the_end_of_the_first() {
     w.wait("track-advanced");
     w.wait_written(&b.pcm);
 
-    assert_only_silence_dropped(&w);
+    assert_only_silence_dropped(&w.dac);
     let log = w.dac.log();
     let all = written(&log);
     let a_end = find(&all, &a.pcm).unwrap() + a.pcm.len();
@@ -715,7 +715,7 @@ fn a_next_track_the_dac_refuses_leaves_the_first_to_end_normally() {
     assert_eq!(w.count("track-finished"), 1);
     assert_eq!(w.count("track-advanced"), 0);
     assert_eq!(w.count("audio-error"), 0);
-    assert_only_silence_dropped(&w);
+    assert_only_silence_dropped(&w.dac);
     let last = opens(&w.dac.log()).pop().unwrap();
     assert_eq!((last.1.as_str(), last.2), ("S16LE", 48_000));
 }
@@ -840,7 +840,7 @@ fn a_pause_while_the_first_track_plays_out_holds_the_change_of_format() {
     w.paused.store(false, Ordering::Release);
     w.wait("track-advanced");
     w.wait_written(&b.pcm);
-    assert_only_silence_dropped(&w);
+    assert_only_silence_dropped(&w.dac);
 }
 
 #[test]
@@ -877,6 +877,14 @@ fn a_late_end_of_the_first_track_does_not_end_the_second() {
     w.wait("track-finished");
 }
 
+/// 16-bit samples as the writer scales them.
+fn scaled(pcm: &[u8], by: f32) -> Vec<u8> {
+    let samples = pcm.chunks(2).map(|s| i16::from_le_bytes([s[0], s[1]]));
+    samples
+        .flat_map(|s| ((s as f32 * by).round() as i16).to_le_bytes())
+        .collect()
+}
+
 #[test]
 fn normalization_changes_on_the_first_sample_of_the_next_track() {
     let (w, fmt) = switching_writer(false);
@@ -892,12 +900,6 @@ fn normalization_changes_on_the_first_sample_of_the_next_track() {
         w.tx.send(data(piece, &fmt, 0)).unwrap();
     }
     w.tx.send(end_of_track(0)).unwrap();
-    let scaled = |pcm: &[u8], by: f32| -> Vec<u8> {
-        let samples = pcm.chunks(2).map(|s| i16::from_le_bytes([s[0], s[1]]));
-        samples
-            .flat_map(|s| ((s as f32 * by).round() as i16).to_le_bytes())
-            .collect()
-    };
     w.wait_written(&[scaled(&a.pcm, 0.5), scaled(&b.pcm, 0.25)].concat());
     assert_eq!(f32::from_bits(w.combined_vol.load(Ordering::Relaxed)), 0.25);
 }
@@ -1342,4 +1344,435 @@ fn a_resampled_track_plays_in_exclusive() {
         opens.iter().all(|(_, _, rate)| *rate == 48_000),
         "{opens:?}"
     );
+}
+
+// The whole player, from arming the next track to playing it.
+
+const F: &[&str] = &["S32LE", "S24_32LE", "S24LE", "S16LE"];
+
+/// A recording cut in two, and the whole of it. The cut is not on a chunk's edge.
+fn split(seed: u32) -> (Clip, Clip, Vec<u8>) {
+    let whole = clip(16, 48_000, 2_500, seed).pcm;
+    let (a, b) = whole.split_at(bytes_in(1_600) + 7 * 4);
+    let part = |pcm: &[u8]| clip_of(16, 48_000, pcm.to_vec());
+    (part(a), part(b), whole)
+}
+
+fn play(rig: &Rig, clip: &Clip) {
+    rig.player.play_url(&clip.uri(), None).unwrap();
+}
+
+/// Where `audio` was written in one piece.
+#[track_caller]
+fn heard(rig: &Rig, audio: &[u8]) -> usize {
+    let all = written(&rig.dac.log());
+    find(&all, audio).unwrap_or_else(|| {
+        panic!(
+            "not written in one piece; opens {:?}; events {:?}",
+            opens(&rig.dac.log()),
+            rig.events()
+        )
+    })
+}
+
+/// Format and rate of every open once `at` bytes had been written.
+fn opens_after(rig: &Rig, at: usize) -> Vec<(String, u32)> {
+    let opens = opens(&rig.dac.log()).into_iter();
+    opens
+        .filter(|(before, ..)| *before > at)
+        .map(|(_, format, rate)| (format, rate))
+        .collect()
+}
+
+/// Waits for the end and checks that `joins` tracks followed the first.
+#[track_caller]
+fn assert_ends_after(rig: &Rig, joins: usize) {
+    rig.wait("track-finished");
+    std::thread::sleep(Duration::from_millis(200));
+    let counts = ["track-advanced", "track-finished", "audio-error"].map(|e| rig.count(e));
+    assert_eq!(counts, [joins, 1, 0], "{:?}", rig.events());
+}
+
+/// Nothing followed `a`, which was played to its end.
+#[track_caller]
+fn assert_only_the_first_plays(rig: &Rig, a: &Clip, b: &Clip) {
+    assert_ends_after(rig, 0);
+    heard(rig, &a.pcm);
+    assert!(find(&written(&rig.dac.log()), &b.pcm).is_none());
+    assert_only_silence_dropped(&rig.dac);
+}
+
+/// Plays `a`, then `b`, and checks that the device was opened again in this
+/// format between them and that nothing of either was lost.
+#[track_caller]
+fn assert_reopens(rig: &Rig, a: &Clip, b: &Clip, format: &str, rate: u32) {
+    play(rig, a);
+    rig.arm(b, 2);
+    assert_ends_after(rig, 1);
+    let start = heard(rig, &a.pcm);
+    assert_eq!(opens_after(rig, start), [(format.to_string(), rate)]);
+    assert!(heard(rig, &b.pcm) >= start + a.pcm.len());
+    assert_only_silence_dropped(&rig.dac);
+}
+
+/// Plays `a`, then `b`, and checks that `sent` went out in one piece with the
+/// device left as it was.
+#[track_caller]
+fn assert_joins(rig: &Rig, a: &Clip, b: &Clip, sent: &[u8]) {
+    play(rig, a);
+    rig.arm(b, 2);
+    assert_ends_after(rig, 1);
+    let start = heard(rig, sent);
+    assert_eq!(opens_after(rig, start), []);
+}
+
+fn a_recording_split_in_two_arrives_whole(rig: Rig, seed: u32) {
+    let (a, b, whole) = split(seed);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    let advanced = rig.wait("track-advanced");
+    assert_eq!(advanced["trackId"], 2);
+    assert_eq!(advanced["qid"], "2");
+    assert_ends_after(&rig, 1);
+    heard(&rig, &whole);
+    let opens = opens(&rig.dac.log());
+    let real: Vec<_> = opens.iter().filter(|(_, f, _)| f == "S16LE").collect();
+    assert_eq!(real.len(), 1, "{opens:?}");
+    assert!(opens.len() <= 2, "{opens:?}");
+}
+
+#[test]
+fn a_recording_split_in_two_arrives_whole_in_bit_perfect() {
+    a_recording_split_in_two_arrives_whole(Rig::new(F, &[48_000]).bit_perfect(), 300);
+}
+
+#[test]
+fn a_recording_split_in_two_arrives_whole_in_exclusive() {
+    a_recording_split_in_two_arrives_whole(Rig::new(F, &[48_000]), 301);
+}
+
+#[test]
+fn three_tracks_join_one_after_another() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let whole = clip(16, 48_000, 3_900, 302).pcm;
+    let part = |from, to| clip_of(16, 48_000, whole[bytes_in(from)..bytes_in(to)].to_vec());
+    let (a, b, c) = (part(0, 1_500), part(1_500, 3_000), part(3_000, 3_900));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 2);
+    rig.arm(&c, 3);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 3);
+    assert_ends_after(&rig, 2);
+    heard(&rig, &whole);
+}
+
+#[test]
+fn bit_perfect_reopens_for_a_24_bit_track_after_a_16_bit_one() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 303), clip(24, 48_000, 500, 304));
+    assert_reopens(&rig, &a, &b, "S24LE", 48_000);
+}
+
+#[test]
+fn bit_perfect_reopens_for_a_16_bit_track_after_a_24_bit_one() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(24, 48_000, 1_600, 305), clip(16, 48_000, 500, 306));
+    assert_reopens(&rig, &a, &b, "S16LE", 48_000);
+}
+
+#[test]
+fn exclusive_reopens_for_a_24_bit_track_after_a_16_bit_one() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b) = (clip(16, 48_000, 1_600, 307), clip(24, 48_000, 500, 308));
+    assert_reopens(&rig, &a, &b, "S24LE", 48_000);
+}
+
+#[test]
+fn exclusive_reopens_for_a_rate_change_the_dac_can_follow() {
+    let rig = Rig::new(F, &[48_000, 96_000]);
+    let (a, b) = (clip(16, 48_000, 1_600, 309), clip(16, 96_000, 500, 310));
+    assert_reopens(&rig, &a, &b, "S16LE", 96_000);
+}
+
+#[test]
+fn a_rate_change_reopens() {
+    let rig = Rig::new(F, &[48_000, 96_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 311), clip(16, 96_000, 500, 312));
+    assert_reopens(&rig, &a, &b, "S16LE", 96_000);
+}
+
+#[test]
+fn exclusive_pads_a_16_bit_track_after_a_24_bit_one() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b) = (clip(24, 48_000, 1_600, 313), clip(16, 48_000, 500, 314));
+    let sent = [a.pcm.as_slice(), &padded(&b.pcm, 1)].concat();
+    assert_joins(&rig, &a, &b, &sent);
+}
+
+/// 24-bit samples as the top bytes of 32-bit ones.
+fn padded_24(pcm: &[u8]) -> Vec<u8> {
+    pcm.chunks(3).flat_map(|s| [0, s[0], s[1], s[2]]).collect()
+}
+
+#[test]
+fn exclusive_joins_16_and_24_bit_on_a_dac_that_only_takes_32_bit() {
+    let rig = Rig::new(&["S32LE"], &[48_000]);
+    let (a, b) = (clip(24, 48_000, 1_600, 315), clip(16, 48_000, 500, 316));
+    let sent = [padded_24(&a.pcm), padded(&b.pcm, 2)].concat();
+    assert_joins(&rig, &a, &b, &sent);
+}
+
+#[test]
+fn a_dac_that_only_takes_32_bit_joins_16_and_24_bit() {
+    let rig = Rig::new(&["S32LE"], &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 317), clip(24, 48_000, 500, 318));
+    let sent = [padded(&a.pcm, 2), padded_24(&b.pcm)].concat();
+    assert_joins(&rig, &a, &b, &sent);
+}
+
+#[test]
+fn a_lossless_track_after_a_float_one() {
+    for bit_perfect in [false, true] {
+        let mut rig = Rig::new(&["S32LE", "S16LE"], &[48_000]);
+        if bit_perfect {
+            rig = rig.bit_perfect();
+        }
+        let (a, b) = (clip_float(48_000, 1_600, 319), clip(16, 48_000, 500, 320));
+        play(&rig, &a);
+        rig.arm(&b, 2);
+        assert_ends_after(&rig, 1);
+        if bit_perfect {
+            heard(&rig, &b.pcm);
+            assert_eq!(opens_after(&rig, 0), [("S16LE".to_string(), 48_000)]);
+            assert_only_silence_dropped(&rig.dac);
+        } else {
+            let start = heard(&rig, &padded(&b.pcm, 2));
+            assert_eq!(opens_after(&rig, 0), []);
+            let before = &written(&rig.dac.log())[start - 8..start];
+            assert_ne!(before, [0; 8], "silence went between the tracks");
+        }
+    }
+}
+
+#[test]
+fn bit_perfect_refuses_a_rate_the_dac_lacks_when_its_turn_comes() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 321), clip(16, 96_000, 500, 322));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_only_the_first_plays(&rig, &a, &b);
+    rig.player.stop().unwrap();
+    play(&rig, &b);
+    let error = rig.wait("audio-error");
+    assert_eq!(error["message"]["message"]["code"], "audio.rateUnsupported");
+}
+
+#[test]
+fn exclusive_resamples_the_next_track_to_join() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b) = (clip(16, 48_000, 1_600, 323), clip(16, 96_000, 500, 324));
+    assert_joins(&rig, &a, &b, &a.pcm);
+    assert_eq!(rig.count("audio-resampled"), 1);
+    let all = written(&rig.dac.log());
+    let next = &all[heard(&rig, &a.pcm) + a.pcm.len()..][..bytes_in(50)];
+    assert!(
+        next.iter().filter(|b| **b != 0).count() > next.len() / 2,
+        "silence went between the tracks"
+    );
+}
+
+#[test]
+fn the_next_tracks_normalization_starts_on_its_first_sample() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, _) = split(325);
+    play(&rig, &a);
+    rig.arm_with(&b.uri(), 2, 0.5, false);
+    rig.wait("track-advanced");
+    // Works out the volume anew, from the gain the worker holds.
+    rig.player.set_volume(1.0).unwrap();
+    assert_ends_after(&rig, 1);
+    heard(&rig, &[a.pcm.clone(), scaled(&b.pcm, 0.5)].concat());
+}
+
+#[test]
+fn bit_perfect_ignores_a_gain_on_the_next_track() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, whole) = split(326);
+    play(&rig, &a);
+    rig.arm_with(&b.uri(), 2, 0.5, false);
+    assert_ends_after(&rig, 1);
+    heard(&rig, &whole);
+}
+
+#[test]
+fn the_volume_in_force_carries_over_the_join() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, whole) = split(327);
+    rig.player.set_volume(0.5).unwrap();
+    play(&rig, &a);
+    rig.arm_with(&b.uri(), 2, 1.0, false);
+    assert_ends_after(&rig, 1);
+    heard(&rig, &scaled(&whole, 0.125));
+}
+
+#[test]
+fn gapless_off_does_not_join() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(328);
+    rig.player.set_gapless(false).unwrap();
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_only_the_first_plays(&rig, &a, &b);
+}
+
+#[test]
+fn gapless_turned_off_after_arming_does_not_join() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(329);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.player.set_gapless(false).unwrap();
+    assert_only_the_first_plays(&rig, &a, &b);
+}
+
+/// The next track is dropped by `change`, and one armed after it does not join
+/// a writer that `change` has made the wrong one.
+fn a_change_is_respected_at_the_next_track(seed: u32, change: impl Fn(&Rig)) {
+    for arm_again in [false, true] {
+        let rig = Rig::new(F, &[48_000]);
+        let (a, b, _) = split(seed);
+        play(&rig, &a);
+        rig.arm(&b, 2);
+        change(&rig);
+        if arm_again {
+            rig.arm(&b, 2);
+        }
+        assert_only_the_first_plays(&rig, &a, &b);
+    }
+}
+
+#[test]
+fn a_changed_device_is_respected_at_the_next_track() {
+    a_change_is_respected_at_the_next_track(330, |rig| {
+        let (other, _) = sim_device(F, &[48_000]);
+        rig.player.set_exclusive_mode(true, Some(other)).unwrap();
+    });
+}
+
+#[test]
+fn a_changed_mode_is_respected_at_the_next_track() {
+    a_change_is_respected_at_the_next_track(331, |rig| {
+        rig.player.set_bit_perfect(true).unwrap();
+    });
+}
+
+#[test]
+fn saving_the_proxy_settings_drops_the_next_track() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(340);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.player
+        .set_proxy_settings(crate::ProxySettings::default());
+    assert_only_the_first_plays(&rig, &a, &b);
+}
+
+#[test]
+fn clearing_the_next_track_ends_the_first_normally() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(332);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.player.clear_next_track().unwrap();
+    assert_only_the_first_plays(&rig, &a, &b);
+}
+
+#[test]
+fn a_replaced_next_track_is_the_one_that_plays() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, c, whole) = split(333);
+    let b = clip(16, 48_000, 500, 334);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.arm(&c, 3);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 3);
+    assert_ends_after(&rig, 1);
+    heard(&rig, &whole);
+    assert!(find(&written(&rig.dac.log()), &b.pcm).is_none());
+}
+
+#[test]
+fn the_same_track_armed_again_keeps_its_place_and_takes_the_new_qid() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, whole) = split(335);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    let (gain, none) = (1.0, f64::NAN);
+    rig.player
+        .set_next_track(b.uri(), gain, 2, "q9".into(), none, none, false)
+        .unwrap();
+    let advanced = rig.wait("track-advanced");
+    assert_eq!(
+        (&advanced["trackId"], &advanced["qid"]),
+        (&2.into(), &"q9".into())
+    );
+    assert_ends_after(&rig, 1);
+    heard(&rig, &whole);
+}
+
+#[test]
+fn position_restarts_with_the_next_track() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(336);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    let position = rig.player.get_position().unwrap();
+    assert!(position < 0.6, "{position}");
+}
+
+#[test]
+fn a_seek_in_the_track_that_took_over_works() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b) = (clip(16, 48_000, 1_600, 337), clip(16, 48_000, 1_500, 338));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    rig.player.seek(0.1).unwrap();
+    assert_ends_after(&rig, 1);
+    let end = heard(&rig, &b.pcm[bytes_in(100)..]) + bytes_in(1_400);
+    // Or what was waiting before the seek was played first.
+    assert!(
+        written(&rig.dac.log())[end..].iter().all(|b| *b == 0),
+        "it was played twice"
+    );
+}
+
+#[test]
+fn the_end_of_the_track_that_took_over_is_known_after_a_seek_in_the_first() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(341);
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    // A seek needs a started pipeline. It leaves the first track's clock ahead
+    // of the armed one's.
+    std::thread::sleep(Duration::from_millis(400));
+    rig.player.seek(0.1).unwrap();
+    assert_ends_after(&rig, 1);
+    heard(&rig, &[&a.pcm[bytes_in(100)..], &b.pcm].concat());
+    assert!(rig.player.is_finished().unwrap());
+}
+
+#[test]
+fn a_next_track_that_fails_is_only_dropped() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let (a, b, _) = split(339);
+    // One fails as it starts, the other on its bus: it is no audio at all.
+    let text = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(text.path(), "not a sound\n".repeat(1_000)).unwrap();
+    let text = format!("file://{}", text.path().display());
+    play(&rig, &a);
+    rig.arm_with("file:///nonexistent.wav", 2, 1.0, false);
+    rig.arm_with(&text, 3, 1.0, false);
+    assert_only_the_first_plays(&rig, &a, &b);
 }

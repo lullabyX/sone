@@ -69,13 +69,28 @@ pub fn clip(bits: u16, rate: u32, millis: u32, seed: u32) -> Clip {
 
 /// A stereo WAV holding exactly these sample bytes.
 pub fn clip_of(bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
+    wav(1, bits, rate, pcm)
+}
+
+/// A stereo WAV of 32-bit float noise: it decodes to F32LE, as AAC does.
+pub fn clip_float(rate: u32, millis: u32, seed: u32) -> Clip {
+    let noise = clip(32, rate, millis, seed).pcm;
+    let pcm = noise.chunks(4).flat_map(|s| {
+        let s = i32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+        (s as f32 / 2.0_f32.powi(32)).to_le_bytes()
+    });
+    wav(3, 32, rate, pcm.collect())
+}
+
+/// `encoding` is the WAV format tag: 1 is integer PCM, 3 is float.
+fn wav(encoding: u16, bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
     let frame = 2 * bits / 8;
     let mut wav = Vec::with_capacity(44 + pcm.len());
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&encoding.to_le_bytes());
     wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
     wav.extend_from_slice(&rate.to_le_bytes());
     wav.extend_from_slice(&(rate * u32::from(frame)).to_le_bytes());
@@ -167,6 +182,12 @@ impl Events {
         }
     }
 
+    /// Whether one of that name came that `wait` has not returned.
+    fn unseen(&self, event: &str) -> bool {
+        let returned = self.lock().returned.get(event).copied().unwrap_or(0);
+        self.count(event) > returned
+    }
+
     fn count(&self, event: &str) -> usize {
         let seen = self.lock();
         seen.all.iter().filter(|(name, ..)| name == event).count()
@@ -211,6 +232,35 @@ impl Rig {
     pub fn bit_perfect(self) -> Rig {
         self.player.set_bit_perfect(true).unwrap();
         self
+    }
+
+    /// Arms `clip` as the next track.
+    pub fn arm(&self, clip: &Clip, id: u64) {
+        self.arm_with(&clip.uri(), id, 1.0, false);
+    }
+
+    /// Panics if it came too late: the playing track must not have ended or
+    /// been followed yet, apart from what the test has waited for.
+    pub fn arm_with(&self, uri: &str, id: u64, norm_gain: f64, is_dash: bool) {
+        let none = f64::NAN;
+        self.player
+            .set_next_track(
+                uri.into(),
+                norm_gain,
+                id,
+                id.to_string(),
+                none,
+                none,
+                is_dash,
+            )
+            .unwrap();
+        for event in ["track-finished", "track-advanced"] {
+            assert!(
+                !self.events.unseen(event),
+                "armed too late: {:?}",
+                self.events()
+            );
+        }
     }
 
     /// Waits up to 10 s for the next not yet returned event of that name;

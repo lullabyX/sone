@@ -4,12 +4,14 @@
 //! its first audio. The writer carries on into it when the playing track ends,
 //! and the worker follows.
 
-use super::{PcmFormat, WriterCommand};
+use super::{AudioCommand, PcmFormat, WriterCommand};
+use crate::pipeline_probe::PadCaps;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Select, TryRecvError};
 use gstreamer as gst;
+use gstreamer::prelude::*;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
@@ -35,7 +37,6 @@ pub(super) struct DeckShared {
 pub(super) struct Handoff {
     pub armed: Option<Deck>,
     /// The deck the writer switched to, until the worker has followed.
-    #[allow(dead_code)]
     pub promoted: Option<u64>,
 }
 
@@ -171,7 +172,6 @@ impl Peek {
 }
 
 impl Deck {
-    #[allow(dead_code)]
     pub fn new(
         id: u64,
         rx: Receiver<WriterCommand>,
@@ -226,6 +226,140 @@ impl Deck {
         });
         pending
     }
+}
+
+/// The next track as the interface asks for it.
+pub(super) struct NextTrack {
+    pub uri: String,
+    pub is_dash: bool,
+    pub track_id: u64,
+    pub qid: String,
+    /// 1.0 in bit-perfect.
+    pub norm_gain: f64,
+    pub replay_gain: f64,
+    pub peak_amplitude: f64,
+}
+
+/// The writer a next track is built for.
+pub(super) struct Output<'a> {
+    pub exclusive: bool,
+    pub bit_perfect: bool,
+    pub fmt: &'a PcmFormat,
+    pub formats: &'a [&'static str],
+    pub rates: &'a [u32],
+}
+
+/// The worker's half of the next track.
+pub(super) struct NextDeck {
+    pub id: u64,
+    pub pipeline: gst::Pipeline,
+    pub sink_closing: Arc<AtomicBool>,
+    pub seek_gen: Arc<AtomicU64>,
+    pub eos_gen: Arc<AtomicU64>,
+    pub eos: Arc<AtomicBool>,
+    pub gen: Arc<AtomicU64>,
+    pub uri: String,
+    pub track_id: u64,
+    pub qid: String,
+    pub norm_gain: f64,
+    pub decoded_cell: Arc<Mutex<Option<PadCaps>>>,
+    pub output_cell: Arc<Mutex<Option<PadCaps>>>,
+}
+
+impl NextTrack {
+    /// The `track-advanced` payload.
+    pub fn announce(&self) -> serde_json::Value {
+        serde_json::json!({
+            "trackId": self.track_id,
+            "qid": self.qid,
+            "replayGain": self.replay_gain,
+            "peakAmplitude": self.peak_amplitude,
+        })
+    }
+}
+
+impl NextDeck {
+    /// Builds and starts the pipeline of a next track; it decodes until its
+    /// channel is full and waits there. `generation` is the worker's current one.
+    pub fn start(
+        id: u64,
+        track: NextTrack,
+        route: crate::proxy::Route,
+        output: Output,
+        generation: u64,
+        shared: &Arc<DeckShared>,
+        worker: mpsc::Sender<AudioCommand>,
+    ) -> Result<(NextDeck, Deck), String> {
+        let announce = track.announce();
+        let (tx, rx) = crossbeam_channel::bounded(256);
+        let sink_closing = Arc::new(AtomicBool::new(false));
+        let seek_gen = Arc::new(AtomicU64::new(0));
+        let eos_gen = Arc::new(AtomicU64::new(0));
+        let eos = Arc::new(AtomicBool::new(false));
+        let gen = Arc::new(AtomicU64::new(generation));
+        let decoded_cell = Arc::new(Mutex::new(None));
+        let output_cell = Arc::new(Mutex::new(None));
+        let (pipeline, ..) = super::build_appsink_pipeline(
+            &track.uri,
+            track.is_dash,
+            route,
+            output.exclusive,
+            output.bit_perfect,
+            tx.clone(),
+            Arc::clone(&gen),
+            Arc::clone(&sink_closing),
+            Arc::clone(&seek_gen),
+            Arc::clone(&eos_gen),
+            output.fmt,
+            output.formats,
+            output.rates,
+            Arc::clone(&decoded_cell),
+            Arc::clone(&output_cell),
+            (!output.bit_perfect).then(|| Arc::clone(shared)),
+        )?;
+        if let Err(e) = pipeline.set_state(gst::State::Playing) {
+            close_pipeline(pipeline, &sink_closing);
+            return Err(format!("Failed to start playback: {e}"));
+        }
+        super::watch_direct_bus(
+            &pipeline,
+            Arc::clone(&eos),
+            tx,
+            Arc::clone(&gen),
+            Arc::clone(&eos_gen),
+            worker,
+            !super::is_partial_stream(&track.uri),
+        );
+        let deck = Deck::new(id, rx, Arc::clone(&gen), track.norm_gain, announce);
+        let next = NextDeck {
+            id,
+            pipeline,
+            sink_closing,
+            seek_gen,
+            eos_gen,
+            eos,
+            gen,
+            uri: track.uri,
+            track_id: track.track_id,
+            qid: track.qid,
+            norm_gain: track.norm_gain,
+            decoded_cell,
+            output_cell,
+        };
+        Ok((next, deck))
+    }
+}
+
+/// Takes a DirectAlsa pipeline down without waiting for it: its streaming
+/// thread can be inside the appsink callback for a while yet.
+pub(super) fn close_pipeline(pipeline: gst::Pipeline, sink_closing: &AtomicBool) {
+    if let Some(bus) = pipeline.bus() {
+        bus.set_flushing(true);
+    }
+    sink_closing.store(true, Ordering::Release);
+    std::thread::spawn(move || {
+        pipeline.set_state(gst::State::Null).ok();
+    });
 }
 
 /// Where the writer's commands come from: the worker's channel and, after a

@@ -2901,7 +2901,7 @@ impl AudioPlayer {
             let mut writer_bit_perfect: Option<bool> = None;
             let frames_written = Arc::new(AtomicU64::new(0));
             let current_sample_rate = Arc::new(AtomicU32::new(48000));
-            let writer_gen = Arc::new(AtomicU64::new(0));
+            let mut writer_gen = Arc::new(AtomicU64::new(0));
             let paused = Arc::new(AtomicBool::new(false));
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
             let deck_shared = handoff::DeckShared::new({
@@ -2910,8 +2910,24 @@ impl AudioPlayer {
                     let _ = worker.send(AudioCommand::DeckSwitched);
                 })
             });
+            // The worker's half of the armed next track (exclusive).
+            let mut next_deck: Option<handoff::NextDeck> = None;
+            // The deck slot, held for the whole of each command: the writer
+            // switches tracks only between two commands, never during one.
+            let mut held: Option<std::sync::MutexGuard<'_, handoff::Handoff>> = None;
+            macro_rules! drop_deck {
+                () => {
+                    if let Some(deck) = next_deck.take() {
+                        // Closed first: without its receiver the pipeline fails.
+                        handoff::close_pipeline(deck.pipeline, &deck.sink_closing);
+                        if let Some(slot) = held.as_mut() {
+                            slot.armed = None;
+                        }
+                    }
+                };
+            }
 
-            let eos = Arc::new(AtomicBool::new(false));
+            let mut eos = Arc::new(AtomicBool::new(false));
             // DirectAlsa sets `eos` when the stream is decoded, seconds before
             // the writer has played it out; the track has finished only then.
             let played_out_gen = Arc::new(AtomicU64::new(u64::MAX));
@@ -3103,6 +3119,7 @@ impl AudioPlayer {
             // `PipelineError`.
             macro_rules! stop_playback {
                 () => {{
+                    drop_deck!();
                     *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
                     // 2b-A3 (detach matrix): the whole pipeline goes, so the
                     // next-bin + current-branch elements die with it. Just null
@@ -3213,7 +3230,55 @@ impl AudioPlayer {
                 }};
             }
 
-            for cmd in cmd_rx {
+            while let Ok(cmd) = {
+                drop(held.take());
+                cmd_rx.recv()
+            } {
+                held = Some(deck_shared.slot.lock().unwrap_or_else(|p| p.into_inner()));
+                // The writer has moved on to the next track: follow it before
+                // anything else, so that every command acts on what is playing.
+                if let Some(id) = held.as_mut().and_then(|slot| slot.promoted.take()) {
+                    match next_deck.take() {
+                        Some(deck) if deck.id == id => {
+                            log::debug!("[audio] gapless: following to track {} ({})", deck.track_id, deck.qid);
+                            if let Some(PlaybackBackend::DirectAlsa { pipeline, sink_closing, .. }) = backend.take() {
+                                handoff::close_pipeline(pipeline, &sink_closing);
+                            }
+                            backend = Some(PlaybackBackend::DirectAlsa {
+                                pipeline: deck.pipeline,
+                                user_volume_el: None,
+                                norm_volume_el: None,
+                                sink_closing: deck.sink_closing,
+                            });
+                            writer_gen = deck.gen;
+                            eos = deck.eos;
+                            seek_gen = deck.seek_gen;
+                            eos_gen = deck.eos_gen;
+                            track_generation += 1;
+                            current_uri = Some(deck.uri);
+                            *decoded_cell_thread.lock().unwrap() = deck.decoded_cell.lock().unwrap().clone();
+                            *output_cell_thread.lock().unwrap() = deck.output_cell.lock().unwrap().clone();
+                            if !bit_perfect {
+                                apply_normalization_gain(
+                                    deck.norm_gain,
+                                    &mut current_norm_gain,
+                                    None,
+                                    &combined_vol,
+                                    current_volume,
+                                    &signal_path,
+                                );
+                            }
+                            has_uri.store(true, Ordering::SeqCst);
+                            *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                            wanted_next = None;
+                            advanced_at = None;
+                        }
+                        other => {
+                            log::warn!("[audio] gapless: switched to deck {id}, which is not the one armed");
+                            next_deck = other;
+                        }
+                    }
+                }
                 match cmd {
                     AudioCommand::PlayUrl {
                         uri,
@@ -3239,6 +3304,7 @@ impl AudioPlayer {
                             // rebuild was queued moved the track.
                             start_secs = Some(position_now!());
                         }
+                        drop_deck!();
                         start_token += 1;
                         let token = start_token;
                         advanced_at = None;
@@ -4245,6 +4311,7 @@ impl AudioPlayer {
                         device: dev,
                         reply,
                     } => {
+                        drop_deck!();
                         exclusive = enabled;
                         if let Some(d) = dev {
                             device = Some(d);
@@ -4321,6 +4388,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::SetBitPerfect { enabled, reply } => {
+                        drop_deck!();
                         bit_perfect = enabled;
                         if enabled {
                             exclusive = true;
@@ -4348,6 +4416,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::SetProxySettings { settings, reply } => {
+                        drop_deck!();
                         let probed = probe_host_caps();
                         // Kept to answer one question below: does this change alter
                         // what the audio thread may do? Taken by replacement so the
@@ -4488,6 +4557,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::SetGapless { enabled, reply } => {
+                        if !enabled { drop_deck!(); }
                         // 2b-A2: drives SetNextTrack's effective-gapless gate.
                         gapless_setting = enabled;
                         // 2b-A3 (detach matrix): disabling gapless invalidates any
@@ -4526,6 +4596,78 @@ impl AudioPlayer {
                         is_dash,
                         reply,
                     } => {
+                        // Exclusive: a pipeline of its own that the writer carries
+                        // on into. A track that can't be one is dropped quietly:
+                        // it is started, and refused, when its turn comes.
+                        if matches!(backend, Some(PlaybackBackend::DirectAlsa { .. })) {
+                            let writer_fits = writer_thread.as_ref().is_some_and(|h| !h.is_finished())
+                                && writer_device == device
+                                && writer_bit_perfect == Some(bit_perfect);
+                            let route = {
+                                let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
+                                ap.route_for(capability_of(is_dash))
+                            };
+                            let route = route.ok().filter(|route| {
+                                !matches!(route, crate::proxy::Route::Via { .. })
+                                    || http_source_is_configurable()
+                            });
+                            let output = match (&writer_fmt, &writer_supported_fmts, &writer_supported_rates) {
+                                (Some(fmt), Some(formats), Some(rates)) => {
+                                    Some(handoff::Output { exclusive, bit_perfect, fmt, formats, rates })
+                                }
+                                _ => None,
+                            };
+                            let track = handoff::NextTrack {
+                                uri,
+                                is_dash,
+                                track_id,
+                                qid,
+                                norm_gain: if bit_perfect { 1.0 } else { norm_gain },
+                                replay_gain,
+                                peak_amplitude,
+                            };
+                            match (route, output) {
+                                (Some(route), Some(output))
+                                    if gapless_setting && (exclusive || bit_perfect) && writer_fits =>
+                                {
+                                    let armed = held.as_mut().and_then(|slot| slot.armed.as_mut());
+                                    match (next_deck.as_mut(), armed) {
+                                        (Some(next), Some(deck))
+                                            if next.id == deck.id && next.track_id == track_id =>
+                                        {
+                                            deck.announce = track.announce();
+                                            deck.norm_gain = track.norm_gain;
+                                            next.norm_gain = track.norm_gain;
+                                            next.qid = track.qid;
+                                        }
+                                        _ => {
+                                            drop_deck!();
+                                            match handoff::NextDeck::start(
+                                                new_branch_id(),
+                                                track,
+                                                route,
+                                                output,
+                                                track_generation,
+                                                &deck_shared,
+                                                cmd_tx_worker.clone(),
+                                            ) {
+                                                Ok((next, deck)) => {
+                                                    next_deck = Some(next);
+                                                    if let Some(slot) = held.as_mut() {
+                                                        slot.armed = Some(deck);
+                                                    }
+                                                }
+                                                Err(e) => log::warn!("[audio] gapless: next track not prepared: {e}"),
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => drop_deck!(),
+                            }
+                            let _ = reply.send(Ok(()));
+                            continue;
+                        }
+
                         // Effective gapless = setting on AND normal mode (C5: never
                         // attach a concat branch under exclusive/bit-perfect — the
                         // DirectAlsa path has no concat).
@@ -4648,6 +4790,7 @@ impl AudioPlayer {
                     // 2b-A2: detach the prerolled next bin (gated on !next_active per
                     // C5 — if concat is already switching, leave it for 2b-A3).
                     AudioCommand::ClearNextTrack { reply } => {
+                        drop_deck!();
                         if !next_active.load(Ordering::Acquire) {
                             if let Some(stale) = release_next(&next_bin, false) {
                                 if let Some(PlaybackBackend::Normal {
@@ -4749,6 +4892,7 @@ impl AudioPlayer {
                         next_active.store(false, Ordering::Release);
                     }
 
+                    // Followed above, as before any command.
                     AudioCommand::DeckSwitched => {}
 
                     // An ERROR from the bus. Only the playing path ends playback:
@@ -4767,6 +4911,11 @@ impl AudioPlayer {
                         let Some(errored) = errored.upgrade() else {
                             continue;
                         };
+                        if next_deck.as_ref().is_some_and(|deck| deck.pipeline == errored) {
+                            log::warn!("[audio] gapless: the next track failed, dropping it: {message}");
+                            drop_deck!();
+                            continue;
+                        }
                         if backend.as_ref().map(|b| b.pipeline()) != Some(&errored) {
                             log::debug!("[audio] error from a pipeline no longer playing: {message}");
                             continue;
