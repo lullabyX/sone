@@ -50,8 +50,9 @@ it("has no link without an address", () => {
 
 it("says when it was edited, and keeps the credit", () => {
   expect(shown(headphones({ bands: [] }))).toBe(
-    "Preset by oratory1990 via OPRA · Edited by you",
+    "Preset by oratory1990 via OPRAEdited by you",
   );
+  expect(screen.getByText("Edited by you")).toBeTruthy();
 });
 
 describe("an own preset", () => {

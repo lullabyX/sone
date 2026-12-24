@@ -65,6 +65,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
   const areaRef = useRef<SVGPathElement>(null);
   const dotRefs = useRef<(HTMLDivElement | null)[]>([]);
   const valueRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const nameRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const widthRef = useRef(0);
   const dragRef = useRef<Drag | null>(null);
   const plotPx = heightPx - NAMES_PX;
@@ -108,8 +109,21 @@ export default memo(function EqCurve(props: EqCurveProps) {
     if (!box) return;
     const measure = () => {
       widthRef.current = box.clientWidth;
-      const line = curvePath(correction, box.clientWidth, plotPx, RANGE_DB);
+      const line = correction.length
+        ? curvePath(correction, box.clientWidth, plotPx, RANGE_DB)
+        : "";
       correctionRef.current?.setAttribute("d", line);
+      // Under its dot, but not beyond the ends of the curve.
+      nameRefs.current.forEach((name, i) => {
+        if (!name) return;
+        const x = freqToX(DOTS[i].drawAt, box.clientWidth);
+        const half = name.offsetWidth / 2;
+        const shift = Math.max(
+          half - x,
+          Math.min(0, box.clientWidth - x - half),
+        );
+        name.style.left = `${shift}px`;
+      });
       drawTaste();
     };
     measure();
@@ -117,7 +131,8 @@ export default memo(function EqCurve(props: EqCurveProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [correction, plotPx, drawTaste]);
+    // The names have other widths in another language.
+  }, [correction, plotPx, drawTaste, t]);
 
   useEffect(() => {
     if (disabled) dragRef.current?.end("commit");
@@ -290,10 +305,13 @@ export default memo(function EqCurve(props: EqCurveProps) {
                 valueRefs.current[i] = el;
               }}
               aria-hidden="true"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1.5 rounded bg-th-surface text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap text-th-text-primary pointer-events-none opacity-0 group-focus:opacity-100"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1 rounded bg-th-surface text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap text-th-text-primary pointer-events-none opacity-0 group-focus:opacity-100"
             />
           </div>
           <span
+            ref={(el) => {
+              nameRefs.current[i] = el;
+            }}
             aria-hidden="true"
             className="absolute left-0 -translate-x-1/2 text-[11px] leading-[16px] whitespace-nowrap text-th-text-muted"
             style={{ top: plotPx + NAMES_PX - 16 }}

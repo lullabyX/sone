@@ -155,14 +155,14 @@ function OpenPanel({
         hasFocusRef.current = false;
       }}
       // The 40px keep the window's own buttons free.
-      className="fixed right-4 bottom-[98px] w-[400px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-y-auto custom-scrollbar flex flex-col gap-3 p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn"
+      className="fixed right-4 bottom-[98px] w-[400px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col gap-3 p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn"
     >
       {isBitPerfect ? (
         <BitPerfectNotice heading={<Heading output={state.current} />} />
       ) : !isKnown ? (
         <>
-          <Heading output={state?.current ?? { key: "", name: "" }} />
-          <p className="py-4 text-center text-[13px] text-th-text-muted">
+          <Heading />
+          <p className="py-4 text-center text-balance text-[13px] text-th-text-muted">
             {state?.current.name
               ? t("equalizer.notRecognized")
               : t("errors:equalizer.noOutput")}

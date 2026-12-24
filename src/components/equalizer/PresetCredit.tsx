@@ -42,9 +42,14 @@ export default function PresetCredit({ preset }: { preset: Preset }) {
         }}
       />
       {viaOpra && (
-        <span className="text-[11px]"> {t("equalizer.credit.viaOpra")}</span>
+        <span className="text-[11px] whitespace-nowrap">
+          {" "}
+          {t("equalizer.credit.viaOpra")}
+        </span>
       )}
-      {isEdited(preset) && <> · {t("equalizer.credit.edited")}</>}
+      {isEdited(preset) && (
+        <span className="block">{t("equalizer.credit.edited")}</span>
+      )}
     </>
   );
 }
