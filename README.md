@@ -313,7 +313,7 @@ In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfe
 | Volume and normalization | Yes | Yes | Fixed at 100%, off |
 | Gapless | Yes | Yes | Yes |
 
-In bit-perfect, tracks join when the DAC would get the same format and sample rate anyway. Exclusive also joins a track that fits the format the DAC is open in without losing bits. Otherwise the DAC reopens between them.
+In bit-perfect, tracks join when the DAC would get the same format and sample rate anyway. Exclusive also joins a track that goes out at the same sample rate and fits the format the DAC is open in without losing bits. Otherwise the DAC reopens between them.
 
 The signal path panel shows what is in effect for the playing track. More in the [FAQ](#faq).
 
