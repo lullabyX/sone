@@ -1354,7 +1354,7 @@ fn pick_capsfilter_format(source: &str, dac_supported: &[String]) -> String {
 
 /// Whether playing `source` on this DAC would drop audio bits. Float sources
 /// (decoded AAC) have no fixed bit depth, so they never count. A 32-bit
-/// source counts too: `depth` tells real 32-bit from padding, on wider DACs.
+/// source counts too, real or padded: `depth` finds out which it is.
 #[cfg(target_os = "linux")]
 fn cuts_bit_depth(source: &str, dac_supported: &[String]) -> bool {
     matches!(source, "S24LE" | "S24_32LE" | "S32LE") && dac_supported.iter().all(|f| f == "S16LE")
@@ -5494,7 +5494,7 @@ fn build_appsink_pipeline(
                                 channels: fmt.channels,
                             });
                         }
-                        if bit_perfect && cuts_bit_depth(&fmt.gst_format, &dac_formats) {
+                        if bit_perfect && cuts_bit_depth(&fmt.gst_format, &dac_formats) && !depth::needs_sample_check(&fmt.gst_format, &dac_formats) {
                             log::warn!("[audio] bit-perfect: {} doesn't fit a 16-bit DAC", fmt.gst_format);
                             if let Some(convert) = pad.parent_element() {
                                 gst::element_error!(convert, gst::StreamError::Format, ("{}", BIT_DEPTH_UNSUPPORTED));
@@ -7055,6 +7055,20 @@ mod proxy_source_tests {
                     Some("bit_depth_32_unsupported"),
                     "dash={dash}"
                 );
+                assert!(played.audio.is_empty(), "dash={dash}");
+            }
+        }
+
+        #[test]
+        fn real_32_bit_audio_is_refused_as_32_bit_by_a_16_bit_dac() {
+            for dash in [false, true] {
+                let played = play(32, &["S16LE"], dash, true);
+                assert_eq!(
+                    played.error.as_deref(),
+                    Some("bit_depth_32_unsupported"),
+                    "dash={dash}"
+                );
+                assert!(played.formats.is_empty(), "dash={dash}: {:?}", played.formats);
                 assert!(played.audio.is_empty(), "dash={dash}");
             }
         }
