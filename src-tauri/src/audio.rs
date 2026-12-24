@@ -2962,6 +2962,8 @@ impl AudioPlayer {
 
             let mut current_volume: f64 = 1.0;
             let mut current_norm_gain: f64 = 1.0;
+            // The gain last asked for, while a joined track's is in its place.
+            let mut gain_before_join: Option<f64> = None;
             let mut track_generation: u64 = 0;
             // 2b: under `concat` (adjust-base=true), `query_position(TIME)` re-bases
             // to ~0 at each track boundary — it is per-track, NOT cumulative. So the
@@ -3261,6 +3263,7 @@ impl AudioPlayer {
                             *decoded_cell_thread.lock().unwrap() = deck.decoded_cell.lock().unwrap().clone();
                             *output_cell_thread.lock().unwrap() = deck.output_cell.lock().unwrap().clone();
                             if !bit_perfect {
+                                gain_before_join.get_or_insert(current_norm_gain);
                                 apply_normalization_gain(
                                     deck.norm_gain,
                                     &mut current_norm_gain,
@@ -3305,6 +3308,18 @@ impl AudioPlayer {
                             // Likewise the position: a Seek handled since the
                             // rebuild was queued moved the track.
                             start_secs = Some(position_now!());
+                        } else if let Some(gain) = gain_before_join.take() {
+                            // Its gain is sent ahead of it, and a join came in
+                            // between: that gain is this track's, not the one
+                            // the join put in its place.
+                            apply_normalization_gain(
+                                gain,
+                                &mut current_norm_gain,
+                                None,
+                                &combined_vol,
+                                current_volume,
+                                &signal_path,
+                            );
                         }
                         drop_deck!();
                         start_token += 1;
@@ -4154,6 +4169,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::SetNormalizationGain { gain, reply } => {
+                        gain_before_join = None;
                         apply_normalization_gain(
                             gain,
                             &mut current_norm_gain,
