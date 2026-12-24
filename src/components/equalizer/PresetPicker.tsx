@@ -215,7 +215,7 @@ export default function PresetPicker({
           </div>
         )}
       </RowArea>
-      <SearchCredit onPaste={showsNoMatch ? undefined : onPaste} />
+      <SearchCredit hasPaste={!showsNoMatch} onPaste={onPaste} />
     </>
   );
 }
