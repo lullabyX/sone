@@ -517,25 +517,30 @@ impl EqStore {
         self.undoable(None, vec![(output.into(), before)])
     }
 
-    /// A preset also switches the output on, "No preset" doesn't.
     pub fn use_preset(&mut self, output: &str, id: Option<&str>) -> Result<UndoToken, EqError> {
+        let before = self.profile(output);
+        self.choose(output, id)?;
+        Ok(self.undoable(None, vec![(output.into(), before)]))
+    }
+
+    /// Like `use_preset`, but the dots stay, and it is no step to undo.
+    pub fn resume_preset(&mut self, output: &str, id: Option<&str>) -> Result<(), EqError> {
+        let taste = self.effective_taste(output);
+        self.choose(output, id)?;
+        self.set_taste(output, taste);
+        Ok(())
+    }
+
+    /// A preset also switches the output on, "No preset" doesn't.
+    fn choose(&mut self, output: &str, id: Option<&str>) -> Result<(), EqError> {
         if id.is_some_and(|id| self.data.preset(id).is_none()) {
             return Err(EqError::UnknownPreset);
         }
-        let before = self.profile(output);
         if let Some(id) = id {
             self.set_on(output, true);
             self.choose_tried(id);
         }
         self.switch(output, id);
-        Ok(self.undoable(None, vec![(output.into(), before)]))
-    }
-
-    /// Like `use_preset`, but the dots stay.
-    pub fn resume_preset(&mut self, output: &str, id: Option<&str>) -> Result<(), EqError> {
-        let taste = self.effective_taste(output);
-        self.use_preset(output, id)?;
-        self.set_taste(output, taste);
         Ok(())
     }
 
@@ -1390,6 +1395,47 @@ mod tests {
             Err(EqError::UnknownPreset)
         );
         assert_eq!(store.profile(A).preset, Some(own));
+    }
+
+    #[test]
+    fn going_on_with_a_preset_keeps_an_undo_that_still_fits() {
+        for on in [true, false] {
+            let (_dir, mut store) = fresh();
+            store.add_and_use(B, hd650()).unwrap();
+            let own = store.save_own(A, "Mine");
+            store.set_taste(A, X);
+            store.set_on(A, on);
+
+            let undo = store.remove("opra:hd650").unwrap();
+            store.resume_preset(A, Some(&own)).unwrap();
+            let after = store.profile(A);
+            assert!(store.undo(undo));
+            assert_eq!(store.profile(B).preset.as_deref(), Some("opra:hd650"));
+            assert_eq!(store.profile(A), after);
+        }
+
+        // Nothing changes here, so the output's own step still fits.
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let undo = store.reset_taste(A);
+        store.resume_preset(A, None).unwrap();
+        assert!(store.undo(undo));
+
+        // Here it doesn't: the output was switched on, or uses another preset.
+        let (_dir, mut store) = fresh();
+        let own = store.save_own(A, "Mine");
+        store.set_taste(A, X);
+        store.set_on(A, false);
+        let undo = store.reset_taste(A);
+        store.resume_preset(A, Some(&own)).unwrap();
+        assert!(!store.undo(undo));
+
+        store.add_and_use(A, hd650()).unwrap();
+        let undo = store.remove("opra:hd650").unwrap();
+        store.resume_preset(A, Some(&own)).unwrap();
+        let after = (store.presets(), store.profile(A));
+        assert!(!store.undo(undo));
+        assert_eq!((store.presets(), store.profile(A)), after);
     }
 
     #[test]
