@@ -126,6 +126,7 @@ import { pickProfileAvatarHref } from "./ProfilePage";
 
 import type {
   AuthTokens,
+  ManualTrackSource,
   Track,
   QueuedTrack,
   PlaybackSnapshot,
@@ -133,6 +134,7 @@ import type {
   StreamInfo,
 } from "../types";
 import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
+import { sourcesAfterAdvance } from "../lib/gaplessPredict";
 import {
   getTrackArtistDisplay,
   getTrackArtistDiscordDisplay,
@@ -986,11 +988,26 @@ export function AppInitializer() {
           ...arr.slice(0, i),
           ...arr.slice(i + 1),
         ];
+        // "Playing from" follows the track, as it does in playNext.
+        const followSource = (
+          fromManualQueue: boolean,
+          trackSource?: ManualTrackSource,
+        ) => {
+          const next = sourcesAfterAdvance({
+            fromManualQueue,
+            trackSource,
+            playbackSource: store.get(playbackSourceAtom),
+            contextSource: store.get(contextSourceAtom),
+          });
+          store.set(playbackSourceAtom, next.playbackSource);
+          store.set(contextSourceAtom, next.contextSource);
+        };
         const mq = store.get(manualQueueAtom);
         const mi = mq.findIndex((t) => qidOf(t) === qid);
         if (mi >= 0) {
           // Manual-queue removal — like playNext's manual drain, do NOT touch originalQueueAtom.
           store.set(manualQueueAtom, removeAt(mq, mi));
+          followSource(true, (mq[mi] as QueuedTrack)._source);
         } else {
           const q = store.get(queueAtom);
           let qi = q.findIndex((t) => qidOf(t) === qid);
@@ -1000,6 +1017,7 @@ export function AppInitializer() {
           if (qi < 0) qi = q.findIndex((t) => t.id === trackId);
           if (qi >= 0) {
             store.set(queueAtom, removeAt(q, qi));
+            followSource(false);
             // CRITICAL: mirror playNext's context drain — keep originalQueueAtom in sync, or
             // it accumulates phantom played tracks and corrupts playPrevious's source-fallback
             // splice and shuffle-off ordering.

@@ -1,4 +1,4 @@
-import type { Track, QueuedTrack } from "../types";
+import type { ManualTrackSource, PlaybackSource, Track } from "../types";
 import { isTrackUnavailable } from "./trackAvailability";
 
 /**
@@ -9,24 +9,54 @@ import { isTrackUnavailable } from "./trackAvailability";
  * boundary must fall back to the per-track `track-finished → playNext` path:
  *   - repeat-one (repeat === 2) → null
  *   - head = manualHead ?? contextHead
- *   - null if no head, the head is unavailable or content-blocked, or the head
- *     carries a `_source` whose id differs from the current playback source
- *     (source switch is not gapless in v1, so "Playing from" context never
- *     goes wrong).
+ *   - null if no head, or the head is unavailable, content-blocked or a video.
  */
 export function pickGaplessNext(args: {
   repeat: number;
   manualHead: Track | null;
   contextHead: Track | null;
-  currentSourceId: string | number | null | undefined;
   isBlocked?: (t: Track) => boolean;
 }): Track | null {
-  const { repeat, manualHead, contextHead, currentSourceId, isBlocked } = args;
+  const { repeat, manualHead, contextHead, isBlocked } = args;
   if (repeat === 2) return null; // repeat-one → EOS→playNext path
   const head = manualHead ?? contextHead ?? null;
   if (!head || isTrackUnavailable(head) || isBlocked?.(head)) return null; // drained by playNext
   if (head.itemType === "video") return null; // video → EOS→playNext path, no gapless
-  const headSource = (head as QueuedTrack)._source;
-  if (headSource && headSource.id !== currentSourceId) return null; // source switch → not gapless in v1
   return head;
+}
+
+/**
+ * The "Playing from" sources after a gapless advance, as `playNext` leaves
+ * them: a manual track brings its own source and sets the collection aside,
+ * and the collection's next track brings it back.
+ */
+export function sourcesAfterAdvance(args: {
+  fromManualQueue: boolean;
+  trackSource: ManualTrackSource | undefined;
+  playbackSource: PlaybackSource | null;
+  contextSource: PlaybackSource | null;
+}): {
+  playbackSource: PlaybackSource | null;
+  contextSource: PlaybackSource | null;
+} {
+  const { fromManualQueue, trackSource, playbackSource, contextSource } = args;
+  if (fromManualQueue) {
+    if (!trackSource) return { playbackSource, contextSource };
+    return {
+      playbackSource: {
+        type: trackSource.type,
+        id: trackSource.id,
+        name: trackSource.name,
+        image: trackSource.image,
+        subtitle: trackSource.subtitle,
+        mixType: trackSource.mixType,
+        radioOf: trackSource.radioOf,
+        tracks: [],
+      },
+      contextSource: contextSource ?? playbackSource,
+    };
+  }
+  if (contextSource)
+    return { playbackSource: contextSource, contextSource: null };
+  return { playbackSource, contextSource };
 }

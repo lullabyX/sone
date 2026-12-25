@@ -658,16 +658,13 @@ export function usePlaybackActions() {
   }, [store, pauseTrack, resumeTrack]);
 
   /** Peek the next track for gapless registration. Returns null unless the next track
-   *  is the AVAILABLE head of manual/context queue AND its _source matches the current
-   *  playback source (so gapless never changes the "Playing from" context wrongly).
-   *  Read-only: never mutates any atom. */
+   *  is the AVAILABLE head of manual/context queue. Read-only: never mutates any atom. */
   const predictNextTrack = useCallback((): Track | null => {
     const prefs = readContentPrefs(store);
     return pickGaplessNext({
       repeat: store.get(repeatAtom),
       manualHead: store.get(manualQueueAtom)[0] ?? null,
       contextHead: store.get(queueAtom)[0] ?? null,
-      currentSourceId: store.get(playbackSourceAtom)?.id,
       isBlocked: (t) => isContentBlocked(t, prefs),
     });
   }, [store]);
