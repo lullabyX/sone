@@ -10,6 +10,7 @@ import {
   manualQueueAtom,
   repeatAtom,
   shuffleAtom,
+  streamInfoAtom,
 } from "../atoms/playback";
 import {
   userPlaylistsAtom,
@@ -51,7 +52,7 @@ import {
   type PlayableSource,
 } from "../lib/trackSources";
 import { markPlaylistChanged } from "../lib/playlistEdits";
-import type { Track, Playlist, PlaylistOrFolder } from "../types";
+import type { Track, Playlist, PlaylistOrFolder, StreamInfo } from "../types";
 
 async function playableForSource(
   sourceType: string,
@@ -146,6 +147,13 @@ type NowPlayingSnapshot = {
   isPlaying: boolean;
 };
 
+type SourceSnapshot = {
+  codec: string | null;
+  sampleRate: number | null;
+  bitDepth: number | null;
+  audioQuality: string | null;
+};
+
 type QueueTrackSnapshot = {
   id: number;
   title: string;
@@ -155,6 +163,7 @@ type QueueTrackSnapshot = {
 export function useMcpBridge() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
+  const streamInfo = useAtomValue(streamInfoAtom);
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
   const setRepeat = useSetAtom(repeatAtom);
@@ -192,7 +201,27 @@ export function useMcpBridge() {
     return () => window.removeEventListener("sone:playback-position", onTime);
   }, []);
 
+  // The track the stream info came for: a skip changes the track first, and
+  // the last track's stream info stays until the new one is known.
+  const streamRef = useRef<{ info: StreamInfo | null; trackId?: number }>({
+    info: null,
+  });
+
   useEffect(() => {
+    if (streamRef.current.info !== streamInfo)
+      streamRef.current = { info: streamInfo, trackId: currentTrack?.id };
+    const source: SourceSnapshot | null =
+      streamInfo &&
+      currentTrack &&
+      streamRef.current.trackId === currentTrack.id
+        ? {
+            codec: streamInfo.codec?.toLowerCase() ?? null,
+            sampleRate: streamInfo.sampleRate ?? null,
+            bitDepth: streamInfo.bitDepth ?? null,
+            audioQuality: streamInfo.audioQuality ?? null,
+          }
+        : null;
+
     const nowPlaying: NowPlayingSnapshot | null = currentTrack
       ? {
           trackId: currentTrack.id ?? null,
@@ -215,11 +244,12 @@ export function useMcpBridge() {
 
     invoke("mcp_publish_state", {
       nowPlaying,
+      source,
       queue: merged,
     }).catch((e) => {
       console.warn("mcp_publish_state failed:", e);
     });
-  }, [currentTrack, isPlaying, queue, manualQueue]);
+  }, [currentTrack, isPlaying, streamInfo, queue, manualQueue]);
 
   useEffect(() => {
     const unlisteners: Array<Promise<() => void>> = [];
