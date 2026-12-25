@@ -45,6 +45,8 @@ pub struct SignalPath {
     pub output_rate: Option<u32>,
     pub output_channels: Option<u32>,
     pub output_device: Option<String>,
+    /// The Cast device receiving the stream; None when playing locally.
+    pub cast_device: Option<String>,
 
     /// Mode flags reflected from settings.
     pub exclusive_mode: bool,
@@ -113,6 +115,12 @@ impl SignalPath {
     }
 }
 
+fn apply_backend(s: &mut SignalPath, backend: &str, device: Option<String>) {
+    s.backend = Some(backend.to_string());
+    s.cast_device = device.clone().filter(|_| backend == "Cast");
+    s.output_device = device;
+}
+
 pub struct SignalPathTracker {
     state: Mutex<SignalPath>,
     /// None only in tests.
@@ -165,8 +173,7 @@ impl SignalPathTracker {
     pub fn set_backend(&self, backend: &str, device: Option<String>) {
         let snap = {
             let mut s = self.state.lock().unwrap();
-            s.backend = Some(backend.to_string());
-            s.output_device = device;
+            apply_backend(&mut s, backend, device);
             s.clone()
         };
         self.emit(snap);
@@ -347,6 +354,29 @@ impl SignalPathTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cast_backend_names_the_cast_device() {
+        let mut s = SignalPath::default();
+        apply_backend(&mut s, "Cast", Some("Living Room TV".into()));
+        assert_eq!(s.backend.as_deref(), Some("Cast"));
+        assert_eq!(s.cast_device.as_deref(), Some("Living Room TV"));
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["castDevice"], "Living Room TV");
+    }
+
+    #[test]
+    fn local_backend_clears_the_cast_device() {
+        let mut s = SignalPath::default();
+        apply_backend(&mut s, "Cast", Some("Living Room TV".into()));
+        apply_backend(&mut s, "DirectAlsa", Some("hw:1".into()));
+        assert_eq!(s.cast_device, None);
+        assert_eq!(s.output_device.as_deref(), Some("hw:1"));
+        apply_backend(&mut s, "Cast", Some("Kitchen".into()));
+        apply_backend(&mut s, "Normal", None);
+        assert_eq!(s.cast_device, None);
+        assert!(serde_json::to_value(&s).unwrap()["castDevice"].is_null());
+    }
 
     fn eq(name: &str) -> Option<EqPath> {
         Some(EqPath {

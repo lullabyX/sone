@@ -1,7 +1,13 @@
 use serde::Deserialize;
 use std::sync::atomic::Ordering;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
+use crate::cast::rules::{
+    needs_downgrade, same_run, shows_album_title, stream_format, stream_run, ReceiverKind, RunKey,
+    TrackMeta,
+};
+use crate::cast::session::{restart_payload, CastSession};
+use crate::cast::tap::StreamStart;
 use crate::tidal_api::{StreamInfo, TidalVideo, VideoStreamInfo};
 use crate::AppState;
 use crate::SoneError;
@@ -41,6 +47,39 @@ fn quality_tiers(ceiling: &str, has_secret: bool) -> Vec<&'static str> {
         .collect()
 }
 
+/// Runs the quality cascade from `ceiling` down and returns the first stream
+/// served.
+async fn fetch_stream_info(
+    state: &AppState,
+    track_id: u64,
+    ceiling: &str,
+) -> Result<StreamInfo, SoneError> {
+    // Try quality tiers from highest to lowest.
+    // Without client_secret, skip Hi-Res (those credentials typically return
+    // encrypted DASH streams that require Widevine). With a secret, the
+    // confidential PKCE credentials may return unencrypted Hi-Res BTS streams.
+    let mut client = state.tidal_client.lock().await;
+    let has_secret = !client.client_secret.is_empty();
+    let tiers = quality_tiers(ceiling, has_secret);
+
+    let mut last_err: Option<SoneError> = None;
+    for &tier in &tiers {
+        match client.get_stream_url(track_id, tier).await {
+            Ok(info) => return Ok(info),
+            Err(e) if e.is_network() => return Err(e),
+            // A rate-limit or a terminal-unplayable answer will not change
+            // at a lower tier — over-requesting quality returns 200 with a
+            // downgraded audioQuality, never an error. Walking the rest of
+            // the cascade only multiplies the request count by 4.
+            Err(e) if e.is_rate_limited() || e.is_terminal_unplayable() => return Err(e),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    // `quality_tiers` always yields at least "HIGH", so the loop runs
+    // at least once and `last_err` is set on total failure.
+    Err(last_err.expect("quality_tiers always yields HIGH"))
+}
+
 /// Shared resolver: runs the quality cascade, builds the DASH/BTS URI, selects
 /// replay-gain/peak per playback context, and computes the normalization gain.
 /// Returns `(stream_info, uri, norm_gain, replay_gain, peak_amplitude, is_dash)`.
@@ -50,40 +89,14 @@ pub async fn resolve_play_uri(
     track_id: u64,
     use_track_gain: bool,
 ) -> Result<ResolvedStream, SoneError> {
-    // Try quality tiers from highest to lowest.
-    // Without client_secret, skip Hi-Res (those credentials typically return
-    // encrypted DASH streams that require Widevine). With a secret, the
-    // confidential PKCE credentials may return unencrypted Hi-Res BTS streams.
-    let stream_info = {
-        let mut client = state.tidal_client.lock().await;
-        let has_secret = !client.client_secret.is_empty();
-        let ceiling = state.max_quality.lock().unwrap().clone();
-        let tiers = quality_tiers(&ceiling, has_secret);
-
-        let mut result: Option<StreamInfo> = None;
-        let mut last_err: Option<SoneError> = None;
-        for &tier in &tiers {
-            match client.get_stream_url(track_id, tier).await {
-                Ok(info) => {
-                    result = Some(info);
-                    break;
-                }
-                Err(e) if e.is_network() => return Err(e),
-                // A rate-limit or a terminal-unplayable answer will not change
-                // at a lower tier — over-requesting quality returns 200 with a
-                // downgraded audioQuality, never an error. Walking the rest of
-                // the cascade only multiplies the request count by 4.
-                Err(e) if e.is_rate_limited() || e.is_terminal_unplayable() => return Err(e),
-                Err(e) => last_err = Some(e),
-            }
-        }
-        match result {
-            Some(info) => info,
-            // `quality_tiers` always yields at least "HIGH", so the loop runs
-            // at least once and `last_err` is set on total failure.
-            None => return Err(last_err.expect("quality_tiers always yields HIGH")),
-        }
-    };
+    let ceiling = state.max_quality.lock().unwrap().clone();
+    let mut stream_info = fetch_stream_info(state, track_id, &ceiling).await?;
+    // Cast devices play up to 96 kHz; a lower rate is fetched, never resampled.
+    if state.cast.is_casting() && needs_downgrade(&stream_info) {
+        let original_rate = stream_info.sample_rate;
+        stream_info = fetch_stream_info(state, track_id, "LOSSLESS").await?;
+        stream_info.cast_downgraded_from = original_rate;
+    }
 
     log::debug!(
         "[resolve_play_uri]: track_id={} — quality={:?}, bitDepth={:?}, sampleRate={:?}, codec={:?}, dash={}, presentation={:?}, previewReason={:?}",
@@ -202,13 +215,173 @@ fn explain_block(
     Ok(())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum SeekRoute {
+    Local,
+    /// The device plays a stream that cannot seek: start a new one there.
+    Restart,
+}
+
+fn cast_route_seek(casting: bool) -> SeekRoute {
+    if casting {
+        SeekRoute::Restart
+    } else {
+        SeekRoute::Local
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ResumeRoute {
+    Local,
+    Device,
+    /// The device dropped the paused stream: start a new one at the position.
+    Restart,
+}
+
+/// Casting, the local pipeline ends with the encoder, long before the device;
+/// with no pipeline at all there is nothing to resume.
+fn cast_track_finished(device_finished: bool, has_pipeline: bool) -> bool {
+    device_finished || !has_pipeline
+}
+
+fn cast_route_resume(casting: bool, stream_open: bool) -> ResumeRoute {
+    match (casting, stream_open) {
+        (false, _) => ResumeRoute::Local,
+        (true, true) => ResumeRoute::Device,
+        (true, false) => ResumeRoute::Restart,
+    }
+}
+
+/// Casting, only a track of the playing run joins the stream gaplessly; any
+/// other starts its own stream when the current one ends.
+fn should_arm_next(
+    casting: bool,
+    run: Option<&RunKey>,
+    next: &RunKey,
+    receiver: ReceiverKind,
+) -> bool {
+    !casting || run.is_some_and(|run| same_run(run, next, receiver))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ClearRoute {
+    Post,
+    /// Wait for the audio worker, then check the device's pending track.
+    SettleThenCheck,
+}
+
+fn cast_route_clear(casting: bool) -> ClearRoute {
+    if casting {
+        ClearRoute::SettleThenCheck
+    } else {
+        ClearRoute::Post
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum NextAction {
+    Arm,
+    Clear,
+    /// The encoder already crossed into the requested track: arming it again
+    /// would play it twice.
+    AlreadyInStream,
+}
+
+fn next_track_action(arm: bool, pending: Option<u64>, requested: u64) -> NextAction {
+    if pending == Some(requested) {
+        NextAction::AlreadyInStream
+    } else if arm {
+        NextAction::Arm
+    } else {
+        NextAction::Clear
+    }
+}
+
+/// The encoder crossed into the requested track while the arm was on its way
+/// to the audio worker, so the slot may hold it a second time.
+fn undo_arm(action: &NextAction, pending_after: Option<u64>, requested: u64) -> bool {
+    *action == NextAction::Arm && pending_after == Some(requested)
+}
+
+/// The encoder already crossed into `pending`, which the device has not
+/// reached: a different next track means that stream carries the wrong one.
+fn needs_restart_for_next(pending: Option<u64>, requested: Option<u64>) -> bool {
+    pending.is_some_and(|id| requested != Some(id))
+}
+
+fn remembered_album(state: &AppState, track_id: u64) -> Option<u64> {
+    state
+        .cast
+        .meta
+        .lock()
+        .unwrap()
+        .get(&track_id)
+        .and_then(|meta| meta.album_id)
+}
+
+/// `track_id` is the track the position belongs to; `None` means the current one.
+fn request_cast_restart(app: &AppHandle, position_secs: f64, track_id: Option<u64>) {
+    log::debug!("[cast] restarting the stream at {position_secs:.1}s");
+    if let Err(e) = app.emit("cast-restart", restart_payload(position_secs, track_id)) {
+        log::warn!("[cast] emitting cast-restart failed: {e}");
+    }
+}
+
+/// The local pipeline that encodes the cast stream.
+pub(crate) trait CastFeed {
+    fn pause(&self) -> Result<(), String>;
+    fn resume(&self) -> Result<(), String>;
+}
+
+impl CastFeed for crate::audio::AudioPlayer {
+    fn pause(&self) -> Result<(), String> {
+        crate::audio::AudioPlayer::pause(self)
+    }
+    fn resume(&self) -> Result<(), String> {
+        crate::audio::AudioPlayer::resume(self)
+    }
+}
+
+/// A pause or play made on the cast device: the pipeline feeding the stream
+/// follows it, or a play there runs dry once the encoder's lead is used up.
+/// Nothing goes back to the device.
+pub(crate) fn follow_device_pause(feed: &dyn CastFeed, paused: bool) -> Result<(), String> {
+    if paused {
+        feed.pause()
+    } else {
+        feed.resume()
+    }
+}
+
+/// Where the listener is, restarted there.
+fn restart_at_listener(app: &AppHandle, session: &CastSession) {
+    let (track_id, position_secs) = session.listener();
+    request_cast_restart(app, position_secs, track_id);
+}
+
+/// A queue edit after the encoder crossed into a track the device has not
+/// reached: unless that track stays next, the stream restarts at the device's
+/// position so the device never plays it.
+fn restart_if_next_changed(state: &AppState, app: &AppHandle, requested: Option<u64>) {
+    if let Some(session) = state.cast.session() {
+        if needs_restart_for_next(session.pending_boundary_track(), requested) {
+            restart_at_listener(app, &session);
+        }
+    }
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn play_tidal_track(
     state: State<'_, AppState>,
     track_id: u64,
     use_track_gain: bool,
     start_secs: Option<f32>,
+    meta: Option<TrackMeta>,
+    next_album_id: Option<u64>,
 ) -> Result<StreamInfo, SoneError> {
+    if let Some(meta) = meta {
+        state.cast.remember_meta(meta);
+    }
     let (stream_info, uri, norm_gain, rg, peak, is_dash) =
         resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
 
@@ -229,12 +402,31 @@ pub async fn play_tidal_track(
         .last_peak_amplitude
         .store(peak.to_bits(), Ordering::Relaxed);
 
+    let cast = state.cast.session().map(|session| {
+        let format = stream_format(&stream_info);
+        let album_id = remembered_album(state.inner(), track_id);
+        let gapless = state.gapless.load(Ordering::Relaxed) && crate::audio::gapless_supported();
+        let album_title = shows_album_title(session.receiver(), gapless, album_id, next_album_id);
+        session.set_album_titles(album_title);
+        *state.cast.run.lock().unwrap() = Some(stream_run(
+            session.receiver(),
+            format,
+            album_id,
+            album_title,
+        ));
+        StreamStart {
+            format,
+            start_secs: f64::from(start_secs.unwrap_or(0.0)),
+            track_id,
+        }
+    });
+
     // Apply normalization gain BEFORE play_url so the pipeline builds with
     // the correct current_norm_gain — prevents volume spike on track start.
     let player = state.audio_player.clone();
     tokio::task::spawn_blocking(move || {
         player.set_normalization_gain(norm_gain)?;
-        player.play_url(&uri, start_secs)
+        player.play_url(&uri, start_secs, cast, track_id)
     })
         .await
         .map_err(|e| SoneError::Audio(e.to_string()))?
@@ -251,10 +443,15 @@ pub async fn play_tidal_track(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn set_next_track(
     state: State<'_, AppState>,
+    app: AppHandle,
     track_id: u64,
     qid: String,
     use_track_gain: bool,
+    meta: Option<TrackMeta>,
 ) -> Result<StreamInfo, SoneError> {
+    if let Some(meta) = meta {
+        state.cast.remember_meta(meta);
+    }
     let (info, uri, gain, rg, peak, is_dash) =
         resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
 
@@ -264,16 +461,59 @@ pub async fn set_next_track(
     let proxy_settings = state.load_settings().unwrap_or_default().proxy;
     explain_block(&proxy_settings, &state.host_caps(), is_dash)?;
 
-    state
-        .audio_player
-        .set_next_track(uri, gain, track_id, qid, rg, peak, is_dash)
-        .map_err(SoneError::Audio)?;
+    let session = state.cast.session();
+    let next = RunKey {
+        format: stream_format(&info),
+        album_id: remembered_album(state.inner(), track_id),
+    };
+    let run = state.cast.run.lock().unwrap().clone();
+    let arm = should_arm_next(
+        session.is_some(),
+        run.as_ref(),
+        &next,
+        session
+            .as_ref()
+            .map_or(ReceiverKind::Sone, |s| s.receiver()),
+    );
+    let pending = session.as_ref().and_then(|s| s.pending_boundary_track());
+    let action = next_track_action(arm, pending, track_id);
+    // Outside the run the slot stays empty: the stream ends, and the
+    // `track-finished` that follows starts the next track on a stream of its own.
+    let mut result = match action {
+        NextAction::AlreadyInStream => return Ok(info),
+        NextAction::Arm => state
+            .audio_player
+            .set_next_track(uri, gain, track_id, qid, rg, peak, is_dash),
+        NextAction::Clear => state.audio_player.clear_next_track_settled(),
+    };
+    // After the audio thread took the edit, so an advance it made first is seen.
+    let pending_after = session.as_ref().and_then(|s| s.pending_boundary_track());
+    if undo_arm(&action, pending_after, track_id) {
+        result = result.and(state.audio_player.clear_next_track_settled());
+    }
+    restart_if_next_changed(state.inner(), &app, Some(track_id));
+    result.map_err(SoneError::Audio)?;
     Ok(info)
 }
 
 #[tauri::command]
-pub fn clear_next_track(state: State<'_, AppState>) -> Result<(), SoneError> {
-    state.audio_player.clear_next_track().map_err(SoneError::Audio)
+pub async fn clear_next_track(state: State<'_, AppState>, app: AppHandle) -> Result<(), SoneError> {
+    match cast_route_clear(state.cast.is_casting()) {
+        ClearRoute::Post => state
+            .audio_player
+            .clear_next_track()
+            .map_err(SoneError::Audio),
+        ClearRoute::SettleThenCheck => {
+            // Off the main thread: this waits for the audio worker.
+            let player = state.audio_player.clone();
+            let result = tokio::task::spawn_blocking(move || player.clear_next_track_settled())
+                .await
+                .map_err(|e| SoneError::Audio(e.to_string()))
+                .and_then(|r| r.map_err(SoneError::Audio));
+            restart_if_next_changed(state.inner(), &app, None);
+            result
+        }
+    }
 }
 
 /// Pure resolver: returns `StreamInfo` WITHOUT arming the gapless slot or
@@ -317,15 +557,31 @@ pub async fn get_video_metadata(
 pub async fn pause_track(state: State<'_, AppState>) -> Result<(), SoneError> {
     log::debug!("[pause_track]");
     let result = state.audio_player.pause().map_err(SoneError::Audio);
+    if let Some(session) = state.cast.session() {
+        session.pause();
+    }
     state.tidal_reporter.on_pause().await;
     state.scrobble_manager.on_pause().await;
     result
 }
 
 #[tauri::command]
-pub async fn resume_track(state: State<'_, AppState>) -> Result<(), SoneError> {
+pub async fn resume_track(state: State<'_, AppState>, app: AppHandle) -> Result<(), SoneError> {
     log::debug!("[resume_track]");
-    let result = state.audio_player.resume().map_err(SoneError::Audio);
+    let session = state.cast.session();
+    let stream_open = session.as_ref().is_some_and(|s| s.stream_open());
+    let result = match (cast_route_resume(session.is_some(), stream_open), &session) {
+        (ResumeRoute::Restart, Some(session)) => {
+            restart_at_listener(&app, session);
+            Ok(())
+        }
+        (ResumeRoute::Device, Some(session)) => {
+            let result = state.audio_player.resume().map_err(SoneError::Audio);
+            session.play();
+            result
+        }
+        _ => state.audio_player.resume().map_err(SoneError::Audio),
+    };
     state.tidal_reporter.on_resume().await;
     state.scrobble_manager.on_resume().await;
     result
@@ -352,10 +608,14 @@ pub async fn stop_track(state: State<'_, AppState>) -> Result<(), SoneError> {
 
 #[tauri::command]
 pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneError> {
-    state
-        .audio_player
-        .set_volume(level)
-        .map_err(SoneError::Audio)?;
+    // Casting, the slider is the device's volume; SONE's stays out of the stream.
+    match state.cast.session() {
+        Some(session) => session.set_volume(level),
+        None => state
+            .audio_player
+            .set_volume(level)
+            .map_err(SoneError::Audio)?,
+    }
 
     #[cfg(target_os = "linux")]
     state.mpris.send(crate::mpris::MprisCommand::SetVolume {
@@ -366,14 +626,24 @@ pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneErro
     Ok(())
 }
 
+/// Where the listener is. Casting, that is the device: the local pipeline
+/// runs up to `MAX_LEAD_SECS` ahead of it.
+pub(crate) async fn playback_position(state: &AppState) -> Result<f32, String> {
+    if let Some(session) = state.cast.session() {
+        return Ok(session.position_secs() as f32);
+    }
+    let player = state.audio_player.clone();
+    tokio::task::spawn_blocking(move || player.get_position())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 // Off the main thread: a sync command runs there, and a wait on a stalled
 // audio thread froze the whole window.
 #[tauri::command]
 pub async fn get_playback_position(state: State<'_, AppState>) -> Result<f32, SoneError> {
-    let player = state.audio_player.clone();
-    tokio::task::spawn_blocking(move || player.get_position())
+    playback_position(state.inner())
         .await
-        .map_err(|e| SoneError::Audio(e.to_string()))?
         .map_err(SoneError::Audio)
 }
 
@@ -388,12 +658,22 @@ pub async fn is_audio_playing(state: State<'_, AppState>) -> Result<bool, SoneEr
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Result<(), SoneError> {
+pub async fn seek_track(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    position_secs: f32,
+) -> Result<(), SoneError> {
     log::debug!("[seek_track]: position_secs={:.1}", position_secs);
-    let result = state
-        .audio_player
-        .seek(position_secs)
-        .map_err(SoneError::Audio);
+    let result = match cast_route_seek(state.cast.is_casting()) {
+        SeekRoute::Restart => {
+            request_cast_restart(&app, f64::from(position_secs), None);
+            Ok(())
+        }
+        SeekRoute::Local => state
+            .audio_player
+            .seek(position_secs)
+            .map_err(SoneError::Audio),
+    };
     #[cfg(target_os = "linux")]
     state.mpris.send(crate::mpris::MprisCommand::Seeked {
         position_secs: position_secs as f64,
@@ -409,6 +689,13 @@ pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Resul
 #[tauri::command]
 pub async fn is_track_finished(state: State<'_, AppState>) -> Result<bool, SoneError> {
     let player = state.audio_player.clone();
+    if let Some(session) = state.cast.session() {
+        let has_pipeline = tokio::task::spawn_blocking(move || player.has_pipeline())
+            .await
+            .map_err(|e| SoneError::Audio(e.to_string()))?
+            .map_err(SoneError::Audio)?;
+        return Ok(cast_track_finished(session.finished(), has_pipeline));
+    }
     tokio::task::spawn_blocking(move || player.is_finished())
         .await
         .map_err(|e| SoneError::Audio(e.to_string()))?
@@ -657,6 +944,159 @@ mod tests {
         };
         assert!(!server.is_rate_limited());
         assert!(!server.is_terminal_unplayable());
+    }
+}
+
+#[cfg(test)]
+mod cast_routing_tests {
+    use super::*;
+    use crate::cast::rules::{ReceiverKind, RunKey, StreamFormat};
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Feed(Mutex<Vec<&'static str>>);
+
+    impl CastFeed for Feed {
+        fn pause(&self) -> Result<(), String> {
+            self.0.lock().unwrap().push("pause");
+            Ok(())
+        }
+        fn resume(&self) -> Result<(), String> {
+            self.0.lock().unwrap().push("resume");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_feeding_pipeline_follows_pause_and_play_on_the_device() {
+        let feed = Feed::default();
+        follow_device_pause(&feed, false).unwrap();
+        follow_device_pause(&feed, true).unwrap();
+        assert_eq!(*feed.0.lock().unwrap(), vec!["resume", "pause"]);
+    }
+
+    fn key(sample_rate: u32, album_id: Option<u64>) -> RunKey {
+        RunKey {
+            format: Some(StreamFormat {
+                sample_rate,
+                bit_depth: 24,
+            }),
+            album_id,
+        }
+    }
+
+    #[test]
+    fn seek_routes_to_restart_when_casting() {
+        assert_eq!(cast_route_seek(false), SeekRoute::Local);
+        assert_eq!(cast_route_seek(true), SeekRoute::Restart);
+    }
+
+    #[test]
+    fn clear_settles_before_the_pending_check_when_casting() {
+        assert_eq!(cast_route_clear(false), ClearRoute::Post);
+        assert_eq!(cast_route_clear(true), ClearRoute::SettleThenCheck);
+    }
+
+    #[test]
+    fn resume_restarts_when_stream_closed() {
+        assert_eq!(cast_route_resume(false, false), ResumeRoute::Local);
+        assert_eq!(cast_route_resume(false, true), ResumeRoute::Local);
+        assert_eq!(cast_route_resume(true, true), ResumeRoute::Device);
+        assert_eq!(cast_route_resume(true, false), ResumeRoute::Restart);
+    }
+
+    #[test]
+    fn casting_without_a_pipeline_is_finished() {
+        assert!(
+            !cast_track_finished(false, true),
+            "the encoder ended, the device still plays"
+        );
+        assert!(cast_track_finished(true, true));
+        assert!(
+            cast_track_finished(false, false),
+            "stopped, or the play failed: nothing to resume"
+        );
+    }
+
+    #[test]
+    fn arms_locally_always() {
+        let next = key(96_000, Some(2));
+        assert!(should_arm_next(false, None, &next, ReceiverKind::Sone));
+        assert!(should_arm_next(
+            false,
+            Some(&key(44_100, Some(1))),
+            &next,
+            ReceiverKind::Default
+        ));
+    }
+
+    const SONE: ReceiverKind = ReceiverKind::Sone;
+    const DEFAULT: ReceiverKind = ReceiverKind::Default;
+
+    fn arms_casting(run: Option<&RunKey>, next: RunKey, receiver: ReceiverKind) -> bool {
+        should_arm_next(true, run, &next, receiver)
+    }
+
+    #[test]
+    fn arms_same_run_when_casting() {
+        let run = key(44_100, Some(1));
+        assert!(arms_casting(Some(&run), key(44_100, Some(2)), SONE));
+        assert!(arms_casting(Some(&run), key(44_100, Some(1)), DEFAULT));
+    }
+
+    #[test]
+    fn skips_other_format_when_casting() {
+        let run = key(44_100, Some(1));
+        assert!(!arms_casting(Some(&run), key(48_000, Some(1)), SONE));
+        assert!(!arms_casting(Some(&run), key(44_100, Some(2)), DEFAULT));
+        assert!(!arms_casting(None, key(44_100, Some(1)), SONE));
+    }
+
+    #[test]
+    fn restart_when_pending_differs() {
+        assert!(needs_restart_for_next(Some(5), Some(6)));
+        assert!(needs_restart_for_next(Some(5), None));
+    }
+
+    #[test]
+    fn same_pending_track_is_neither_armed_nor_restarted() {
+        let in_stream = NextAction::AlreadyInStream;
+        assert_eq!(next_track_action(true, Some(5), 5), in_stream);
+        assert_eq!(next_track_action(false, Some(5), 5), in_stream);
+        assert!(!needs_restart_for_next(Some(5), Some(5)));
+    }
+
+    #[test]
+    fn other_pending_track_arms_or_clears_by_run() {
+        assert_eq!(next_track_action(true, Some(5), 6), NextAction::Arm);
+        assert_eq!(next_track_action(false, Some(5), 6), NextAction::Clear);
+        assert_eq!(next_track_action(true, None, 6), NextAction::Arm);
+        assert_eq!(next_track_action(false, None, 6), NextAction::Clear);
+    }
+
+    #[test]
+    fn arm_undone_when_the_encoder_crossed_into_it_meanwhile() {
+        assert!(undo_arm(&NextAction::Arm, Some(6), 6));
+        assert!(!undo_arm(&NextAction::Arm, Some(5), 6));
+        assert!(!undo_arm(&NextAction::Arm, None, 6));
+        assert!(!undo_arm(&NextAction::Clear, Some(6), 6));
+    }
+
+    #[test]
+    fn no_restart_when_same_or_none() {
+        assert!(!needs_restart_for_next(Some(5), Some(5)));
+        assert!(!needs_restart_for_next(None, Some(6)));
+        assert!(!needs_restart_for_next(None, None));
+    }
+
+    #[test]
+    fn stream_info_downgrade_field_serializes_camel_case() {
+        let mut info: StreamInfo =
+            serde_json::from_value(serde_json::json!({"url": "http://example/stream"})).unwrap();
+        assert_eq!(info.cast_downgraded_from, None);
+        info.cast_downgraded_from = Some(192_000);
+        let value = serde_json::to_value(&info).unwrap();
+        assert_eq!(value["castDowngradedFrom"], 192_000);
     }
 }
 

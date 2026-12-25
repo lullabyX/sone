@@ -749,6 +749,87 @@ fn uridecodebin_is_built_in_one_place() {
     );
 }
 
+fn cast_tail_source() -> String {
+    let body = without_comments(&audio_rs_production_source());
+    let start = body
+        .find("fn build_cast_tail(")
+        .expect("build_cast_tail present");
+    body[block_of(&body, start)].to_string()
+}
+
+/// The cast chain sends the track's own samples: a resampler in it would
+/// change them whenever the device rate differs.
+#[test]
+fn cast_tail_has_no_audioresample() {
+    assert!(
+        !cast_tail_source().contains("audioresample"),
+        "the cast chain must never resample"
+    );
+}
+
+#[test]
+fn cast_audioconvert_never_dithers() {
+    let body = cast_tail_source();
+    let builds: Vec<&str> = body
+        .split("ElementFactory::make(\"audioconvert\")")
+        .skip(1)
+        .map(|after| match after.find("ElementFactory::make(") {
+            Some(next) => &after[..next],
+            None => after,
+        })
+        .collect();
+    assert!(!builds.is_empty(), "build_cast_tail builds no audioconvert");
+    for build in builds {
+        for property in ["dithering", "noise-shaping"] {
+            assert!(
+                build.contains(&format!("set_property_from_str(\"{property}\", \"none\")")),
+                "every cast audioconvert sets {property} to none"
+            );
+        }
+    }
+}
+
+/// The cast appsink is pulled by its own thread. Feeding the tap from a
+/// callback waits on the device inside the streaming thread, holding the lock
+/// that pause and flushing seeks need.
+#[test]
+fn cast_tail_never_feeds_the_tap_from_a_streaming_thread() {
+    let body = cast_tail_source();
+    for needle in ["new_sample", "push_pcm("] {
+        assert!(
+            !body.contains(needle),
+            "build_cast_tail contains `{needle}`: feed the tap from run_cast_pump"
+        );
+    }
+}
+
+/// The cast encoder takes the tail's PCM as it is: anything that converts or
+/// resamples belongs in `build_cast_tail`, under the guards above.
+#[test]
+fn cast_encoder_does_not_convert() {
+    let body =
+        without_comments(&fs::read_to_string("src/cast/encoder.rs").expect("read encoder.rs"));
+    for element in ["audioconvert", "audioresample"] {
+        assert!(
+            !body.contains(element),
+            "src/cast/encoder.rs builds `{element}`"
+        );
+    }
+}
+
+/// Casting from exclusive mode must hand the DAC back, or the writer keeps it
+/// open across the switch.
+#[test]
+fn switching_to_cast_leaves_exclusive_output() {
+    let body = without_comments(&audio_rs_production_source());
+    const ARM: &str = "AudioCommand::SetOutputTarget { target, reply } =>";
+    let start = body.find(ARM).expect("SetOutputTarget handler present") + ARM.len();
+    assert!(
+        body[block_of(&body, start)].contains("leave_exclusive_output("),
+        "SetOutputTarget must shut the exclusive writer down and release the card"
+    );
+}
+
 /// The modules beside `audio.rs` are outside the counts above: what those pin
 /// to one place must not turn up here.
 #[test]
@@ -1178,7 +1259,7 @@ fn leaving_exclusive_output_starts_a_new_generation() {
         .split_once("frames_written.store(0, Ordering::Relaxed);\n\n")
         .expect("a new track starts from 0");
     let (_, block) = after
-        .split_once("if !exclusive && !bit_perfect {")
+        .split_once("if !direct {")
         .expect("the DAC is freed");
     let (block, _) = block.split_once("release_parked();").expect("and released");
     let at = |what: &str| block.find(what).unwrap_or_else(|| panic!("{what} is gone"));

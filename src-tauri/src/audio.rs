@@ -1,3 +1,5 @@
+use crate::cast::rules::StreamFormat;
+use crate::cast::tap::{CastTap, StreamStart};
 use crate::eq::engine::{add_normal_eq, EqProcessor, EqSlot, SampleFormat};
 use crate::eq::hub::{Equalizer, Playing};
 use crate::error::SoneError;
@@ -707,6 +709,30 @@ fn shutdown_writer(
     None
 }
 
+/// Stops the exclusive writer and hands its card back to the sound server.
+fn leave_exclusive_output(
+    writer_tx: &mut Option<crossbeam_channel::Sender<WriterCommand>>,
+    writer_thread: &mut Option<JoinHandle<()>>,
+    writer_stop: &mut Option<Arc<AtomicBool>>,
+    paused: &AtomicBool,
+    lingering_writers: &mut Vec<JoinHandle<()>>,
+    release_card: impl FnOnce(),
+) {
+    lingering_writers.extend(shutdown_writer(
+        writer_tx.take(),
+        writer_thread.take(),
+        writer_stop.take(),
+        paused,
+        WRITER_SHUTDOWN_TIMEOUT,
+    ));
+    release_card();
+}
+
+fn release_parked_card() {
+    #[cfg(target_os = "linux")]
+    crate::device_reserve::release_parked();
+}
+
 const WRITER_REAP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);
 
 /// Gives writers that missed their shutdown deadline a bounded chance to exit
@@ -773,6 +799,8 @@ enum PlaybackBackend {
         concat: gst::Element,
         user_volume_el: Option<gst::Element>,
         norm_volume_el: Option<gst::Element>,
+        /// Set when this pipeline plays to a cast device.
+        cast: Option<CastLink>,
     },
     /// Exclusive/Bit-perfect: GStreamer decode → appsink, ALSA writer is external
     DirectAlsa {
@@ -2838,8 +2866,27 @@ fn requeue_track(
         uri,
         start_secs: Some(position_secs),
         replaces: Some(live),
+        cast: None,
+        track_id: None,
         reply: rebuilt_tx,
     });
+}
+
+/// What a cast stream built by a `PlayUrl` opens with. A play brings its own;
+/// a rebuild carries on the stream it replaces, from where the track now is.
+fn cast_stream_start(
+    requested: Option<StreamStart>,
+    replaced: Option<StreamStart>,
+    rebuild: bool,
+    start_secs: Option<f32>,
+) -> Option<StreamStart> {
+    if !rebuild {
+        return requested;
+    }
+    replaced.map(|start| StreamStart {
+        start_secs: start_secs.map_or(0.0, f64::from),
+        ..start
+    })
 }
 
 /// Flushing seek on a DirectAlsa pipeline. `frames_written` is the only
@@ -2884,6 +2931,10 @@ enum AudioCommand {
         /// A rebuild names the pipeline it replaces and is skipped once that
         /// pipeline is gone: whatever replaced it is the user's newer choice.
         replaces: Option<gst::glib::WeakRef<gst::Pipeline>>,
+        /// The cast stream this play opens, when casting.
+        cast: Option<StreamStart>,
+        /// The track this play is of; a rebuild keeps the playing one.
+        track_id: Option<u64>,
         reply: Reply<Result<(), String>>,
     },
     Pause {
@@ -2920,6 +2971,9 @@ enum AudioCommand {
         reply: Reply<Result<f32, String>>,
     },
     IsFinished {
+        reply: Reply<Result<bool, String>>,
+    },
+    HasPipeline {
         reply: Reply<Result<bool, String>>,
     },
     IsPlaying {
@@ -2991,6 +3045,10 @@ enum AudioCommand {
     },
     ListDevices {
         reply: Reply<Result<Vec<AudioDevice>, String>>,
+    },
+    SetOutputTarget {
+        target: OutputTarget,
+        reply: Reply<Result<Option<StoppedPlayback>, String>>,
     },
 }
 
@@ -3149,6 +3207,7 @@ impl AudioPlayer {
             let mut exclusive = false;
             let mut bit_perfect = false;
             let mut device: Option<String> = None;
+            let mut output_target = OutputTarget::Local;
 
             let mut current_volume: f64 = 1.0;
             let mut current_norm_gain: f64 = 1.0;
@@ -3200,6 +3259,10 @@ impl AudioPlayer {
             // state is `has_uri`. Without it a route change mid-track has nothing
             // to re-issue, and this whole path is a no-op.
             let mut current_uri: Option<String> = None;
+            // What the playing cast stream opened with, kept for a rebuild.
+            let mut current_cast: Option<StreamStart> = None;
+            // The track playing now, as its play or gapless advance named it.
+            let mut current_track: Option<u64> = None;
             // A start position a `PlayUrl` has yet to land. Reported as the
             // position until it does: the pipeline reads ~0 or nothing while it
             // prerolls, and an error in that window must not lose where the
@@ -3327,11 +3390,18 @@ impl AudioPlayer {
                     // Cleared with `has_uri` below: nothing is playing, so a
                     // later route change has nothing to resume.
                     current_uri = None;
+                    current_cast = None;
+                    current_track = None;
                     equalizer.set_playing(Playing::Nothing);
                     match backend.take() {
-                        Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                        Some(PlaybackBackend::Normal {
+                            pipeline, cast, ..
+                        }) => {
                             if let Some(bus) = pipeline.bus() {
                                 bus.set_flushing(true);
+                            }
+                            if let Some(cast) = cast {
+                                cast.retire();
                             }
                             eos.store(false, Ordering::SeqCst);
                             has_uri.store(false, Ordering::SeqCst);
@@ -3452,6 +3522,7 @@ impl AudioPlayer {
                             eos_gen = deck.eos_gen;
                             track_generation += 1;
                             current_uri = Some(deck.uri);
+                            current_track = Some(deck.track_id);
                             *decoded_cell_thread.lock().unwrap() = None;
                             *output_cell_thread.lock().unwrap() = None;
                             joined_caps = Some([deck.decoded_cell, deck.output_cell]);
@@ -3489,12 +3560,15 @@ impl AudioPlayer {
                         uri,
                         start_secs,
                         replaces,
+                        cast,
+                        track_id,
                         reply,
                     } => {
                         // A rebuild of a paused track comes back paused. Read
                         // here, not when the rebuild was queued: a Pause or
                         // Resume handled in between is the newer intent.
-                        let start_paused = replaces.is_some() && !want_playing;
+                        let rebuild = replaces.is_some();
+                        let start_paused = rebuild && !want_playing;
                         let mut start_secs = start_secs;
                         if let Some(replaces) = replaces {
                             if !is_live(&replaces, &backend) {
@@ -3521,6 +3595,7 @@ impl AudioPlayer {
                                 &signal_path,
                             );
                         }
+                        let cast_start = cast_stream_start(cast, current_cast, rebuild, start_secs);
                         drop_deck!();
                         joined_caps = None;
                         start_token += 1;
@@ -3537,10 +3612,14 @@ impl AudioPlayer {
                                     PlaybackBackend::Normal {
                                         pipeline,
                                         user_volume_el,
+                                        cast,
                                         ..
                                     } => {
                                         if let Some(bus) = pipeline.bus() {
                                             bus.set_flushing(true);
+                                        }
+                                        if let Some(cast) = cast {
+                                            cast.retire();
                                         }
                                         let old_pipe = pipeline;
                                         std::thread::spawn(move || {
@@ -3600,9 +3679,13 @@ impl AudioPlayer {
                             has_uri.store(true, Ordering::SeqCst);
                             frames_written.store(0, Ordering::Relaxed);
 
+                            // Exclusive and bit-perfect are not used while casting.
+                            let casting = matches!(output_target, OutputTarget::Cast(_));
+                            let direct = !casting && (exclusive || bit_perfect);
+
                             // Leaving exclusive output frees the DAC before
                             // anything below can refuse the track.
-                            if !exclusive && !bit_perfect {
+                            if !direct {
                                 lingering_writers.extend(shutdown_writer(
                                     writer_tx.take(),
                                     writer_thread.take(),
@@ -3624,12 +3707,15 @@ impl AudioPlayer {
                             signal_path.reset_for_track();
                             // Its gain was sent ahead of it.
                             signal_path.set_norm_gain_factor(current_norm_gain as f32);
-                            if exclusive || bit_perfect {
+                            if let OutputTarget::Cast(tap) = &output_target {
+                                signal_path
+                                    .set_backend("Cast", Some(tap.device_name().to_string()));
+                            } else if direct {
                                 signal_path.set_backend("DirectAlsa", device.clone());
                             } else {
                                 signal_path.set_backend("Normal", None);
                             }
-                            signal_path.set_audio_modes(exclusive, bit_perfect);
+                            signal_path.set_audio_modes(direct && exclusive, direct && bit_perfect);
 
                             // One decision for both arms below. Each used to
                             // sniff the URI for itself, and neither could see
@@ -3661,7 +3747,7 @@ impl AudioPlayer {
                             // build with the generation this route came from.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
 
-                            if exclusive || bit_perfect {
+                            if direct {
                                 // ── DirectAlsa path ──
                                 #[cfg(not(target_os = "linux"))]
                                 return Err("Exclusive/bit-perfect mode requires Linux".into());
@@ -3832,55 +3918,88 @@ impl AudioPlayer {
                                     .name("gapless-concat")
                                     .build()
                                     .map_err(|e| format!("Failed to create concat: {e}"))?;
-                                let audioconvert = gst::ElementFactory::make("audioconvert")
-                                    .build()
-                                    .map_err(|e| format!("Failed to create audioconvert: {e}"))?;
-                                let audioresample = gst::ElementFactory::make("audioresample")
-                                    .build()
-                                    .map_err(|e| format!("Failed to create audioresample: {e}"))?;
-                                let norm_vol = gst::ElementFactory::make("volume")
-                                    .property("volume", current_norm_gain)
-                                    .build()
-                                    .map_err(|e| format!("Failed to create norm volume: {e}"))?;
-                                let user_vol = gst::ElementFactory::make("volume")
-                                    .property("volume", slider_to_amplitude(current_volume))
-                                    .build()
-                                    .map_err(|e| format!("Failed to create user volume: {e}"))?;
-                                let sink = gst::ElementFactory::make("autoaudiosink")
-                                    .build()
-                                    .map_err(|e| format!("Failed to create autoaudiosink: {e}"))?;
+                                let (audioconvert, sink, user_vol, norm_vol, cast) =
+                                    if let OutputTarget::Cast(tap) = &output_target {
+                                        pipe.add_many([&uridecodebin, &branch_queue, &concat])
+                                            .map_err(|e| format!("Failed to add elements: {e}"))?;
+                                        let tail = build_cast_tail(
+                                            &pipe,
+                                            tap.begin_stream(cast_start),
+                                            current_norm_gain,
+                                            Arc::clone(tap),
+                                        )?;
+                                        concat.link(&tail.head).map_err(|e| {
+                                            format!("Failed to link cast chain: {e}")
+                                        })?;
+                                        mark_cast_boundaries(&concat, tail.boundary);
+                                        let cast = CastLink {
+                                            tap: Arc::clone(tap),
+                                            pump: tail.pump,
+                                        };
+                                        (tail.head, None, None, tail.norm_vol, Some(cast))
+                                    } else {
+                                        let audioconvert =
+                                            gst::ElementFactory::make("audioconvert")
+                                                .build()
+                                                .map_err(|e| {
+                                                    format!("Failed to create audioconvert: {e}")
+                                                })?;
+                                        let audioresample =
+                                            gst::ElementFactory::make("audioresample")
+                                                .build()
+                                                .map_err(|e| {
+                                                    format!("Failed to create audioresample: {e}")
+                                                })?;
+                                        let norm_vol = gst::ElementFactory::make("volume")
+                                            .property("volume", current_norm_gain)
+                                            .build()
+                                            .map_err(|e| {
+                                                format!("Failed to create norm volume: {e}")
+                                            })?;
+                                        let user_vol = gst::ElementFactory::make("volume")
+                                            .property("volume", slider_to_amplitude(current_volume))
+                                            .build()
+                                            .map_err(|e| {
+                                                format!("Failed to create user volume: {e}")
+                                            })?;
+                                        let sink = gst::ElementFactory::make("autoaudiosink")
+                                            .build()
+                                            .map_err(|e| {
+                                                format!("Failed to create autoaudiosink: {e}")
+                                            })?;
 
-                                pipe.add_many([
-                                    &uridecodebin,
-                                    &branch_queue,
-                                    &concat,
-                                    &audioconvert,
-                                    &audioresample,
-                                    &norm_vol,
-                                    &user_vol,
-                                    &sink,
-                                ])
-                                .map_err(|e| format!("Failed to add elements: {e}"))?;
-                                // Static chain: concat → audioconvert → … → sink.
-                                // (uridecodebin → branch_queue is dynamic via pad_added;
-                                // branch_queue.src → concat sink_0 is linked below.)
-                                gst::Element::link_many([
-                                    &concat,
-                                    &audioconvert,
-                                    &audioresample,
-                                    &norm_vol,
-                                    &user_vol,
-                                    &sink,
-                                ])
-                                .map_err(|e| format!("Failed to link chain: {e}"))?;
-
-                                add_normal_eq(
-                                    &pipe,
-                                    &audioresample,
-                                    [&norm_vol, &user_vol, &sink],
-                                    equalizer.normal_slot(),
-                                )
-                                .map_err(|e| format!("Failed to add equalizer: {e}"))?;
+                                        pipe.add_many([
+                                            &uridecodebin,
+                                            &branch_queue,
+                                            &concat,
+                                            &audioconvert,
+                                            &audioresample,
+                                            &norm_vol,
+                                            &user_vol,
+                                            &sink,
+                                        ])
+                                        .map_err(|e| format!("Failed to add elements: {e}"))?;
+                                        // Static chain: concat → audioconvert → … → sink.
+                                        // (uridecodebin → branch_queue is dynamic via pad_added;
+                                        // branch_queue.src → concat sink_0 is linked below.)
+                                        gst::Element::link_many([
+                                            &concat,
+                                            &audioconvert,
+                                            &audioresample,
+                                            &norm_vol,
+                                            &user_vol,
+                                            &sink,
+                                        ])
+                                        .map_err(|e| format!("Failed to link chain: {e}"))?;
+                                        add_normal_eq(
+                                            &pipe,
+                                            &audioresample,
+                                            [&norm_vol, &user_vol, &sink],
+                                            equalizer.normal_slot(),
+                                        )
+                                        .map_err(|e| format!("Failed to add equalizer: {e}"))?;
+                                        (audioconvert, Some(sink), Some(user_vol), norm_vol, None)
+                                    };
 
                                 // N2: connect notify::active-pad BEFORE requesting sink_0.
                                 // gstconcat fires `notify` synchronously inside
@@ -4006,7 +4125,9 @@ impl AudioPlayer {
                                 // or until the 2s heartbeat triggers a refresh; the diagram
                                 // gracefully shows "—" until then. In practice the connect happens
                                 // before the pipeline transitions to PAUSED, so the race is rare.
-                                if let Ok(sink_bin) = sink.clone().dynamic_cast::<gst::Bin>() {
+                                if let Some(sink_bin) =
+                                    sink.and_then(|s| s.dynamic_cast::<gst::Bin>().ok())
+                                {
                                     let output_cell = Arc::clone(&output_cell_thread);
                                     sink_bin.connect_element_added(move |_bin, element| {
                                         let cell = Arc::clone(&output_cell);
@@ -4145,10 +4266,15 @@ impl AudioPlayer {
                                 backend = Some(PlaybackBackend::Normal {
                                     pipeline: pipe,
                                     concat,
-                                    user_volume_el: Some(user_vol),
+                                    user_volume_el: user_vol,
                                     norm_volume_el: Some(norm_vol),
+                                    cast,
                                 });
-                                equalizer.set_playing(Playing::Normal);
+                                // The equalizer belongs to this computer's outputs.
+                                equalizer.set_playing(match output_target {
+                                    OutputTarget::Cast(_) => Playing::Nothing,
+                                    OutputTarget::Local => Playing::Normal,
+                                });
 
                                 // 2b-A3: this is the sink_0 branch — the currently
                                 // playing track. On a gapless advance it gets detached
@@ -4332,9 +4458,17 @@ impl AudioPlayer {
                         if result.is_err() {
                             equalizer.set_playing(Playing::Nothing);
                             *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                            // The device may have loaded a stream nothing will fill.
+                            if let OutputTarget::Cast(tap) = &output_target {
+                                tap.abandon_stream();
+                            }
                         }
                         if result.is_ok() {
                             current_uri = Some(uri);
+                            current_cast = cast_start;
+                            if !rebuild {
+                                current_track = track_id;
+                            }
                             want_playing = true;
                             if start_paused {
                                 if let Err(e) = pause_playback!() {
@@ -4541,6 +4675,11 @@ impl AudioPlayer {
                         reply.send(Ok(finished)).ok();
                     }
 
+                    AudioCommand::HasPipeline { reply } => {
+                        let has = has_uri.load(Ordering::SeqCst) && backend.is_some();
+                        reply.send(Ok(has)).ok();
+                    }
+
                     AudioCommand::IsPlaying { reply } => {
                         let pipeline = match backend.as_ref() {
                             Some(PlaybackBackend::Normal { pipeline, .. })
@@ -4602,22 +4741,23 @@ impl AudioPlayer {
                                         "[audio] rebuild after leaving exclusive mode",
                                     );
                                 }
-                                _ => {
-                                    lingering_writers.extend(shutdown_writer(
-                                        writer_tx.take(),
-                                        writer_thread.take(),
-                                        writer_stop.take(),
-                                        &paused,
-                                        WRITER_SHUTDOWN_TIMEOUT,
-                                    ));
-                                    #[cfg(target_os = "linux")]
-                                    crate::device_reserve::release_parked();
-                                }
+                                _ => leave_exclusive_output(
+                                    &mut writer_tx,
+                                    &mut writer_thread,
+                                    &mut writer_stop,
+                                    &paused,
+                                    &mut lingering_writers,
+                                    release_parked_card,
+                                ),
                             }
                         }
                         // 2b-A3 (detach matrix): enabling exclusive invalidates any
                         // Normal-pipeline next bin. Detach it (gated on !next_active).
-                        if enabled && !next_active.load(Ordering::Acquire) {
+                        // Casting ignores exclusive mode, so its next bin stays.
+                        if enabled
+                            && !matches!(output_target, OutputTarget::Cast(_))
+                            && !next_active.load(Ordering::Acquire)
+                        {
                             if let (Some(stale), Some(PlaybackBackend::Normal {
                                 pipeline,
                                 concat,
@@ -4645,7 +4785,11 @@ impl AudioPlayer {
                         }
                         // 2b-A3 (detach matrix): enabling bit-perfect invalidates any
                         // Normal-pipeline next bin. Detach it (gated on !next_active).
-                        if enabled && !next_active.load(Ordering::Acquire) {
+                        // Casting ignores bit-perfect, so its next bin stays.
+                        if enabled
+                            && !matches!(output_target, OutputTarget::Cast(_))
+                            && !next_active.load(Ordering::Acquire)
+                        {
                             if let (Some(stale), Some(PlaybackBackend::Normal {
                                 pipeline,
                                 concat,
@@ -4776,7 +4920,16 @@ impl AudioPlayer {
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
                         }
                         let live = backend.as_ref().map(|b| b.pipeline().downgrade());
-                        if let (true, Some(live)) = (route_changed, live) {
+                        if let (true, Some(_), OutputTarget::Cast(tap)) =
+                            (route_changed, &live, &output_target)
+                        {
+                            // The device is behind the encoder, and may still be on
+                            // an earlier track: it restarts where the listener is.
+                            // An ended stream is left to play out on the device.
+                            if !track_ended!() {
+                                tap.request_restart();
+                            }
+                        } else if let (true, Some(live)) = (route_changed, live) {
                             if track_ended!() {
                                 let (stop_tx, _stop_rx) = mpsc::channel();
                                 let _ = cmd_tx_worker.send(AudioCommand::Stop {
@@ -4925,7 +5078,10 @@ impl AudioPlayer {
                         // Effective gapless = setting on AND normal mode (C5: never
                         // attach a concat branch under exclusive/bit-perfect — the
                         // DirectAlsa path has no concat).
-                        let effective_gapless = gapless_setting && !exclusive && !bit_perfect;
+                        // Casting always builds the normal topology.
+                        let casting = matches!(output_target, OutputTarget::Cast(_));
+                        let effective_gapless =
+                            gapless_setting && (casting || (!exclusive && !bit_perfect));
 
                         // Normal-mode pipeline/concat clones for the executor. If the
                         // backend isn't Normal (or absent), we can't (and mustn't,
@@ -5112,6 +5268,11 @@ impl AudioPlayer {
                         // change from here must rebuild *this* one.
                         current_branch = Some((promoted.id, promoted.bin, promoted.branch_queue));
                         current_uri = Some(promoted.uri);
+                        current_cast = current_cast.map(|start| StreamStart {
+                            track_id: promoted.track_id,
+                            ..start
+                        });
+                        current_track = Some(promoted.track_id);
 
                         // Apply the promoted track's normalization gain across the
                         // shared volume chain (concat is upstream of norm_vol, so the
@@ -5129,15 +5290,20 @@ impl AudioPlayer {
                         // Emit track-advanced (unchanged payload, C4). The lib.rs
                         // listener stores rg/peak + scrobbles; the frontend reconciles
                         // its queue by trackId/qid.
-                        let _ = app_handle.emit(
-                            "track-advanced",
-                            serde_json::json!({
-                                "trackId": promoted.track_id,
-                                "qid": promoted.qid,
-                                "replayGain": promoted.replay_gain,
-                                "peakAmplitude": promoted.peak_amplitude,
-                            }),
-                        );
+                        let payload = serde_json::json!({
+                            "trackId": promoted.track_id,
+                            "qid": promoted.qid,
+                            "replayGain": promoted.replay_gain,
+                            "peakAmplitude": promoted.peak_amplitude,
+                        });
+                        // Casting, the device reaches the boundary later than
+                        // the encoder; the tap emits it when the device does.
+                        match &output_target {
+                            OutputTarget::Cast(tap) => tap.defer_advance(payload),
+                            OutputTarget::Local => {
+                                let _ = app_handle.emit("track-advanced", payload);
+                            }
+                        }
 
                         // A new track is now playing on the same pipeline: clear EOS,
                         // keep has_uri true. The boundary is resolved.
@@ -5254,6 +5420,10 @@ impl AudioPlayer {
                                 } else {
                                     position_now!()
                                 };
+                                // Casting, the listener is behind the encoder once
+                                // audio flows; before that it is at the start.
+                                let ahead = matches!(&output_target,
+                                    OutputTarget::Cast(tap) if tap.samples_out() > 0);
                                 app_handle
                                     .emit(
                                         "audio-error",
@@ -5261,7 +5431,7 @@ impl AudioPlayer {
                                             "kind": kind,
                                             "message": pipeline_error_message(&message),
                                             "cause": cause.as_str(),
-                                            "position": position,
+                                            "position": (!ahead).then_some(position),
                                         }),
                                     )
                                     .ok();
@@ -5295,7 +5465,12 @@ impl AudioPlayer {
                             && !tearing_down.load(Ordering::SeqCst)
                         {
                             equalizer.set_playing(Playing::Nothing);
-                            app_handle.emit("track-finished", ()).ok();
+                            // Casting, the pump ends the stream once it has
+                            // drained the appsink, and the device reports the
+                            // end once it has played it.
+                            if matches!(output_target, OutputTarget::Local) {
+                                app_handle.emit("track-finished", ()).ok();
+                            }
                         }
                     }
 
@@ -5331,6 +5506,52 @@ impl AudioPlayer {
                     AudioCommand::ListDevices { reply } => {
                         let result = list_alsa_devices_inner();
                         reply.send(result).ok();
+                    }
+
+                    AudioCommand::SetOutputTarget { target, reply } => {
+                        let had_writer = writer_thread.is_some();
+                        let stopped =
+                            (has_uri.load(Ordering::SeqCst) && backend.is_some()).then(|| {
+                                // Right after a gapless advance the query still
+                                // reads the previous track's runtime.
+                                let advancing = advanced_at.is_some_and(|at| {
+                                    at.elapsed() < std::time::Duration::from_secs(3)
+                                });
+                                StoppedPlayback {
+                                    track_id: current_track,
+                                    position_secs: if track_ended!() {
+                                        None
+                                    } else if advancing {
+                                        Some(0.0)
+                                    } else {
+                                        Some(position_now!())
+                                    },
+                                }
+                            });
+                        let result = stop_playback!();
+                        // Closing releases an appsink callback blocked on the
+                        // old device, so the stopped pipeline can reach Null.
+                        if let OutputTarget::Cast(old) = &output_target {
+                            let same =
+                                matches!(&target, OutputTarget::Cast(new) if Arc::ptr_eq(old, new));
+                            if !same {
+                                old.close();
+                            }
+                        }
+                        if matches!(target, OutputTarget::Cast(_))
+                            && (had_writer || exclusive || bit_perfect)
+                        {
+                            leave_exclusive_output(
+                                &mut writer_tx,
+                                &mut writer_thread,
+                                &mut writer_stop,
+                                &paused,
+                                &mut lingering_writers,
+                                release_parked_card,
+                            );
+                        }
+                        output_target = target;
+                        reply.send(result.map(|()| stopped)).ok();
                     }
                 }
             }
@@ -5381,11 +5602,19 @@ impl AudioPlayer {
         }
     }
 
-    pub fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String> {
+    pub fn play_url(
+        &self,
+        uri: &str,
+        start_secs: Option<f32>,
+        cast: Option<StreamStart>,
+        track_id: u64,
+    ) -> Result<(), String> {
         self.send_cmd(|reply| AudioCommand::PlayUrl {
             replaces: None,
             uri: uri.to_string(),
             start_secs,
+            cast,
+            track_id: Some(track_id),
             reply,
         })
     }
@@ -5419,6 +5648,11 @@ impl AudioPlayer {
         // Generous: a timeout here fails a resume outright.
         self.query_cmd(std::time::Duration::from_secs(5), |reply| {
             AudioCommand::IsFinished { reply }
+        })
+    }
+    pub fn has_pipeline(&self) -> Result<bool, String> {
+        self.query_cmd(std::time::Duration::from_secs(5), |reply| {
+            AudioCommand::HasPipeline { reply }
         })
     }
     pub fn is_playing(&self) -> Result<bool, String> {
@@ -5467,8 +5701,19 @@ impl AudioPlayer {
     pub fn clear_next_track(&self) -> Result<(), String> {
         self.post_cmd(|reply| AudioCommand::ClearNextTrack { reply })
     }
+    /// Like `clear_next_track`, but returns once the worker has handled the
+    /// clear, so an advance it made first has already happened.
+    pub fn clear_next_track_settled(&self) -> Result<(), String> {
+        self.send_cmd(|reply| AudioCommand::ClearNextTrack { reply })
+    }
     pub fn list_devices(&self) -> Result<Vec<AudioDevice>, String> {
         self.send_cmd(|reply| AudioCommand::ListDevices { reply })
+    }
+    pub fn set_output_target(
+        &self,
+        target: OutputTarget,
+    ) -> Result<Option<StoppedPlayback>, String> {
+        self.send_cmd(|reply| AudioCommand::SetOutputTarget { target, reply })
     }
 
     pub fn snapshot_decoded_caps(&self) -> Option<crate::pipeline_probe::PadCaps> {
@@ -6029,6 +6274,230 @@ fn build_appsink_pipeline(
     );
 
     Ok((pipe, u_vol, n_vol))
+}
+
+// ── Cast output tail ───────────────────────────────────────────────────
+
+pub enum OutputTarget {
+    Local,
+    Cast(Arc<CastTap>),
+}
+
+/// The playback an output switch stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedPlayback {
+    pub track_id: Option<u64>,
+    /// `None` when the track had ended.
+    pub position_secs: Option<f32>,
+}
+
+struct CastTail {
+    head: gst::Element,
+    norm_vol: gst::Element,
+    /// Set by `mark_cast_boundaries` when a track ends; the next buffer into
+    /// the appsink is tagged as the first of the next track.
+    boundary: Arc<AtomicBool>,
+    pump: CastPump,
+}
+
+/// The thread that pulls the cast appsink and feeds the tap. Waiting on the
+/// device happens there, never in a streaming thread, where it would hold the
+/// lock that pausing and flushing need.
+/// Dropping it stops the thread, so a pipeline build that fails after the
+/// tail was made leaves no pump behind.
+struct CastPump {
+    stop: Arc<AtomicBool>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    thread: Option<JoinHandle<()>>,
+}
+
+impl CastPump {
+    /// Waits for the pump to end the stream by itself.
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn join(mut self) {
+        if let Some(thread) = self.thread.take() {
+            thread.join().unwrap();
+        }
+    }
+}
+
+impl Drop for CastPump {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+/// What a cast pipeline's teardown needs.
+struct CastLink {
+    tap: Arc<CastTap>,
+    pump: CastPump,
+}
+
+impl CastLink {
+    fn retire(&self) {
+        self.pump.stop.store(true, Ordering::Release);
+        self.tap.abandon_stream();
+    }
+}
+
+/// `audioconvert ! volume(norm) ! audioconvert ! capsfilter ! appsink` of raw
+/// PCM into `tap`, which encodes it outside this pipeline. The track's samples
+/// arrive unchanged: no resampler, no dither, and the only gain is
+/// normalization.
+fn build_cast_tail(
+    pipe: &gst::Pipeline,
+    format: Option<StreamFormat>,
+    norm_gain: f64,
+    tap: Arc<CastTap>,
+) -> Result<CastTail, String> {
+    let transparent_convert = || -> Result<gst::Element, String> {
+        let convert = gst::ElementFactory::make("audioconvert")
+            .build()
+            .map_err(|e| format!("Failed to create audioconvert: {e}"))?;
+        convert.set_property_from_str("dithering", "none");
+        convert.set_property_from_str("noise-shaping", "none");
+        Ok(convert)
+    };
+    let head = transparent_convert()?;
+    let norm_vol = gst::ElementFactory::make("volume")
+        .property("volume", norm_gain)
+        .build()
+        .map_err(|e| format!("Failed to create norm volume: {e}"))?;
+    let out_convert = transparent_convert()?;
+    let mut caps = gst::Caps::builder("audio/x-raw");
+    if let Some(format) = format {
+        let sample_format = if format.bit_depth <= 16 {
+            "S16LE"
+        } else {
+            "S24LE"
+        };
+        caps = caps
+            .field("format", sample_format)
+            .field("rate", format.sample_rate as i32);
+    }
+    let capsfilter = gst::ElementFactory::make("capsfilter")
+        .property("caps", caps.build())
+        .build()
+        .map_err(|e| format!("Failed to create cast capsfilter: {e}"))?;
+    // What flacenc takes, so an unknown format still arrives encodable.
+    let encodable = crate::cast::encoder::encodable_caps()
+        .ok_or_else(|| "flacenc is not installed".to_string())?;
+    // Pulled, never pushed into a callback: a full appsink waits in its own
+    // render, which pausing and flushing interrupt. Only samples are pulled,
+    // so a prerolled buffer that a resume's flushing seek discards never
+    // reaches the tap.
+    let appsink = gst_app::AppSink::builder()
+        .caps(&encodable)
+        .sync(false)
+        .max_buffers(4)
+        .drop(false)
+        .build();
+    let boundary = Arc::new(AtomicBool::new(false));
+    let tagging = Arc::clone(&boundary);
+    appsink
+        .static_pad("sink")
+        .ok_or_else(|| "cast appsink has no sink pad".to_string())?
+        .add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
+            let first_of_track = tagging.swap(false, Ordering::AcqRel);
+            if let Some(buffer) = info.buffer_mut() {
+                // Only this probe's tag means a boundary to the pump.
+                if first_of_track {
+                    buffer.make_mut().set_flags(gst::BufferFlags::MARKER);
+                } else if buffer.flags().contains(gst::BufferFlags::MARKER) {
+                    buffer.make_mut().unset_flags(gst::BufferFlags::MARKER);
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+
+    let chain = [
+        &head,
+        &norm_vol,
+        &out_convert,
+        &capsfilter,
+        appsink.upcast_ref(),
+    ];
+    pipe.add_many(chain)
+        .map_err(|e| format!("Failed to add cast elements: {e}"))?;
+    gst::Element::link_many(chain).map_err(|e| format!("Failed to link cast chain: {e}"))?;
+
+    let generation = tap.stream_generation();
+    let stop = Arc::new(AtomicBool::new(false));
+    let pumping = Arc::clone(&stop);
+    let thread = std::thread::Builder::new()
+        .name("cast-pump".into())
+        .spawn(move || run_cast_pump(&appsink, &tap, generation, &pumping))
+        .map_err(|e| format!("Failed to start the cast pump: {e}"))?;
+
+    Ok(CastTail {
+        head,
+        norm_vol,
+        boundary,
+        pump: CastPump {
+            stop,
+            thread: Some(thread),
+        },
+    })
+}
+
+const CAST_PULL_TIMEOUT: gst::ClockTime = gst::ClockTime::from_mseconds(100);
+
+/// Feeds stream `generation` from the cast appsink until it ends (then ends
+/// the stream) or `stop` is set by the pipeline's teardown.
+fn run_cast_pump(appsink: &gst_app::AppSink, tap: &CastTap, generation: u64, stop: &AtomicBool) {
+    while !stop.load(Ordering::Acquire) {
+        match appsink.try_pull_sample(CAST_PULL_TIMEOUT) {
+            Some(sample) => {
+                let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) else {
+                    continue;
+                };
+                if buffer.flags().contains(gst::BufferFlags::MARKER) {
+                    tap.mark_boundary(generation);
+                }
+                if let Ok(map) = buffer.map_readable() {
+                    tap.push_pcm(generation, map.as_slice(), &caps.to_owned());
+                }
+            }
+            // Not started (or stopped): the pull returns at once, and an
+            // appsink that is not running also reports EOS.
+            None if appsink.current_state() < gst::State::Paused => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            None if appsink.is_eos() => {
+                tap.stream_ended(generation);
+                return;
+            }
+            None => {}
+        }
+    }
+}
+
+/// Flags each gapless boundary for the cast tail: the end of stream reaching
+/// concat's active pad. That runs before concat lets the next branch run (it
+/// wakes it before notifying `active-pad`), so the next buffer to reach the
+/// appsink is the next track's first, and the pump marks the boundary there.
+fn mark_cast_boundaries(concat: &gst::Element, boundary: Arc<AtomicBool>) {
+    concat.connect_pad_added(move |concat, pad| {
+        if pad.direction() != gst::PadDirection::Sink {
+            return;
+        }
+        let boundary = Arc::clone(&boundary);
+        let concat = concat.downgrade();
+        pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |pad, info| {
+            let is_eos = matches!(
+                &info.data,
+                Some(gst::PadProbeData::Event(e)) if e.type_() == gst::EventType::Eos
+            );
+            let active = concat
+                .upgrade()
+                .and_then(|c| c.property::<Option<gst::Pad>>("active-pad"));
+            if is_eos && active.as_ref() == Some(pad) {
+                boundary.store(true, Ordering::Release);
+            }
+            gst::PadProbeReturn::Ok
+        });
+    });
 }
 
 // ── Device enumeration ─────────────────────────────────────────────────
@@ -7428,6 +7897,596 @@ mod proxy_source_tests {
                     "streaming stopped, reason not-negotiated (-4)"
                 ));
             }
+        }
+    }
+
+    mod cast_output {
+        use super::*;
+        use crate::cast::encoder::test_support::decode_flac;
+        use crate::cast::rules::StreamFormat;
+        use crate::cast::stream_server::StreamServer;
+        use crate::cast::tap::{CastTap, TapEvent};
+        use crossbeam_channel::Receiver;
+
+        async fn tap() -> (Arc<CastTap>, Receiver<TapEvent>, u16) {
+            let server = StreamServer::start().await.unwrap();
+            let port = server.port();
+            let (tx, rx) = crossbeam_channel::unbounded();
+            (CastTap::new(server, "Test".into(), tx), rx, port)
+        }
+
+        fn make(factory: &str) -> gst::Element {
+            gst::ElementFactory::make(factory).build().unwrap()
+        }
+
+        fn capsfilter(format: &str, rate: u32) -> gst::Element {
+            let caps = gst::Caps::builder("audio/x-raw")
+                .field("format", format)
+                .field("rate", rate as i32)
+                .field("channels", 2i32)
+                .build();
+            gst::ElementFactory::make("capsfilter")
+                .property("caps", caps)
+                .build()
+                .unwrap()
+        }
+
+        fn noise(buffers: i32, frames_per_buffer: i32) -> gst::Element {
+            let src = gst::ElementFactory::make("audiotestsrc")
+                .property("num-buffers", buffers)
+                .property("samplesperbuffer", frames_per_buffer)
+                .build()
+                .unwrap();
+            src.set_property_from_str("wave", "white-noise");
+            src
+        }
+
+        type Collected = Arc<Mutex<(Option<String>, Vec<u8>)>>;
+
+        fn collecting_sink() -> (gst::Element, Collected) {
+            let collected: Collected = Arc::default();
+            let into = Arc::clone(&collected);
+            let sink = gst_app::AppSink::builder()
+                .sync(false)
+                .callbacks(
+                    gst_app::AppSinkCallbacks::builder()
+                        .new_sample(move |sink| {
+                            let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                            let mut out = into.lock().unwrap();
+                            if let Some(s) = sample.caps().and_then(|c| c.structure(0)) {
+                                out.0 = s.get::<String>("format").ok();
+                            }
+                            let map = sample.buffer().unwrap().map_readable().unwrap();
+                            out.1.extend_from_slice(map.as_slice());
+                            Ok(gst::FlowSuccess::Ok)
+                        })
+                        .build(),
+                )
+                .build();
+            (sink.upcast(), collected)
+        }
+
+        /// Plays a pipeline ending in a cast tail until its pump has drained
+        /// the appsink and ended the stream.
+        fn cast_to_eos(pipe: &gst::Pipeline, pump: CastPump) {
+            pipe.set_state(gst::State::Playing).unwrap();
+            let msg = pipe
+                .bus()
+                .unwrap()
+                .timed_pop_filtered(
+                    gst::ClockTime::from_seconds(30),
+                    &[gst::MessageType::Eos, gst::MessageType::Error],
+                )
+                .expect("pipeline finished in time");
+            if let gst::MessageView::Error(e) = msg.view() {
+                panic!("pipeline error: {} ({:?})", e.error(), e.debug());
+            }
+            pump.join();
+            pipe.set_state(gst::State::Null).unwrap();
+        }
+
+        fn as_s32(format: &str, bytes: &[u8]) -> Vec<i32> {
+            match format {
+                "S16LE" => bytes
+                    .chunks_exact(2)
+                    .map(|b| (i16::from_le_bytes([b[0], b[1]]) as i32) << 16)
+                    .collect(),
+                "S24_32LE" => bytes
+                    .chunks_exact(4)
+                    .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) << 8)
+                    .collect(),
+                "S24LE" => bytes
+                    .chunks_exact(3)
+                    .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]))
+                    .collect(),
+                "S32LE" => bytes
+                    .chunks_exact(4)
+                    .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect(),
+                other => panic!("unexpected format {other}"),
+            }
+        }
+
+        fn new_stream_path(rx: &Receiver<TapEvent>) -> String {
+            match rx.try_recv().unwrap() {
+                TapEvent::NewStream { path, .. } => path,
+                other => panic!("expected NewStream, got {other:?}"),
+            }
+        }
+
+        async fn fetch(port: u16, path: String) -> Vec<u8> {
+            let client = crate::proxy_http::build_client(
+                &crate::proxy::ProxyPlan::Direct,
+                &crate::proxy::HostCaps::assume_all_present(),
+            )
+            .unwrap();
+            let resp = client
+                .get(format!("http://127.0.0.1:{port}{path}"))
+                .send()
+                .await
+                .unwrap();
+            assert!(resp.status().is_success(), "GET {path}: {}", resp.status());
+            resp.bytes().await.unwrap().to_vec()
+        }
+
+        #[test]
+        fn a_play_opens_its_own_stream_and_a_rebuild_carries_it_on() {
+            let cd = StreamStart {
+                format: Some(StreamFormat {
+                    sample_rate: 44_100,
+                    bit_depth: 16,
+                }),
+                start_secs: 0.0,
+                track_id: 1,
+            };
+            let hires = StreamStart {
+                format: Some(StreamFormat {
+                    sample_rate: 96_000,
+                    bit_depth: 24,
+                }),
+                start_secs: 75.0,
+                track_id: 2,
+            };
+            // Overlapping plays: each keeps what it was sent with.
+            assert_eq!(
+                cast_stream_start(Some(hires), Some(cd), false, Some(75.0)),
+                Some(hires)
+            );
+            assert_eq!(
+                cast_stream_start(Some(cd), Some(hires), false, None),
+                Some(cd)
+            );
+            assert_eq!(cast_stream_start(None, Some(cd), false, None), None);
+            // A rebuild has none of its own: the stream it replaces, from where the track is.
+            assert_eq!(
+                cast_stream_start(None, Some(hires), true, Some(91.5)),
+                Some(StreamStart {
+                    start_secs: 91.5,
+                    ..hires
+                })
+            );
+            assert_eq!(cast_stream_start(None, None, true, Some(3.0)), None);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_tail_is_bit_exact() {
+            let _ = gst::init();
+            for (rate, bit_depth) in [(44_100, 16), (48_000, 24), (96_000, 24)] {
+                let (tap, rx, port) = tap().await;
+                let format = StreamFormat {
+                    sample_rate: rate,
+                    bit_depth,
+                };
+                assert_eq!(
+                    tap.begin_stream(Some(StreamStart {
+                        format: Some(format),
+                        start_secs: 0.0,
+                        track_id: 1,
+                    })),
+                    Some(format)
+                );
+                let body = tokio::spawn(fetch(port, new_stream_path(&rx)));
+
+                let encoding = Arc::clone(&tap);
+                let reference = tokio::task::spawn_blocking(move || {
+                    let source_format = if bit_depth == 16 { "S16LE" } else { "S24_32LE" };
+                    let pipe = gst::Pipeline::new();
+                    let src = noise(50, 1024);
+                    let convert = make("audioconvert");
+                    let caps = capsfilter(source_format, rate);
+                    let enc = make("flacenc");
+                    let parse = make("flacparse");
+                    let dec = make("flacdec");
+                    let tee = make("tee");
+                    let ref_queue = make("queue");
+                    let (ref_sink, reference) = collecting_sink();
+                    let tail_queue = make("queue");
+                    let chain = [
+                        &src,
+                        &convert,
+                        &caps,
+                        &enc,
+                        &parse,
+                        &dec,
+                        &tee,
+                        &ref_queue,
+                        &ref_sink,
+                        &tail_queue,
+                    ];
+                    pipe.add_many(chain).unwrap();
+                    gst::Element::link_many([&src, &convert, &caps, &enc, &parse, &dec, &tee])
+                        .unwrap();
+                    gst::Element::link_many([&tee, &ref_queue, &ref_sink]).unwrap();
+                    tee.link(&tail_queue).unwrap();
+                    let tail =
+                        build_cast_tail(&pipe, Some(format), 1.0, Arc::clone(&encoding)).unwrap();
+                    tail_queue.link(&tail.head).unwrap();
+                    cast_to_eos(&pipe, tail.pump);
+                    let out = reference.lock().unwrap().clone();
+                    out
+                })
+                .await
+                .unwrap();
+
+                let flac = body.await.unwrap();
+                drop(tap);
+                assert!(
+                    flac.starts_with(b"fLaC"),
+                    "the stream opens with a FLAC header"
+                );
+                let decoded = tokio::task::spawn_blocking(move || decode_flac(flac))
+                    .await
+                    .unwrap();
+
+                let ref_samples = as_s32(reference.0.as_deref().unwrap(), &reference.1);
+                let cast_samples = as_s32(decoded.0.as_deref().unwrap(), &decoded.1);
+                assert_eq!(ref_samples.len(), 50 * 1024 * 2, "{rate}/{bit_depth}");
+                assert!(
+                    ref_samples == cast_samples,
+                    "{rate}/{bit_depth}: cast samples differ from the source"
+                );
+            }
+        }
+
+        #[tokio::test]
+        async fn cast_tail_counts_samples() {
+            let _ = gst::init();
+            let (tap, _rx, _) = tap().await;
+            tap.begin_stream(None);
+            let pipe = gst::Pipeline::new();
+            let src = noise(50, 1024);
+            let caps = capsfilter("S16LE", 44_100);
+            pipe.add_many([&src, &caps]).unwrap();
+            src.link(&caps).unwrap();
+            let format = StreamFormat {
+                sample_rate: 44_100,
+                bit_depth: 16,
+            };
+            let tail = build_cast_tail(&pipe, Some(format), 1.0, Arc::clone(&tap)).unwrap();
+            caps.link(&tail.head).unwrap();
+            cast_to_eos(&pipe, tail.pump);
+            assert_eq!(tap.samples_out(), 51_200);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_gapless_boundary_sample() {
+            let _ = gst::init();
+            let (tap, rx, port) = tap().await;
+            tap.begin_stream(None);
+            let body = tokio::spawn(fetch(port, new_stream_path(&rx)));
+
+            let encoding = Arc::clone(&tap);
+            tokio::task::spawn_blocking(move || {
+                let pipe = gst::Pipeline::new();
+                let first = noise(10, 1000);
+                let first_caps = capsfilter("S16LE", 44_100);
+                let second = noise(12, 1000);
+                let second_caps = capsfilter("S16LE", 44_100);
+                let concat = make("concat");
+                pipe.add_many([&first, &first_caps, &second, &second_caps, &concat])
+                    .unwrap();
+                first.link(&first_caps).unwrap();
+                second.link(&second_caps).unwrap();
+                let tail = build_cast_tail(&pipe, None, 1.0, Arc::clone(&encoding)).unwrap();
+                concat.link(&tail.head).unwrap();
+                mark_cast_boundaries(&concat, Arc::clone(&tail.boundary));
+                let sink_0 = concat.request_pad_simple("sink_%u").unwrap();
+                let sink_1 = concat.request_pad_simple("sink_%u").unwrap();
+                first_caps.static_pad("src").unwrap().link(&sink_0).unwrap();
+                second_caps
+                    .static_pad("src")
+                    .unwrap()
+                    .link(&sink_1)
+                    .unwrap();
+                let advancing = Arc::clone(&encoding);
+                concat.connect_notify(Some("active-pad"), move |concat, _| {
+                    let active = concat.property::<Option<gst::Pad>>("active-pad");
+                    if active.as_ref() == Some(&sink_1) {
+                        advancing.defer_advance(serde_json::json!({ "trackId": 2 }));
+                    }
+                });
+
+                cast_to_eos(&pipe, tail.pump);
+            })
+            .await
+            .unwrap();
+
+            match rx.try_recv().unwrap() {
+                TapEvent::Boundary { sample, payload } => {
+                    assert_eq!(sample, 10_000);
+                    assert_eq!(payload, serde_json::json!({ "trackId": 2 }));
+                }
+                other => panic!("expected Boundary, got {other:?}"),
+            }
+            assert_eq!(tap.samples_out(), 22_000);
+
+            // One FLAC stream across the boundary, every sample of both tracks.
+            let flac = body.await.unwrap();
+            drop(tap);
+            let decoded = tokio::task::spawn_blocking(move || decode_flac(flac))
+                .await
+                .unwrap();
+            assert_eq!(decoded.0.as_deref(), Some("S16LE"));
+            assert_eq!(decoded.1.len(), 22_000 * 2 * 2);
+        }
+
+        /// A stereo 24-bit WAV whose every sample holds its frame index.
+        fn indexed_wav(frames: u32, rate: u32) -> std::path::PathBuf {
+            let path = std::env::temp_dir().join(format!(
+                "sone-cast-resume-{}-{}.wav",
+                std::process::id(),
+                new_branch_id()
+            ));
+            let data_len = frames * 2 * 3;
+            let mut wav = Vec::with_capacity(44 + data_len as usize);
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+            wav.extend_from_slice(b"WAVEfmt ");
+            wav.extend_from_slice(&16u32.to_le_bytes());
+            wav.extend_from_slice(&1u16.to_le_bytes());
+            wav.extend_from_slice(&2u16.to_le_bytes());
+            wav.extend_from_slice(&rate.to_le_bytes());
+            wav.extend_from_slice(&(rate * 6).to_le_bytes());
+            wav.extend_from_slice(&6u16.to_le_bytes());
+            wav.extend_from_slice(&24u16.to_le_bytes());
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&data_len.to_le_bytes());
+            for frame in 0..frames {
+                let sample = &frame.to_le_bytes()[..3];
+                wav.extend_from_slice(sample);
+                wav.extend_from_slice(sample);
+            }
+            std::fs::write(&path, wav).unwrap();
+            path
+        }
+
+        /// The resume path PlayUrl takes for a start position: the Normal
+        /// topology prerolls paused, a flushing ACCURATE seek lands, then it
+        /// plays. Nothing from before the seek may reach the device.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_resume_at_position_streams() {
+            let _ = gst::init();
+            const RATE: u32 = 44_100;
+            const FRAMES: u32 = 3 * RATE;
+            let wav = indexed_wav(FRAMES, RATE);
+            let uri = format!("file://{}", wav.display());
+            let (tap, rx, port) = tap().await;
+            let format = StreamFormat {
+                sample_rate: RATE,
+                bit_depth: 24,
+            };
+            assert_eq!(
+                tap.begin_stream(Some(StreamStart {
+                    format: Some(format),
+                    start_secs: 1.0,
+                    track_id: 1,
+                })),
+                Some(format)
+            );
+            let body = tokio::spawn(fetch(port, new_stream_path(&rx)));
+
+            let encoding = Arc::clone(&tap);
+            tokio::task::spawn_blocking(move || {
+                let pipe = gst::Pipeline::new();
+                let decodebin = make_stream_decodebin(&uri, None).unwrap();
+                let queue = make("queue");
+                let concat = make("concat");
+                pipe.add_many([&decodebin, &queue, &concat]).unwrap();
+                let tail =
+                    build_cast_tail(&pipe, Some(format), 1.0, Arc::clone(&encoding)).unwrap();
+                concat.link(&tail.head).unwrap();
+                mark_cast_boundaries(&concat, Arc::clone(&tail.boundary));
+                let sink_0 = concat.request_pad_simple("sink_%u").unwrap();
+                queue.static_pad("src").unwrap().link(&sink_0).unwrap();
+                let queue_weak = queue.downgrade();
+                decodebin.connect_pad_added(move |_, pad| {
+                    if let Some(queue) = queue_weak.upgrade() {
+                        let _ = pad.link(&queue.static_pad("sink").unwrap());
+                    }
+                });
+
+                pipe.set_state(gst::State::Paused).unwrap();
+                let (prerolled, ..) = pipe.state(gst::ClockTime::from_seconds(10));
+                prerolled.unwrap();
+                pipe.seek_simple(
+                    gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+                    gst::ClockTime::from_seconds(1),
+                )
+                .unwrap();
+                let _ = pipe.state(gst::ClockTime::from_seconds(10));
+                cast_to_eos(&pipe, tail.pump);
+            })
+            .await
+            .unwrap();
+            std::fs::remove_file(&wav).ok();
+
+            let flac = body.await.unwrap();
+            assert_eq!(tap.samples_out(), u64::from(FRAMES - RATE));
+            drop(tap);
+            assert!(
+                flac.starts_with(b"fLaC"),
+                "the stream opens with a FLAC header"
+            );
+            let (sample_format, bytes) = tokio::task::spawn_blocking(move || decode_flac(flac))
+                .await
+                .unwrap();
+            let frames: Vec<i32> = as_s32(sample_format.as_deref().unwrap(), &bytes)
+                .chunks_exact(2)
+                .map(|frame| {
+                    assert_eq!(frame[0], frame[1]);
+                    frame[0] >> 8
+                })
+                .collect();
+            assert_eq!(
+                frames.first(),
+                Some(&(RATE as i32)),
+                "starts at the seek target"
+            );
+            assert_eq!(frames.last(), Some(&(FRAMES as i32 - 1)));
+            assert!(
+                frames.windows(2).all(|w| w[1] == w[0] + 1),
+                "no audio from before the seek, nothing skipped"
+            );
+        }
+
+        /// An endless source into a cast tail whose device is `MAX_LEAD_SECS`
+        /// behind: the pump waits at the gate and the appsink fills up.
+        fn gated_cast_pipeline(tap: &Arc<CastTap>) -> (gst::Pipeline, CastTail) {
+            tap.begin_stream(None);
+            tap.add_samples(44_100 * 11, 44_100);
+            let pipe = gst::Pipeline::new();
+            let src = make("audiotestsrc");
+            let caps = capsfilter("S16LE", 44_100);
+            pipe.add_many([&src, &caps]).unwrap();
+            src.link(&caps).unwrap();
+            let tail = build_cast_tail(&pipe, None, 1.0, Arc::clone(tap)).unwrap();
+            caps.link(&tail.head).unwrap();
+            pipe.set_state(gst::State::Playing).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            assert_eq!(tap.samples_out(), 44_100 * 11, "the gate is holding");
+            (pipe, tail)
+        }
+
+        /// Lets the device catch up, plays, and reports whether audio flowed
+        /// again; then tears the pipeline down as the worker does.
+        fn flows_after_release(tap: &CastTap, pipe: &gst::Pipeline, tail: CastTail) -> bool {
+            let gated = tap.samples_out();
+            tap.set_device_secs(10.0);
+            pipe.set_state(gst::State::Playing).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while tap.samples_out() <= gated && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let flowed = tap.samples_out() > gated;
+            tail.pump.stop.store(true, Ordering::Release);
+            tap.abandon_stream();
+            pipe.set_state(gst::State::Null).unwrap();
+            tail.pump.join();
+            flowed
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_pause_with_gate_full_does_not_hang() {
+            let _ = gst::init();
+            let (tap, _rx, _) = tap().await;
+            let flowed = tokio::task::spawn_blocking(move || {
+                let (pipe, tail) = gated_cast_pipeline(&tap);
+                let pausing = pipe.clone();
+                let (result, current, _) = within(std::time::Duration::from_secs(2), move || {
+                    pausing.set_state(gst::State::Paused).unwrap();
+                    pausing.state(gst::ClockTime::from_seconds(2))
+                });
+                assert!(result.is_ok(), "pause failed: {result:?}");
+                assert_eq!(current, gst::State::Paused);
+                flows_after_release(&tap, &pipe, tail)
+            })
+            .await
+            .unwrap();
+            assert!(flowed, "audio flows again once the device catches up");
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_flush_seek_with_gate_full_does_not_hang() {
+            let _ = gst::init();
+            let (tap, _rx, _) = tap().await;
+            let flowed = tokio::task::spawn_blocking(move || {
+                let (pipe, tail) = gated_cast_pipeline(&tap);
+                let seeking = pipe.clone();
+                within(std::time::Duration::from_secs(2), move || {
+                    seeking.seek_simple(
+                        gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+                        gst::ClockTime::from_seconds(1),
+                    )
+                })
+                .expect("flushing seek");
+                flows_after_release(&tap, &pipe, tail)
+            })
+            .await
+            .unwrap();
+            assert!(flowed, "audio flows again once the device catches up");
+        }
+
+        /// PlayUrl can still fail after the tail is built (linking, starting
+        /// the pipeline). Dropping what it built must end the pump.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn cast_pump_stops_when_build_fails() {
+            let _ = gst::init();
+            let (tap, _rx, _) = tap().await;
+            tap.begin_stream(None);
+            let pump_thread = tokio::task::spawn_blocking(move || {
+                let mut thread = None;
+                let mut build = || -> Result<(), String> {
+                    let pipe = gst::Pipeline::new();
+                    let mut tail = build_cast_tail(&pipe, None, 1.0, Arc::clone(&tap))?;
+                    thread = tail.pump.thread.take();
+                    Err("a later step failed".into())
+                };
+                assert!(build().is_err());
+                thread.expect("the pump was started")
+            })
+            .await
+            .unwrap();
+            within(std::time::Duration::from_secs(2), move || {
+                pump_thread.join()
+            })
+            .expect("pump thread");
+        }
+
+        #[test]
+        fn switching_to_cast_frees_exclusive_writer() {
+            let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(4);
+            let handle = std::thread::spawn(move || {
+                while let Ok(cmd) = rx.recv() {
+                    if let WriterCommand::Shutdown = cmd {
+                        break;
+                    }
+                }
+            });
+            let stop = Arc::new(AtomicBool::new(false));
+            let mut writer_tx = Some(tx);
+            let mut writer_thread = Some(handle);
+            let mut writer_stop = Some(Arc::clone(&stop));
+            let paused = AtomicBool::new(true);
+            let mut lingering = Vec::new();
+            let mut released = false;
+
+            leave_exclusive_output(
+                &mut writer_tx,
+                &mut writer_thread,
+                &mut writer_stop,
+                &paused,
+                &mut lingering,
+                || released = true,
+            );
+
+            assert!(writer_tx.is_none() && writer_thread.is_none() && writer_stop.is_none());
+            assert!(
+                lingering.is_empty(),
+                "the writer took Shutdown and was joined"
+            );
+            assert!(stop.load(Ordering::Acquire), "the writer was told to stop");
+            assert!(!paused.load(Ordering::Acquire));
+            assert!(released, "the card reservation was handed back");
         }
     }
 
