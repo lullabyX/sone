@@ -52,6 +52,8 @@ pub(super) struct Deck {
     pub announce: serde_json::Value,
     /// Commands taken out of `rx` while looking for the first audio.
     pub prefetched: VecDeque<WriterCommand>,
+    /// What its decoder puts out, once known.
+    pub decoded: CapsCell,
 }
 
 /// What a deck has to offer so far.
@@ -187,6 +189,7 @@ impl Deck {
             norm_gain,
             announce,
             prefetched: VecDeque::new(),
+            decoded: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -348,7 +351,8 @@ impl NextDeck {
             worker,
             &track.uri,
         );
-        let deck = Deck::new(id, rx, Arc::clone(&gen), track.norm_gain, announce);
+        let mut deck = Deck::new(id, rx, Arc::clone(&gen), track.norm_gain, announce);
+        deck.decoded = Arc::clone(&decoded_cell);
         let next = NextDeck {
             id,
             pipeline,

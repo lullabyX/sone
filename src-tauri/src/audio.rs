@@ -2233,7 +2233,12 @@ fn spawn_alsa_writer(
                                         combined_vol.store(((amp as f64 * deck.norm_gain) as f32).to_bits(), Ordering::Relaxed);
                                     }
                                     sp.reset_for_track();
-                                    if let Some(fmt) = deck.format() {
+                                    // Its audio comes in the open format; the
+                                    // decoder may have put out less.
+                                    let decoded = deck.decoded.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                                    if let Some(caps) = decoded {
+                                        sp.set_decoded(&caps.format, caps.rate, caps.channels);
+                                    } else if let Some(fmt) = deck.format() {
                                         sp.set_decoded(&fmt.gst_format, fmt.sample_rate, fmt.channels);
                                     }
                                     sp.set_output(&current_fmt.gst_format, current_fmt.sample_rate, current_fmt.channels);
@@ -3459,6 +3464,8 @@ impl AudioPlayer {
                             *decoded_cell_thread.lock().unwrap() = None;
                             *output_cell_thread.lock().unwrap() = None;
                             signal_path.reset_for_track();
+                            // Its gain was sent ahead of it.
+                            signal_path.set_norm_gain_factor(current_norm_gain as f32);
                             if exclusive || bit_perfect {
                                 signal_path.set_backend("DirectAlsa", device.clone());
                             } else {

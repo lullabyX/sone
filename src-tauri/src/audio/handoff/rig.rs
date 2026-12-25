@@ -202,6 +202,7 @@ impl Events {
 pub struct Rig {
     pub player: AudioPlayer,
     pub dac: Arc<SimDac>,
+    pub path: Arc<SignalPathTracker>,
     events: Arc<Events>,
     _turn: MutexGuard<'static, ()>,
 }
@@ -211,9 +212,10 @@ impl Rig {
         let turn = one_rig_at_a_time();
         let (device, dac) = sim_device(formats, rates);
         let events = Arc::new(Events::default());
+        let path = Arc::new(SignalPathTracker::detached());
         let player = AudioPlayer::with_events(
             events.sink(&dac),
-            Arc::new(SignalPathTracker::detached()),
+            Arc::clone(&path),
             crate::ProxySettings::default(),
         );
         // First of all: outside exclusive mode a player uses the speakers.
@@ -224,6 +226,7 @@ impl Rig {
         Rig {
             player,
             dac,
+            path,
             events,
             _turn: turn,
         }
