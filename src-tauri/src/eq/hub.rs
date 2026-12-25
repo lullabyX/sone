@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::engine::{EqSlot, EqTarget};
 use super::filter::{design, level, Band, Taste};
 use super::output::{device_part, exclusive_output, guess_pcm, saved_key, Reading, DEFAULT_OUTPUT};
-use super::store::{EqStore, FileProblem, Preset, UndoSteps};
+use super::store::{EqStore, FileProblem, Preset, Profile, UndoSteps};
 use super::watch::{watch, Pactl, SystemPactl};
 use super::OutputId;
 use crate::signal_path::EqPath;
@@ -151,6 +151,9 @@ struct Facts {
     pcms: BTreeMap<String, OutputId>,
     moved_to: Option<Option<String>>,
     behind: BTreeMap<String, OutputId>,
+    /// While the device behind EasyEffects is known: the key of its sink and what was last seen
+    /// there.
+    left_there: Option<(String, Profile)>,
     state: EqState,
 }
 
@@ -206,6 +209,7 @@ impl Equalizer {
             pcms: BTreeMap::new(),
             moved_to: None,
             behind: BTreeMap::new(),
+            left_there: None,
             state: EqState::default(),
         };
         facts.refresh();
@@ -339,6 +343,14 @@ impl Equalizer {
     /// search began. Opening the stream can start a server, so only that is final.
     pub(super) fn no_server_found(&self, in_song: bool) {
         self.change(|f| f.no_server = Some(in_song || f.no_server == Some(true)));
+    }
+
+    /// A sound server has answered. A song that plays without it goes on as before.
+    pub(super) fn server_answered(&self) {
+        self.change(|f| {
+            let plays_without = f.no_server == Some(true) && f.playing.has_stream();
+            f.no_server = f.no_server.filter(|_| plays_without);
+        });
     }
 
     /// Plays the current output's original. Ends by itself when the output changes or there is
@@ -476,9 +488,27 @@ impl Facts {
             }
             let (key, name) = (key.clone(), name.clone());
             self.behind.insert(r.sink, OutputId { key, name });
+            let left = self.store.profile(&sink_key);
+            self.left_there = Some((sink_key, left));
+        } else if self.normal.as_ref().is_some_and(|o| o.key != key) {
+            self.left_there = None;
         }
         self.normal = Some(OutputId { key, name });
         self.moved_to = Some(r.moved_to);
+    }
+
+    /// A list opened before the song still chooses for EasyEffects' sink.
+    fn pass_on_late_choice(&mut self) {
+        let (Some((sink, seen)), Some(device)) = (&mut self.left_there, &self.normal) else {
+            return;
+        };
+        let now = self.store.profile(sink);
+        let has_new_preset = now.preset.is_some() && now.preset != seen.preset;
+        let has_new_taste = now.taste.is_some() && now.taste != seen.taste;
+        if has_new_preset || has_new_taste {
+            self.store.pass_on(sink, &device.key);
+        }
+        *seen = self.store.profile(sink);
     }
 
     fn opened(&mut self, slot: &Arc<EqSlot>, device: &str, found: Option<OutputId>) {
@@ -602,6 +632,7 @@ impl Facts {
 
     /// Brings the audio paths and the state up to date. The new state, if it is one.
     fn refresh(&mut self) -> Option<EqState> {
+        self.pass_on_late_choice();
         self.save_learned();
         let place = self.place();
         if !self.is_changing(&place) || self.hold.as_ref() != Some(&place.current.key) {
@@ -737,6 +768,7 @@ impl Facts {
 mod tests {
     use super::*;
     use crate::eq::filter::{taste_bands, Shape};
+    use crate::eq::output::{read_output, Snapshot};
     use crate::eq::store::PresetKind;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -1346,6 +1378,95 @@ mod tests {
         rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
         assert_eq!(rig.hub.state().current.taste, Y);
         assert_eq!(rig.hub.edit(|s| s.profile(EASYEFFECTS).taste), Some(X));
+    }
+
+    #[test]
+    fn a_preset_picked_from_a_list_opened_before_the_song_goes_to_the_device() {
+        let rig = Rig::new();
+        rig.sees_easyeffects(None);
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        let ticket = rig.hub.edit(|s| s.begin_pick(EASYEFFECTS));
+        let picked = Ok(preset("p", 3.0));
+        rig.hub.edit(|s| s.finish_pick(ticket, picked)).unwrap();
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("p"));
+        assert_eq!(bands(&rig.hub.normal_slot()), preset("p", 3.0).bands);
+
+        // The next one finds a device with its own sound.
+        rig.hub
+            .edit(|s| s.add_and_use(EASYEFFECTS, preset("q", 6.0)))
+            .unwrap();
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("p"));
+    }
+
+    /// Only what was just chosen is for the device.
+    #[test]
+    fn what_stayed_with_easyeffects_does_not_come_back() {
+        let rig = Rig::new();
+        rig.dots(SPEAKER, Y);
+        rig.sees_easyeffects(None);
+        rig.dots(EASYEFFECTS, X);
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        rig.dots(SPEAKER, [0.0; 5]);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        assert_eq!(rig.hub.state().current.taste, [0.0; 5]);
+        rig.sees_easyeffects(Some((HEADPHONES, "Laptop, Headphones")));
+        rig.sees_easyeffects(Some((HEADPHONES, "Laptop, Headphones")));
+        assert_eq!(rig.hub.state().current.taste, [0.0; 5]);
+
+        // Nor is it for a device SONE plays into itself.
+        rig.sees(TV, "TV");
+        rig.dots(EASYEFFECTS, Y);
+        assert_eq!(rig.hub.state().current.taste, [0.0; 5]);
+    }
+
+    /// SONE feeds a combined sink with these of the two DACs.
+    fn sees_combined(rig: &Rig, dacs: &[u32]) {
+        let sink = |i: u32| {
+            format!(
+                "Sink #{i}\n\tName: dac{i}\n\tProperties:\n\t\tdevice.api = \"alsa\"\n\
+                 \t\talsa.card = \"{i}\"\n\t\talsa.device = \"0\"\n\n"
+            )
+        };
+        let stream = |i: &u32| {
+            format!(
+                "Sink Input #5{i}\n\tSink: {i}\n\tProperties:\n\
+                 \t\tnode.link-group = \"combine-1-2\"\n\n"
+            )
+        };
+        let combined = "Sink #3\n\tName: combined\n\tDescription: Combined\n\
+                        \tProperties:\n\t\tnode.link-group = \"combine-1-2\"\n";
+        let s = Snapshot {
+            info: "Server Name: PulseAudio\nDefault Sink: combined\n".into(),
+            sinks: format!("{}{}{combined}", sink(4), sink(5)),
+            cards: String::new(),
+            inputs: dacs.iter().map(stream).collect(),
+        };
+        let r = read_output(&s, rig.hub.sys(), None, None, false);
+        rig.hub.output_seen(Some(r.unwrap()), true);
+    }
+
+    #[test]
+    fn a_combined_sink_keeps_its_sound_when_one_device_was_away() {
+        const COMBINED: &str = "sink:combined";
+        for dac in [Some(Y), None] {
+            let rig = Rig::new();
+            if let Some(taste) = dac {
+                rig.dots(DAC, taste);
+            }
+            sees_combined(&rig, &[4, 5]);
+            rig.dots(COMBINED, X);
+            sees_combined(&rig, &[4]);
+            let s = rig.hub.state().current;
+            assert_eq!((&*s.key, s.taste), (DAC, dac.unwrap_or_default()));
+
+            let rig = rig.restart();
+            sees_combined(&rig, &[4, 5]);
+            let s = rig.hub.state().current;
+            assert_eq!((&*s.key, s.taste), (COMBINED, X));
+        }
     }
 
     #[test]
