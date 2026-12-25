@@ -666,7 +666,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider widthClass="w-[72px] grow max-w-[min(25%,120px)]" />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[min(120px,max(25%,calc(100%-223px)))]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -779,12 +779,14 @@ export default function PlayerBar() {
       {/* Right: Volume & Extras */}
       {/* The left group keeps its 30%. This one takes what it needs from the
           seek bar, down to the 228px of the transport buttons (70% - 228px).
-          - 276px: the longest format ("16-BIT 44.1kHz MP4A.40.2"), five icons
-            and a 72px volume slider. The rest goes to the six gaps, 4 to 16px.
-          - 324px: that with 8px gaps.
+          - 50% - 130px: the six gaps, 4 to 16px each. That leaves the volume
+            slider as wide as with 16px gaps and no equalizer button, also with
+            the longest format ("16-BIT 44.1kHz MP4A.40.2").
+          - 324px: that format, five icons, 5px gaps and a 90px slider.
+          - 100% - 223px: in narrow windows, usual formats keep a gap to "repeat".
           - 180px: as the left group. With less than 300px the format and the
             badge wrap and the slider shrinks. */}
-      <div className="flex items-center justify-end gap-[clamp(4px,calc((100%-276px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
+      <div className="flex items-center justify-end gap-[clamp(4px,calc((50%-130px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
         <QualityBadge onClick={() => setSignalPathOpen(true)} />
         <EqButton ref={eqButtonRef} />
         <DrawerButtons />
