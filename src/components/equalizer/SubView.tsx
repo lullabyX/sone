@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft } from "lucide-react";
 import type { OutputView } from "../../api/equalizer";
+import CastingNote from "./CastingNote";
 import { outputName } from "./eqText";
 import { Heading } from "./MainView";
 
@@ -36,6 +37,7 @@ export default function SubView({
         </button>
         <Heading title={title} output={output} />
       </div>
+      <CastingNote />
       {movedTo && (
         <p className="shrink-0 -mt-1 text-[12px] leading-4 text-th-text-primary break-words">
           {t("equalizer.movedAway", { output: outputName(movedTo) })}

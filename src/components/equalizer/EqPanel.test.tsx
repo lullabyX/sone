@@ -21,6 +21,7 @@ vi.mock("@tauri-apps/api/event", async (original) => ({
 }));
 
 import type { EqState, OutputView } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import {
   eqStateAtom,
   eqWindowAtom,
@@ -38,6 +39,14 @@ import { DISMISS_PRIORITY, registerDismissable } from "../../lib/dismissStack";
 import type { TidalVideo } from "../../types";
 import PlayerBar from "../PlayerBar";
 import { eqState, headphones, outputView, ownPreset } from "./testState";
+
+const DEVICE = {
+  id: "d1",
+  name: "Living Room",
+  model: null,
+  host: "192.168.1.20",
+  port: 8009,
+};
 
 let backend: EqState;
 let sent: [string, unknown][];
@@ -523,6 +532,43 @@ describe("what it says", () => {
     await click(button("Turn off bit-perfect")!);
     expect(sent).toContainEqual(["set_bit_perfect", { enabled: false }]);
     expect(store.get(bitPerfectAtom)).toBe(false);
+  });
+
+  it("casting, and presets can still be edited", async () => {
+    const { store } = await setup({ quieterDb: 5 });
+    expect(texts()).toContain("Plays about 5 dB quieter");
+    act(() => store.set(castTargetAtom, DEVICE));
+    expect(texts()).toContain("Not used while casting");
+    expect(texts()).not.toContain("quieter");
+    await click(screen.getByRole("switch"));
+    expect(changes()).toEqual([
+      ["eq_set_on", { output: "usb:dac", on: false }],
+    ]);
+    await click(
+      screen.getByRole("button", { name: /^Choose your headphones/ }),
+    );
+    expect(button("Back")).toBeTruthy();
+    expect(texts()).toContain("Not used while casting");
+    act(() => store.set(castTargetAtom, null));
+    expect(texts()).not.toContain("casting");
+  });
+
+  it("casting with bit-perfect on, which isn't used either", async () => {
+    const { store } = await setup({ status: "bitPerfect" });
+    act(() => store.set(castTargetAtom, DEVICE));
+    expect(texts()).toContain("Not used while casting");
+    expect(button("Turn off bit-perfect")).toBeNull();
+    expect(dots()).toHaveLength(5);
+    act(() => store.set(castTargetAtom, null));
+    expect(texts()).toContain("Not available in bit-perfect mode");
+  });
+
+  it("casting while the output isn't recognized", async () => {
+    const { store } = await setup({
+      current: outputView({ key: "", name: "hw:4,0" }),
+    });
+    act(() => store.set(castTargetAtom, DEVICE));
+    expect(texts()).toContain("Not used while casting");
   });
 
   it("starts with the next track", async () => {

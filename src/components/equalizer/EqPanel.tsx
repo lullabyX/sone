@@ -7,13 +7,15 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type { FoundModel, OutputView, Preset } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import { eqWindowAtom } from "../../atoms/equalizer";
 import { useEqualizer } from "../../hooks/useEqualizer";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../../lib/dismissStack";
 import BitPerfectNotice from "./BitPerfectNotice";
+import CastingNote from "./CastingNote";
 import EqEditor from "./EqEditor";
 import {
   clickWithoutFocus,
@@ -118,7 +120,9 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
   const picking = usePicking();
   useFreshState();
 
-  const isBitPerfect = state?.status === "bitPerfect";
+  const casting = useAtomValue(castTargetAtom) !== null;
+  // Casting, bit-perfect isn't used either.
+  const isBitPerfect = !casting && state?.status === "bitPerfect";
   const isKnown = !!state && state.current.key !== "";
   const isShown =
     isBitPerfect || isKnown || hasWaited || !!opened || !!state?.current.name;
@@ -294,6 +298,7 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
       ) : !isKnown ? (
         <>
           <Heading />
+          <CastingNote />
           <p className="py-4 text-center text-balance text-[13px] text-th-text-muted">
             {state?.current.name
               ? t("equalizer.notRecognized")

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import type { EqState } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import {
   eqStateAtom,
   eqWindowAtom,
@@ -25,6 +26,14 @@ afterEach(async () => {
   vi.useRealTimers();
   await loadLanguage("en");
 });
+
+const DEVICE = {
+  id: "d1",
+  name: "Living Room",
+  model: null,
+  host: "192.168.1.20",
+  port: 8009,
+};
 
 const ON = { changing: true, quieterDb: 5 };
 /** Between two songs, and when nothing plays. */
@@ -70,6 +79,30 @@ it.each<EqWindow>(["panel", "editor"])("closes everything from the %s", (w) => {
   expect(button().getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(button());
   expect(store.get(eqWindowAtom)).toBe("closed");
+});
+
+describe("while casting", () => {
+  it("is unlit, says why and still opens the panel", () => {
+    const { store } = setup(ON, true);
+    expect(isLit()).toBe(true);
+    act(() => store.set(castTargetAtom, DEVICE));
+    expect(isLit()).toBe(false);
+    expect(button().title).toBe("Equalizer · Not used while casting");
+    fireEvent.click(button());
+    expect(store.get(eqWindowAtom)).toBe("panel");
+    act(() => store.set(castTargetAtom, null));
+    expect(isLit()).toBe(true);
+    expect(button().title).toBe("Equalizer");
+  });
+
+  it("doesn't take a playing cast for a gap between songs", () => {
+    const { store } = setup(SILENT, false);
+    act(() => {
+      store.set(castTargetAtom, DEVICE);
+      store.set(isPlayingAtom, true);
+    });
+    expect(isLit()).toBe(false);
+  });
 });
 
 describe("accent", () => {

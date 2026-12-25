@@ -8,6 +8,7 @@ import type {
   Preset,
   UndoToken,
 } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import { shownEqStateAtom } from "../../atoms/equalizer";
 import { bitPerfectAtom } from "../../atoms/playback";
 import { currentVideoAtom } from "../../atoms/video";
@@ -49,7 +50,7 @@ const startsLater = (state: EqState | null, key: string) =>
 /** The equalizer's switch and presets for the output in use, or the one that
  *  comes with the next track. */
 export function TvEqualizerRows() {
-  const { t } = useTranslation(["tv", "player"]);
+  const { t } = useTranslation(["tv", "player", "common"]);
   const nav = useTvNav();
   const store = useStore();
   const { showToast } = useToast();
@@ -63,6 +64,7 @@ export function TvEqualizerRows() {
   } = useEqualizer();
   const toggleFirst = useEqShortcut();
   const sayToggled = useToggledMessage();
+  const casting = useAtomValue(castTargetAtom) !== null;
   const isSetBitPerfect = useAtomValue(bitPerfectAtom);
   const hasVideo = useAtomValue(currentVideoAtom) !== null;
 
@@ -72,8 +74,9 @@ export function TvEqualizerRows() {
   useFreshState(isKnown);
   useEqFileProblem(true);
   const isUnrecognized = !isKnown && !!(state?.next || output?.name);
-  const problem =
-    isSetBitPerfect || state?.status === "bitPerfect"
+  const problem = casting
+    ? t("common:output.notUsedCasting")
+    : isSetBitPerfect || state?.status === "bitPerfect"
       ? t("player:equalizer.bitPerfect.title")
       : isUnrecognized
         ? t("player:equalizer.notRecognized")
@@ -115,6 +118,7 @@ export function TvEqualizerRows() {
     act: (key: string) => Promise<UndoToken | true | null>,
     message: (isLater: boolean) => string,
   ) => {
+    if (store.get(castTargetAtom)) return sayToggled("casting");
     if (store.get(shownEqStateAtom)?.status === "bitPerfect")
       return sayToggled("bitPerfect");
     if ((await act(key)) === null) return;
@@ -168,7 +172,8 @@ export function TvEqualizerRows() {
           async (key) => (await resumePreset(key, id)) || null,
         );
       // Nothing changes, but a download that waits must not replace it.
-      if (now?.status !== "bitPerfect") await resumePreset(of.key, id);
+      if (!store.get(castTargetAtom) && now?.status !== "bitPerfect")
+        await resumePreset(of.key, id);
     };
     // The messages have no Undo on a TV, so what is lost is asked about.
     const pick = (
