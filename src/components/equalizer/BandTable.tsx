@@ -99,7 +99,7 @@ export default memo(function BandTable({
                 title={t("equalizer.editor.remove", { number })}
                 aria-disabled={disabled}
                 // The next row moves up under a double click.
-                onClick={(e) => !disabled && e.detail < 2 && onRemove(index)}
+                onClick={(e) => !disabled && e.detail !== 2 && onRemove(index)}
                 className={`w-7 h-7 grid place-items-center rounded-md transition-colors duration-150 ${
                   disabled
                     ? "text-th-text-disabled cursor-default"

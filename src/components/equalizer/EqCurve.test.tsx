@@ -35,7 +35,7 @@ afterEach(async () => {
   await loadLanguage("en");
 });
 
-function setup(start: Taste = FLAT, disabled = false) {
+function setup(start: Taste = FLAT, disabled = false, heightPx = HEIGHT) {
   const onChange = vi.fn<(taste: Taste) => void>();
   const onCommit = vi.fn<(taste: Taste) => void>();
   const onCancel = vi.fn<(taste: Taste) => void>();
@@ -43,7 +43,7 @@ function setup(start: Taste = FLAT, disabled = false) {
   const ui = () => (
     <EqCurve
       {...props}
-      heightPx={HEIGHT}
+      heightPx={heightPx}
       onChange={onChange}
       onCommit={(taste) => {
         onCommit(taste);
@@ -88,6 +88,21 @@ describe("dragging", () => {
     release(67);
     expect(onCommit.mock.calls).toEqual([[[0, 2, 3.5, 0, 0]]]);
   });
+
+  it.each([200, 104])(
+    "can move it by a single step on a curve %i px high",
+    (heightPx) => {
+      setup(FLAT, false, heightPx);
+      press(dot("Bass"));
+      move(96);
+      nextFrame();
+      expect(values()[1]).toBe(0.5);
+      move(104);
+      nextFrame();
+      expect(values()[1]).toBe(-0.5);
+      release(104);
+    },
+  );
 
   it("stops at 10 dB, and comes back with the pointer", () => {
     setup();
@@ -286,6 +301,20 @@ describe("resetting one dot", () => {
     fireEvent.doubleClick(dot("Deep"));
     expect(values()).toEqual([gain, 3, 0, 0, 0]);
   });
+
+  it.each([HEIGHT, 104])(
+    "works with an unsteady hand on a curve %i px high",
+    (heightPx) => {
+      const { onChange, onCommit } = setup([4, 3, 0, 0, 0], false, heightPx);
+      drag(dot("Deep"), -3);
+      drag(dot("Deep"), 3);
+      nextFrame();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onCommit).not.toHaveBeenCalled();
+      fireEvent.doubleClick(dot("Deep"));
+      expect(values()).toEqual([0, 3, 0, 0, 0]);
+    },
+  );
 
   it("needs both clicks on the curve", () => {
     const { onCommit } = setup([4, 3, 0, 0, 0]);

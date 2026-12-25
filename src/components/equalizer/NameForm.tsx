@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useEscapeDismiss } from "../../hooks/useEscapeDismiss";
 import { DISMISS_PRIORITY } from "../../lib/dismissStack";
 import { useSuggestedName } from "./useSuggestedName";
 
 export const MAX_NAME = 100;
+
+/** The double click that opened the form can end on its buttons or beside them.
+ *  That does nothing there, and the field keeps the focus. */
+const ignoreRepeat = (e: MouseEvent) => {
+  if (e.detail > 1) e.preventDefault();
+};
 
 interface NameFormProps {
   /** What the field starts with. */
@@ -51,7 +63,11 @@ export default function NameForm({
   };
 
   return (
-    <form onSubmit={save} className="flex w-full items-center gap-3">
+    <form
+      onSubmit={save}
+      onMouseDown={(e) => e.target !== fieldRef.current && ignoreRepeat(e)}
+      className="flex w-full items-center gap-3"
+    >
       <input
         ref={fieldRef}
         autoFocus
@@ -63,13 +79,14 @@ export default function NameForm({
       />
       <button
         type="submit"
+        onClick={ignoreRepeat}
         className="shrink-0 text-[12px] font-semibold text-th-accent hover:underline"
       >
         {t("common:save")}
       </button>
       <button
         type="button"
-        onClick={onClose}
+        onClick={(e) => e.detail < 2 && onClose()}
         className="shrink-0 text-[12px] font-medium text-th-text-muted hover:text-th-text-primary transition-colors duration-150"
       >
         {t("common:cancel")}
