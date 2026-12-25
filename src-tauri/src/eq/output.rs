@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use super::OutputId;
@@ -34,10 +35,12 @@ pub struct Reading {
     pub playing: bool,
     /// Where the user moved SONE, when that isn't the default sink.
     pub moved_to: Option<String>,
+    /// `output` was found by following a virtual `sink`. For some that only works during a song.
+    pub behind: bool,
 }
 
 /// The sound card's hardware: `usb:<vendor>:<product>[:<serial>]`, `pci:<address>`, or `id:<name>`
-/// for a card on neither. `sys` is `/sys`.
+/// for a card on neither. `None` also for a USB card whose ids can't be read. `sys` is `/sys`.
 pub fn card_identity(sys: &Path, card: u32) -> Option<String> {
     let dir = sys.join(format!("class/sound/card{card}"));
     if let (Ok(sys), Ok(device)) = (sys.canonicalize(), dir.join("device").canonicalize()) {
@@ -49,6 +52,13 @@ pub fn card_identity(sys: &Path, card: u32) -> Option<String> {
                     Some(serial) => format!("{ids}:{}", escape(&serial)),
                     None => ids,
                 });
+            }
+            // A USB device whose files we may not read, as in the Snap. Further up is only the
+            // controller, which it shares with others.
+            let is_closed =
+                |name| fs::read(dir.join(name)).is_err_and(|e| e.kind() != ErrorKind::NotFound);
+            if is_closed("idVendor") || is_closed("idProduct") {
+                return None;
             }
             let name = dir.file_name().and_then(|n| n.to_str());
             if let Some(name) = name.filter(|n| is_pci_function(n)) {
@@ -105,6 +115,7 @@ pub fn read_output(
         }
         None => None,
     };
+    let behind = traced.is_some() && !route.virtual_sinks.is_empty();
     let output = traced
         .or_else(|| Some(last.filter(|l| l.sink == sink)?.output.clone()))
         .unwrap_or_else(|| OutputId {
@@ -120,6 +131,7 @@ pub fn read_output(
         sink,
         playing,
         moved_to,
+        behind,
     })
 }
 
@@ -127,7 +139,7 @@ pub fn read_output(
 /// the name is ALSA's. `sys` is `/sys`, `proc` is `/proc`.
 pub fn exclusive_output(sys: &Path, proc: &Path, card: u32, pcm: u32) -> OutputId {
     let name = alsa_card_name(proc, card);
-    match card_identity(sys, card) {
+    match card_identity(sys, card).or_else(|| usb_ids(proc, card)) {
         Some(identity) => OutputId {
             name: name.unwrap_or_else(|| identity.clone()),
             key: format!("{identity}/{pcm}"),
@@ -471,6 +483,14 @@ fn parse_ports(listing: &str, header: &str) -> HashMap<u32, Vec<Port>> {
     all
 }
 
+/// From `/proc/asound/card4/usbid`: `20b1:3008`. Only USB cards have it.
+fn usb_ids(proc: &Path, card: u32) -> Option<String> {
+    let ids = read_line(&proc.join(format!("asound/card{card}/usbid")))?;
+    let (vendor, product) = ids.split_once(':')?;
+    let is_id = |s: &str| s.len() == 4 && s.chars().all(|c| c.is_ascii_hexdigit());
+    (is_id(vendor) && is_id(product)).then(|| format!("usb:{ids}").to_lowercase())
+}
+
 /// From `/proc/asound/cards`: ` 4 [Audio          ]: USB-Audio - iFi (by AMR) HD USB Audio`.
 fn alsa_card_name(proc: &Path, card: u32) -> Option<String> {
     let cards = fs::read(proc.join("asound/cards")).ok()?;
@@ -792,6 +812,36 @@ mod tests {
         );
     }
 
+    /// As in the Snap: the files are there, but reading them fails.
+    #[test]
+    fn usb_dacs_whose_ids_cannot_be_read_are_told_apart() {
+        const HUB: &str = "/devices/pci0000:00/0000:0e:00.0";
+        let m = Machine::new();
+        for (card, port) in [(4, "1-5"), (5, "1-6")] {
+            let device = format!("{HUB}/usb1/{port}");
+            m.plug(
+                card,
+                &format!("{device}/{port}:1.0/sound/card{card}"),
+                "Audio",
+            );
+            for file in ["idVendor", "idProduct", "serial"] {
+                // Reading a folder fails for root too.
+                fs::create_dir(m.sys().join(&device[1..]).join(file)).unwrap();
+            }
+        }
+        m.plug(1, &format!("{HUB}/sound/card1"), "PCH");
+        let key = |card| exclusive_output(&m.sys(), &m.proc(), card, 0).key;
+        assert_eq!([key(4), key(5)], [DEFAULT_OUTPUT; 2]);
+
+        let usbid = |card, ids| write(m.proc().join(format!("asound/card{card}/usbid")), ids);
+        usbid(4, "20B1:3008\n");
+        usbid(5, "1235:8210\n");
+        assert_eq!([key(4), key(5)], ["usb:20b1:3008/0", "usb:1235:8210/0"]);
+        assert_eq!(key(1), "pci:0000:0e:00.0/0");
+        usbid(4, "garbage\n");
+        assert_eq!(key(4), DEFAULT_OUTPUT);
+    }
+
     /// The headphone state of the AMD laptop, which nobody has posted: same card, other profile.
     fn amd_headphones() -> Snapshot {
         let mut s = listing(AMD);
@@ -1054,11 +1104,12 @@ mod tests {
         let playing = read_output(&s, &m.sys(), None, None, true).unwrap();
         assert_eq!(playing.output.key, "pci:0000:04:00.6/0/[Out] Speaker");
         assert_eq!(playing.sink, "easyeffects_sink");
+        assert!(playing.behind);
 
         s.inputs = stream(900, 78, "yes");
         let paused = read_output(&s, &m.sys(), Some(&playing), None, true).unwrap();
         assert_eq!(paused.output, playing.output);
-        assert!(!paused.playing);
+        assert!(!paused.playing && !paused.behind);
         s.inputs.clear();
         let idle = read_output(&s, &m.sys(), Some(&paused), Some("easyeffects_sink"), false);
         assert_eq!(idle.unwrap().output, playing.output);

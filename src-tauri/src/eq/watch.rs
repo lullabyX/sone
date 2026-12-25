@@ -52,6 +52,7 @@ pub fn watch(p: impl Pactl, hub: Weak<Equalizer>) -> JoinHandle<()> {
         wake,
         wakes,
         last: None,
+        answered: false,
         read_at: None,
         retry: RETRY,
     };
@@ -73,6 +74,8 @@ struct Watcher<P> {
     wake: Sender<Wake>,
     wakes: Receiver<Wake>,
     last: Option<Reading>,
+    /// A sound server did, since launch.
+    answered: bool,
     read_at: Option<Instant>,
     retry: Duration,
 }
@@ -80,6 +83,7 @@ struct Watcher<P> {
 impl<P: Pactl> Watcher<P> {
     fn run(mut self) {
         loop {
+            let in_song = self.hub.upgrade().is_some_and(|hub| hub.expects_stream());
             let Some(events) = self.pactl.subscribe() else {
                 log::info!("[eq] no pactl, so outputs can't be told apart");
                 if let Some(hub) = self.hub.upgrade() {
@@ -90,6 +94,12 @@ impl<P: Pactl> Watcher<P> {
             self.forward(events);
             self.read();
             self.follow();
+            if let Some(hub) = self.hub.upgrade().filter(|_| !self.answered) {
+                hub.no_server_found(in_song);
+                if !in_song && hub.expects_stream() {
+                    continue;
+                }
+            }
             if !self.pause() {
                 return;
             }
@@ -141,6 +151,7 @@ impl<P: Pactl> Watcher<P> {
         };
         let reading = snapshot.and_then(|s| {
             self.retry = RETRY;
+            self.answered = true;
             let moved_to = match &self.last {
                 Some(last) => last.moved_to.clone(),
                 None => hub.edit(|store| store.moved_to()),
@@ -667,6 +678,94 @@ mod tests {
     }
 
     #[test]
+    fn without_a_server_all_outputs_share_one_setting() {
+        let rig = Rig::with(&[(7, 2)], |store| {
+            store.set_taste("default", [1.0, 0.0, 0.0, 0.0, 0.0]);
+        });
+        rig.server().silent = true;
+        let _thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
+        rig.settle();
+        assert_eq!(rig.output(), "default");
+        assert!(!rig.hub.state().can_tell_outputs);
+
+        rig.hub.set_playing(Playing::Normal);
+        rig.settle();
+        assert_eq!(rig.output(), "default");
+        assert!(rig.hub.normal_slot().is_active());
+        // From now on, no song starts without it.
+        for playing in [Playing::Nothing, Playing::Normal] {
+            rig.hub.set_playing(playing);
+            assert_eq!(rig.output(), "default");
+            assert!(rig.hub.normal_slot().is_active());
+        }
+
+        let _events = rig.feed();
+        rig.server().silent = false;
+        rig.hub.set_playing(Playing::Nothing);
+        rig.settle();
+        assert_eq!(rig.output(), "sink:two");
+        assert!(rig.hub.state().can_tell_outputs);
+        assert!(!rig.hub.normal_slot().is_active());
+    }
+
+    #[test]
+    fn a_running_server_never_gives_the_shared_setting() {
+        let shared = |store: &mut EqStore| store.set_taste("default", [1.0; 5]);
+        // It doesn't answer at once, and then has no stream yet.
+        let rig = Rig::with(&[], shared);
+        rig.server().silent = true;
+        rig.hub.set_playing(Playing::Normal);
+        let (events, _thread) = rig.watch();
+        rig.server().silent = false;
+        say(&events, CREATED);
+        rig.settle();
+        assert_eq!(rig.output(), "");
+        rig.server().streams = vec![(7, 2)];
+        say(&events, CREATED);
+        rig.settle();
+        assert_eq!(rig.history(), ["sink:two"]);
+
+        // Once it has answered, its end is only a restart.
+        let rig = Rig::with(&[], shared);
+        rig.hub.set_playing(Playing::Normal);
+        let (events, _thread) = rig.watch();
+        rig.server().silent = true;
+        drop(events);
+        rig.settle();
+        assert_eq!(rig.output(), "");
+    }
+
+    #[test]
+    fn a_song_that_starts_during_the_search_does_not_wait() {
+        let rig = Rig::new(&[]);
+        rig.server().silent = true;
+        let (events, _thread) = rig.watch();
+        rig.hub.set_playing(Playing::Normal);
+        rig.settle();
+        drop(events);
+        eventually("the shared setting", Duration::from_secs(1), || {
+            rig.output() == "default"
+        });
+    }
+
+    /// Playing can start the server.
+    #[test]
+    fn the_first_song_looks_for_a_server_again() {
+        let rig = Rig::with(&[], |store| store.set_taste("default", [1.0; 5]));
+        rig.server().silent = true;
+        let _thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
+        rig.settle();
+        assert_eq!(rig.output(), "default");
+        let _events = rig.feed();
+        rig.server().silent = false;
+        rig.server().streams = vec![(7, 2)];
+        rig.outputs.lock().unwrap().clear();
+        rig.hub.set_playing(Playing::Normal);
+        rig.settle();
+        assert_eq!(rig.history(), ["sink:two"]);
+    }
+
+    #[test]
     fn a_missing_server_is_asked_less_and_less() {
         let mut waits = vec![RETRY];
         for _ in 0..5 {
@@ -679,7 +778,6 @@ mod tests {
         let _thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
         thread::sleep(Duration::from_secs(5));
         assert_eq!(rig.server().subscriptions.len(), 2);
-        assert!(rig.hub.state().can_tell_outputs);
     }
 
     #[test]

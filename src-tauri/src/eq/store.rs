@@ -220,6 +220,8 @@ struct Data {
     last_own: u64,
     moved_to: Option<String>,
     pcms: BTreeMap<String, OutputId>,
+    /// The device each virtual sink led to last.
+    behind: BTreeMap<String, OutputId>,
 }
 
 impl Default for Data {
@@ -231,6 +233,7 @@ impl Default for Data {
             last_own: 0,
             moved_to: None,
             pcms: BTreeMap::new(),
+            behind: BTreeMap::new(),
         }
     }
 }
@@ -466,7 +469,6 @@ pub struct UndoSteps {
 /// For a preset that was picked and isn't here yet.
 #[derive(Debug)]
 pub struct Ticket {
-    output: String,
     number: u64,
 }
 
@@ -728,10 +730,7 @@ impl EqStore {
             ..Pick::default()
         };
         self.picks.insert(output.into(), pick);
-        Ticket {
-            output: output.into(),
-            number,
-        }
+        Ticket { number }
     }
 
     /// Uses the preset and switches the output on. False if something newer was chosen, whether
@@ -741,11 +740,13 @@ impl EqStore {
         ticket: Ticket,
         preset: Result<Preset, EqError>,
     ) -> Result<bool, EqError> {
-        let output = ticket.output.as_str();
-        let is_newest = |p: &Pick| p.number == ticket.number;
-        let Some(pick) = self.picks.get(output).filter(|p| is_newest(p)).cloned() else {
+        // The output can be another one than at the start, see `pass_on`.
+        let mut picks = self.picks.iter();
+        let Some((output, pick)) = picks.find(|(_, p)| p.number == ticket.number) else {
             return Ok(false);
         };
+        let (output, pick) = (output.clone(), pick.clone());
+        let output = output.as_str();
         self.picks.remove(output);
         let mut preset = preset?;
         check_bands(&preset.bands)?;
@@ -1051,6 +1052,40 @@ impl EqStore {
     pub fn set_moved_to(&mut self, sink: Option<String>) {
         if self.data.moved_to != sink {
             self.data.moved_to = sink;
+            self.save();
+        }
+    }
+
+    /// The device a virtual sink led to last.
+    pub fn device_behind(&self, sink: &str) -> Option<OutputId> {
+        self.data.behind.get(sink).cloned()
+    }
+
+    pub fn remember_device_behind(&mut self, sink: &str, o: OutputId) {
+        if self.data.behind.get(sink) != Some(&o) {
+            self.data.behind.insert(sink.into(), o);
+            self.save();
+        }
+    }
+
+    /// What was chosen for `from` was meant for `to`. Nothing happens if that has its own sound.
+    pub fn pass_on(&mut self, from: &str, to: &str) {
+        let Profile { name, .. } = self.profile(to);
+        let nothing_set = Profile {
+            name: name.clone(),
+            ..Profile::default()
+        };
+        if self.profile(to) != nothing_set || self.picks.contains_key(to) {
+            return;
+        }
+        if let Some(pick) = self.picks.remove(from) {
+            self.picks.insert(to.into(), pick);
+        }
+        if let Some(profile) = self.data.outputs.remove(from) {
+            self.output_changed(from);
+            self.output_changed(to);
+            let profile = Profile { name, ..profile };
+            self.data.outputs.insert(to.into(), profile);
             self.save();
         }
     }
@@ -2872,6 +2907,23 @@ mod tests {
         assert_eq!(store.pcm_of("front:5"), None);
         store.set_moved_to(None);
         assert_eq!(reopen(&dir, store).moved_to(), None);
+    }
+
+    #[test]
+    fn a_file_without_routes_and_one_with_more_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(file(&dir), r#"{"version":1,"fromLater":{"a":1}}"#).unwrap();
+        let mut store = EqStore::open(file(&dir));
+        assert!(store.file_problem().is_none());
+        assert_eq!(store.device_behind("ee"), None);
+        let device = OutputId {
+            key: A.into(),
+            name: "iFi".into(),
+        };
+        store.remember_device_behind("ee", device.clone());
+        let store = reopen(&dir, store);
+        assert_eq!(store.device_behind("ee"), Some(device));
+        assert_eq!(store.device_behind("other"), None);
     }
 
     #[test]

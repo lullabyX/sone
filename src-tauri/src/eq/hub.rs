@@ -135,6 +135,8 @@ struct Facts {
     modes: Modes,
     /// `None` until the first reading.
     has_pactl: Option<bool>,
+    /// Set once no sound server was found: whether that was during a song.
+    no_server: Option<bool>,
     normal: Option<OutputId>,
     /// The exclusive output the settings ask for.
     chosen: OutputId,
@@ -148,6 +150,7 @@ struct Facts {
     names: BTreeMap<String, String>,
     pcms: BTreeMap<String, OutputId>,
     moved_to: Option<Option<String>>,
+    behind: BTreeMap<String, OutputId>,
     state: EqState,
 }
 
@@ -188,6 +191,7 @@ impl Equalizer {
             playing: Playing::Nothing,
             modes: Modes::default(),
             has_pactl: None,
+            no_server: None,
             normal: None,
             chosen: unknown(""),
             opened: None,
@@ -201,6 +205,7 @@ impl Equalizer {
             names: BTreeMap::new(),
             pcms: BTreeMap::new(),
             moved_to: None,
+            behind: BTreeMap::new(),
             state: EqState::default(),
         };
         facts.refresh();
@@ -330,6 +335,12 @@ impl Equalizer {
         });
     }
 
+    /// No sound server has answered since launch. `in_song`: SONE already had a stream when the
+    /// search began. Opening the stream can start a server, so only that is final.
+    pub(super) fn no_server_found(&self, in_song: bool) {
+        self.change(|f| f.no_server = Some(in_song || f.no_server == Some(true)));
+    }
+
     /// Plays the current output's original. Ends by itself when the output changes or there is
     /// nothing to compare any more.
     pub fn hold(&self, output: &str, on: bool) {
@@ -443,7 +454,14 @@ struct Place {
 }
 
 impl Facts {
-    fn normal_output_is(&mut self, r: Reading) {
+    fn normal_output_is(&mut self, mut r: Reading) {
+        let sink_key = format!("sink:{}", r.sink);
+        if r.output.key == sink_key {
+            let device = self.behind.get(&r.sink).cloned();
+            if let Some(last) = device.or_else(|| self.store.device_behind(&r.sink)) {
+                r.output = last;
+            }
+        }
         let saved = self.store.outputs().map(|(key, _)| key);
         let key = match saved_key(&r.output.key, saved) {
             Some(old) => old.to_string(),
@@ -451,6 +469,14 @@ impl Facts {
         };
         let name = r.output.name;
         self.names.insert(key.clone(), name.clone());
+        if r.behind {
+            // Until the first song, only the sink was known.
+            if self.normal.as_ref().is_some_and(|o| o.key == sink_key) {
+                self.store.pass_on(&sink_key, &key);
+            }
+            let (key, name) = (key.clone(), name.clone());
+            self.behind.insert(r.sink, OutputId { key, name });
+        }
         self.normal = Some(OutputId { key, name });
         self.moved_to = Some(r.moved_to);
     }
@@ -531,13 +557,17 @@ impl Facts {
     }
 
     fn normal_output(&self) -> OutputId {
-        match (&self.normal, self.has_pactl) {
-            (_, Some(false)) => OutputId {
+        let no_server = match self.no_server {
+            Some(in_song) => in_song || !self.playing.has_stream(),
+            None => false,
+        };
+        match &self.normal {
+            Some(o) if self.has_pactl != Some(false) => o.clone(),
+            None if self.has_pactl != Some(false) && !no_server => unknown(""),
+            _ => OutputId {
                 key: DEFAULT_OUTPUT.into(),
                 name: String::new(),
             },
-            (Some(o), _) => o.clone(),
-            (None, _) => unknown(""),
         }
     }
 
@@ -630,6 +660,9 @@ impl Facts {
         if let Some(sink) = &self.moved_to {
             self.store.set_moved_to(sink.clone());
         }
+        for (sink, device) in &self.behind {
+            self.store.remember_device_behind(sink, device.clone());
+        }
     }
 
     fn bands_at(&self, place: &Place) -> Vec<Band> {
@@ -659,7 +692,7 @@ impl Facts {
             quieter_db: quieter_db(&bands),
             can_hold: changing,
             delay_ms: if place.exclusive { 500 } else { 200 },
-            can_tell_outputs: place.exclusive || self.has_pactl != Some(false),
+            can_tell_outputs: place.exclusive || self.normal_output().key != DEFAULT_OUTPUT,
             shared_ports: place.exclusive
                 && self.known_outputs().any(|(k, _)| is_port_of_current(k)),
             save_failed: self.store.save_failed(),
@@ -825,6 +858,24 @@ mod tests {
             sink: "a_sink".into(),
             playing: true,
             moved_to: None,
+            behind: false,
+        }
+    }
+
+    const EASYEFFECTS: &str = "sink:easyeffects_sink";
+
+    impl Rig {
+        /// SONE feeds EasyEffects. What is behind it is only known while a song plays.
+        fn sees_easyeffects(&self, device: Option<(&str, &str)>) {
+            let (key, name) = device.unwrap_or((EASYEFFECTS, "Easy Effects Sink"));
+            self.hub.output_seen(
+                Some(Reading {
+                    sink: "easyeffects_sink".into(),
+                    behind: device.is_some(),
+                    ..reading(key, name)
+                }),
+                true,
+            );
         }
     }
 
@@ -1246,6 +1297,82 @@ mod tests {
         plays(&rig.hub.normal_slot(), X);
         rig.dots(&rig.hub.state().current.key, Y);
         assert_eq!(rig.hub.edit(|s| s.outputs().count()), 1);
+    }
+
+    #[test]
+    fn a_sound_chosen_before_the_first_song_goes_to_the_device() {
+        let rig = Rig::new();
+        rig.sees_easyeffects(None);
+        rig.dots(EASYEFFECTS, X);
+        rig.hub
+            .edit(|s| s.add_and_use(EASYEFFECTS, preset("p", 3.0)))
+            .unwrap();
+        let chosen = bands(&rig.hub.normal_slot());
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(None);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        let s = rig.hub.state().current;
+        assert_eq!((&*s.key, &*s.name), (SPEAKER, "Laptop, Speaker"));
+        assert_eq!((s.preset.as_deref(), s.taste), (Some("p"), X));
+        assert_eq!(s.also_used_on, []);
+        assert_eq!(bands(&rig.hub.normal_slot()), chosen);
+
+        // It was meant for that device only.
+        rig.sees_easyeffects(Some((HEADPHONES, "Laptop, Headphones")));
+        assert_eq!(rig.hub.state().current.preset, None);
+    }
+
+    #[test]
+    fn a_preset_still_loading_when_the_song_starts_goes_to_the_device() {
+        let rig = Rig::new();
+        rig.sees_easyeffects(None);
+        let ticket = rig.hub.edit(|s| s.begin_pick(EASYEFFECTS));
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        let picked = rig
+            .hub
+            .edit(|s| s.finish_pick(ticket, Ok(preset("p", 3.0))));
+        assert!(picked.unwrap());
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("p"));
+    }
+
+    #[test]
+    fn a_device_with_its_own_sound_keeps_it() {
+        let rig = Rig::new();
+        rig.dots(SPEAKER, Y);
+        rig.sees_easyeffects(None);
+        rig.dots(EASYEFFECTS, X);
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        assert_eq!(rig.hub.state().current.taste, Y);
+        assert_eq!(rig.hub.edit(|s| s.profile(EASYEFFECTS).taste), Some(X));
+    }
+
+    #[test]
+    fn the_device_behind_easyeffects_is_remembered() {
+        let rig = Rig::new();
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(Some((SPEAKER, "Laptop, Speaker")));
+        rig.dots(SPEAKER, X);
+        rig.dots(HEADPHONES, Y);
+
+        let rig = rig.restart();
+        rig.sees_easyeffects(None);
+        let s = rig.hub.state().current;
+        assert_eq!((&*s.key, &*s.name), (SPEAKER, "Laptop, Speaker"));
+        plays(&rig.hub.normal_slot(), X);
+
+        // It plays somewhere else now.
+        rig.hub.set_playing(Playing::Normal);
+        rig.sees_easyeffects(None);
+        rig.sees_easyeffects(Some((HEADPHONES, "Laptop, Headphones")));
+        assert_eq!(rig.hub.state().current.key, HEADPHONES);
+        plays(&rig.hub.normal_slot(), Y);
+        assert_eq!(rig.hub.edit(|s| s.profile(SPEAKER).taste), Some(X));
+
+        let rig = rig.restart();
+        rig.sees_easyeffects(None);
+        assert_eq!(rig.hub.state().current.key, HEADPHONES);
     }
 
     #[test]
