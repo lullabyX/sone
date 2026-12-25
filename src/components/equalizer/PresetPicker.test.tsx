@@ -359,6 +359,24 @@ describe("a preset of yours", () => {
     // The next row has moved up.
     await click(button("Remove Sennheiser HD 650"), 2);
     expect(sentBy("eq_remove")).toEqual([{ id: "own:1" }]);
+    // Only one removal can be undone.
+    await click(button("Remove Sennheiser HD 650"), 3);
+    expect(sentBy("eq_remove")).toHaveLength(1);
+    await click(button("Remove Sennheiser HD 650"));
+    expect(sentBy("eq_remove")).toHaveLength(2);
+  });
+
+  it("stays open for its new name when the pencil is double-clicked", async () => {
+    await openChange();
+    await click(button("Rename Late nights"));
+    await click(button("Cancel"), 2);
+    await click(button("Save"), 2);
+    const field = inPanel().getByRole("textbox");
+    // Between them.
+    await click(field.closest("form")!, 2);
+    expect(document.activeElement).toBe(field);
+    await pressKeyOn(button("Cancel"));
+    expect(inPanel().queryByRole("textbox")).toBeNull();
   });
 });
 

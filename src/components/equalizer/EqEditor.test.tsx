@@ -581,7 +581,25 @@ describe("the adjustments", () => {
     await click(button("Remove adjustment 1"), 2);
     await settle(100);
     expect(lastBands()).toEqual([PEAK]);
+    // Going on clicking is meant.
+    await click(button("Remove adjustment 1"), 3);
+    await settle(100);
+    expect(lastBands()).toEqual([]);
   });
+
+  it.each(["Save", "Cancel"])(
+    "are asked a name for with a double click that ends on %s",
+    async (name) => {
+      await openEditor();
+      await click(button("Save as new"));
+      await click(button(name), 2);
+      await settle(100);
+      expect(sentBy("eq_save_own")).toEqual([]);
+      expect(document.activeElement).toBe(inEditor().getByRole("textbox"));
+      await click(button("Save"));
+      expect(sentBy("eq_save_own")).toHaveLength(1);
+    },
+  );
 
   it("can be removed, down to the last", async () => {
     await openEditor({ byKeyboard: true });

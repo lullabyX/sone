@@ -127,7 +127,7 @@ export async function openPanel(over: Partial<EqState> = {}) {
 export const click = (el: Element, detail = 1) =>
   act(async () => {
     fireEvent.pointerDown(el, { pointerId: 1, buttons: 1 });
-    if (fireEvent.mouseDown(el)) {
+    if (fireEvent.mouseDown(el, { detail })) {
       const target = el.closest<HTMLElement>(
         "button, input, textarea, [tabindex]",
       );

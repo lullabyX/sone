@@ -36,6 +36,8 @@ const MAX_DB = 10;
 const STEP_DB = 0.5;
 /** How far from a dot a click still takes it. */
 const REACH_PX = 36;
+/** A hand can move that much while it clicks. */
+const STILL_PX = 3;
 
 const STEPS: Record<string, number | undefined> = {
   ArrowUp: STEP_DB,
@@ -181,11 +183,17 @@ export default memo(function EqCurve(props: EqCurveProps) {
     const { pointerId, clientY: fromY } = e;
     const before = props.taste;
     const dbPerPx = (2 * RANGE_DB) / plotPx / rootZoom();
+    // So the first step comes right after that, on a low curve too.
+    const slack = Math.max(0, STILL_PX - STEP_DB / 2 / dbPerPx);
     let y = fromY;
     let frame: number | null = null;
 
     const follow = () => {
-      const gain = toStep(before[dot] + (fromY - y) * dbPerPx);
+      const up = fromY - y;
+      const gain =
+        Math.abs(up) <= STILL_PX
+          ? before[dot]
+          : toStep(before[dot] + (up - Math.sign(up) * slack) * dbPerPx);
       if (gain === drag.taste[dot]) return false;
       drag.taste = withDot(before, dot, gain);
       return true;
