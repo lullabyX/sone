@@ -2354,3 +2354,24 @@ fn the_open_format_is_known_after_two_tracks_without_audio() {
     w.wait("track-advanced");
     assert_eq!(open_fmt(&w), Some(fmt));
 }
+
+#[test]
+fn a_started_track_shows_its_normalization_gain() {
+    let rig = Rig::new(F, &[48_000]);
+    let a = clip(16, 48_000, 1_600, 600);
+    rig.player.set_normalization_gain(0.5).unwrap();
+    play(&rig, &a);
+    assert_eq!(rig.path.snapshot().norm_gain_factor, 0.5);
+}
+
+#[test]
+fn a_padded_track_shows_what_it_was_decoded_to() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b) = (clip(24, 48_000, 1_600, 601), clip(16, 48_000, 1_500, 602));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    rig.wait("track-advanced");
+    let path = rig.path.snapshot();
+    assert_eq!(path.decoded_format.as_deref(), Some("S16LE"));
+    assert_eq!(path.output_format.as_deref(), Some("S24LE"));
+}
