@@ -760,6 +760,9 @@ fn the_audio_modules_build_and_send_nothing_behind_the_guards() {
             "gst::Pipeline::new()",
             "ElementFactory::make(\"uridecodebin\")",
             ".send(WriterCommand::Data(",
+            // Checked in audio.rs to depend on bit-perfect being off.
+            "EqSlot::new",
+            "EqProcessor::new",
         ] {
             assert!(
                 !body.contains(needle),
@@ -913,6 +916,56 @@ fn the_worker_never_waits_unbounded_on_the_writer() {
              the worker on a send to the writer"
         );
     }
+}
+
+/// Bit-perfect output is never equalized, whatever the hub is told: its writer
+/// is built without an `EqSlot`, and nothing else in `audio.rs` makes one. A
+/// slot that reached it would change the samples without any error.
+#[test]
+fn a_bit_perfect_writer_never_gets_an_equalizer() {
+    let body = without_comments(&audio_rs_production_source());
+    let made = "let eq = (!bit_perfect).then(EqSlot::new);";
+    assert_eq!(
+        body.matches(made).count(),
+        1,
+        "a writer's equalizer slot must depend on the worker's own bit_perfect flag"
+    );
+    assert_eq!(
+        body.matches("EqSlot::new").count(),
+        1,
+        "audio.rs makes a slot in one place only, behind the bit_perfect check"
+    );
+    assert_eq!(
+        body.matches("spawn_alsa_writer(").count(),
+        2,
+        "one definition and one call: a second call needs its own check here"
+    );
+    // The very next statement, so nothing can swap the slot in between.
+    let after = &body[body.find(made).expect("slot present") + made.len()..];
+    let call = &after[..after.find(';').expect("statement ends")];
+    assert!(
+        call.contains("= spawn_alsa_writer("),
+        "the writer must be spawned right after its slot is decided"
+    );
+    let args: Vec<&str> = call.lines().map(str::trim).collect();
+    assert!(
+        args.contains(&"bit_perfect,") && args.contains(&"eq.clone(),"),
+        "pass the writer that flag and that slot, unchanged"
+    );
+}
+
+/// Without this call the signal path never shows the equalizer, and nothing
+/// fails: the hub and the tracker are each tested alone.
+#[test]
+fn the_signal_path_hears_every_state_of_the_equalizer() {
+    let body = without_comments(&fs::read_to_string("src/lib.rs").unwrap());
+    let hub = &body[body.find("Equalizer::new(").expect("the hub is made here")..];
+    let event = hub.find("emit(\"eq-changed\"");
+    let told = &hub[..event.expect("it tells the interface")];
+    assert!(
+        told.contains("signal_path.set_eq(state.rev, state.path());"),
+        "pass each state on to the SignalPathTracker, beside the event"
+    );
 }
 
 /// With no proxy, `souphttpsrc` must win HTTP source selection over
@@ -1072,4 +1125,65 @@ fn every_edit_is_marked_before_it_joins_the_queue() {
         unmarked.len(),
         unmarked.join("\n")
     );
+}
+
+/// The writer takes chunks while it plays and while it waits. A path that scales
+/// only the volume would play the original sound there.
+#[test]
+fn the_writer_equalizes_in_both_of_its_paths() {
+    let body = without_comments(&audio_rs_production_source());
+    let start = body.find("fn spawn_alsa_writer(").expect("writer present");
+    let end = body.find("fn direct_alsa_seek(").expect("seek present");
+    let writer = &body[start..end];
+    assert_eq!(
+        writer.matches("scale_next(").count(),
+        writer.matches("&chunk.data, &current_fmt").count(),
+        "every chunk that is written goes through scale_next"
+    );
+    assert_eq!(writer.matches("scale_next(").count(), 2);
+    for around in ["apply_volume(", "scale_chunk("] {
+        assert_eq!(
+            writer.matches(around).count(),
+            0,
+            "{around} leaves the equalizer out"
+        );
+    }
+}
+
+/// Only a bit-perfect writer has no equalizer, so a writer kept over a change
+/// of the mode would equalize bit-perfect output, or never equalize again.
+#[test]
+fn a_change_of_mode_gets_a_new_writer() {
+    let body = without_comments(&audio_rs_production_source());
+    let compared = "let mode_changed = writer_bit_perfect != Some(bit_perfect);";
+    let (_, after) = body.split_once(compared).expect("the modes are compared");
+    let (condition, block) = after
+        .split_once("if !writer_alive")
+        .and_then(|(_, rest)| rest.split_once('{'))
+        .expect("the writer is reused or replaced");
+    assert!(
+        condition.contains("|| mode_changed"),
+        "mode_changed must replace the writer"
+    );
+    let block = block.trim_start();
+    assert!(block.starts_with("lingering_writers.extend(shutdown_writer("));
+}
+
+/// Leaving exclusive output stops the writer, which can still report once. With
+/// the old generation that report would count for the new track.
+#[test]
+fn leaving_exclusive_output_starts_a_new_generation() {
+    let body = without_comments(&audio_rs_production_source());
+    let (_, after) = body
+        .split_once("frames_written.store(0, Ordering::Relaxed);\n\n")
+        .expect("a new track starts from 0");
+    let (_, block) = after
+        .split_once("if !exclusive && !bit_perfect {")
+        .expect("the DAC is freed");
+    let (block, _) = block.split_once("release_parked();").expect("and released");
+    let at = |what: &str| block.find(what).unwrap_or_else(|| panic!("{what} is gone"));
+    let stopped = at("shutdown_writer(");
+    let bumped = at("track_generation += 1;");
+    let told = at("writer_gen.store(track_generation, Ordering::Release);");
+    assert!(stopped < bumped && bumped < told);
 }

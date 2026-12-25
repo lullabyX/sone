@@ -2,6 +2,21 @@
   "unexpected": "An unexpected error occurred",
   "proxyRefused": "The proxy refused this request",
   "rateLimited": "Too many requests — retrying in {{seconds}}s",
+  "equalizer": {
+    "noOutput": "SONE can't tell which output is in use",
+    "unknownModel": "These headphones are no longer in the list. Search again.",
+    "unknownPreset": "This preset no longer exists",
+    "presetSwitched": "The preset was switched in the meantime, so nothing was saved",
+    "notOwn": "Only your own presets can be changed this way",
+    "noOriginal": "This preset has no earlier version to go back to",
+    "tooManyBands": "A preset can have at most {{max}} adjustments",
+    "bandOutOfRange": "An adjustment is outside the supported range",
+    "nothingToRead": "No adjustments found in this text",
+    "textTooLong": "This text is too long",
+    "unreadableLine": "Line {{line}} can't be read: {{text}}",
+    "listsUnavailable": "Couldn't load the headphone list",
+    "presetUnavailable": "Couldn't download this preset. Your sound stays as it is."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "This track is 32-bit, but your DAC doesn't support 32-bit — turn off bit-perfect mode to play it",

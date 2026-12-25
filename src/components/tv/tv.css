@@ -38,6 +38,12 @@ html.tv-mode {
   scroll-margin: 2.5rem 3rem 3.5rem 3rem;
   outline: none;
 }
+/* At the top there is also room for the menu's title. Entries to read can be
+   higher than what is left. */
+.tv-menu-panel[data-short] [data-tv-focusable] {
+  scroll-margin: 7rem 0 3.5rem;
+  outline: none;
+}
 
 /* ── Focus treatment ─────────────────────────────────────────────── */
 

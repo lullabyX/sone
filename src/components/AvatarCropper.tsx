@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Cropper, { type Area } from "react-easy-crop";
 import { X, ZoomIn } from "lucide-react";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { getCroppedBlob, blobToBase64 } from "../lib/cropImage";
 
 interface AvatarCropperProps {
@@ -26,6 +28,7 @@ export default function AvatarCropper({
   const [zoom, setZoom] = useState(1);
   const [areaPixels, setAreaPixels] = useState<Area | null>(null);
   const [busy, setBusy] = useState(false);
+  useEscapeDismiss(true, onCancel, DISMISS_PRIORITY.modal);
 
   const onCropComplete = useCallback((_: Area, pixels: Area) => {
     setAreaPixels(pixels);

@@ -144,6 +144,14 @@ beforeEach(async () => {
           quit: "Beenden",
         },
       },
+      player: {
+        equalizer: {
+          unnamed: {
+            myPreset: "Mein Preset",
+            customCorrection: "Eigene Korrektur",
+          },
+        },
+      },
     },
   });
   await applyLanguage("en");
@@ -197,6 +205,7 @@ it("loads the open page again in the new language and leaves playback and settin
   expect(played(store)).toEqual(before);
   expect(calls("get_home_page")).toHaveLength(1);
   expect([...new Set(invoke.mock.calls.map(([cmd]) => cmd))].sort()).toEqual([
+    "eq_set_default_names",
     "get_home_page",
     "get_system_languages",
     "set_language",
@@ -256,6 +265,22 @@ it("labels the tray at startup and on every switch", async () => {
   expect(calls("set_tray_labels")[1].labels).toMatchObject({
     show: "Anzeigen",
     quit: "Beenden",
+  });
+});
+
+it("tells the equalizer what presets without a name are called", async () => {
+  start();
+  expect(calls("eq_set_default_names")).toEqual([
+    {
+      names: { myPreset: "My preset", customCorrection: "Custom correction" },
+    },
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "System default" }));
+  await act(async () => fireEvent.click(screen.getByText("Deutsch")));
+  expect(calls("eq_set_default_names")).toHaveLength(2);
+  expect(calls("eq_set_default_names")[1].names).toEqual({
+    myPreset: "Mein Preset",
+    customCorrection: "Eigene Korrektur",
   });
 });
 

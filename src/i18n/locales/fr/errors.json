@@ -2,6 +2,21 @@
   "unexpected": "Une erreur inattendue s’est produite",
   "proxyRefused": "Le proxy a refusé cette requête",
   "rateLimited": "Trop de requêtes, nouvel essai dans {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE ne parvient pas à déterminer quelle sortie est utilisée",
+    "unknownModel": "Ce casque n’est plus dans la liste. Relancez la recherche.",
+    "unknownPreset": "Ce préréglage n’existe plus",
+    "presetSwitched": "Le préréglage a été changé entre-temps, rien n’a donc été enregistré",
+    "notOwn": "Seuls vos propres préréglages peuvent être modifiés ainsi",
+    "noOriginal": "Ce préréglage n’a pas de version antérieure",
+    "tooManyBands": "Un préréglage peut contenir {{max}} ajustements au maximum",
+    "bandOutOfRange": "Un ajustement est en dehors de la plage autorisée",
+    "nothingToRead": "Aucun ajustement trouvé dans ce texte",
+    "textTooLong": "Ce texte est trop long",
+    "unreadableLine": "La ligne {{line}} est illisible : {{text}}",
+    "listsUnavailable": "Impossible de charger la liste des casques",
+    "presetUnavailable": "Impossible de télécharger ce préréglage. Le son reste tel quel."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Ce titre est en 32 bits, mais votre DAC ne prend pas en charge le 32 bits : désactivez le mode bit-perfect pour le lire",

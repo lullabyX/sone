@@ -47,6 +47,151 @@
     "unmute": "Rétablir le son",
     "disabledBitPerfect": "Volume désactivé en mode bit-perfect"
   },
+  "equalizer": {
+    "title": "Égaliseur",
+    "forOutput": "Pour {{output}}",
+    "defaultOutput": "Sortie par défaut",
+    "unnamed": {
+      "myPreset": "Mon préréglage",
+      "customCorrection": "Correction personnalisée"
+    },
+    "dots": {
+      "deep": "Infrabasses",
+      "bass": "Basses",
+      "voices": "Voix",
+      "detail": "Détails",
+      "air": "Aigus"
+    },
+    "shapeHint": "Déplacez les points pour façonner le son",
+    "correction": "Correction du casque",
+    "ownPreset": "Votre préréglage",
+    "change": "Changer",
+    "otherVersions": "Autres versions",
+    "chooseHeadphones": "Choisir votre casque",
+    "chooseHeadphonesHint": "Avec une correction faite pour votre modèle",
+    "choosePreset": "Choisir un préréglage",
+    "credit": {
+      "maker": "Préréglage de <maker>{{maker}}</maker>",
+      "measured": "Préréglage de <maker>{{maker}}</maker>, mesures de {{person}}",
+      "viaOpra": "via <opra>OPRA</opra>",
+      "edited": "Modifié par vous",
+      "basedOn": "Basé sur {{name}}",
+      "basedOnMaker": "Basé sur {{name}} de <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basé sur {{name}} de <maker>{{maker}}</maker>, mesures de {{person}}"
+    },
+    "quieter": "Environ {{db}} dB de moins pour éviter la distorsion",
+    "save": "Enregistrer comme préréglage",
+    "saveNew": "Enregistrer sous…",
+    "update": "Mettre à jour « <name>{{name}}</name> »",
+    "presetName": "Nom du préréglage",
+    "reset": "Réinitialiser",
+    "resetDone": "Réglages réinitialisés",
+    "undoGone": "Il est trop tard pour annuler",
+    "hold": "Maintenir pour l’original",
+    "editCorrection": "Modifier la correction",
+    "advancedEditor": "Éditeur avancé",
+    "bitPerfect": {
+      "title": "Indisponible en mode bit-perfect",
+      "reason": "Le mode bit-perfect envoie le titre à votre DAC sans y toucher.",
+      "turnOff": "Désactiver bit-perfect"
+    },
+    "afterTrack": "Actif à partir du prochain titre",
+    "toggled": {
+      "on": "Égaliseur activé",
+      "onAfterTrack": "Égaliseur activé à partir du prochain titre",
+      "off": "Égaliseur désactivé",
+      "bitPerfect": "L’égaliseur est indisponible en mode bit-perfect"
+    },
+    "nextOutput": "À partir du prochain titre : {{output}}",
+    "video": "L’égaliseur ne modifie pas le son des vidéos",
+    "sharedByAll": "SONE ne peut pas distinguer vos sorties : ce réglage vaut pour toutes",
+    "sharedPorts": "En sortie exclusive, ce réglage vaut pour les haut-parleurs et le casque de cet appareil",
+    "notRecognized": "SONE ne reconnaît pas cette sortie : l’égaliseur n’est pas disponible",
+    "notSaved": "Impossible d’enregistrer les paramètres de l’égaliseur. SONE va réessayer.",
+    "fileProblem": {
+      "newer": "Vos préréglages ont été enregistrés par une version plus récente de SONE. Ils sont conservés, mais cette version ne peut pas les lire. Les changements faits maintenant ne durent que jusqu’à la fermeture de SONE.",
+      "unreadable": "SONE ne peut pas lire le fichier de vos préréglages. Le fichier est conservé. Les changements faits maintenant ne durent que jusqu’à la fermeture de SONE.",
+      "setAside": "Le fichier de vos préréglages était endommagé. SONE est reparti de zéro et a conservé l’ancien fichier : {{name}}"
+    },
+    "movedAway": "SONE utilise maintenant {{output}} : vous n’entendrez pas les changements faits ici.",
+    "choose": {
+      "placeholder": "Saisissez votre modèle, comme HD 650",
+      "search": "Rechercher un casque",
+      "clear": "Effacer la recherche",
+      "none": "Aucun préréglage",
+      "yours": "Vos préréglages",
+      "inUse": "Utilisé",
+      "which": "Quel est votre casque ?",
+      "where": "Saisissez son nom ci-dessus. Il est souvent inscrit sur le casque ou sur son étui.",
+      "loading": "Chargement de la liste des casques…",
+      "offline": "Vérifiez votre connexion internet. Le son reste tel quel.",
+      "tryAgain": "Réessayer",
+      "noMatch": "Aucun résultat pour « {{query}} »",
+      "noMatchHint": "Essayez avec le seul numéro du modèle. S’il n’est pas dans la liste, façonnez le son vous-même ou collez un préréglage.",
+      "incomplete": "Une partie de la liste des casques n’a pas pu être chargée",
+      "incompleteHint": "Le vôtre manque peut-être pour cette raison. Vérifiez votre connexion internet et réessayez.",
+      "shapeMyself": "Façonner moi-même",
+      "rename": "Renommer {{name}}",
+      "remove": "Retirer {{name}}",
+      "removed": "« {{name}} » retiré",
+      "dotsSaved": "Les points sont revenus à la position enregistrée",
+      "dotsCentered": "Les points sont revenus au centre",
+      "makers": "Préréglages d’<oratory>oratory1990</oratory> et d’<autoeq>AutoEq</autoeq>",
+      "opra": "OPRA est une collection ouverte et communautaire de préréglages pour casques. <more>En savoir plus</more>"
+    },
+    "question": {
+      "title": "Quelle version avez-vous ?",
+      "hint": "Le son de {{name}} en dépend. Choisissez ce qui correspond au vôtre.",
+      "notSure": "Je ne sais pas",
+      "notSureHint": "SONE en choisit une. Vous pourrez la changer plus tard."
+    },
+    "versions": {
+      "hint": "Chacune sonne un peu différemment. Cliquez pour écouter. La dernière choisie reste active.",
+      "only": "C’est la seule version pour ce casque.",
+      "by": "Préréglages d’<maker>{{maker}}</maker>",
+      "measured": "Mesures de {{person}}",
+      "source": "Source de ce préréglage",
+      "incomplete": "Une partie de la liste des casques n’a pas pu être chargée. Il existe peut-être d’autres versions.",
+      "recommended": "Recommandée",
+      "reduced": "Moins précises",
+      "reducedHint": "Faites pour des égaliseurs plus simples, ou mesurées avec un casque mal ajusté"
+    },
+    "paste": {
+      "title": "Coller un préréglage",
+      "hint": "Texte « ParametricEQ » d’AutoEq ou texte d’Equalizer APO.",
+      "graphicEq": "La ligne {{line}} est au format « GraphicEQ », que SONE ne peut pas lire. Utilisez plutôt le texte « ParametricEQ ».",
+      "level": "SONE règle le niveau lui-même : le préampli du texte n’est pas utilisé.",
+      "text": "Texte du préréglage",
+      "use": "Utiliser ce préréglage"
+    },
+    "shapes": {
+      "peak": "Cloche",
+      "lowShelf": "Plateau grave",
+      "highShelf": "Plateau aigu"
+    },
+    "editor": {
+      "hint": "Déplacez un point ou saisissez des valeurs exactes.",
+      "dotsApply": "Vos cinq points de l’égaliseur s’ajoutent toujours.",
+      "graph": "Courbe de correction",
+      "shape": "Forme",
+      "shapeOf": "Forme {{number}}",
+      "frequency": "Fréquence {{number}}",
+      "gain": "Gain {{number}}",
+      "remove": "Retirer l’ajustement {{number}}",
+      "empty": "Rien pour l’instant. Ajoutez votre premier ajustement.",
+      "add": "Ajouter",
+      "undoAll": "Tout annuler",
+      "undone": "Toutes les modifications sont annulées",
+      "alsoUsedOn": "Également utilisé sur {{outputs}}",
+      "done": "Terminé",
+      "notNumber": "Saisissez un nombre",
+      "range": {
+        "freq": "La fréquence doit être comprise entre {{min}} et {{max}} Hz",
+        "gain": "Le gain doit être compris entre {{min}} et +{{max}} dB",
+        "q": "Q doit être compris entre {{min}} et {{max}}"
+      }
+    }
+  },
   "video": {
     "play": "Lire la vidéo",
     "expand": "Agrandir la vidéo",
@@ -114,6 +259,7 @@
       "resampledBy": "Rééchantillonné par {{server}} : {{from}} → {{to}}",
       "fallback": "{{from}} refusé par le DAC, remplacé par {{to}}",
       "bitDepthReduced": "Profondeur de bits réduite : {{from}} → {{to}}",
+      "eq": "Son façonné par l’égaliseur",
       "bitDepthReducedBy": "Bits réduits par {{server}} : {{from}} → {{to}}",
       "volumeAndGain": "Signal modifié par le volume et ReplayGain",
       "gain": "ReplayGain appliqué · {{gain}}",
@@ -129,6 +275,7 @@
       "containerRepack": "Conteneur réorganisé",
       "mixConversion": "Conversion du mixeur",
       "formatFallback": "Format de repli",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "Son système coupé",
@@ -145,7 +292,9 @@
       "sinkMuted": "sortie {{server}} coupée",
       "virtualSinks_one": "{{count}} sortie virtuelle",
       "virtualSinks_many": "{{count}} de sorties virtuelles",
-      "virtualSinks_other": "{{count}} sorties virtuelles"
+      "virtualSinks_other": "{{count}} sorties virtuelles",
+      "eq": "{{name}}, {{db}} dB de moins",
+      "eqOwn": "Vos propres changements"
     },
     "reason": {
       "resampled": "Le DAC n’accepte pas la fréquence de la source dans le mode exclusif choisi",
@@ -155,6 +304,7 @@
       "mixResampled": "{{server}} a rééchantillonné le flux à sa fréquence de mixage interne",
       "mixReduced": "{{server}} a réduit la profondeur de bits en convertissant le flux dans son format de mixage interne",
       "formatFallback": "Le DAC a refusé le format demandé : le format accepté le plus proche est utilisé",
+      "eq": "L’égaliseur de SONE façonne le son avant la sortie",
       "volume": "Le volume logiciel modifie l’amplitude des échantillons dans le thread d’écriture",
       "replayGain": "La normalisation du volume modifie l’amplitude des échantillons avant la sortie",
       "osMuted": "Le son est coupé dans le mixeur du système : les échantillons sont mis à zéro avant d’atteindre le DAC",
@@ -179,6 +329,7 @@
       "osMuted": "OS muet",
       "osVolume": "vol OS {{gain}}",
       "virtualRouting": "routage virtuel",
+      "eq": "EQ",
       "routeResample": "route rééch.",
       "osLayerConversion": "conversion système",
       "gainApplied": "gain actif",

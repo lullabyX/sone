@@ -38,6 +38,10 @@ export interface TvMenuItem {
   /** Read-only information: focusable so a long list scrolls, but not greyed
    *  out like an entry that can't be chosen. */
   info?: boolean;
+  /** A title over the entries below it; takes no focus. */
+  heading?: boolean;
+  /** Has the focus when the menu opens, instead of the first entry. */
+  autoFocus?: boolean;
   /** A Signal path row on the cable: a stage (dot) or a change made to the
    *  audio (a cross), with the cable's state above and below it. */
   path?: {

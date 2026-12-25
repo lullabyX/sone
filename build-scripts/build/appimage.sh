@@ -236,6 +236,17 @@ status=$?
 echo "$playcheck"
 result gst_playcheck "$status"
 
+# SONE finds it through PATH, which AppRun starts with bin/. Without it, all
+# outputs share one equalizer setting.
+status=1
+if [[ -x "$ROOT/bin/pactl" ]]; then
+    APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp/home ./app.AppImage pactl --version
+    status=$?
+else
+    echo "missing bin/pactl"
+fi
+result pactl_runs "$status"
+
 expected="gh-releases-zsync|lullabyX|sone|latest|SONE_*_x86_64.AppImage.zsync"
 upinfo=$(./app.AppImage --appimage-updateinformation 2>&1)
 zs=1

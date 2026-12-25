@@ -253,6 +253,8 @@ pub(super) struct NextTrack {
 pub(super) struct Output<'a> {
     pub exclusive: bool,
     pub bit_perfect: bool,
+    /// The equalizer's format, if it changes the sound now.
+    pub eq_format: Option<String>,
     pub fmt: &'a PcmFormat,
     pub formats: &'a [&'static str],
     pub rates: &'a [u32],
@@ -326,6 +328,7 @@ impl NextDeck {
             route,
             output.exclusive,
             output.bit_perfect,
+            output.eq_format,
             tx.clone(),
             Arc::clone(&gen),
             Arc::clone(&sink_closing),
@@ -514,11 +517,13 @@ pub(super) fn own_rate(source: u32, dac_rates: &[u32]) -> u32 {
 
 /// Whether exclusive may send a track that on its own would go out as `own`
 /// in the open format instead. `source`: the format it is decoded to, which
-/// can be less deep than the container `own` pads it into.
-pub(super) fn pin(source: &str, own: &PcmFormat, open: &PcmFormat) -> bool {
+/// can be less deep than the container `own` pads it into. With `eq`, `own`
+/// is the format the equalizer's output needs, whatever the source's depth.
+pub(super) fn pin(source: &str, own: &PcmFormat, open: &PcmFormat, eq: bool) -> bool {
     own.sample_rate == open.sample_rate
         && own.channels == open.channels
-        && (holds(&open.gst_format, &own.gst_format) || holds(&open.gst_format, source))
+        && (holds(&open.gst_format, &own.gst_format)
+            || (!eq && holds(&open.gst_format, source)))
 }
 
 /// The format the device is open in, waiting up to `limit` for the playing
@@ -553,6 +558,7 @@ pub(super) fn format_to_join(
     source_rate: u32,
     channels: u32,
     dac_rates: &[u32],
+    eq: bool,
     closing: &AtomicBool,
 ) -> Option<PcmFormat> {
     let own = PcmFormat {
@@ -566,7 +572,7 @@ pub(super) fn format_to_join(
         },
     };
     let open = wait_open_fmt(shared, closing, OPEN_FMT_WAIT)?;
-    let joins = pin(source, &own, &open);
+    let joins = pin(source, &own, &open, eq);
     log::info!(
         "[audio] next track: {source}, {own:?} on its own, device open in {open:?}, joins={joins}"
     );
@@ -840,7 +846,7 @@ mod rules {
             (f("F32LE", 48_000), f("F32LE", 48_000), true),
         ] {
             assert_eq!(
-                pin(&own.gst_format, &own, &open),
+                pin(&own.gst_format, &own, &open, false),
                 join,
                 "{own:?} into {open:?}"
             );
@@ -853,14 +859,20 @@ mod rules {
             ("F32LE", "S32LE", "S24LE", false), // AAC
         ] {
             let (own, open) = (f(own, 48_000), f(open, 48_000));
-            assert_eq!(pin(source, &own, &open), join, "{source} into {open:?}");
+            assert_eq!(pin(source, &own, &open, false), join, "{source} into {open:?}");
         }
-        assert!(!pin("S24LE", &f("S32LE", 48_000), &f("F32LE", 44_100)));
+        assert!(!pin("S24LE", &f("S32LE", 48_000), &f("F32LE", 44_100), false));
         let six_channels = PcmFormat {
             channels: 6,
             ..f("S16LE", 44_100)
         };
-        assert!(!pin("S16LE", &f("S16LE", 44_100), &six_channels));
+        assert!(!pin("S16LE", &f("S16LE", 44_100), &six_channels, false));
+        // With the equalizer on, a track needs the format picked for it.
+        let (narrow, wide) = (f("S16LE", 48_000), f("S32LE", 48_000));
+        assert!(pin("S16LE", &wide, &narrow, false));
+        assert!(!pin("S16LE", &wide, &narrow, true));
+        assert!(pin("S16LE", &wide, &wide, true));
+        assert!(pin("S16LE", &narrow, &wide, true));
     }
 
     #[test]

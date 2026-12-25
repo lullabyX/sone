@@ -29,6 +29,8 @@ import { usePlaylists } from "../hooks/usePlaylists";
 import { usePlaylistReorder } from "../hooks/usePlaylistReorder";
 import { usePlaylistRecommendations } from "../hooks/usePlaylistRecommendations";
 import { useRestoreLoader } from "../hooks/useRestoreLoader";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { useToast } from "../contexts/ToastContext";
 import i18n from "../i18n";
 import { getPlaylistTracksPage, getPlaylistDetails } from "../api/tidal";
@@ -628,6 +630,11 @@ export default function PlaylistView({
   } | null>(null);
 
   const [showDescriptionModal, setShowDescriptionModal] = useState(false);
+  useEscapeDismiss(
+    showDescriptionModal,
+    () => setShowDescriptionModal(false),
+    DISMISS_PRIORITY.modal,
+  );
   const [showEditModal, setShowEditModal] = useState(false);
 
   const playlistTitle = effectiveInfo?.title || undefined;

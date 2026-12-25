@@ -5271,6 +5271,7 @@ dependencies = [
  "crossbeam-channel",
  "dirs 5.0.1",
  "discord-rich-presence",
+ "flate2",
  "flexi_logger",
  "futures-util",
  "gdk",

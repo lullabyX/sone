@@ -269,6 +269,7 @@ pub fn set_exclusive_mode(state: State<'_, AppState>, enabled: bool) -> Result<(
         .audio_player
         .set_exclusive_mode(enabled, device)
         .map_err(SoneError::Audio)?;
+    state.sync_equalizer_modes();
 
     state.update_settings(|s| {
         s.exclusive_mode = enabled;
@@ -301,6 +302,7 @@ pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), 
         .audio_player
         .set_bit_perfect(enabled)
         .map_err(SoneError::Audio)?;
+    state.sync_equalizer_modes();
 
     state.update_settings(|s| {
         s.bit_perfect = enabled;
@@ -361,6 +363,7 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
         .audio_player
         .set_exclusive_mode(enabled, Some(device.clone()))
         .map_err(SoneError::Audio)?;
+    state.sync_equalizer_modes();
     state.update_settings(|s| s.exclusive_device = Some(device))?;
     Ok(())
 }

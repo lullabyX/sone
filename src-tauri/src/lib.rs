@@ -10,6 +10,7 @@ mod discord_ipc;
 mod embedded_config;
 mod embedded_lastfm;
 mod embedded_librefm;
+mod eq;
 mod error;
 mod idle_inhibit;
 mod language;
@@ -44,7 +45,9 @@ pub use signal_path::{SignalPath, SignalPathTracker};
 
 use audio::{AudioDevice, AudioPlayer};
 use cache::DiskCache;
+use commands::equalizer::Headphones;
 use crypto::Crypto;
+use eq::hub::{Equalizer, Modes};
 use settings_store::SettingsStore;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -245,6 +248,8 @@ impl Default for Settings {
 
 pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
+    pub equalizer: Arc<Equalizer>,
+    pub headphones: Headphones,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
     pub tidal_client: Mutex<TidalClient>,
     /// A copy of the client's locale for cache lookups and `browse`, which must
@@ -492,10 +497,28 @@ impl AppState {
         signal_path.set_audio_modes(exclusive_mode, bit_perfect);
         signal_path.set_normalization_enabled(volume_normalization);
 
+        let equalizer = Equalizer::new(
+            eq::store::EqStore::open(config_dir.join("equalizer.json")),
+            PathBuf::from("/sys"),
+            PathBuf::from("/proc"),
+            Box::new({
+                let app_handle = app_handle.clone();
+                let signal_path = Arc::clone(&signal_path);
+                move |state| {
+                    signal_path.set_eq(state.rev, state.path());
+                    app_handle.emit("eq-changed", state).ok();
+                }
+            }),
+        );
+
+        let sources = eq::sources::Sources::new(proxied_http.clone(), cache_dir.clone());
+        let headphones = Headphones::new(sources);
+
         let audio_player = Arc::new(AudioPlayer::new(
             app_handle.clone(),
             Arc::clone(&signal_path),
             proxy_settings.clone(),
+            Arc::clone(&equalizer),
         ));
         let pipeline_probe = Arc::new(crate::pipeline_probe::PipelineProbe::new(
             Arc::clone(&signal_path),
@@ -526,6 +549,8 @@ impl AppState {
 
         Self {
             audio_player,
+            equalizer,
+            headphones,
             pipeline_probe,
             tidal_client: Mutex::new(tidal_client),
             locale,
@@ -565,6 +590,17 @@ impl AppState {
             render_trial: std::sync::Mutex::new(None),
             private_session: AtomicBool::new(false),
         }
+    }
+
+    /// Tell the equalizer about a change of the audio settings.
+    pub fn sync_equalizer_modes(&self) {
+        // On its own line, so that the lock is free again before the equalizer is called.
+        let device = self.exclusive_device.lock().unwrap().clone();
+        self.equalizer.set_modes(Modes {
+            exclusive: self.exclusive_mode.load(Ordering::Relaxed),
+            bit_perfect: self.bit_perfect.load(Ordering::Relaxed),
+            device,
+        });
     }
 
     /// The capabilities as last probed. `HostCaps` is `Copy`, so nothing holds
@@ -816,6 +852,10 @@ pub fn run() {
                 let _ = state
                     .audio_player
                     .set_gapless(state.gapless.load(std::sync::atomic::Ordering::Relaxed));
+                state.sync_equalizer_modes();
+                if state.equalizer.is_used() {
+                    state.equalizer.ensure_watching();
+                }
             }
 
             // Pre-warm audio device cache in background (GStreamer probe is slow)
@@ -1308,6 +1348,30 @@ pub fn run() {
             commands::overlay::overlay_set_port,
             commands::overlay::overlay_set_host,
             commands::overlay::overlay_publish_theme,
+            // equalizer
+            commands::equalizer::eq_get_state,
+            commands::equalizer::eq_set_on,
+            commands::equalizer::eq_set_taste,
+            commands::equalizer::eq_reset_taste,
+            commands::equalizer::eq_hold,
+            commands::equalizer::eq_use_preset,
+            commands::equalizer::eq_resume_preset,
+            commands::equalizer::eq_load_lists,
+            commands::equalizer::eq_search,
+            commands::equalizer::eq_model,
+            commands::equalizer::eq_model_of,
+            commands::equalizer::eq_pick,
+            commands::equalizer::eq_end_trial,
+            commands::equalizer::eq_paste,
+            commands::equalizer::eq_save_own,
+            commands::equalizer::eq_update_own,
+            commands::equalizer::eq_edit_bands,
+            commands::equalizer::eq_undo_edits,
+            commands::equalizer::eq_rename,
+            commands::equalizer::eq_set_default_names,
+            commands::equalizer::eq_remove,
+            commands::equalizer::eq_undo,
+            commands::equalizer::eq_toggle,
             commands::utility::get_signal_path,
             commands::utility::refresh_signal_path,
             // updates
@@ -1330,6 +1394,8 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
+                state.equalizer.stop_watching();
+                state.equalizer.flush();
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;

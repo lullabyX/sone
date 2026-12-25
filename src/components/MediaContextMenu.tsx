@@ -29,6 +29,8 @@ import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useFavorites } from "../hooks/useFavorites";
 import { usePlaylists } from "../hooks/usePlaylists";
 import { useContextMenu } from "../hooks/useContextMenu";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { userPlaylistsAtom } from "../atoms/playlists";
 import { currentViewAtom } from "../atoms/navigation";
 import { getShareUrl } from "../utils/itemHelpers";
@@ -94,6 +96,11 @@ export default function MediaContextMenu({
 
   // Delete playlist confirmation state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  useEscapeDismiss(
+    showDeleteConfirm,
+    () => setShowDeleteConfirm(false),
+    DISMISS_PRIORITY.modal,
+  );
 
   // "Move to folder" sub-menu state
   const [showMoveToFolder, setShowMoveToFolder] = useState(false);

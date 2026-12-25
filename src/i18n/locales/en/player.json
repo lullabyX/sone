@@ -47,6 +47,151 @@
     "unmute": "Unmute",
     "disabledBitPerfect": "Volume disabled in bit-perfect mode"
   },
+  "equalizer": {
+    "title": "Equalizer",
+    "forOutput": "For {{output}}",
+    "defaultOutput": "Default output",
+    "unnamed": {
+      "myPreset": "My preset",
+      "customCorrection": "Custom correction"
+    },
+    "dots": {
+      "deep": "Deep",
+      "bass": "Bass",
+      "voices": "Voices",
+      "detail": "Detail",
+      "air": "Air"
+    },
+    "shapeHint": "Drag the dots to shape the sound",
+    "correction": "Headphone correction",
+    "ownPreset": "Your own preset",
+    "change": "Change",
+    "otherVersions": "Other versions",
+    "chooseHeadphones": "Choose your headphones",
+    "chooseHeadphonesHint": "Get a correction made for your model",
+    "choosePreset": "Choose a preset",
+    "credit": {
+      "maker": "Preset by <maker>{{maker}}</maker>",
+      "measured": "Preset by <maker>{{maker}}</maker>, measured by {{person}}",
+      "viaOpra": "via <opra>OPRA</opra>",
+      "edited": "Edited by you",
+      "basedOn": "Based on {{name}}",
+      "basedOnMaker": "Based on {{name}} by <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Based on {{name}} by <maker>{{maker}}</maker>, measured by {{person}}"
+    },
+    "quieter": "Plays about {{db}} dB quieter to avoid distortion",
+    "save": "Save as preset",
+    "saveNew": "Save as new",
+    "update": "Update <name>{{name}}</name>",
+    "presetName": "Preset name",
+    "reset": "Reset my changes",
+    "resetDone": "Changes reset",
+    "undoGone": "This can't be undone any more",
+    "hold": "Hold for original",
+    "editCorrection": "Edit correction",
+    "advancedEditor": "Advanced editor",
+    "bitPerfect": {
+      "title": "Not available in bit-perfect mode",
+      "reason": "Bit-perfect sends the track to your DAC untouched.",
+      "turnOff": "Turn off bit-perfect"
+    },
+    "afterTrack": "Starts with the next track",
+    "toggled": {
+      "on": "Equalizer on",
+      "onAfterTrack": "Equalizer on — starts with the next track",
+      "off": "Equalizer off",
+      "bitPerfect": "The equalizer isn't available in bit-perfect mode"
+    },
+    "nextOutput": "{{output}} starts with the next track",
+    "video": "The equalizer doesn't change video sound",
+    "sharedByAll": "SONE can't tell your outputs apart, so this applies to all of them",
+    "sharedPorts": "In exclusive mode, this applies to both the speakers and the headphones of this device",
+    "notRecognized": "SONE doesn't recognize this output, so the equalizer isn't available",
+    "notSaved": "The equalizer's settings couldn't be saved. SONE will try again.",
+    "fileProblem": {
+      "newer": "Your presets were saved by a newer version of SONE. They are kept, but this version can't read them. Changes made now last only until SONE closes.",
+      "unreadable": "SONE can't read the file with your presets. The file is kept. Changes made now last only until SONE closes.",
+      "setAside": "The file with your presets was damaged. SONE started fresh and kept the old file: {{name}}"
+    },
+    "movedAway": "SONE now plays on {{output}}, so you won't hear changes made here.",
+    "choose": {
+      "placeholder": "Type your model, like HD 650",
+      "search": "Search headphones",
+      "clear": "Clear search",
+      "none": "No preset",
+      "yours": "Your presets",
+      "inUse": "In use",
+      "which": "Which headphones do you have?",
+      "where": "Type their name above. It's usually printed on the headphones or their case.",
+      "loading": "Loading the headphone list…",
+      "offline": "Check your internet connection. Your sound stays as it is.",
+      "tryAgain": "Try again",
+      "noMatch": "No match for \"{{query}}\"",
+      "noMatchHint": "Try just the model number. If yours isn't listed, shape the sound yourself or paste a preset.",
+      "incomplete": "Part of the headphone list couldn't be loaded",
+      "incompleteHint": "Yours may be missing for now. Check your internet connection and try again.",
+      "shapeMyself": "Shape it myself",
+      "rename": "Rename {{name}}",
+      "remove": "Remove {{name}}",
+      "removed": "Removed \"{{name}}\"",
+      "dotsSaved": "The dots are back where you saved them",
+      "dotsCentered": "The dots are centered again",
+      "makers": "Presets by <oratory>oratory1990</oratory> and <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA is an open, community-run collection of headphone presets. <more>Learn more</more>"
+    },
+    "question": {
+      "title": "Which version do you have?",
+      "hint": "{{name}} sounds different depending on this. Pick what matches yours.",
+      "notSure": "Not sure",
+      "notSureHint": "SONE picks one. You can change it later."
+    },
+    "versions": {
+      "hint": "Each one sounds a little different. Click to listen. Your last choice stays on.",
+      "only": "This is the only version for these headphones.",
+      "by": "Presets by <maker>{{maker}}</maker>",
+      "measured": "Measured by {{person}}",
+      "source": "Source of this preset",
+      "incomplete": "Part of the headphone list couldn't be loaded, so there may be more versions.",
+      "recommended": "Recommended",
+      "reduced": "Less accurate",
+      "reducedHint": "Made for simpler equalizers, or measured with a poor fit"
+    },
+    "paste": {
+      "title": "Paste a preset",
+      "hint": "Use AutoEq's \"ParametricEQ\" text or one from Equalizer APO.",
+      "graphicEq": "Line {{line}} is \"GraphicEQ\", which SONE can't read. Use the text called \"ParametricEQ\" instead.",
+      "level": "SONE sets the level itself, so the preamp in the text isn't used.",
+      "text": "Preset text",
+      "use": "Use this preset"
+    },
+    "shapes": {
+      "peak": "Peak",
+      "lowShelf": "Low shelf",
+      "highShelf": "High shelf"
+    },
+    "editor": {
+      "hint": "Drag a point or type exact values.",
+      "dotsApply": "Your five dots still apply on top.",
+      "graph": "Correction curve",
+      "shape": "Shape",
+      "shapeOf": "Shape {{number}}",
+      "frequency": "Frequency {{number}}",
+      "gain": "Gain {{number}}",
+      "remove": "Remove adjustment {{number}}",
+      "empty": "Nothing here yet. Add your first adjustment.",
+      "add": "Add",
+      "undoAll": "Undo all edits",
+      "undone": "All edits undone",
+      "alsoUsedOn": "Also used on {{outputs}}",
+      "done": "Done",
+      "notNumber": "Enter a number",
+      "range": {
+        "freq": "Frequency must be between {{min}} and {{max}} Hz",
+        "gain": "Gain must be between {{min}} and +{{max}} dB",
+        "q": "Q must be between {{min}} and {{max}}"
+      }
+    }
+  },
   "video": {
     "play": "Play video",
     "expand": "Expand video",
@@ -110,6 +255,7 @@
       "resampledBy": "Resampled {{from}} → {{to}} by {{server}}",
       "fallback": "DAC refused {{from}} — fell back to {{to}}",
       "bitDepthReduced": "Bit-depth reduced {{from}} → {{to}}",
+      "eq": "Sound shaped by the equalizer",
       "bitDepthReducedBy": "Bit depth reduced {{from}} → {{to}} by {{server}}",
       "volumeAndGain": "Samples scaled by volume slider and ReplayGain",
       "gain": "ReplayGain applied · {{gain}}",
@@ -125,6 +271,7 @@
       "containerRepack": "Container repack",
       "mixConversion": "Mix conversion",
       "formatFallback": "Format fallback",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "OS muted",
@@ -140,7 +287,9 @@
       "mixerToDevice": "mixer {{from}} → device {{to}}",
       "sinkMuted": "{{server}} sink is muted",
       "virtualSinks_one": "{{count}} virtual sink",
-      "virtualSinks_other": "{{count}} virtual sinks"
+      "virtualSinks_other": "{{count}} virtual sinks",
+      "eq": "{{name}}, {{db}} dB quieter",
+      "eqOwn": "Your own changes"
     },
     "reason": {
       "resampled": "DAC does not accept the source rate at the chosen exclusive mode",
@@ -150,6 +299,7 @@
       "mixResampled": "{{server}} resampled the stream to its internal mix rate",
       "mixReduced": "{{server}} reduced bit depth converting into its internal mix format",
       "formatFallback": "DAC rejected requested format — fell back to nearest accepted",
+      "eq": "SONE's equalizer shapes the sound before output",
       "volume": "Software volume scales samples in the writer thread",
       "replayGain": "Loudness normalization scales samples before output",
       "osMuted": "OS mixer is muted — samples are zeroed before reaching the DAC",
@@ -174,6 +324,7 @@
       "osMuted": "OS muted",
       "osVolume": "OS vol {{gain}}",
       "virtualRouting": "virtual routing",
+      "eq": "EQ",
       "routeResample": "route resample",
       "osLayerConversion": "OS-layer conversion",
       "gainApplied": "gain applied",

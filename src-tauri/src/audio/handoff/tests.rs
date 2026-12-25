@@ -2,7 +2,11 @@ use super::rig::*;
 use super::{wait_open_fmt, DeckShared};
 use crate::audio::dac::sim::{SimDac, Wrote};
 use crate::audio::dac::Dac;
-use crate::audio::{build_appsink_pipeline, configure_alsa_hwparams, PcmFormat, WriterCommand};
+use crate::audio::{
+    build_appsink_pipeline, configure_alsa_hwparams, AudioCommand, PcmFormat, WriterCommand,
+};
+use crate::eq::engine::{EqProcessor, EqSlot, EqTarget, SampleFormat};
+use crate::eq::filter::{Band, Shape};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -637,6 +641,7 @@ fn a_pipeline_being_closed_sends_nothing_more() {
             crate::proxy::Route::NoProxy,
             true,
             bit_perfect,
+            None,
             tx,
             Arc::new(AtomicU64::new(0)),
             Arc::new(AtomicBool::new(true)),
@@ -1424,6 +1429,7 @@ fn a_next_track_waiting_for_the_open_format_can_be_torn_down() {
             dac_rates: &[48_000],
             dash,
             bit_perfect: false,
+            eq_format: None,
         };
         let (pipe, rx) = next.build(&a, Some(shared), Arc::clone(&closing));
         pipe.set_state(gst::State::Playing).unwrap();
@@ -1457,6 +1463,7 @@ fn a_next_track_ready_before_the_first_is_heard_still_joins_it() {
             dac_rates: &[48_000],
             dash,
             bit_perfect: false,
+            eq_format: None,
         };
         let closing = Arc::new(AtomicBool::new(false));
         let (pipe, rx) = next.build(&a, Some(Arc::clone(&shared)), closing);
@@ -2052,6 +2059,7 @@ fn a_next_track_that_took_over_before_it_had_audio_starts_as_soon_as_it_loads() 
         dac_rates: &[48_000, 96_000],
         dash: false,
         bit_perfect: false,
+        eq_format: None,
     };
     let closing = Arc::new(AtomicBool::new(false));
     let start = Instant::now();
@@ -2374,4 +2382,220 @@ fn a_padded_track_shows_what_it_was_decoded_to() {
     let path = rig.path.snapshot();
     assert_eq!(path.decoded_format.as_deref(), Some("S16LE"));
     assert_eq!(path.output_format.as_deref(), Some("S24LE"));
+}
+
+// The equalizer and a join.
+
+fn eq_slot() -> Arc<EqSlot> {
+    let slot = EqSlot::new();
+    slot.set(EqTarget {
+        bands: vec![Band {
+            shape: Shape::Peak,
+            freq: 80.0,
+            gain: -9.0,
+            q: 1.0,
+        }],
+        hold: false,
+    });
+    slot
+}
+
+/// What one equalizer makes of `chunks`, played one after another.
+fn equalized(slot: &Arc<EqSlot>, fmt: &PcmFormat, chunks: &[&[u8]]) -> Vec<u8> {
+    let mut eq = EqProcessor::new(Arc::clone(slot), true);
+    let sample = SampleFormat::from_gst(&fmt.gst_format);
+    eq.set_format(sample, fmt.sample_rate, fmt.channels);
+    let mut out = Vec::new();
+    for chunk in chunks {
+        let mut chunk = chunk.to_vec();
+        assert!(eq.process(&mut chunk, 1.0));
+        out.extend(chunk);
+    }
+    out
+}
+
+fn silence_reports(w: &WriterRig) -> Vec<u64> {
+    let told = w.worker.try_iter();
+    told.filter_map(|cmd| match cmd {
+        AudioCommand::WriterSilent { generation } => Some(generation),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn the_equalizer_carries_on_over_a_join() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let slot = eq_slot();
+    let formats = ["S32LE", "S24LE", "S16LE"];
+    let w = WriterRig::with_eq(&formats, &[48_000], &fmt, false, Some(Arc::clone(&slot)));
+    let (a, b) = (clip(16, 48_000, 700, 400), clip(16, 48_000, 300, 401));
+    // The next track's clock is behind the playing one's, as after a seek.
+    let (deck, _) = w.arm(7, 3, 1.0);
+    deck.send(data(&b.pcm, &fmt, 3)).unwrap();
+    deck.send(end_of_track(3)).unwrap();
+    w.tx.send(data(&a.pcm, &fmt, 9)).unwrap();
+    w.tx.send(end_of_track(9)).unwrap();
+    w.wait("track-finished");
+
+    let one = equalized(&slot, &fmt, &[&a.pcm, &b.pcm]);
+    let restarted = [
+        equalized(&slot, &fmt, &[&a.pcm]),
+        equalized(&slot, &fmt, &[&b.pcm]),
+    ]
+    .concat();
+    assert!(one != restarted, "these clips can't tell the two apart");
+    let all = written(&w.dac.log());
+    assert!(
+        find(&all, &one).is_some(),
+        "the filters started over at the join: {}",
+        if find(&all, &restarted).is_some() { "yes" } else { "something else was written" }
+    );
+    assert_eq!(
+        silence_reports(&w),
+        [3],
+        "one report, from the track that ended in silence"
+    );
+}
+
+#[test]
+fn a_track_that_ends_without_a_next_one_reports_the_silence() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::with_eq(&["S16LE"], &[48_000], &fmt, false, Some(eq_slot()));
+    let a = clip(16, 48_000, 300, 402);
+    w.tx.send(data(&a.pcm, &fmt, 4)).unwrap();
+    assert_eq!(silence_reports(&w), [0u64; 0], "told while it still played");
+    w.tx.send(end_of_track(4)).unwrap();
+    w.wait("track-finished");
+    assert_eq!(silence_reports(&w), [4]);
+}
+
+/// The format a next track is sent in when the device is open in `open`.
+fn next_format(open: &str, eq_format: Option<&str>, dash: bool) -> Vec<String> {
+    let _turn = one_rig_at_a_time();
+    let shared = DeckShared::new(Box::new(|| {}));
+    shared.set_open_fmt(Some(&pcm_format(open, 48_000)));
+    let next = NextPipeline {
+        dac_formats: &["S32LE", "S24LE", "S16LE"],
+        dac_rates: &[48_000],
+        dash,
+        bit_perfect: false,
+        eq_format,
+    };
+    let a = clip(16, 48_000, 300, 403);
+    audio_of(sent_through(&next, &a, Some(shared)).into_iter()).0
+}
+
+#[test]
+fn with_the_equalizer_on_a_16_bit_track_does_not_join_in_16_bit() {
+    for dash in [false, true] {
+        // Without it the track joins in the open format.
+        assert_eq!(next_format("S16LE", None, dash), ["S16LE@48000"], "dash={dash}");
+        assert_eq!(next_format("S32LE", None, dash), ["S32LE@48000"], "dash={dash}");
+        // With it the track needs the equalizer's format: the device reopens.
+        assert_eq!(next_format("S16LE", Some("S32LE"), dash), ["S32LE@48000"], "dash={dash}");
+        assert_eq!(next_format("S32LE", Some("S32LE"), dash), ["S32LE@48000"], "dash={dash}");
+        assert_eq!(next_format("S24LE", Some("S32LE"), dash), ["S32LE@48000"], "dash={dash}");
+    }
+}
+
+#[test]
+fn two_16_bit_tracks_join_in_the_equalizers_format() {
+    let rig = Rig::new(F, &[48_000]);
+    rig.equalize();
+    let (a, b) = (clip(16, 48_000, 1_600, 404), clip(16, 48_000, 500, 405));
+    play(&rig, &a);
+    rig.arm(&b, 2);
+    assert_ends_after(&rig, 1);
+
+    let log = rig.dac.log();
+    let all = written(&log);
+    let plain = [padded(&a.pcm, 2), padded(&b.pcm, 2)].concat();
+    assert!(find(&all, &plain).is_none(), "the equalizer changed nothing");
+    let first_audio = all.iter().position(|b| *b != 0).expect("silence only");
+    let open: Vec<_> = opens(&log)
+        .into_iter()
+        .filter(|(before, ..)| *before <= first_audio)
+        .map(|(_, format, _)| format)
+        .collect();
+    assert_eq!(open.last().map(String::as_str), Some("S32LE"), "{open:?}");
+    assert_eq!(opens_after(&rig, first_audio), [], "the device reopened");
+    let sounding = all.len() - first_audio - all.iter().rev().position(|b| *b != 0).unwrap();
+    assert!(
+        sounding >= plain.len(),
+        "{sounding} bytes of sound for {} of audio",
+        plain.len()
+    );
+    assert_no_gap(&rig.dac, first_audio, &all[first_audio..first_audio + plain.len()]);
+    assert_only_silence_dropped(&rig.dac);
+}
+
+#[test]
+fn a_track_armed_after_the_equalizer_is_switched_on_reopens_the_device_wide() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b) = (clip(16, 48_000, 1_600, 406), clip(16, 48_000, 500, 407));
+    play(&rig, &a);
+    rig.wait_written(&a.pcm[..bytes_in(200)]);
+    rig.equalize();
+    rig.arm(&b, 2);
+    assert_ends_after(&rig, 1);
+
+    let log = rig.dac.log();
+    let all = written(&log);
+    let a_start = find(&all, &a.pcm[..bytes_in(200)]).unwrap();
+    let after = opens_after(&rig, a_start);
+    assert_eq!(after, [("S32LE".to_string(), 48_000)], "{:?}", opens(&log));
+    assert!(find(&all, &padded(&b.pcm, 2)).is_none(), "the next track was not equalized");
+    assert_only_silence_dropped(&rig.dac);
+}
+
+/// A writer with the equalizer on whose 16-bit track has ended while the
+/// next one, of generation 3, had no audio yet.
+fn late_next_track(a: &Clip) -> (WriterRig, PcmFormat, Arc<EqSlot>, crossbeam_channel::Sender<WriterCommand>) {
+    let fmt = pcm_format("S16LE", 48_000);
+    let slot = eq_slot();
+    let w = WriterRig::with_eq(&["S16LE"], &[48_000], &fmt, false, Some(Arc::clone(&slot)));
+    let (deck, _) = w.arm(7, 3, 1.0);
+    // Before the writer runs: it skips a slot that is being read elsewhere.
+    let played = equalized(&slot, &fmt, &[&a.pcm]);
+    w.tx.send(data(&a.pcm, &fmt, 9)).unwrap();
+    w.tx.send(end_of_track(9)).unwrap();
+    wait_for_the_tail(&w, &played);
+    (w, fmt, slot, deck)
+}
+
+#[test]
+fn the_equalizer_starts_over_for_a_track_that_follows_silence() {
+    let (a, b) = (clip(16, 48_000, 300, 410), clip(16, 48_000, 300, 411));
+    let (w, fmt, slot, deck) = late_next_track(&a);
+    deck.send(data(&b.pcm, &fmt, 3)).unwrap();
+    deck.send(end_of_track(3)).unwrap();
+    w.wait("track-finished");
+    let all = written(&w.dac.log());
+    // The same equalizer, started over between the two.
+    let mut eq = EqProcessor::new(Arc::clone(&slot), true);
+    eq.set_format(SampleFormat::from_gst("S16LE"), 48_000, 2);
+    let (mut first, mut second) = (a.pcm.clone(), b.pcm.clone());
+    eq.process(&mut first, 1.0);
+    eq.reset();
+    eq.process(&mut second, 1.0);
+    assert!(second != equalized(&slot, &fmt, &[&a.pcm, &b.pcm])[a.pcm.len()..]);
+    assert!(
+        find(&all, &second).is_some(),
+        "the first track still rang in the second"
+    );
+}
+
+#[test]
+fn a_writer_that_ends_before_a_late_track_has_audio_reports_that_track() {
+    let (w, _, _, _deck) = late_next_track(&clip(16, 48_000, 300, 412));
+    w.wait("track-advanced");
+    w.tx.send(WriterCommand::Shutdown).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut told = Vec::new();
+    while told.is_empty() && Instant::now() < deadline {
+        told = silence_reports(&w);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(told, [3]);
 }

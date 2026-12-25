@@ -16,6 +16,7 @@
   libsecret,
   alsa-lib,
   libpulseaudio,
+  pulseaudio,
   libayatana-appindicator,
   gst_all_1,
   src,
@@ -65,6 +66,11 @@ rustPlatform.buildRustPackage (finalAttrs: {
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-libav
   ];
+
+  # libpulseaudio has no pactl, which SONE uses to tell outputs apart.
+  preFixup = ''
+    gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ pulseaudio ]})
+  '';
 
   # The frontend is built by `cargo tauri build` via tauri.conf.json's
   # beforeBuildCommand ("pnpm build:web"); cargo-tauri.hook then unpacks the

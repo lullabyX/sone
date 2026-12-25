@@ -98,6 +98,7 @@
       "zoomReset": "Återställ zoomen till 100 %",
       "toggleExclusive": "Exklusiv utgång på/av",
       "toggleBitPerfect": "Bitperfekt läge på/av",
+      "toggleEqualizer": "Equalizer på/av",
       "toggleShortcuts": "Visa kortkommandon",
       "closeWindow": "Stäng fönstret",
       "quitApp": "Avsluta SONE"
@@ -123,6 +124,7 @@
     "author": "av Hassan Rabbi",
     "support": "Stöd utvecklingen på Patreon",
     "issues": "Felrapporter",
+    "presets": "Förinställningar för hörlurar från <autoeq>AutoEq</autoeq>, och från <oratory>oratory1990</oratory> via <nowrap><opra>OPRA</opra> (<license>CC BY-SA 4.0</license>)</nowrap>",
     "disclaimer": "Inofficiell streamingklient. Kräver en giltig TIDAL-prenumeration.",
     "trademarks": "Alla varumärken tillhör sina respektive ägare."
   },

@@ -5,8 +5,9 @@ export const DISMISS_PRIORITY = {
   contextMenu: 400,
   modal: 300,
   overlay: 200,
+  rowDrag: 175,
+  equalizer: 150,
   drawer: 100,
-  rowDrag: 90,
   selection: 75,
   window: 50,
 } as const;
@@ -16,6 +17,15 @@ type Entry = { priority: number; onClose: () => void; seq: number };
 let entries: Entry[] = [];
 let seq = 0;
 let listening = false;
+const watchers = new Set<(priority: number) => void>();
+
+/** Calls back with the priority of each layer that opens. */
+export function onLayerOpen(cb: (priority: number) => void): () => void {
+  watchers.add(cb);
+  return () => {
+    watchers.delete(cb);
+  };
+}
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
@@ -46,6 +56,7 @@ export function registerDismissable(
     window.addEventListener("keydown", onKeyDown);
     listening = true;
   }
+  watchers.forEach((cb) => cb(priority));
 
   return () => {
     entries = entries.filter((e) => e !== entry);

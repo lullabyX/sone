@@ -65,6 +65,23 @@ describe("useShortcuts", () => {
     expect(toggleRepeat).toHaveBeenCalledTimes(1);
   });
 
+  it("switches the equalizer on Alt+E, not on the AltGr+E that types ę", () => {
+    const toggleEqualizer = vi.fn();
+    mount({ toggleEqualizer });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    // AltGr sets no `altKey` in WebKitGTK.
+    pressIn(input, { code: "KeyE", key: "ę" });
+    pressIn(input, { code: "KeyE", key: "e", ctrlKey: true, altKey: true });
+    pressIn(input, { code: "KeyE", key: "E", shiftKey: true, altKey: true });
+    expect(toggleEqualizer).not.toHaveBeenCalled();
+    pressIn(input, { code: "KeyE", key: "e", altKey: true });
+    pressIn(input, { code: "KeyE", key: "e", altKey: true, repeat: true });
+    expect(toggleEqualizer).toHaveBeenCalledTimes(1);
+    input.remove();
+  });
+
   it("keeps Alt combos live in a text field while bare letters stay muted", () => {
     const toggleShuffle = vi.fn();
     const muteToggle = vi.fn();

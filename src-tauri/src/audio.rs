@@ -1,3 +1,5 @@
+use crate::eq::engine::{add_normal_eq, EqProcessor, EqSlot, SampleFormat};
+use crate::eq::hub::{Equalizer, Playing};
 use crate::error::SoneError;
 use crate::signal_path::SignalPathTracker;
 use gst::prelude::*;
@@ -1360,6 +1362,60 @@ fn cuts_bit_depth(source: &str, dac_supported: &[String]) -> bool {
     matches!(source, "S24LE" | "S24_32LE" | "S32LE") && dac_supported.iter().all(|f| f == "S16LE")
 }
 
+/// The DAC's best 32- or 24-bit format.
+#[cfg(target_os = "linux")]
+fn eq_writer_format(dac_supported: &[String]) -> Option<String> {
+    ["S32LE", "S24_32LE", "S24LE"]
+        .iter()
+        .find_map(|wide| dac_supported.iter().find(|f| f == wide).cloned())
+}
+
+/// The formats the DAC takes at all of `rates`.
+#[cfg(target_os = "linux")]
+fn formats_at_every_rate(
+    formats: &[&str],
+    rates: &[u32],
+    takes: impl Fn(&str, u32) -> bool,
+) -> Vec<String> {
+    formats
+        .iter()
+        .filter(|f| rates.iter().all(|&rate| takes(f, rate)))
+        .map(|f| f.to_string())
+        .collect()
+}
+
+/// Asked the way `configure_alsa_hwparams` will.
+#[cfg(target_os = "linux")]
+fn takes_format_at_rate(pcm: &alsa::PCM, format: &str, rate: u32) -> bool {
+    use alsa::pcm::{Access, HwParams};
+
+    HwParams::any(pcm).is_ok_and(|hwp| {
+        hwp.set_access(Access::RWInterleaved).is_ok()
+            && hwp.set_format(gst_format_to_alsa(format)).is_ok()
+            && hwp.test_rate(rate).is_ok()
+    })
+}
+
+/// The formats an exclusive pipeline may deliver. `eq_format` is the
+/// equalizer's, if it is active when the pipeline is built.
+#[cfg(target_os = "linux")]
+fn exclusive_formats(dac: &[String], bit_perfect: bool, eq_format: Option<&str>) -> Vec<String> {
+    match eq_format {
+        Some(wide) if !bit_perfect => vec![wide.to_string()],
+        _ => dac.to_vec(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn exclusive_format(
+    source: &str,
+    dac: &[String],
+    bit_perfect: bool,
+    eq_format: Option<&str>,
+) -> String {
+    pick_capsfilter_format(source, &exclusive_formats(dac, bit_perfect, eq_format))
+}
+
 /// Probe which standard sample rates an ALSA device supports.
 /// Tests common audiophile rates and returns those that pass.
 #[cfg(target_os = "linux")]
@@ -1621,6 +1677,110 @@ fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<Dac> {
     }
 }
 
+/// Scale raw PCM samples in-place by a volume multiplier.
+#[cfg(target_os = "linux")]
+fn apply_volume(data: &mut [u8], fmt: &PcmFormat, vol: f32) {
+    if (vol - 1.0).abs() < f32::EPSILON {
+        return; // unity gain — no-op
+    }
+    match fmt.gst_format.as_str() {
+        "S16LE" => {
+            for chunk in data.chunks_exact_mut(2) {
+                let s = i16::from_le_bytes([chunk[0], chunk[1]]);
+                let v = (s as f32 * vol).round() as i32;
+                let clamped = v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+                chunk.copy_from_slice(&clamped.to_le_bytes());
+            }
+        }
+        "S32LE" => {
+            for chunk in data.chunks_exact_mut(4) {
+                let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                let v = (s as f64 * vol as f64).round() as i64;
+                let clamped = v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+                chunk.copy_from_slice(&clamped.to_le_bytes());
+            }
+        }
+        "S24_32LE" => {
+            for chunk in data.chunks_exact_mut(4) {
+                let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                let v = (s as f64 * vol as f64).round() as i64;
+                let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
+                chunk.copy_from_slice(&clamped.to_le_bytes());
+            }
+        }
+        "S24LE" => {
+            for chunk in data.chunks_exact_mut(3) {
+                let raw = chunk[0] as i32 | (chunk[1] as i32) << 8 | (chunk[2] as i8 as i32) << 16;
+                let v = (raw as f64 * vol as f64).round() as i64;
+                let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
+                chunk[0] = clamped as u8;
+                chunk[1] = (clamped >> 8) as u8;
+                chunk[2] = (clamped >> 16) as u8;
+            }
+        }
+        "F32LE" => {
+            for chunk in data.chunks_exact_mut(4) {
+                let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                chunk.copy_from_slice(&(s * vol).clamp(-1.0, 1.0).to_le_bytes());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Equalizer and volume in one step, so the samples are rounded once.
+#[cfg(target_os = "linux")]
+fn scale_chunk(eq: Option<&mut EqProcessor>, data: &mut [u8], fmt: &PcmFormat, vol: f32) {
+    if let Some(eq) = eq {
+        let sample = SampleFormat::from_gst(&fmt.gst_format);
+        eq.set_format(sample, fmt.sample_rate, fmt.channels);
+        if eq.process(data, vol as f64) {
+            return;
+        }
+    }
+    apply_volume(data, fmt, vol);
+}
+
+/// `eq` is a processor and the generation it heard last. Audio of another
+/// generation doesn't continue that one.
+#[cfg(target_os = "linux")]
+fn scale_next(
+    eq: &mut Option<(EqProcessor, u64)>,
+    chunk: &mut AudioChunk,
+    fmt: &PcmFormat,
+    vol: f32,
+) {
+    if let Some((eq, heard)) = eq {
+        if *heard != chunk.generation {
+            *heard = chunk.generation;
+            eq.reset();
+        }
+    }
+    scale_chunk(eq.as_mut().map(|(eq, _)| eq), &mut chunk.data, fmt, vol);
+}
+
+/// Tells the worker that nothing is heard any more: at the end of a track, and
+/// when dropped, however the writer ends. Never waits.
+struct SilenceReport {
+    worker: mpsc::Sender<AudioCommand>,
+    /// Of the track that plays.
+    generation: std::cell::Cell<u64>,
+}
+
+impl SilenceReport {
+    fn send(&self) {
+        let _ = self.worker.send(AudioCommand::WriterSilent {
+            generation: self.generation.get(),
+        });
+    }
+}
+
+impl Drop for SilenceReport {
+    fn drop(&mut self) {
+        self.send();
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[allow(clippy::too_many_arguments)]
 fn spawn_alsa_writer(
@@ -1642,7 +1802,10 @@ fn spawn_alsa_writer(
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     shared: Arc<handoff::DeckShared>,
-) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>), String> {
+    // `None` in bit-perfect mode.
+    eq: Option<Arc<EqSlot>>,
+    worker: mpsc::Sender<AudioCommand>,
+) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>, (u32, u32), Option<String>), String> {
     let device = device.to_string();
     let initial_format = initial_format.clone();
     let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(256);
@@ -1672,11 +1835,26 @@ fn spawn_alsa_writer(
         }
     };
 
+    // Card and PCM. Card is ALSA's -1, so `u32::MAX`, for a device that isn't on one.
+    let opened_pcm = pcm
+        .info()
+        .map_or((u32::MAX, 0), |i| (i.get_card() as u32, i.get_device()));
+
     let supported_gst_formats = pcm.limit_formats(probe_supported_gst_formats(&pcm));
     log::debug!("[alsa-writer] DAC supported GStreamer formats: {:?}", supported_gst_formats);
 
     let supported_rates = pcm.limit_rates(probe_supported_rates(&pcm));
     log::debug!("[alsa-writer] DAC supported rates: {:?}", supported_rates);
+
+    // Some DACs take their wide formats only at some rates, and the equalizer
+    // must not change the rate or keep a track from playing.
+    let eq_format = eq.as_ref().and_then(|_| {
+        eq_writer_format(&formats_at_every_rate(
+            &supported_gst_formats,
+            &supported_rates,
+            |format, rate| takes_format_at_rate(&pcm, format, rate),
+        ))
+    });
 
     // Adjust initial format to something the DAC actually supports.
     // This is a placeholder — the real format arrives via FormatHint/pad_added
@@ -1743,6 +1921,8 @@ fn spawn_alsa_writer(
             let mut writer_gen = writer_gen; // a switch brings the next track's
             let mut inbox = handoff::Inbox::new(rx);
             let mut current_fmt = initial_format;
+            let mut eq = eq.map(|slot| (EqProcessor::new(slot, true), u64::MAX));
+            let silence_report = SilenceReport { worker, generation: u64::MAX.into() };
             let period_duration = std::time::Duration::from_millis(50);
 
             let silence_frames = (current_fmt.sample_rate as usize * 50) / 1000;
@@ -1870,56 +2050,6 @@ fn spawn_alsa_writer(
                 }
             }
 
-            /// Scale raw PCM samples in-place by a volume multiplier.
-            fn apply_volume(data: &mut [u8], fmt: &PcmFormat, vol: f32) {
-                if (vol - 1.0).abs() < f32::EPSILON {
-                    return; // unity gain — no-op
-                }
-                match fmt.gst_format.as_str() {
-                    "S16LE" => {
-                        for chunk in data.chunks_exact_mut(2) {
-                            let s = i16::from_le_bytes([chunk[0], chunk[1]]);
-                            let v = (s as f32 * vol).round() as i32;
-                            let clamped = v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-                            chunk.copy_from_slice(&clamped.to_le_bytes());
-                        }
-                    }
-                    "S32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
-                            let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-                            let v = (s as f64 * vol as f64).round() as i64;
-                            let clamped = v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-                            chunk.copy_from_slice(&clamped.to_le_bytes());
-                        }
-                    }
-                    "S24_32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
-                            let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-                            let v = (s as f64 * vol as f64).round() as i64;
-                            let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
-                            chunk.copy_from_slice(&clamped.to_le_bytes());
-                        }
-                    }
-                    "S24LE" => {
-                        for chunk in data.chunks_exact_mut(3) {
-                            let raw = chunk[0] as i32 | (chunk[1] as i32) << 8 | (chunk[2] as i8 as i32) << 16;
-                            let v = (raw as f64 * vol as f64).round() as i64;
-                            let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
-                            chunk[0] = clamped as u8;
-                            chunk[1] = (clamped >> 8) as u8;
-                            chunk[2] = (clamped >> 16) as u8;
-                        }
-                    }
-                    "F32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
-                            let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-                            chunk.copy_from_slice(&(s * vol).clamp(-1.0, 1.0).to_le_bytes());
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
             /// Close and reopen ALSA device with new format.
             /// Some hardware (e.g. XMOS USB controllers) can't reconfigure
             /// HW params in-place after snd_pcm_drop() — need full close+reopen.
@@ -2020,6 +2150,7 @@ fn spawn_alsa_writer(
                         if chunk.generation < writer_gen.load(Ordering::Acquire) {
                             continue; // discard stale data from old pipeline
                         }
+                        silence_report.generation.set(chunk.generation);
 
                         // Pause: freeze output immediately, spin until resumed
                         if paused.load(Ordering::Acquire) {
@@ -2108,7 +2239,7 @@ fn spawn_alsa_writer(
                             current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
                         }
                         let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
-                        apply_volume(&mut chunk.data, &current_fmt, vol);
+                        scale_next(&mut eq, &mut chunk, &current_fmt, vol);
                         match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
@@ -2188,13 +2319,17 @@ fn spawn_alsa_writer(
                         // `track-finished` by closing the device, which drops
                         // what has not been played.
                         let mut heard = false;
+                        // Silence was written after this track's last audio.
+                        let mut tail_written = false;
                         // The deck whose format the device turned down, or
                         // whose rate it lacks.
                         let mut refused = None;
                         let finish = || {
                             played_out_gen.store(generation, Ordering::Release);
                             shared.set_open_fmt(None);
+                            silence_report.generation.set(generation);
                             if emit_finished && !tearing_down.load(Ordering::SeqCst) {
+                                silence_report.send();
                                 log::debug!("[alsa-writer] emitting track-finished");
                                 app_handle.emit("track-finished", ()).ok();
                             }
@@ -2221,6 +2356,14 @@ fn spawn_alsa_writer(
                                 handoff::Step::Switch(deck) => {
                                     log::info!("[alsa-writer] carrying on into deck {}", deck.id);
                                     writer_gen = Arc::clone(&deck.gen);
+                                    let joined = writer_gen.load(Ordering::Acquire);
+                                    silence_report.generation.set(joined);
+                                    // Audio that continues this track's keeps
+                                    // the filters' state; after silence they
+                                    // start over.
+                                    if let Some((_, heard)) = &mut eq {
+                                        *heard = if tail_written { u64::MAX } else { joined };
+                                    }
                                     played_out_gen.store(u64::MAX, Ordering::Release);
                                     frames_written.store(0, Ordering::Relaxed);
                                     current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
@@ -2250,6 +2393,7 @@ fn spawn_alsa_writer(
                                 }
                                 handoff::Step::PlayOutTail => {
                                     drop(slot);
+                                    tail_written = true;
                                     let mut keep_going = || !shared.joins_now(&current_fmt);
                                     match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut keep_going) {
                                         Tail::Played => heard = true,
@@ -2339,6 +2483,7 @@ fn spawn_alsa_writer(
                                     if chunk.generation < writer_gen.load(Ordering::Acquire) {
                                         continue; // discard stale data, stay in idle
                                     }
+                                    silence_report.generation.set(chunk.generation);
                                     if chunk.format != current_fmt {
                                         sp.set_decoded(&chunk.format.gst_format, chunk.format.sample_rate, chunk.format.channels);
                                         // reopen_alsa drops old PCM — buffer cleared implicitly
@@ -2381,7 +2526,7 @@ fn spawn_alsa_writer(
                                         current_sample_rate.store(current_fmt.sample_rate, Ordering::Relaxed);
                                     }
                                     let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
-                                    apply_volume(&mut chunk.data, &current_fmt, vol);
+                                    scale_next(&mut eq, &mut chunk, &current_fmt, vol);
                                     match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
@@ -2515,7 +2660,7 @@ fn spawn_alsa_writer(
         })
         .map_err(|e| format!("Failed to spawn ALSA writer thread: {e}"))?;
 
-    Ok((tx, handle, negotiated_fmt, supported_gst_formats, supported_rates))
+    Ok((tx, handle, negotiated_fmt, supported_gst_formats, supported_rates, opened_pcm, eq_format))
 }
 
 /// Whether a DirectAlsa EOS ends the track. EOS arrives while the writer still
@@ -2840,6 +2985,10 @@ enum AudioCommand {
     PlayRebuilt {
         pipeline: gst::glib::WeakRef<gst::Pipeline>,
     },
+    /// The exclusive writer has nothing left to play of this generation.
+    WriterSilent {
+        generation: u64,
+    },
     ListDevices {
         reply: Reply<Result<Vec<AudioDevice>, String>>,
     },
@@ -2862,14 +3011,16 @@ impl AudioPlayer {
         app_handle: tauri::AppHandle,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: crate::ProxySettings,
+        equalizer: Arc<Equalizer>,
     ) -> Self {
-        Self::with_events(EventSink::app(app_handle), signal_path, proxy_settings)
+        Self::with_events(EventSink::app(app_handle), signal_path, proxy_settings, equalizer)
     }
 
     pub(crate) fn with_events(
         app_handle: EventSink,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: crate::ProxySettings,
+        equalizer: Arc<Equalizer>,
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel::<AudioCommand>();
         // Clone a self-sender into the worker so the Normal bus thread can send
@@ -2934,6 +3085,9 @@ impl AudioPlayer {
             // negotiation), so a same-device exclusive↔bit-perfect toggle must
             // force a respawn rather than reuse a stale-mode writer.
             let mut writer_bit_perfect: Option<bool> = None;
+            // `None` for a bit-perfect writer. With the slot, the format for
+            // pipelines built while the equalizer is active.
+            let mut writer_eq: Option<(Arc<EqSlot>, Option<String>)> = None;
             let frames_written = Arc::new(AtomicU64::new(0));
             let current_sample_rate = Arc::new(AtomicU32::new(48000));
             let mut writer_gen = Arc::new(AtomicU64::new(0));
@@ -3173,6 +3327,7 @@ impl AudioPlayer {
                     // Cleared with `has_uri` below: nothing is playing, so a
                     // later route change has nothing to resume.
                     current_uri = None;
+                    equalizer.set_playing(Playing::Nothing);
                     match backend.take() {
                         Some(PlaybackBackend::Normal { pipeline, .. }) => {
                             if let Some(bus) = pipeline.bus() {
@@ -3455,6 +3610,9 @@ impl AudioPlayer {
                                     &paused,
                                     WRITER_SHUTDOWN_TIMEOUT,
                                 ));
+                                // The old writer's last report must not count for this track.
+                                track_generation += 1;
+                                writer_gen.store(track_generation, Ordering::Release);
                                 // The sound server can't take a DAC an old writer still holds.
                                 reap_lingering_writers(&mut lingering_writers, WRITER_REAP_TIMEOUT);
                                 #[cfg(target_os = "linux")]
@@ -3549,7 +3707,8 @@ impl AudioPlayer {
                                             WRITER_REAP_TIMEOUT,
                                         );
                                         let stop = Arc::new(AtomicBool::new(false));
-                                        let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates) = spawn_alsa_writer(
+                                        let eq = (!bit_perfect).then(EqSlot::new);
+                                        let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates, (card, pcm), eq_format) = spawn_alsa_writer(
                                             dev,
                                             &default_fmt,
                                             app_handle.clone(),
@@ -3566,6 +3725,8 @@ impl AudioPlayer {
                                             Arc::clone(&decoded_cell_thread),
                                             Arc::clone(&output_cell_thread),
                                             Arc::clone(&deck_shared),
+                                            eq.clone(),
+                                            cmd_tx_worker.clone(),
                                         )?;
                                         writer_tx = Some(tx);
                                         writer_thread = Some(handle);
@@ -3575,6 +3736,10 @@ impl AudioPlayer {
                                         writer_supported_rates = Some(supported_rates);
                                         writer_device = Some(dev.to_string());
                                         writer_bit_perfect = Some(bit_perfect);
+                                        if let Some(slot) = &eq {
+                                            equalizer.bind_exclusive(slot, dev, card, pcm);
+                                        }
+                                        writer_eq = eq.map(|slot| (slot, eq_format));
                                     }
 
                                     let wtx = writer_tx.as_ref().unwrap().clone();
@@ -3592,6 +3757,10 @@ impl AudioPlayer {
                                         route,
                                         exclusive,
                                         bit_perfect,
+                                        writer_eq
+                                            .as_ref()
+                                            .filter(|(slot, _)| slot.is_active())
+                                            .and_then(|(_, format)| format.clone()),
                                         wtx.clone(),
                                         Arc::clone(&writer_gen),
                                         Arc::clone(&sink_closing),
@@ -3624,6 +3793,11 @@ impl AudioPlayer {
                                         user_volume_el: u_vol,
                                         norm_volume_el: n_vol,
                                         sink_closing,
+                                    });
+                                    equalizer.set_playing(if bit_perfect {
+                                        Playing::BitPerfect
+                                    } else {
+                                        Playing::Exclusive
                                     });
                                 }
                             } else {
@@ -3699,6 +3873,14 @@ impl AudioPlayer {
                                     &sink,
                                 ])
                                 .map_err(|e| format!("Failed to link chain: {e}"))?;
+
+                                add_normal_eq(
+                                    &pipe,
+                                    &audioresample,
+                                    [&norm_vol, &user_vol, &sink],
+                                    equalizer.normal_slot(),
+                                )
+                                .map_err(|e| format!("Failed to add equalizer: {e}"))?;
 
                                 // N2: connect notify::active-pad BEFORE requesting sink_0.
                                 // gstconcat fires `notify` synchronously inside
@@ -3966,6 +4148,7 @@ impl AudioPlayer {
                                     user_volume_el: Some(user_vol),
                                     norm_volume_el: Some(norm_vol),
                                 });
+                                equalizer.set_playing(Playing::Normal);
 
                                 // 2b-A3: this is the sink_0 branch — the currently
                                 // playing track. On a gapless advance it gets detached
@@ -4147,6 +4330,7 @@ impl AudioPlayer {
                         // pipeline, and re-issuing a URI that never played would
                         // resume something that was never torn down.
                         if result.is_err() {
+                            equalizer.set_playing(Playing::Nothing);
                             *pending_start.lock().unwrap_or_else(|p| p.into_inner()) = None;
                         }
                         if result.is_ok() {
@@ -4679,7 +4863,11 @@ impl AudioPlayer {
                             });
                             let output = match (&writer_fmt, &writer_supported_fmts, &writer_supported_rates) {
                                 (Some(fmt), Some(formats), Some(rates)) => {
-                                    Some(handoff::Output { exclusive, bit_perfect, fmt, formats, rates })
+                                    let eq_format = writer_eq
+                                        .as_ref()
+                                        .filter(|(slot, _)| slot.is_active())
+                                        .and_then(|(_, format)| format.clone());
+                                    Some(handoff::Output { exclusive, bit_perfect, eq_format, fmt, formats, rates })
                                 }
                                 _ => None,
                             };
@@ -5106,6 +5294,7 @@ impl AudioPlayer {
                             && !eos.swap(true, Ordering::SeqCst)
                             && !tearing_down.load(Ordering::SeqCst)
                         {
+                            equalizer.set_playing(Playing::Nothing);
                             app_handle.emit("track-finished", ()).ok();
                         }
                     }
@@ -5129,6 +5318,13 @@ impl AudioPlayer {
                                     log::warn!("[audio] resumed track did not start: {e}");
                                 }
                             }
+                        }
+                    }
+
+                    AudioCommand::WriterSilent { generation } => {
+                        // A newer track has made its own report.
+                        if generation == writer_gen.load(Ordering::Acquire) {
+                            equalizer.set_playing(Playing::Nothing);
                         }
                     }
 
@@ -5321,6 +5517,8 @@ fn build_appsink_pipeline(
     route: crate::proxy::Route,
     exclusive: bool,
     bit_perfect: bool,
+    // The equalizer's format, if it is active.
+    eq_format: Option<String>,
     writer_tx: crossbeam_channel::Sender<WriterCommand>,
     writer_gen: Arc<AtomicU64>,
     // Set by teardown before Null, so the appsink stops waiting on the writer.
@@ -5367,6 +5565,7 @@ fn build_appsink_pipeline(
         .sync(false)
         .build();
 
+    let supported_fmts_for_closure: Vec<String> = supported_gst_formats.iter().map(|s| s.to_string()).collect();
     // DASH: constrain appsink to DAC-supported formats (and, for non-bit-perfect,
     // rates) for BOTH modes. The pad_added capsfilter relock is gated by
     // `if !is_dash` (DASH renegotiates caps mid-stream and would fight the lock),
@@ -5388,8 +5587,13 @@ fn build_appsink_pipeline(
     // "DAC doesn't support XkHz — turn off bit-perfect mode" toast (matching the
     // non-DASH/BTS path).
     if is_dash {
+        let formats = exclusive_formats(
+            &supported_fmts_for_closure,
+            bit_perfect,
+            eq_format.as_deref(),
+        );
         let mut caps_builder = gst::Caps::builder("audio/x-raw")
-            .field("format", gst::List::new(supported_gst_formats.iter().copied()))
+            .field("format", gst::List::new(&formats))
             .field("channels", device_channels as i32);
         let rate_list: Vec<i32> = supported_rates.iter().map(|&r| r as i32).collect();
         if !bit_perfect && !rate_list.is_empty() {
@@ -5398,7 +5602,7 @@ fn build_appsink_pipeline(
         appsink.set_caps(Some(&caps_builder.build()));
         log::debug!(
             "[audio] DASH appsink caps = formats:{:?} rates:{} (bit_perfect={bit_perfect})",
-            supported_gst_formats,
+            formats,
             if bit_perfect { "passthrough".to_string() } else { format!("{supported_rates:?}") }
         );
     }
@@ -5522,7 +5726,6 @@ fn build_appsink_pipeline(
 
     // Connect uridecodebin's dynamic pad to audioconvert
     let convert_weak = audioconvert.downgrade();
-    let supported_fmts_for_closure: Vec<String> = supported_gst_formats.iter().map(|s| s.to_string()).collect();
     let supported_rates_for_closure: Vec<u32> = supported_rates.to_vec();
     let resample_tx = writer_tx.clone();
     let is_bit_perfect = bit_perfect;
@@ -5559,6 +5762,7 @@ fn build_appsink_pipeline(
                 rate,
                 device_channels,
                 &supported_rates_for_closure,
+                eq_format.is_some(),
                 &pad_closing,
             )
         };
@@ -5567,7 +5771,12 @@ fn build_appsink_pipeline(
         if is_dash && pin.is_some() {
             let source = fixed_caps(src_pad).and_then(|caps| parse_pcm_format(&caps));
             let open = source.and_then(|source| {
-                let own = pick_capsfilter_format(&source.gst_format, &supported_fmts_for_closure);
+                let own = exclusive_format(
+                    &source.gst_format,
+                    &supported_fmts_for_closure,
+                    is_bit_perfect,
+                    eq_format.as_deref(),
+                );
                 format_to_join(&source.gst_format, &own, source.sample_rate)
             });
             if let (Some(open), Some(sink)) = (open, appsink_weak.upgrade()) {
@@ -5640,7 +5849,12 @@ fn build_appsink_pipeline(
                             });
                         }
 
-                        let chosen = pick_capsfilter_format(format, &supported_fmts_for_closure);
+                        let chosen = exclusive_format(
+                            format,
+                            &supported_fmts_for_closure,
+                            is_bit_perfect,
+                            eq_format.as_deref(),
+                        );
 
                         if let Some(ref cf_weak) = capsfilter_weak {
                             if let Some(cf) = cf_weak.upgrade() {
@@ -6990,6 +7204,7 @@ mod proxy_source_tests {
                 Route::NoProxy,
                 true,
                 bit_perfect,
+                None,
                 tx,
                 Arc::new(AtomicU64::new(1)),
                 Arc::new(AtomicBool::new(false)),
@@ -7213,6 +7428,241 @@ mod proxy_source_tests {
                     "streaming stopped, reason not-negotiated (-4)"
                 ));
             }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    mod exclusive_eq {
+        use super::*;
+        use crate::eq::engine::EqTarget;
+        use crate::eq::filter::{Band, Shape};
+
+        const FORMATS: [(&str, u32); 5] = [
+            ("S16LE", 2),
+            ("S24LE", 3),
+            ("S24_32LE", 4),
+            ("S32LE", 4),
+            ("F32LE", 4),
+        ];
+
+        fn list(formats: &[&str]) -> Vec<String> {
+            formats.iter().map(|f| f.to_string()).collect()
+        }
+
+        /// Every set of formats, in the order `probe_supported_gst_formats` gives them.
+        fn dacs() -> Vec<Vec<String>> {
+            let all = ["S32LE", "S24_32LE", "S24LE", "F32LE", "S16LE"];
+            (1..32)
+                .map(|set| {
+                    let has = |i: &usize| set >> i & 1 == 1;
+                    (0..5).filter(has).map(|i| all[i].to_string()).collect()
+                })
+                .collect()
+        }
+
+        fn pcm((name, bytes): (&str, u32), channels: u32) -> PcmFormat {
+            PcmFormat {
+                sample_rate: 48_000,
+                channels,
+                gst_format: name.into(),
+                bytes_per_sample: bytes,
+            }
+        }
+
+        fn slot(freq: f64, gain: f64) -> Arc<EqSlot> {
+            let slot = EqSlot::new();
+            slot.set(EqTarget {
+                bands: vec![Band {
+                    shape: Shape::Peak,
+                    freq,
+                    gain,
+                    q: 1.0,
+                }],
+                hold: false,
+            });
+            slot
+        }
+
+        /// Stereo noise at a quarter of full scale, the same in every format.
+        fn noise(name: &str, samples: usize) -> Vec<u8> {
+            let mut seed = 1u32;
+            (0..samples)
+                .flat_map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    let v = seed as i32 >> 2;
+                    match name {
+                        "S16LE" => ((v >> 16) as i16).to_le_bytes().to_vec(),
+                        "S24LE" => (v >> 8).to_le_bytes()[..3].to_vec(),
+                        "S24_32LE" => (v >> 8).to_le_bytes().to_vec(),
+                        "S32LE" => v.to_le_bytes().to_vec(),
+                        _ => (v as f32 / 2_147_483_648.0).to_le_bytes().to_vec(),
+                    }
+                })
+                .collect()
+        }
+
+        fn ints(name: &str, data: &[u8]) -> Vec<i32> {
+            let size = if name == "S24LE" { 3 } else { 4 };
+            data.chunks_exact(size)
+                .map(|b| match name {
+                    "S24LE" => i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8,
+                    _ => i32::from_le_bytes(b.try_into().unwrap()),
+                })
+                .collect()
+        }
+
+        #[test]
+        fn eq_format_choice() {
+            let choice = |dac: &[&str]| eq_writer_format(&list(dac));
+            let all = ["S16LE", "S24LE", "S32LE"];
+            assert_eq!(choice(&all).as_deref(), Some("S32LE"));
+            assert_eq!(choice(&["S24LE", "S24_32LE"]).as_deref(), Some("S24_32LE"));
+            assert_eq!(choice(&["S24LE", "S16LE"]).as_deref(), Some("S24LE"));
+            assert_eq!(choice(&["S16LE"]), None);
+            assert_eq!(choice(&["F32LE", "S16LE"]), None);
+        }
+
+        #[test]
+        fn bit_perfect_and_inactive_keep_todays_format() {
+            for dac in dacs() {
+                for (source, _) in FORMATS {
+                    let today = pick_capsfilter_format(source, &dac);
+                    let wide = Some("S32LE");
+                    for (bit_perfect, eq) in [(true, wide), (true, None), (false, None)] {
+                        assert_eq!(exclusive_formats(&dac, bit_perfect, eq), dac);
+                        let format = exclusive_format(source, &dac, bit_perfect, eq);
+                        assert_eq!(format, today, "{source} on {dac:?}");
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn an_active_equalizer_gets_the_widest_format() {
+            for dac in dacs() {
+                let wide = eq_writer_format(&dac);
+                for (source, _) in FORMATS {
+                    let format = exclusive_format(source, &dac, false, wide.as_deref());
+                    let today = pick_capsfilter_format(source, &dac);
+                    assert_eq!(format, wide.clone().unwrap_or(today), "{source} on {dac:?}");
+                }
+                // DASH picks from the list itself.
+                let formats = exclusive_formats(&dac, false, wide.as_deref());
+                assert_eq!(formats, wide.map_or(dac, |wide| vec![wide]));
+            }
+        }
+
+        #[test]
+        fn the_wide_format_must_work_at_every_rate() {
+            let rates = [44_100, 48_000, 96_000, 192_000];
+            // What a 16-bit track plays in when these formats need at least 96 kHz.
+            let plays = |dac: &[&str], from_96: &[&str]| {
+                let takes = |f: &str, rate| rate >= 96_000 || !from_96.contains(&f);
+                let wide = eq_writer_format(&formats_at_every_rate(dac, &rates, takes));
+                exclusive_format("S16LE", &list(dac), false, wide.as_deref())
+            };
+            let all = ["S32LE", "S24_32LE", "S24LE", "S16LE"];
+            assert_eq!(plays(&all, &[]), "S32LE");
+            assert_eq!(plays(&all, &["S32LE"]), "S24_32LE");
+            assert_eq!(plays(&all, &["S32LE", "S24_32LE"]), "S24LE");
+            assert_eq!(plays(&all, &["S32LE", "S24_32LE", "S24LE"]), "S16LE");
+            assert_eq!(plays(&["S32LE", "S16LE"], &["S32LE"]), "S16LE");
+            assert_eq!(plays(&["S16LE"], &[]), "S16LE");
+        }
+
+        #[test]
+        fn writer_step_matches_today_when_idle() {
+            for format in FORMATS {
+                let fmt = pcm(format, 2);
+                for vol in [0.0, 0.3, 1.0] {
+                    let mut idle = EqProcessor::new(EqSlot::new(), true);
+                    let data = noise(format.0, 9_600);
+                    let mut today = data.clone();
+                    apply_volume(&mut today, &fmt, vol);
+                    for eq in [None, Some(&mut idle)] {
+                        let mut step = data.clone();
+                        scale_chunk(eq, &mut step, &fmt, vol);
+                        assert!(step == today, "{format:?} at {vol}");
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn writer_step_equalizes_in_the_layout_of_today() {
+            let steps = |name: &str, size, vol| {
+                let mut data = noise(name, 9_600);
+                let mut eq = EqProcessor::new(slot(1000.0, -6.0), true);
+                scale_chunk(Some(&mut eq), &mut data, &pcm((name, size), 2), vol);
+                ints(name, &data)
+            };
+            for vol in [1.0, 0.3] {
+                let wide = steps("S32LE", 4, vol);
+                let mut plain = noise("S32LE", 9_600);
+                apply_volume(&mut plain, &pcm(("S32LE", 4), 2), vol);
+                assert_ne!(wide, ints("S32LE", &plain));
+                for (name, size) in [("S24LE", 3), ("S24_32LE", 4)] {
+                    // Off by one from rounding, and by the low byte the input doesn't have.
+                    for (a, b) in steps(name, size, vol).iter().zip(&wide) {
+                        assert!((a - (b >> 8)).abs() <= 2, "{name}: {a} and {}", b >> 8);
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn only_the_first_two_channels_are_equalized() {
+            let fmt = pcm(("S32LE", 4), 4);
+            let mut data = noise("S32LE", 9_600);
+            let mut today = data.clone();
+            apply_volume(&mut today, &fmt, 0.3);
+            let mut eq = EqProcessor::new(slot(1000.0, -6.0), true);
+            scale_chunk(Some(&mut eq), &mut data, &fmt, 0.3);
+            let mut equalized = false;
+            for (a, b) in data.chunks_exact(16).zip(today.chunks_exact(16)) {
+                assert_eq!(a[8..], b[8..]);
+                equalized |= a[..8] != b[..8];
+            }
+            assert!(equalized);
+        }
+
+        #[test]
+        fn writer_step_resets_on_a_new_generation() {
+            let fmt = pcm(("S32LE", 4), 2);
+            let mut eq = Some((EqProcessor::new(slot(40.0, 10.0), true), u64::MAX));
+            let mut play = |generation, data| {
+                let mut chunk = AudioChunk {
+                    data,
+                    format: fmt.clone(),
+                    generation,
+                };
+                scale_next(&mut eq, &mut chunk, &fmt, 1.0);
+                chunk.data.iter().any(|b| *b != 0)
+            };
+            let silence = || vec![0; 3840];
+            assert!(play(7, noise("S32LE", 9_600)));
+            assert!(play(7, silence()), "the filter still rings");
+            assert!(!play(8, silence()), "a new generation starts from silence");
+        }
+
+        #[test]
+        fn the_worker_is_told_when_a_writer_ends() {
+            let (tx, rx) = mpsc::channel();
+            let report = SilenceReport {
+                worker: tx,
+                generation: u64::MAX.into(),
+            };
+            let told = || match rx.try_recv() {
+                Ok(AudioCommand::WriterSilent { generation }) => Some(generation),
+                _ => None,
+            };
+            report.generation.set(4);
+            assert_eq!(told(), None);
+            report.send();
+            assert_eq!(told(), Some(4));
+            report.generation.set(5);
+            drop(report);
+            assert_eq!(told(), Some(5));
         }
     }
 }

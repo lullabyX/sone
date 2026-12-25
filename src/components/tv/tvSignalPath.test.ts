@@ -37,6 +37,7 @@ function pristine(over: Partial<SignalPath> = {}): SignalPath {
     promotedTo: null,
     formatFallbackFrom: null,
     formatFallbackTo: null,
+    eq: null,
     dac: { ...dac, format: "S24_LE" },
     osMixer: null,
     ...over,
@@ -136,6 +137,22 @@ describe("signalPathMenu", () => {
     // The pill shows just the numbers that changed.
     expect(gain.detail).toBe("-6.2 dB");
     expect(gain.note).toBeUndefined();
+  });
+
+  it("shows the equalizer as a change, with its name and level", () => {
+    const sp = pristine({
+      bitPerfect: false,
+      eq: { name: null, unnamed: "customCorrection", quieterDb: 5 },
+    });
+    expect(signalTone(sp)).toBe("warn");
+    const spec = signalPathMenu(sp, null, null);
+    expect(spec.verdict?.word).toBe("MODIFIED");
+    const [change] = spec.items.filter((i) => i.path?.kind === "change");
+    expect(change).toMatchObject({
+      label: "EQ",
+      detail: "Custom correction, 5 dB quieter",
+      tone: "warn",
+    });
   });
 
   it("says so when nothing is playing", () => {

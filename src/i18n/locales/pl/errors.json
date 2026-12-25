@@ -2,6 +2,21 @@
   "unexpected": "Wystąpił nieoczekiwany błąd",
   "proxyRefused": "Serwer proxy odrzucił to żądanie",
   "rateLimited": "Zbyt wiele żądań – kolejna próba za {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE nie może rozpoznać, które wyjście jest używane",
+    "unknownModel": "Tych słuchawek nie ma już na liście. Wyszukaj ponownie.",
+    "unknownPreset": "Ten preset już nie istnieje",
+    "presetSwitched": "W międzyczasie zmieniono preset, więc nic nie zapisano",
+    "notOwn": "W ten sposób można zmieniać tylko własne presety",
+    "noOriginal": "Ten preset nie ma wcześniejszej wersji",
+    "tooManyBands": "Maksymalna liczba korekt w presecie: {{max}}",
+    "bandOutOfRange": "Korekta jest poza dozwolonym zakresem",
+    "nothingToRead": "W tym tekście nie ma żadnych korekt",
+    "textTooLong": "Ten tekst jest za długi",
+    "unreadableLine": "Nie można odczytać wiersza {{line}}: {{text}}",
+    "listsUnavailable": "Nie udało się wczytać listy słuchawek",
+    "presetUnavailable": "Nie udało się pobrać tego presetu. Dźwięk pozostaje bez zmian."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Ten utwór jest 32-bitowy, a DAC nie obsługuje 32 bitów – wyłącz tryb bit-perfect, aby go odtworzyć",

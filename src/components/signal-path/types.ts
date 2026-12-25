@@ -172,6 +172,30 @@ export function conversionState(
   return rateChanged || narrowed ? "lossy" : "altered";
 }
 
+/** An integer source as float in our own pipeline, as the equalizer needs it.
+ *  No bits are lost: SONE never gets more than 24. */
+export function isFloatForEq(sp: SignalPath | null): boolean {
+  return (
+    sp?.backend === "Normal" && formatsEquivalent(sp.outputFormat, "F32LE")
+  );
+}
+
+/** The format in normal mode whose bits our pipeline fills when it hands the
+ *  sound over. The equalizer's float is full of new ones, as it is once SONE's
+ *  own level changes the samples; otherwise it holds the track's, which are
+ *  never more than fit. */
+export function carriedFormat(sp: SignalPath | null): string | null {
+  const decoded = sp?.decodedFormat ?? null;
+  if (!sp || !isFloatForEq(sp)) return decoded;
+  const { userVolAltered, normAltered } = deriveAlterations(sp);
+  const isFull =
+    !!sp.eq ||
+    userVolAltered ||
+    normAltered ||
+    audioBitDepth(decoded) > audioBitDepth(sp.outputFormat);
+  return isFull ? sp.outputFormat : decoded;
+}
+
 export function deriveAlterations(sp: SignalPath | null) {
   const userVol = sp?.userVolume ?? 1.0;
   const normFactor = sp?.normGainFactor ?? 1.0;
@@ -188,6 +212,7 @@ export function deriveAlterations(sp: SignalPath | null) {
   //  - exclusiveMode (no shared access could mix into our stream)
   //  - No rate change (resample alters the timeline)
   //  - No ALSA format fallback recorded
+  //  - No equalizer
   //  - No user-volume / ReplayGain scaling (any non-unity multiply is
   //    destructive on integer PCM)
   //  - No bit-depth narrowing between decoded and output (S24_32LE → S32LE
@@ -220,6 +245,7 @@ export function deriveAlterations(sp: SignalPath | null) {
     !formatsEquivalent(sp.decodedFormat, sp.outputFormat);
   const lossyFormatChange =
     formatChanged &&
+    !isFloatForEq(sp) &&
     audioBitDepth(sp!.outputFormat) < audioBitDepth(sp!.decodedFormat);
 
   // A format change that preserved every audio bit (widening to a larger
@@ -234,6 +260,7 @@ export function deriveAlterations(sp: SignalPath | null) {
     !!sp.exclusiveMode &&
     sp.resampledFrom == null &&
     sp.formatFallbackFrom == null &&
+    !sp.eq &&
     !userVolAltered &&
     !normAltered &&
     !lossyFormatChange &&
@@ -311,6 +338,7 @@ export function signalHeadline(
       from: displayFormat(sp.decodedFormat),
       to: displayFormat(sp.outputFormat),
     });
+  if (sp.eq) return i18n.t("player:signalPath.headline.eq");
   if (normAltered && userVolAltered)
     return i18n.t("player:signalPath.headline.volumeAndGain");
   if (normAltered)

@@ -47,6 +47,151 @@
     "unmute": "Activar sonido",
     "disabledBitPerfect": "Volumen desactivado en modo bit-perfect"
   },
+  "equalizer": {
+    "title": "Ecualizador",
+    "forOutput": "Para {{output}}",
+    "defaultOutput": "Salida predeterminada",
+    "unnamed": {
+      "myPreset": "Mi preajuste",
+      "customCorrection": "Corrección propia"
+    },
+    "dots": {
+      "deep": "Subgraves",
+      "bass": "Graves",
+      "voices": "Voces",
+      "detail": "Detalle",
+      "air": "Agudos"
+    },
+    "shapeHint": "Arrastrar los puntos para dar forma al sonido",
+    "correction": "Corrección de auriculares",
+    "ownPreset": "Preajuste propio",
+    "change": "Cambiar",
+    "otherVersions": "Otras versiones",
+    "chooseHeadphones": "Elegir los auriculares",
+    "chooseHeadphonesHint": "Con una corrección hecha para el modelo",
+    "choosePreset": "Elegir un preajuste",
+    "credit": {
+      "maker": "Preajuste de <maker>{{maker}}</maker>",
+      "measured": "Preajuste de <maker>{{maker}}</maker>, medido por {{person}}",
+      "viaOpra": "vía <opra>OPRA</opra>",
+      "edited": "Con tus cambios",
+      "basedOn": "Basado en {{name}}",
+      "basedOnMaker": "Basado en {{name}} de <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basado en {{name}} de <maker>{{maker}}</maker>, medido por {{person}}"
+    },
+    "quieter": "Suena unos {{db}} dB más bajo para evitar distorsión",
+    "save": "Guardar como preajuste",
+    "saveNew": "Guardar como nuevo",
+    "update": "Actualizar “<name>{{name}}</name>”",
+    "presetName": "Nombre del preajuste",
+    "reset": "Restablecer",
+    "resetDone": "Se quitaron los cambios",
+    "undoGone": "Ya no se puede deshacer",
+    "hold": "Mantener para oír el original",
+    "editCorrection": "Editar corrección",
+    "advancedEditor": "Editor avanzado",
+    "bitPerfect": {
+      "title": "No disponible en modo bit-perfect",
+      "reason": "Bit-perfect envía la canción al DAC sin ningún cambio.",
+      "turnOff": "Desactivar bit-perfect"
+    },
+    "afterTrack": "Se aplica desde la próxima canción",
+    "toggled": {
+      "on": "Ecualizador activado",
+      "onAfterTrack": "Ecualizador activado: se aplica desde la próxima canción",
+      "off": "Ecualizador desactivado",
+      "bitPerfect": "El ecualizador no está disponible en modo bit-perfect"
+    },
+    "nextOutput": "Desde la próxima canción: {{output}}",
+    "video": "El ecualizador no cambia el sonido de los videos",
+    "sharedByAll": "SONE no puede distinguir las salidas, así que esto vale para todas",
+    "sharedPorts": "Con la salida exclusiva, esto vale para los parlantes y los auriculares del dispositivo",
+    "notRecognized": "SONE no reconoce esta salida, así que el ecualizador no está disponible",
+    "notSaved": "No se pudo guardar la configuración del ecualizador. SONE lo volverá a intentar.",
+    "fileProblem": {
+      "newer": "Los preajustes se guardaron con una versión más nueva de SONE. Se conservan, pero esta versión no los puede leer. Los cambios hechos ahora duran solo hasta que SONE se cierre.",
+      "unreadable": "SONE no puede leer el archivo con los preajustes. El archivo se conserva. Los cambios hechos ahora duran solo hasta que SONE se cierre.",
+      "setAside": "El archivo con los preajustes estaba dañado. SONE empezó de cero y conservó el archivo anterior: {{name}}"
+    },
+    "movedAway": "SONE ahora usa {{output}}, así que los cambios hechos acá no se escuchan.",
+    "choose": {
+      "placeholder": "Escribir el modelo, como HD 650",
+      "search": "Buscar auriculares",
+      "clear": "Borrar la búsqueda",
+      "none": "Sin preajuste",
+      "yours": "Tus preajustes",
+      "inUse": "En uso",
+      "which": "¿Cuáles son tus auriculares?",
+      "where": "Escribir el nombre arriba. Suele estar en los auriculares o en el estuche.",
+      "loading": "Cargando la lista de auriculares…",
+      "offline": "Revisar la conexión a internet. El sonido queda como está.",
+      "tryAgain": "Intentar de nuevo",
+      "noMatch": "Sin resultados para “{{query}}”",
+      "noMatchHint": "Probar solo con el número de modelo. Si no está en la lista, se puede dar forma al sonido a mano o pegar un preajuste.",
+      "incomplete": "No se pudo cargar una parte de la lista de auriculares",
+      "incompleteHint": "Puede que falten los tuyos. Hay que revisar la conexión a internet e intentar de nuevo.",
+      "shapeMyself": "Dar forma a mano",
+      "rename": "Cambiar el nombre de {{name}}",
+      "remove": "Quitar {{name}}",
+      "removed": "Se quitó “{{name}}”",
+      "dotsSaved": "Los puntos volvieron a la posición guardada",
+      "dotsCentered": "Los puntos volvieron al centro",
+      "makers": "Preajustes de <oratory>oratory1990</oratory> y <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA es una colección abierta y comunitaria de preajustes para auriculares. <more>Más información</more>"
+    },
+    "question": {
+      "title": "¿Qué versión es?",
+      "hint": "{{name}} suena distinto según la versión. Elegir la que corresponda.",
+      "notSure": "No lo sé",
+      "notSureHint": "SONE elige una. Se puede cambiar después."
+    },
+    "versions": {
+      "hint": "Cada una suena un poco distinta. Hacer clic para escucharla. Queda la última elegida.",
+      "only": "Es la única versión para estos auriculares.",
+      "by": "Preajustes de <maker>{{maker}}</maker>",
+      "measured": "Medido por {{person}}",
+      "source": "Fuente de este preajuste",
+      "incomplete": "No se pudo cargar una parte de la lista de auriculares. Puede que haya más versiones.",
+      "recommended": "Recomendada",
+      "reduced": "Menos precisas",
+      "reducedHint": "Hechas para ecualizadores más simples o medidas con los auriculares mal colocados"
+    },
+    "paste": {
+      "title": "Pegar un preajuste",
+      "hint": "Sirve el texto “ParametricEQ” de AutoEq o uno de Equalizer APO.",
+      "graphicEq": "La línea {{line}} es “GraphicEQ” y SONE no puede leerla. Hay que usar el texto “ParametricEQ”.",
+      "level": "SONE regula el nivel por su cuenta, así que el preamp del texto no se usa.",
+      "text": "Texto del preajuste",
+      "use": "Usar este preajuste"
+    },
+    "shapes": {
+      "peak": "Pico",
+      "lowShelf": "Shelf bajo",
+      "highShelf": "Shelf alto"
+    },
+    "editor": {
+      "hint": "Arrastrar un punto o escribir valores exactos.",
+      "dotsApply": "Los cinco puntos del ecualizador se siguen sumando.",
+      "graph": "Curva de corrección",
+      "shape": "Forma",
+      "shapeOf": "Forma {{number}}",
+      "frequency": "Frecuencia {{number}}",
+      "gain": "Ganancia {{number}}",
+      "remove": "Quitar ajuste {{number}}",
+      "empty": "Todavía no hay nada. Hay que agregar el primer ajuste.",
+      "add": "Agregar",
+      "undoAll": "Deshacer todo",
+      "undone": "Se deshicieron todos los cambios",
+      "alsoUsedOn": "También en uso en {{outputs}}",
+      "done": "Listo",
+      "notNumber": "Hay que escribir un número",
+      "range": {
+        "freq": "La frecuencia debe estar entre {{min}} y {{max}} Hz",
+        "gain": "La ganancia debe estar entre {{min}} y +{{max}} dB",
+        "q": "Q debe estar entre {{min}} y {{max}}"
+      }
+    }
+  },
   "video": {
     "play": "Reproducir video",
     "expand": "Ampliar video",
@@ -114,6 +259,7 @@
       "resampledBy": "{{server}} remuestrea {{from}} → {{to}}",
       "fallback": "El DAC rechazó {{from}}: se usa {{to}}",
       "bitDepthReduced": "Profundidad de bits reducida {{from}} → {{to}}",
+      "eq": "El ecualizador da forma al sonido",
       "bitDepthReducedBy": "{{server}} redujo los bits {{from}} → {{to}}",
       "volumeAndGain": "El volumen y ReplayGain escalan las muestras",
       "gain": "ReplayGain aplicado · {{gain}}",
@@ -129,6 +275,7 @@
       "containerRepack": "Reempaquetado",
       "mixConversion": "Conversión de mezcla",
       "formatFallback": "Formato alternativo",
+      "eq": "EQ",
       "volume": "Volumen",
       "replayGain": "ReplayGain",
       "osMuted": "Sistema silenciado",
@@ -145,7 +292,9 @@
       "sinkMuted": "salida de {{server}} silenciada",
       "virtualSinks_one": "{{count}} salida virtual",
       "virtualSinks_many": "{{count}} de salidas virtuales",
-      "virtualSinks_other": "{{count}} salidas virtuales"
+      "virtualSinks_other": "{{count}} salidas virtuales",
+      "eq": "{{name}}, {{db}} dB más bajo",
+      "eqOwn": "Cambios propios"
     },
     "reason": {
       "resampled": "El DAC no acepta la frecuencia de muestreo original en el modo de salida exclusiva elegido",
@@ -155,6 +304,7 @@
       "mixResampled": "{{server}} remuestreó el flujo a su frecuencia de mezcla interna",
       "mixReduced": "{{server}} redujo la profundidad de bits al convertir a su formato de mezcla interno",
       "formatFallback": "El DAC rechazó el formato pedido: se usa el más parecido que acepta",
+      "eq": "El ecualizador de SONE da forma al sonido antes de la salida",
       "volume": "El volumen por software escala las muestras en el hilo de escritura",
       "replayGain": "La normalización del volumen escala las muestras antes de la salida",
       "osMuted": "El mezclador del sistema está silenciado: las muestras se ponen en cero antes de llegar al DAC",
@@ -179,6 +329,7 @@
       "osMuted": "silencio",
       "osVolume": "vol SO {{gain}}",
       "virtualRouting": "ruta virtual",
+      "eq": "EQ",
       "routeResample": "remues. ruta",
       "osLayerConversion": "conv. del sistema",
       "gainApplied": "con ganancia",

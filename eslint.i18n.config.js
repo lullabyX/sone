@@ -5,11 +5,11 @@ const MESSAGE = "Move this text to src/i18n/locales/en";
 
 // Words that stay the same in every language.
 const NAMES = [
-  "SONE|TIDAL|Last\\.fm|Libre\\.fm|ListenBrainz|Discord",
+  "SONE|TIDAL|OPRA|Last\\.fm|Libre\\.fm|ListenBrainz|Discord",
   "[Ff]acebook|[Ii]nstagram|[Tt]ik[Tt]ok|[Ss]napchat|[Xx]",
   "FLAC|AAC|MQA|PCM|ALSA|DAC|MCP|OBS|PKCE|GPU|CPU|EP",
   "Hi-Res|HI-RES|Lossless|LOSSLESS|High|HIGH|LOW",
-  "kHz|KHZ|Hz|kbps|dB|\\d+-bit|-BIT|v",
+  "kHz|KHZ|Hz|kbps|dB|Q|\\d+-bit|-BIT|v",
   "Ctrl|Alt|Shift|Enter|Escape|Esc|Tab|Space|Backspace|Del|End|PgUp|PgDn|Num|Numpad",
 ].join("|");
 
@@ -25,6 +25,7 @@ const FIXED_STRINGS = [
   "SONE Miniplayer", // window title, matched by window managers
   "Listening to|Listen on TIDAL", // Discord preview
   "Streamable HTTP|URL|\\u002Foverlay|~\\u002F\\.config\\u002Fsone\\u002Flogs",
+  "Filter 1: ON PK[^]*", // sample of a preset file
   "\\{track\\} by \\{artist\\} on \\{album\\}", // Discord status template
 ];
 
@@ -150,6 +151,8 @@ export default [
     ignores: [
       "**/*.test.{ts,tsx}",
       "src/components/tv/tvTestUtils.tsx",
+      "src/components/equalizer/testState.ts",
+      "src/components/equalizer/testPanel.tsx",
       "src/lib/saveForLater.fixture.ts",
       "src/i18n/**",
     ],

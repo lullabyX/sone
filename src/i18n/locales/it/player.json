@@ -47,6 +47,151 @@
     "unmute": "Riattiva audio",
     "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect"
   },
+  "equalizer": {
+    "title": "Equalizzatore",
+    "forOutput": "Per {{output}}",
+    "defaultOutput": "Uscita predefinita",
+    "unnamed": {
+      "myPreset": "Il mio preset",
+      "customCorrection": "Correzione personalizzata"
+    },
+    "dots": {
+      "deep": "Sub-bassi",
+      "bass": "Bassi",
+      "voices": "Voci",
+      "detail": "Dettagli",
+      "air": "Acuti"
+    },
+    "shapeHint": "Trascina i punti per modellare il suono",
+    "correction": "Correzione cuffie",
+    "ownPreset": "Il tuo preset",
+    "change": "Cambia",
+    "otherVersions": "Altre versioni",
+    "chooseHeadphones": "Scegli le tue cuffie",
+    "chooseHeadphonesHint": "Con una correzione fatta per il tuo modello",
+    "choosePreset": "Scegli un preset",
+    "credit": {
+      "maker": "Preset di <maker>{{maker}}</maker>",
+      "measured": "Preset di <maker>{{maker}}</maker>, misurato da {{person}}",
+      "viaOpra": "tramite <opra>OPRA</opra>",
+      "edited": "Modificato da te",
+      "basedOn": "Basato su {{name}}",
+      "basedOnMaker": "Basato su {{name}} di <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Basato su {{name}} di <maker>{{maker}}</maker>, misurato da {{person}}"
+    },
+    "quieter": "Circa {{db}} dB in meno per evitare distorsioni",
+    "save": "Salva come preset",
+    "saveNew": "Salva come nuovo",
+    "update": "Aggiorna “<name>{{name}}</name>”",
+    "presetName": "Nome del preset",
+    "reset": "Reimposta",
+    "resetDone": "Modifiche rimosse",
+    "undoGone": "Non si può più annullare",
+    "hold": "Tieni premuto per l’originale",
+    "editCorrection": "Modifica correzione",
+    "advancedEditor": "Editor avanzato",
+    "bitPerfect": {
+      "title": "Non disponibile in modalità bit-perfect",
+      "reason": "Bit-perfect invia il brano al tuo DAC senza modificarlo.",
+      "turnOff": "Disattiva bit-perfect"
+    },
+    "afterTrack": "Attivo dal prossimo brano",
+    "toggled": {
+      "on": "Equalizzatore attivato",
+      "onAfterTrack": "Equalizzatore attivo dal prossimo brano",
+      "off": "Equalizzatore disattivato",
+      "bitPerfect": "L’equalizzatore non è disponibile in modalità bit-perfect"
+    },
+    "nextOutput": "Dal prossimo brano: {{output}}",
+    "video": "L’equalizzatore non cambia l’audio dei video",
+    "sharedByAll": "SONE non distingue le tue uscite, quindi questo vale per tutte",
+    "sharedPorts": "Con l’uscita esclusiva questo vale sia per gli altoparlanti sia per le cuffie del dispositivo",
+    "notRecognized": "SONE non riconosce questa uscita, quindi l’equalizzatore non è disponibile",
+    "notSaved": "Impossibile salvare le impostazioni dell’equalizzatore. SONE riproverà.",
+    "fileProblem": {
+      "newer": "I tuoi preset sono stati salvati da una versione più recente di SONE. Vengono conservati, ma questa versione non può leggerli. Le modifiche fatte ora valgono solo fino alla chiusura di SONE.",
+      "unreadable": "SONE non può leggere il file con i tuoi preset. Il file viene conservato. Le modifiche fatte ora valgono solo fino alla chiusura di SONE.",
+      "setAside": "Il file con i tuoi preset era danneggiato. SONE è ripartito da zero e ha conservato il vecchio file: {{name}}"
+    },
+    "movedAway": "SONE ora usa {{output}}, quindi non sentirai le modifiche fatte qui.",
+    "choose": {
+      "placeholder": "Scrivi il modello, ad esempio HD 650",
+      "search": "Cerca cuffie",
+      "clear": "Cancella ricerca",
+      "none": "Nessun preset",
+      "yours": "I tuoi preset",
+      "inUse": "In uso",
+      "which": "Che cuffie hai?",
+      "where": "Scrivi il nome qui sopra. Di solito è riportato sulle cuffie o sulla custodia.",
+      "loading": "Caricamento dell’elenco delle cuffie…",
+      "offline": "Controlla la connessione a internet. Il suono resta com’è.",
+      "tryAgain": "Riprova",
+      "noMatch": "Nessun risultato per “{{query}}”",
+      "noMatchHint": "Prova solo con il numero del modello. Se non è nell’elenco, modella il suono a mano o incolla un preset.",
+      "incomplete": "Impossibile caricare una parte dell’elenco delle cuffie",
+      "incompleteHint": "Forse per questo mancano le tue. Controlla la connessione a internet e riprova.",
+      "shapeMyself": "Modella a mano",
+      "rename": "Rinomina {{name}}",
+      "remove": "Rimuovi {{name}}",
+      "removed": "“{{name}}” rimosso",
+      "dotsSaved": "I punti sono tornati dove li avevi salvati",
+      "dotsCentered": "I punti sono tornati al centro",
+      "makers": "Preset di <oratory>oratory1990</oratory> e <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA è una raccolta aperta e comunitaria di preset per cuffie. <more>Scopri di più</more>"
+    },
+    "question": {
+      "title": "Quale versione hai?",
+      "hint": "Il suono di {{name}} cambia in base a questo. Scegli ciò che corrisponde alle tue.",
+      "notSure": "Non lo so",
+      "notSureHint": "SONE ne sceglie una. Puoi cambiarla in seguito."
+    },
+    "versions": {
+      "hint": "Ognuna suona un po’ diversa. Fai clic per ascoltarla. L’ultima scelta resta attiva.",
+      "only": "È l’unica versione per queste cuffie.",
+      "by": "Preset di <maker>{{maker}}</maker>",
+      "measured": "Misurato da {{person}}",
+      "source": "Fonte di questo preset",
+      "incomplete": "Impossibile caricare una parte dell’elenco delle cuffie. Forse ci sono altre versioni.",
+      "recommended": "Consigliata",
+      "reduced": "Meno precise",
+      "reducedHint": "Fatte per equalizzatori più semplici o misurate con cuffie indossate male"
+    },
+    "paste": {
+      "title": "Incolla un preset",
+      "hint": "Usa il testo “ParametricEQ” di AutoEq o uno di Equalizer APO.",
+      "graphicEq": "La riga {{line}} è “GraphicEQ” e SONE non può leggerla. Usa invece il testo “ParametricEQ”.",
+      "level": "SONE regola il livello da sé, quindi il preamp del testo non viene usato.",
+      "text": "Testo del preset",
+      "use": "Usa questo preset"
+    },
+    "shapes": {
+      "peak": "Picco",
+      "lowShelf": "Shelf bassi",
+      "highShelf": "Shelf alti"
+    },
+    "editor": {
+      "hint": "Trascina un punto o scrivi valori esatti.",
+      "dotsApply": "I tuoi cinque punti dell’equalizzatore si sommano sempre.",
+      "graph": "Curva di correzione",
+      "shape": "Forma",
+      "shapeOf": "Forma {{number}}",
+      "frequency": "Frequenza {{number}}",
+      "gain": "Guadagno {{number}}",
+      "remove": "Rimuovi regolazione {{number}}",
+      "empty": "Ancora niente qui. Aggiungi la prima regolazione.",
+      "add": "Aggiungi",
+      "undoAll": "Annulla tutto",
+      "undone": "Tutte le modifiche annullate",
+      "alsoUsedOn": "Usato anche su {{outputs}}",
+      "done": "Fine",
+      "notNumber": "Scrivi un numero",
+      "range": {
+        "freq": "La frequenza deve essere tra {{min}} e {{max}} Hz",
+        "gain": "Il guadagno deve essere tra {{min}} e +{{max}} dB",
+        "q": "Q deve essere tra {{min}} e {{max}}"
+      }
+    }
+  },
   "video": {
     "play": "Riproduci video",
     "expand": "Ingrandisci video",
@@ -114,6 +259,7 @@
       "resampledBy": "Ricampionato da {{server}}: {{from}} → {{to}}",
       "fallback": "Il DAC rifiuta {{from}}: ripiego su {{to}}",
       "bitDepthReduced": "Profondità di bit ridotta: {{from}} → {{to}}",
+      "eq": "Suono modellato dall’equalizzatore",
       "bitDepthReducedBy": "{{server}} riduce i bit: {{from}} → {{to}}",
       "volumeAndGain": "Campioni scalati da volume e ReplayGain",
       "gain": "ReplayGain applicato · {{gain}}",
@@ -129,6 +275,7 @@
       "containerRepack": "Byte riordinati",
       "mixConversion": "Conversione nel mixer",
       "formatFallback": "Formato di ripiego",
+      "eq": "EQ",
       "volume": "Volume",
       "replayGain": "ReplayGain",
       "osMuted": "Sistema silenziato",
@@ -145,7 +292,9 @@
       "sinkMuted": "sink {{server}} silenziato",
       "virtualSinks_one": "{{count}} sink virtuale",
       "virtualSinks_many": "{{count}} di sink virtuali",
-      "virtualSinks_other": "{{count}} sink virtuali"
+      "virtualSinks_other": "{{count}} sink virtuali",
+      "eq": "{{name}}, {{db}} dB in meno",
+      "eqOwn": "Le tue modifiche"
     },
     "reason": {
       "resampled": "Il DAC non accetta la frequenza originale nella modalità esclusiva scelta",
@@ -155,6 +304,7 @@
       "mixResampled": "{{server}} ha ricampionato il flusso alla propria frequenza interna",
       "mixReduced": "{{server}} ha ridotto la profondità di bit convertendo il flusso nel proprio formato interno",
       "formatFallback": "Il DAC ha rifiutato il formato richiesto: viene usato il più vicino tra quelli accettati",
+      "eq": "L’equalizzatore di SONE modella il suono prima dell’uscita",
       "volume": "Il volume software scala i campioni prima della scrittura sul dispositivo",
       "replayGain": "La normalizzazione del volume scala i campioni prima dell’uscita",
       "osMuted": "Il mixer di sistema è silenziato: i campioni vengono azzerati prima di arrivare al DAC",
@@ -179,6 +329,7 @@
       "osMuted": "SO muto",
       "osVolume": "vol SO {{gain}}",
       "virtualRouting": "routing virt.",
+      "eq": "EQ",
       "routeResample": "ricamp. sink",
       "osLayerConversion": "conv. di sistema",
       "gainApplied": "con gain",

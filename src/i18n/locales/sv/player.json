@@ -47,6 +47,151 @@
     "unmute": "Slå på ljudet",
     "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge"
   },
+  "equalizer": {
+    "title": "Equalizer",
+    "forOutput": "För {{output}}",
+    "defaultOutput": "Standardutgång",
+    "unnamed": {
+      "myPreset": "Min förinställning",
+      "customCorrection": "Egen korrigering"
+    },
+    "dots": {
+      "deep": "Djupbas",
+      "bass": "Bas",
+      "voices": "Röster",
+      "detail": "Detaljer",
+      "air": "Diskant"
+    },
+    "shapeHint": "Dra i punkterna för att forma ljudet",
+    "correction": "Hörlurskorrigering",
+    "ownPreset": "Din egen förinställning",
+    "change": "Byt",
+    "otherVersions": "Andra versioner",
+    "chooseHeadphones": "Välj dina hörlurar",
+    "chooseHeadphonesHint": "Med en korrigering för just din modell",
+    "choosePreset": "Välj en förinställning",
+    "credit": {
+      "maker": "Förinställning av <maker>{{maker}}</maker>",
+      "measured": "Förinställning av <maker>{{maker}}</maker>, uppmätt av {{person}}",
+      "viaOpra": "via <opra>OPRA</opra>",
+      "edited": "Redigerad av dig",
+      "basedOn": "Baserad på {{name}}",
+      "basedOnMaker": "Baserad på {{name}} av <maker>{{maker}}</maker>",
+      "basedOnMeasured": "Baserad på {{name}} av <maker>{{maker}}</maker>, uppmätt av {{person}}"
+    },
+    "quieter": "Spelas ca {{db}} dB tystare för att undvika förvrängning",
+    "save": "Spara som förinställning",
+    "saveNew": "Spara som ny",
+    "update": "Uppdatera ”<name>{{name}}</name>”",
+    "presetName": "Förinställningens namn",
+    "reset": "Återställ",
+    "resetDone": "Ändringarna är borttagna",
+    "undoGone": "Det går inte att ångra längre",
+    "hold": "Håll in för original",
+    "editCorrection": "Redigera korrigering",
+    "advancedEditor": "Avancerad redigerare",
+    "bitPerfect": {
+      "title": "Inte tillgänglig i bitperfekt läge",
+      "reason": "Bitperfekt läge skickar låten orörd till din DAC.",
+      "turnOff": "Stäng av bitperfekt läge"
+    },
+    "afterTrack": "Gäller från nästa låt",
+    "toggled": {
+      "on": "Equalizern är på",
+      "onAfterTrack": "Equalizern är på – gäller från nästa låt",
+      "off": "Equalizern är av",
+      "bitPerfect": "Equalizern är inte tillgänglig i bitperfekt läge"
+    },
+    "nextOutput": "{{output}} används från nästa låt",
+    "video": "Equalizern ändrar inte ljudet i videor",
+    "sharedByAll": "SONE kan inte skilja dina utgångar åt, så det här gäller alla",
+    "sharedPorts": "Med exklusiv utgång gäller detta både högtalare och hörlurar på enheten",
+    "notRecognized": "SONE känner inte igen den här utgången, så equalizern är inte tillgänglig",
+    "notSaved": "Det gick inte att spara equalizerns inställningar. SONE försöker igen.",
+    "fileProblem": {
+      "newer": "Dina förinställningar sparades av en nyare version av SONE. De finns kvar, men den här versionen kan inte läsa dem. Ändringar du gör nu gäller bara tills SONE stängs.",
+      "unreadable": "SONE kan inte läsa filen med dina förinställningar. Filen finns kvar. Ändringar du gör nu gäller bara tills SONE stängs.",
+      "setAside": "Filen med dina förinställningar var skadad. SONE började om från början och behöll den gamla filen: {{name}}"
+    },
+    "movedAway": "SONE spelar nu på {{output}}, så du hör inte ändringar du gör här.",
+    "choose": {
+      "placeholder": "Skriv din modell, till exempel HD 650",
+      "search": "Sök hörlurar",
+      "clear": "Rensa sökningen",
+      "none": "Ingen förinställning",
+      "yours": "Dina förinställningar",
+      "inUse": "Används",
+      "which": "Vilka hörlurar har du?",
+      "where": "Skriv namnet ovan. Det står oftast på hörlurarna eller på fodralet.",
+      "loading": "Laddar listan med hörlurar…",
+      "offline": "Kontrollera internetanslutningen. Ljudet är oförändrat.",
+      "tryAgain": "Försök igen",
+      "noMatch": "Inga träffar på ”{{query}}”",
+      "noMatchHint": "Prova med bara modellnumret. Finns den inte i listan kan du forma ljudet själv eller klistra in en förinställning.",
+      "incomplete": "En del av listan med hörlurar kunde inte laddas",
+      "incompleteHint": "Dina kan saknas just nu. Kontrollera internetanslutningen och försök igen.",
+      "shapeMyself": "Forma själv",
+      "rename": "Byt namn på {{name}}",
+      "remove": "Ta bort {{name}}",
+      "removed": "”{{name}}” har tagits bort",
+      "dotsSaved": "Punkterna är tillbaka där du sparade dem",
+      "dotsCentered": "Punkterna är tillbaka i mitten",
+      "makers": "Förinställningar av <oratory>oratory1990</oratory> och <autoeq>AutoEq</autoeq>",
+      "opra": "OPRA är en öppen samling förinställningar för hörlurar som drivs av användarna. <more>Läs mer</more>"
+    },
+    "question": {
+      "title": "Vilken version har du?",
+      "hint": "{{name}} låter olika beroende på detta. Välj det som stämmer med dina.",
+      "notSure": "Vet inte",
+      "notSureHint": "SONE väljer en. Du kan byta senare."
+    },
+    "versions": {
+      "hint": "Alla låter lite olika. Klicka för att lyssna. Den du väljer sist ligger kvar.",
+      "only": "Det här är den enda versionen för hörlurarna.",
+      "by": "Förinställningar av <maker>{{maker}}</maker>",
+      "measured": "Uppmätt av {{person}}",
+      "source": "Förinställningens källa",
+      "incomplete": "En del av listan med hörlurar kunde inte laddas. Det kan finnas fler versioner.",
+      "recommended": "Rekommenderas",
+      "reduced": "Mindre exakta",
+      "reducedHint": "Gjorda för enklare equalizrar eller uppmätta med dålig passform"
+    },
+    "paste": {
+      "title": "Klistra in en förinställning",
+      "hint": "Använd texten ”ParametricEQ” från AutoEq eller en från Equalizer APO.",
+      "graphicEq": "Rad {{line}} är ”GraphicEQ”, som SONE inte kan läsa. Använd texten ”ParametricEQ” i stället.",
+      "level": "SONE ställer in nivån själv, så textens preamp används inte.",
+      "text": "Förinställningens text",
+      "use": "Använd förinställningen"
+    },
+    "shapes": {
+      "peak": "Peak",
+      "lowShelf": "Low shelf",
+      "highShelf": "High shelf"
+    },
+    "editor": {
+      "hint": "Dra i en punkt eller skriv exakta värden.",
+      "dotsApply": "Dina fem punkter i equalizern gäller fortfarande utöver det här.",
+      "graph": "Korrigeringskurva",
+      "shape": "Form",
+      "shapeOf": "Form {{number}}",
+      "frequency": "Frekvens {{number}}",
+      "gain": "Förstärkning {{number}}",
+      "remove": "Ta bort justering {{number}}",
+      "empty": "Inget här än. Lägg till din första justering.",
+      "add": "Lägg till",
+      "undoAll": "Ångra allt",
+      "undone": "Alla ändringar är ångrade",
+      "alsoUsedOn": "Används också på {{outputs}}",
+      "done": "Klar",
+      "notNumber": "Skriv ett tal",
+      "range": {
+        "freq": "Frekvensen måste vara mellan {{min}} och {{max}} Hz",
+        "gain": "Förstärkningen måste vara mellan {{min}} och +{{max}} dB",
+        "q": "Q måste vara mellan {{min}} och {{max}}"
+      }
+    }
+  },
   "video": {
     "play": "Spela videon",
     "expand": "Förstora videon",
@@ -110,6 +255,7 @@
       "resampledBy": "Omsamplad {{from}} → {{to}} av {{server}}",
       "fallback": "DAC:en nekade {{from}} – {{to}} används i stället",
       "bitDepthReduced": "Sänkt bitdjup {{from}} → {{to}}",
+      "eq": "Equalizern formar ljudet",
       "bitDepthReducedBy": "Sänkt bitdjup {{from}} → {{to}} av {{server}}",
       "volumeAndGain": "Volymreglaget och ReplayGain ändrar nivån",
       "gain": "ReplayGain används · {{gain}}",
@@ -125,6 +271,7 @@
       "containerRepack": "Ompackat format",
       "mixConversion": "Konverterad i mixern",
       "formatFallback": "Reservformat",
+      "eq": "EQ",
       "volume": "Volym",
       "replayGain": "ReplayGain",
       "osMuted": "Systemljud avstängt",
@@ -140,7 +287,9 @@
       "mixerToDevice": "mixer {{from}} → enhet {{to}}",
       "sinkMuted": "{{server}}: ljudet är av",
       "virtualSinks_one": "{{count}} virtuell utgång",
-      "virtualSinks_other": "{{count}} virtuella utgångar"
+      "virtualSinks_other": "{{count}} virtuella utgångar",
+      "eq": "{{name}}, {{db}} dB tystare",
+      "eqOwn": "Dina egna ändringar"
     },
     "reason": {
       "resampled": "DAC:en accepterar inte källans samplingsfrekvens i det valda exklusiva läget",
@@ -150,6 +299,7 @@
       "mixResampled": "{{server}} har samplat om strömmen till sin interna samplingsfrekvens",
       "mixReduced": "{{server}} har sänkt bitdjupet vid konverteringen till sitt interna mixerformat",
       "formatFallback": "DAC:en nekade det begärda formatet – närmaste format som den accepterar används",
+      "eq": "SONEs equalizer formar ljudet före utgången",
       "volume": "Programvaruvolymen skalar samplingarna i skrivtråden",
       "replayGain": "Volymnormaliseringen skalar samplingarna före utgången",
       "osMuted": "Ljudet är avstängt i systemets mixer – samplingarna nollställs innan de når DAC:en",
@@ -174,6 +324,7 @@
       "osMuted": "ljud av",
       "osVolume": "OS-vol {{gain}}",
       "virtualRouting": "virt. routing",
+      "eq": "EQ",
       "routeResample": "omsampling",
       "osLayerConversion": "OS-konvertering",
       "gainApplied": "ändrad nivå",

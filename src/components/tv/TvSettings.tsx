@@ -35,6 +35,7 @@ import { resetPlaybackForContentChange } from "../../lib/playbackReset";
 import { focusElement } from "../../lib/spatialNav";
 import { PRESET_THEMES } from "../../lib/theme";
 import { TvAboutSection } from "./TvAbout";
+import { TvEqualizerRows } from "./TvEqualizerRows";
 import { confirmMenu } from "./tvMenu";
 import { useTvInitialFocus, useTvNav } from "./TvNavContext";
 import { TvSettingsRow, TvSettingsSection } from "./TvSettingsParts";
@@ -254,6 +255,7 @@ export default function TvSettings() {
             }}
           />
         )}
+        <TvEqualizerRows />
       </TvSettingsSection>
 
       <TvSettingsSection title={t("settings:tabs.playback")}>

@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import type { PropsWithChildren } from "react";
 import { rowDragActiveAtom } from "../atoms/ui";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import { shortcutsAtom, DEFAULT_BINDINGS } from "../lib/shortcuts";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
 import type { Track } from "../types";
 import { mkTrack } from "./tv/tvTestUtils";
@@ -39,6 +41,7 @@ vi.mock("../contexts/ToastContext", () => ({
 }));
 
 import TrackList from "./TrackList";
+import { useClosedByLayers } from "./equalizer/useClosedByLayers";
 
 const ROW = 60;
 
@@ -106,6 +109,13 @@ function setup(
   return { ...utils, onPlay, store, row, selected };
 }
 
+/** The full equalizer editor, as far as other layers see it. */
+function Editor({ onClose }: { onClose: () => void }) {
+  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.equalizer);
+  useClosedByLayers(onClose);
+  return null;
+}
+
 const at = (y: number) => ({ clientX: 100, clientY: y, pointerId: 1 });
 
 /** Presses on `el` at y, moves to each of `ys`, releases at the last and
@@ -133,6 +143,23 @@ describe("TrackList drag to rearrange", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("leaves the equalizer open, and Escape cancels only the drag", () => {
+    const reorder = fakeReorder();
+    const onClose = vi.fn();
+    render(<Editor onClose={onClose} />);
+    const { row, store } = setup(tracks, reorder);
+    fireEvent.pointerDown(row(1), { ...at(30), button: 0 });
+    fireEvent.pointerMove(window, at(170));
+    expect(store.get(rowDragActiveAtom)).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(store.get(rowDragActiveAtom)).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window, at(170));
+    expect(reorder.moveBefore).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("drags a row before another without playing", () => {

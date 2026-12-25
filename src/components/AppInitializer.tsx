@@ -77,6 +77,13 @@ import {
 import { themeAtom } from "../atoms/theme";
 import { tvModeAtom, tvVolumeOnTvAtom } from "../atoms/tv";
 import { TV_VOLUME_STEP } from "./tv/tvKeys";
+import {
+  eqChangedDespiteProblemAtom,
+  eqSaveFailedAtom,
+  eqWindowAtom,
+  receiveEqStateAtom,
+} from "../atoms/equalizer";
+import { useEqFileProblem } from "../hooks/useEqFileProblem";
 import { proxySettingsAtom, type ProxySettings } from "../atoms/proxy";
 import { privateSessionAtom } from "../atoms/session";
 import {
@@ -85,6 +92,7 @@ import {
   recreateThemeFile,
 } from "../lib/themeFile";
 import type { ThemeFile } from "../lib/theme";
+import { eqGetState, type EqState } from "../api/equalizer";
 
 // Stable action callbacks (no atom subscriptions)
 import {
@@ -97,6 +105,7 @@ import {
 } from "../hooks/useGaplessPrefetch";
 import { useFavorites } from "../hooks/useFavorites";
 import { useShortcuts } from "../hooks/useShortcuts";
+import { useEqShortcut } from "../hooks/useEqShortcut";
 import { useMcpBridge } from "../hooks/useMcpBridge";
 import { useOverlayBridge } from "../hooks/useOverlayBridge";
 import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
@@ -1106,6 +1115,32 @@ export function AppInitializer() {
   }, [store]);
 
   // ================================================================
+  //  EQUALIZER
+  // ================================================================
+  useEffect(() => {
+    const receive = (state: EqState) => store.set(receiveEqStateAtom, state);
+    const unlisten = listen<EqState>("eq-changed", (e) => receive(e.payload));
+    // Asked for once it listens, so that no change is missed in between.
+    void unlisten
+      .then(() => eqGetState(false))
+      .then(receive)
+      .catch(() => {});
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [store]);
+
+  const hasEqSaveFailed = useAtomValue(eqSaveFailedAtom);
+  useEffect(() => {
+    if (hasEqSaveFailed)
+      showToast(i18n.t("player:equalizer.notSaved"), "error", 5000);
+  }, [hasEqSaveFailed, showToast]);
+
+  const isEqOpen = useAtomValue(eqWindowAtom) !== "closed";
+  const isEqChanged = useAtomValue(eqChangedDespiteProblemAtom);
+  useEqFileProblem(isEqOpen || isEqChanged);
+
+  // ================================================================
   //  AUDIO ERROR HANDLING
   //  Async GStreamer bus errors (device busy, pipeline failures, etc.)
   // ================================================================
@@ -1454,6 +1489,7 @@ export function AppInitializer() {
     const next = Math.round((store.get(volumeAtom) + dir * step) * 100) / 100;
     setVolume(Math.min(1, Math.max(0, next)));
   };
+  const toggleEqualizer = useEqShortcut();
   useShortcuts({
     playPause: () => {
       togglePlayPause();
@@ -1532,6 +1568,7 @@ export function AppInitializer() {
         showToast(i18n.t("common:output.bitPerfectOn"));
       }
     },
+    toggleEqualizer: () => void toggleEqualizer(),
     toggleShortcuts: () => {
       window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
     },

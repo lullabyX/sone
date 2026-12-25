@@ -2,6 +2,21 @@
   "unexpected": "Ett oväntat fel inträffade",
   "proxyRefused": "Proxyn nekade förfrågan",
   "rateLimited": "För många förfrågningar – försöker igen om {{seconds}} s",
+  "equalizer": {
+    "noOutput": "SONE kan inte avgöra vilken utgång som används",
+    "unknownModel": "De här hörlurarna finns inte längre i listan. Sök igen.",
+    "unknownPreset": "Förinställningen finns inte längre",
+    "presetSwitched": "Förinställningen byttes under tiden, så inget sparades",
+    "notOwn": "Bara dina egna förinställningar kan ändras så här",
+    "noOriginal": "Förinställningen har ingen tidigare version",
+    "tooManyBands": "En förinställning kan ha högst {{max}} justeringar",
+    "bandOutOfRange": "En justering ligger utanför det tillåtna området",
+    "nothingToRead": "Inga justeringar hittades i texten",
+    "textTooLong": "Texten är för lång",
+    "unreadableLine": "Rad {{line}} går inte att läsa: {{text}}",
+    "listsUnavailable": "Det gick inte att ladda listan med hörlurar",
+    "presetUnavailable": "Det gick inte att ladda ner förinställningen. Ljudet är oförändrat."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Låten är 32-bit, men din DAC stöder inte 32-bit – stäng av bitperfekt läge för att spela den",
