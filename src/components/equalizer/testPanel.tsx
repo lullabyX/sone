@@ -122,8 +122,9 @@ export async function openPanel(over: Partial<EqState> = {}) {
   return { ...view, store, becomes, tell };
 }
 
-/** As a browser does it: the focus moves unless mousedown is prevented. */
-export const click = (el: Element) =>
+/** As a browser does it: the focus moves unless mousedown is prevented. With
+ *  `detail` 2 it is the second click of a double click. */
+export const click = (el: Element, detail = 1) =>
   act(async () => {
     fireEvent.pointerDown(el, { pointerId: 1, buttons: 1 });
     if (fireEvent.mouseDown(el)) {
@@ -135,7 +136,7 @@ export const click = (el: Element) =>
     }
     fireEvent.pointerUp(el, { pointerId: 1 });
     fireEvent.mouseUp(el);
-    fireEvent.click(el, { detail: 1 });
+    fireEvent.click(el, { detail });
   });
 
 /** Enter or Space on a button. */

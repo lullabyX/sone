@@ -554,6 +554,33 @@ describe("the adjustments", () => {
       expect(await isTaken("l", { ctrlKey: true })).toBe(false);
       expect(marked(shape(2))).toBe("Peak");
     });
+
+    it("scrolling closes it only if its button moves", async () => {
+      await openEditor();
+      await click(shape(2));
+      fireEvent.scroll(screen.getByText("elsewhere"));
+      expect(screen.queryByRole("listbox")).toBeTruthy();
+      fireEvent.scroll(shape(2).closest(".overflow-y-scroll")!);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("switching the equalizer off closes it", async () => {
+      const { becomes } = await openEditor();
+      await click(shape(2));
+      await becomes({ current: outputView({ preset: OPRA, on: false }) });
+      expect(screen.queryByRole("listbox")).toBeNull();
+      await becomes({ current: outputView({ preset: OPRA }) });
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+  });
+
+  it("go one at a time when × is double-clicked", async () => {
+    await openEditor();
+    await click(button("Remove adjustment 1"));
+    // The next one has moved up.
+    await click(button("Remove adjustment 1"), 2);
+    await settle(100);
+    expect(lastBands()).toEqual([PEAK]);
   });
 
   it("can be removed, down to the last", async () => {

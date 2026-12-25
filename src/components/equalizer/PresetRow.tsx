@@ -99,7 +99,8 @@ export default function PresetRow({
         aria-label={
           hasNamesake ? `${removeText}, ${presetDetail(preset)}` : removeText
         }
-        onClick={() => void drop()}
+        // The next row moves up under a double click.
+        onClick={(e) => e.detail < 2 && void drop()}
         className={rowButtonClass}
       >
         <Trash2 size={14} />

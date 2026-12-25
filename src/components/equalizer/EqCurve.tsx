@@ -76,6 +76,8 @@ export default memo(function EqCurve(props: EqCurveProps) {
   const nameRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const widthRef = useRef(0);
   const dragRef = useRef<Drag | null>(null);
+  /** Presses in a row on the curve that didn't move a dot. */
+  const stillRef = useRef(0);
   const plotPx = heightPx - NAMES_PX;
 
   const drawTaste = useCallback(() => {
@@ -146,6 +148,13 @@ export default memo(function EqCurve(props: EqCurveProps) {
     if (disabled) dragRef.current?.end("commit");
   }, [disabled]);
   useEffect(() => () => dragRef.current?.end("drop"), []);
+  useEffect(() => {
+    const onPress = (e: Event) => {
+      if (!boxRef.current?.contains(e.target as Node)) stillRef.current = 0;
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    return () => window.removeEventListener("pointerdown", onPress, true);
+  }, []);
 
   /** The dot that was hit or is the nearest within reach, or -1. */
   const dotAt = (e: MouseEvent): number => {
@@ -203,12 +212,14 @@ export default memo(function EqCurve(props: EqCurveProps) {
         boxRef.current?.removeAttribute("data-dragging");
         const { onCommit, onCancel } = latest.current;
         if (drag.taste === before) return;
+        stillRef.current = 0;
         if (how === "cancel") onCancel(before);
         else onCommit(drag.taste);
         drawTaste();
       },
     };
     dragRef.current = drag;
+    stillRef.current++;
     boxRef.current?.setAttribute("data-dragging", "");
     // Without a ring until a key is pressed.
     const options = { preventScroll: true, focusVisible: false };
@@ -235,6 +246,8 @@ export default memo(function EqCurve(props: EqCurveProps) {
   };
 
   const resetDot = (e: MouseEvent) => {
+    // The web view also counts a press that moved the dot, or was elsewhere.
+    if (stillRef.current < 2) return;
     const dot = disabled ? -1 : dotAt(e);
     if (dot < 0 || props.taste[dot] === 0) return;
     props.onCommit(withDot(props.taste, dot, 0));
