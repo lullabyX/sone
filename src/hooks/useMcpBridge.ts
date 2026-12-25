@@ -8,6 +8,7 @@ import {
   isPlayingAtom,
   queueAtom,
   manualQueueAtom,
+  playbackSourceAtom,
   repeatAtom,
   shuffleAtom,
   streamInfoAtom,
@@ -141,7 +142,10 @@ type NowPlayingSnapshot = {
   trackId: number | null;
   title: string;
   artist: string;
+  artists: string[];
   album: string | null;
+  isrc: string | null;
+  playingFrom: { type: string; name: string } | null;
   durationSeconds: number;
   positionSeconds: number;
   isPlaying: boolean;
@@ -164,6 +168,7 @@ export function useMcpBridge() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
+  const playingFrom = useAtomValue(playbackSourceAtom);
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
   const setRepeat = useSetAtom(repeatAtom);
@@ -227,7 +232,17 @@ export function useMcpBridge() {
           trackId: currentTrack.id ?? null,
           title: currentTrack.title ?? "",
           artist: getTrackArtistDisplay(currentTrack, UNKNOWN_ARTIST),
+          artists: (currentTrack.artists?.length
+            ? currentTrack.artists
+            : currentTrack.artist
+              ? [currentTrack.artist]
+              : []
+          ).map((a) => a.name),
           album: currentTrack.album?.title ?? null,
+          isrc: currentTrack.isrc ?? null,
+          playingFrom: playingFrom
+            ? { type: playingFrom.type, name: playingFrom.name }
+            : null,
           durationSeconds: currentTrack.duration ?? 0,
           positionSeconds: positionRef.current,
           isPlaying,
@@ -249,7 +264,7 @@ export function useMcpBridge() {
     }).catch((e) => {
       console.warn("mcp_publish_state failed:", e);
     });
-  }, [currentTrack, isPlaying, streamInfo, queue, manualQueue]);
+  }, [currentTrack, isPlaying, streamInfo, playingFrom, queue, manualQueue]);
 
   useEffect(() => {
     const unlisteners: Array<Promise<() => void>> = [];

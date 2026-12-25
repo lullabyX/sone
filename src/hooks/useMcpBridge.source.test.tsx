@@ -16,7 +16,11 @@ vi.mock("./usePlaybackActions", () => ({ usePlaybackActions: () => ({}) }));
 vi.mock("./usePlaySource", () => ({ usePlaySource: () => vi.fn() }));
 
 import { useMcpBridge } from "./useMcpBridge";
-import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
+import {
+  currentTrackAtom,
+  playbackSourceAtom,
+  streamInfoAtom,
+} from "../atoms/playback";
 import type { StreamInfo, Track } from "../types";
 
 let store: ReturnType<typeof createStore>;
@@ -37,7 +41,12 @@ const flac = (sampleRate: number): StreamInfo => ({
 /** The last state the MCP server was given. */
 const published = () =>
   invoke.mock.calls.filter(([c]) => c === "mcp_publish_state").pop()![1] as {
-    nowPlaying: { trackId: number } | null;
+    nowPlaying: {
+      trackId: number;
+      artists: string[];
+      isrc: string | null;
+      playingFrom: { type: string; name: string } | null;
+    } | null;
     source: { sampleRate: number } | null;
   };
 
@@ -97,4 +106,42 @@ it("publishes nothing playing once playback is reset", () => {
   act(() => store.set(streamInfoAtom, flac(96_000)));
   act(() => store.set(currentTrackAtom, null));
   expect(published()).toMatchObject({ nowPlaying: null, source: null });
+});
+
+it("publishes each artist, the ISRC and what the track is played from", () => {
+  act(() => {
+    store.set(playbackSourceAtom, {
+      type: "playlist",
+      id: "p1",
+      name: "Evening",
+      tracks: [],
+    });
+    store.set(currentTrackAtom, {
+      ...track(1),
+      isrc: "GBAYE0601498",
+      artists: [
+        { id: 1, name: "Bach" },
+        { id: 2, name: "Hilary Hahn" },
+      ],
+    });
+  });
+  expect(published().nowPlaying).toMatchObject({
+    artists: ["Bach", "Hilary Hahn"],
+    isrc: "GBAYE0601498",
+    playingFrom: { type: "playlist", name: "Evening" },
+  });
+});
+
+it("publishes the one artist of a track that lists no others", () => {
+  act(() =>
+    store.set(currentTrackAtom, {
+      ...track(1),
+      artist: { id: 1, name: "Bach" },
+    }),
+  );
+  expect(published().nowPlaying).toMatchObject({
+    artists: ["Bach"],
+    isrc: null,
+    playingFrom: null,
+  });
 });

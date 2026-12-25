@@ -30,7 +30,7 @@ fn signal_path_json(state: &McpState, path: &SignalPath) -> serde_json::Value {
 impl SoneMcpServer {
     #[rmcp::tool(
         name = "get_now_playing",
-        description = "Get the currently-playing track, position, duration, and play state. Returns nowPlaying:null if nothing is playing."
+        description = "Get the currently-playing track, each credited artist, its ISRC, what it is played from (playingFrom: the album, playlist, mix or other list), position, duration, and play state. Returns nowPlaying:null if nothing is playing."
     )]
     async fn get_now_playing(
         &self,
