@@ -39,6 +39,7 @@ pub mod render_mode;
 pub mod gst_selfcheck;
 pub mod updater;
 mod proxy_http;
+mod cast;
 
 pub use error::SoneError;
 pub use signal_path::{SignalPath, SignalPathTracker};

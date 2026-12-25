@@ -1208,6 +1208,9 @@ pub struct StreamInfo {
     pub track_replay_gain: Option<f64>,
     #[serde(default)]
     pub track_peak_amplitude: Option<f64>,
+    /// Casting: the original sample rate when a lower one was fetched for the device.
+    #[serde(default)]
+    pub cast_downgraded_from: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -4676,6 +4679,7 @@ impl TidalClient {
                 album_peak_amplitude: data.album_peak_amplitude,
                 track_replay_gain: data.track_replay_gain,
                 track_peak_amplitude: data.track_peak_amplitude,
+                cast_downgraded_from: None,
             });
         }
         // JSON fallback
@@ -4721,6 +4725,7 @@ impl TidalClient {
             album_peak_amplitude: data.album_peak_amplitude,
             track_replay_gain: data.track_replay_gain,
             track_peak_amplitude: data.track_peak_amplitude,
+            cast_downgraded_from: None,
         })
     }
 
