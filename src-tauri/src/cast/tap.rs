@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Sender;
 use gstreamer as gst;
@@ -65,6 +65,8 @@ struct TapState {
     /// Tracks the encoder crossed into that the device has not reached, in order.
     upcoming: VecDeque<Option<u64>>,
     device_secs: f64,
+    /// When the current stream began.
+    began: Option<Instant>,
     closed: bool,
 }
 
@@ -88,7 +90,11 @@ impl TapState {
     fn ahead_of_device(&self) -> bool {
         match self.rate {
             Some(rate) if rate > 0 => {
-                self.samples as f64 / rate as f64 - self.device_secs > MAX_LEAD_SECS
+                // A device cannot have played more than the time since its
+                // stream began, whatever it reports.
+                let since = self.began.map_or(0.0, |at| at.elapsed().as_secs_f64());
+                let played = self.device_secs.min(since);
+                self.samples as f64 / rate as f64 - played > MAX_LEAD_SECS
             }
             _ => false,
         }
@@ -153,6 +159,7 @@ impl CastTap {
         state.advances.clear();
         state.upcoming.clear();
         state.device_secs = 0.0;
+        state.began = Some(Instant::now());
         drop(state);
         shut(old_encoder, old_feed);
         self.gate.notify_all();
@@ -371,8 +378,16 @@ impl CastTap {
     }
 
     pub fn set_device_secs(&self, secs: f64) {
-        self.state.lock().unwrap().device_secs = secs;
+        if !secs.is_finite() {
+            return;
+        }
+        self.state.lock().unwrap().device_secs = secs.max(0.0);
         self.gate.notify_all();
+    }
+
+    #[cfg(test)]
+    pub fn began_ago(&self, ago: Duration) {
+        self.state.lock().unwrap().began = Instant::now().checked_sub(ago);
     }
 
     #[cfg(test)]
@@ -648,9 +663,38 @@ mod tests {
     async fn lead_gate_blocks_until_device_catches_up() {
         let (tap, _rx) = tap().await;
         tap.begin_stream(None);
+        tap.began_ago(Duration::from_secs(5));
         tap.add_samples(44_100 * 11, 44_100);
         let done = spawn_push(&tap, tap.stream_generation(), 16);
         assert!(done.recv_timeout(Duration::from_millis(200)).is_err());
+        tap.set_device_secs(2.0);
+        done.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    /// A device cannot have played more than the time since its stream began:
+    /// a position past that must not let the whole queue be encoded ahead.
+    #[tokio::test]
+    async fn a_position_ahead_of_the_clock_keeps_the_gate_shut() {
+        let (tap, _rx) = tap().await;
+        tap.begin_stream(None);
+        tap.add_samples(44_100 * 11, 44_100);
+        let done = spawn_push(&tap, tap.stream_generation(), 16);
+        tap.set_device_secs(1e9);
+        assert!(done.recv_timeout(Duration::from_millis(300)).is_err());
+        tap.close();
+    }
+
+    #[tokio::test]
+    async fn a_position_that_is_no_number_is_ignored() {
+        let (tap, _rx) = tap().await;
+        tap.begin_stream(None);
+        tap.began_ago(Duration::from_secs(60));
+        tap.add_samples(44_100 * 11, 44_100);
+        let done = spawn_push(&tap, tap.stream_generation(), 16);
+        for bad in [f64::NAN, f64::INFINITY] {
+            tap.set_device_secs(bad);
+            assert!(done.recv_timeout(Duration::from_millis(200)).is_err());
+        }
         tap.set_device_secs(2.0);
         done.recv_timeout(Duration::from_secs(5)).unwrap();
     }

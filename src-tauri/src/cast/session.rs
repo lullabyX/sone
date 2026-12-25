@@ -2378,6 +2378,7 @@ mod tests {
         }));
         h.wait_message("LOAD");
         let media_session = h.media_session();
+        tap.began_ago(Duration::from_secs(20));
         tap.add_samples(44_100 * 25, 44_100);
         let caps = gstreamer::Caps::builder("audio/x-raw")
             .field("format", "S16LE")
