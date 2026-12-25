@@ -7,7 +7,9 @@ use crate::audio::{
     build_appsink_pipeline, shutdown_writer, spawn_alsa_writer, AudioChunk, AudioCommand,
     AudioPlayer, EventSink, PcmFormat, WriterCommand,
 };
-use crate::eq::hub::Equalizer;
+use crate::eq::engine::EqSlot;
+use crate::eq::hub::{Equalizer, Modes};
+use crate::eq::output::exclusive_output;
 use crate::eq::store::EqStore;
 use crate::signal_path::SignalPathTracker;
 use gstreamer as gst;
@@ -200,10 +202,15 @@ impl Events {
     }
 }
 
+/// The card ALSA's null device reports, which a simulated DAC is opened on.
+const NULL_CARD: u32 = u32::MAX;
+
 /// A whole player in exclusive mode on its own simulated DAC, gapless on.
 pub struct Rig {
     pub player: AudioPlayer,
-    _equalizer: (Arc<Equalizer>, tempfile::TempDir),
+    equalizer: Arc<Equalizer>,
+    eq_dir: tempfile::TempDir,
+    device: String,
     pub dac: Arc<SimDac>,
     pub path: Arc<SignalPathTracker>,
     events: Arc<Events>,
@@ -217,6 +224,12 @@ impl Rig {
         let events = Arc::new(Events::default());
         let path = Arc::new(SignalPathTracker::detached());
         let eq_dir = tempfile::tempdir().unwrap();
+        // A USB DAC the equalizer can tell from others.
+        let usb = eq_dir.path().join(format!("sys/class/sound/card{NULL_CARD}/device"));
+        std::fs::create_dir_all(&usb).unwrap();
+        for (file, text) in [("idVendor", "1234\n"), ("idProduct", "0001\n"), ("serial", "RIG\n")] {
+            std::fs::write(usb.join(file), text).unwrap();
+        }
         let equalizer = Equalizer::new(
             EqStore::open(eq_dir.path().join("equalizer.json")),
             eq_dir.path().join("sys"),
@@ -230,17 +243,40 @@ impl Rig {
             Arc::clone(&equalizer),
         );
         // First of all: outside exclusive mode a player uses the speakers.
-        player.set_exclusive_mode(true, Some(device)).unwrap();
+        player.set_exclusive_mode(true, Some(device.clone())).unwrap();
         player.set_gapless(true).unwrap();
         // Answered only once the worker runs, and with it past the curl rank.
         player.is_finished().unwrap();
         Rig {
             player,
-            _equalizer: (equalizer, eq_dir),
+            equalizer,
+            eq_dir,
+            device,
             dac,
             path,
             events,
             _turn: turn,
+        }
+    }
+
+    /// Switches the equalizer on for the simulated DAC.
+    pub fn equalize(&self) {
+        let (sys, proc) = (self.eq_dir.path().join("sys"), self.eq_dir.path().join("proc"));
+        let key = exclusive_output(&sys, &proc, NULL_CARD, 0).key;
+        self.equalizer.set_modes(Modes {
+            exclusive: true,
+            bit_perfect: false,
+            device: Some(self.device.clone()),
+        });
+        self.equalizer.edit(|store| store.set_taste(&key, [-6.0, 0.0, -3.0, 0.0, -4.0]));
+    }
+
+    /// Blocks (up to 10 s) until the DAC has been sent `bytes`.
+    pub fn wait_written(&self, bytes: &[u8]) {
+        let deadline = Instant::now() + PATIENCE;
+        while find(&written(&self.dac.log()), bytes).is_none() {
+            assert!(Instant::now() < deadline, "not written; events: {:?}", self.events());
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 
@@ -342,6 +378,8 @@ pub struct WriterRig {
     pub shared: Arc<DeckShared>,
     /// How often the writer has woken the worker.
     pub wakes: Arc<AtomicU64>,
+    /// What the writer tells the worker.
+    pub worker: mpsc::Receiver<AudioCommand>,
     events: Arc<Events>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -354,6 +392,16 @@ impl WriterRig {
         rates: &[u32],
         open: &PcmFormat,
         bit_perfect: bool,
+    ) -> WriterRig {
+        Self::with_eq(formats, rates, open, bit_perfect, None)
+    }
+
+    pub fn with_eq(
+        formats: &[&'static str],
+        rates: &[u32],
+        open: &PcmFormat,
+        bit_perfect: bool,
+        eq: Option<Arc<EqSlot>>,
     ) -> WriterRig {
         let turn = one_rig_at_a_time();
         let (device, dac) = sim_device(formats, rates);
@@ -370,6 +418,7 @@ impl WriterRig {
                 wakes.fetch_add(1, Ordering::Relaxed);
             })
         });
+        let (worker_tx, worker) = mpsc::channel();
         let (tx, thread, ..) = spawn_alsa_writer(
             &device,
             open,
@@ -387,8 +436,8 @@ impl WriterRig {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(None)),
             Arc::clone(&shared),
-            None,
-            mpsc::channel().0,
+            eq,
+            worker_tx,
         )
         .expect("the simulated DAC opens");
         WriterRig {
@@ -400,6 +449,7 @@ impl WriterRig {
             frames_written,
             shared,
             wakes,
+            worker,
             events,
             stop,
             thread: Some(thread),
@@ -504,6 +554,8 @@ pub struct NextPipeline<'a> {
     /// Picks how it is wired; what it plays is a file either way.
     pub dash: bool,
     pub bit_perfect: bool,
+    /// The equalizer's format while it is on.
+    pub eq_format: Option<&'a str>,
 }
 
 impl NextPipeline<'_> {
@@ -521,7 +573,7 @@ impl NextPipeline<'_> {
             crate::proxy::Route::NoProxy,
             true,
             self.bit_perfect,
-            None,
+            self.eq_format.map(str::to_string),
             tx,
             Arc::new(AtomicU64::new(0)),
             closing,
@@ -572,7 +624,17 @@ pub fn sent_by(
         dac_rates,
         dash,
         bit_perfect,
+        eq_format: None,
     };
+    sent_through(&next, clip, pin)
+}
+
+/// As `sent_by`, for a pipeline made by hand. Without the rigs' lock.
+pub fn sent_through(
+    next: &NextPipeline,
+    clip: &Clip,
+    pin: Option<Arc<DeckShared>>,
+) -> Vec<WriterCommand> {
     let (pipe, rx) = next.build(clip, pin, Arc::new(AtomicBool::new(false)));
     pipe.set_state(gst::State::Playing).expect("starts");
     run_to_the_end(&pipe);

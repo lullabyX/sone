@@ -760,6 +760,9 @@ fn the_audio_modules_build_and_send_nothing_behind_the_guards() {
             "gst::Pipeline::new()",
             "ElementFactory::make(\"uridecodebin\")",
             ".send(WriterCommand::Data(",
+            // Checked in audio.rs to depend on bit-perfect being off.
+            "EqSlot::new",
+            "EqProcessor::new",
         ] {
             assert!(
                 !body.contains(needle),
