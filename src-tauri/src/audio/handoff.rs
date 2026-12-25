@@ -867,6 +867,12 @@ mod rules {
             ..f("S16LE", 44_100)
         };
         assert!(!pin("S16LE", &f("S16LE", 44_100), &six_channels, false));
+        // With the equalizer on, a track needs the format picked for it.
+        let (narrow, wide) = (f("S16LE", 48_000), f("S32LE", 48_000));
+        assert!(pin("S16LE", &wide, &narrow, false));
+        assert!(!pin("S16LE", &wide, &narrow, true));
+        assert!(pin("S16LE", &wide, &wide, true));
+        assert!(pin("S16LE", &narrow, &wide, true));
     }
 
     #[test]
