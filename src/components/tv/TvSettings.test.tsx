@@ -34,6 +34,7 @@ import {
   gaplessAtom,
   volumeAtom,
 } from "../../atoms/playback";
+import { castTargetAtom } from "../../atoms/cast";
 import { updateInfoAtom } from "../../atoms/updates";
 import i18n from "../../i18n";
 import { LANGUAGES } from "../../i18n/languages";
@@ -279,6 +280,32 @@ it("shows no empty-device row while exclusive output is off", async () => {
   renderTv(<TvSettings />);
   await act(async () => {});
   expect(screen.queryByText("No output devices found")).toBeNull();
+});
+
+it("casting: exclusive and bit-perfect are not used, gapless needs GStreamer", async () => {
+  mockInvoke({
+    get_gapless_supported: () => false,
+    list_audio_devices: () => [],
+  });
+  const store = createStore();
+  store.set(exclusiveModeAtom, true);
+  store.set(bitPerfectAtom, true);
+  store.set(castTargetAtom, {
+    id: "d1",
+    name: "Living Room",
+    model: null,
+    host: "192.168.1.20",
+    port: 8009,
+  });
+  renderTv(<TvSettings />, { store });
+  await act(async () => {});
+  const text = (name: RegExp) =>
+    screen.getByRole("button", { name }).textContent;
+  expect(text(/^Exclusive output/)).toContain("Not used while casting");
+  expect(text(/^Bit-perfect/)).toContain("Not used while casting");
+  expect(text(/Gapless playback/)).toContain(
+    "Not available with this GStreamer installation",
+  );
 });
 
 it("explains a GStreamer without gapless support without naming a version", () => {

@@ -3,6 +3,7 @@ import { useAtomValue, useStore } from "jotai";
 import { useTranslation } from "react-i18next";
 import { Lock, Volume1, Volume2, VolumeX } from "lucide-react";
 import { volumeAtom } from "../../atoms/playback";
+import { castTargetAtom } from "../../atoms/cast";
 import {
   tvVolumeLimitPingAtom,
   tvVolumeLockedPingAtom,
@@ -13,12 +14,14 @@ import { formatPercent } from "../../lib/localeFormat";
 const HUD_MS = 2000;
 
 /** Shows the volume for a moment after each change (any source), or why it
- *  cannot change while bit-perfect output locks it. Never takes focus. */
+ *  cannot change: bit-perfect output, or a cast device with a fixed volume.
+ *  Never takes focus. */
 export default function TvVolumeHud() {
   const { t } = useTranslation("tv");
   const store = useStore();
   const volume = useAtomValue(volumeAtom);
   const onTv = useAtomValue(tvVolumeOnTvAtom);
+  const castTarget = useAtomValue(castTargetAtom);
   const [mode, setMode] = useState<"level" | "locked" | null>(null);
 
   useEffect(() => {
@@ -57,7 +60,9 @@ export default function TvVolumeHud() {
           <>
             <Lock className="w-[1.3rem] h-[1.3rem] text-th-text-secondary shrink-0" />
             <span className="text-[0.95rem] font-semibold text-th-text-primary whitespace-nowrap">
-              {t("volumeFixed")}
+              {castTarget
+                ? t("volumeFixedOn", { device: castTarget.name })
+                : t("volumeFixed")}
             </span>
           </>
         ) : (

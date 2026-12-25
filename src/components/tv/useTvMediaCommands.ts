@@ -13,6 +13,9 @@ import {
 } from "../../atoms/tv";
 import { currentVideoAtom } from "../../atoms/video";
 import { usePlaybackActions } from "../../hooks/usePlaybackActions";
+import { castTargetAtom } from "../../atoms/cast";
+import { castVolumeStep, stepCastLevel } from "../../lib/castVolume";
+import { pendingDeviceSeek, seekOnDevice } from "../../lib/seekBatch";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import { videoElementRef } from "../../lib/videoElement";
 import type { TvMediaCommand } from "./tvKeys";
@@ -72,6 +75,15 @@ export function useTvMediaCommands(): (cmd: TvMediaCommand) => void {
           }
           const track = store.get(currentTrackAtom);
           if (!track) return;
+          if (store.get(castTargetAtom)) {
+            const from = pendingDeviceSeek(store) ?? getInterpolatedPosition();
+            seekOnDevice(
+              store,
+              clamp(from + cmd.by, 0, track.duration - 1),
+              seekTo,
+            );
+            return;
+          }
           void seekTo(
             clamp(getInterpolatedPosition() + cmd.by, 0, track.duration - 1),
           );
@@ -79,7 +91,11 @@ export function useTvMediaCommands(): (cmd: TvMediaCommand) => void {
         }
         case "volume": {
           const volume = store.get(volumeAtom);
-          const next = clamp(Math.round((volume + cmd.by) * 100) / 100, 0, 1);
+          const castStep = castVolumeStep(store);
+          const next =
+            castStep === null
+              ? clamp(Math.round((volume + cmd.by) * 100) / 100, 0, 1)
+              : stepCastLevel(volume, Math.sign(cmd.by) * castStep);
           if (next === volume) store.set(tvVolumeLimitPingAtom, (n) => n + 1);
           else void setVolume(next);
           return;

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
   ArrowUp,
+  Cast,
   ChevronDown,
   ChevronRight,
   Heart,
@@ -103,6 +104,13 @@ import { useTvPlayback } from "./useTvPlayback";
 import { viewForSource } from "./tvItems";
 import { TvLyricsPanel } from "./TvLyrics";
 import { useTvLyrics } from "./useTvLyrics";
+import { castMenu } from "./tvCastMenu";
+import {
+  castDevicesAtom,
+  castTargetAtom,
+  type CastDevice,
+} from "../../atoms/cast";
+import { useCastSwitch } from "../../hooks/useCastEvents";
 import { useTvMiniVideo, useTvVideoAspect } from "./useTvMiniVideo";
 import { TV_SEEK_STEP_S, TV_VOLUME_STEP } from "./tvKeys";
 import { useTvMediaCommands } from "./useTvMediaCommands";
@@ -121,6 +129,8 @@ function videoElement(): HTMLVideoElement | null {
 const POSITION_POLL_MS = 500;
 /** The Signal path rail's refresh, the desktop dialog's heartbeat. */
 const SIGNAL_PATH_REFRESH_MS = 2000;
+/** How often the open "Play on" menu shows the scan and the switch. */
+const CAST_MENU_REFRESH_MS = 500;
 /** When the badge's path is read again after a track starts or resumes. */
 const SIGNAL_PATH_SETTLE_MS = [800, 3000];
 
@@ -772,7 +782,7 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
 }
 
 export default function TvNowPlaying() {
-  const { t } = useTranslation(["tv", "common"]);
+  const { t } = useTranslation(["tv", "common", "player"]);
   const nav = useTvNav();
   const track = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
@@ -788,8 +798,11 @@ export default function TvNowPlaying() {
   const [lyricsOn, setLyricsOn] = useAtom(tvLyricsAtom);
   const volumeOnTv = useAtomValue(tvVolumeOnTvAtom);
   const signalPath = useAtomValue(signalPathAtom);
-  const tone = signalTone(signalPath);
+  const tone = signalTone(signalPath, streamInfo);
   const appStore = useStore();
+  const castTarget = useAtomValue(castTargetAtom);
+  const { castTo } = useCastSwitch();
+  const [castSwitching, setCastSwitching] = useState(false);
   const videoCovers = useAtomValue(videoCoversAtom);
   const { lyrics, forId: lyricsFor } = useTvLyrics(
     track && track.itemType !== "video" ? track.id : undefined,
@@ -901,6 +914,37 @@ export default function TvNowPlaying() {
         poll: { everyMs: SIGNAL_PATH_REFRESH_MS, next: build },
       };
     };
+    nav.openMenu(await build());
+  };
+  // Each opening scans afresh; the menu follows the scan and the switch.
+  const openCastMenu = async () => {
+    let scanning = true;
+    void invoke<CastDevice[]>("cast_discover")
+      .then((devices) => appStore.set(castDevicesAtom, devices))
+      .catch((e) => console.error("Failed to look for cast devices:", e))
+      .finally(() => {
+        scanning = false;
+      });
+    const switchTo = async (device: CastDevice | null) => {
+      setCastSwitching(true);
+      try {
+        await castTo(device);
+      } finally {
+        setCastSwitching(false);
+      }
+    };
+    const build = async (): Promise<TvMenuSpec> => ({
+      ...castMenu(
+        {
+          devices: appStore.get(castDevicesAtom),
+          target: appStore.get(castTargetAtom),
+          scanning,
+          videoPlaying: !!appStore.get(currentVideoAtom),
+        },
+        { castTo: switchTo, rescan: () => void openCastMenu() },
+      ),
+      poll: { everyMs: CAST_MENU_REFRESH_MS, next: build },
+    });
     nav.openMenu(await build());
   };
   const icon = "w-[1.2rem] h-[1.2rem]";
@@ -1171,6 +1215,21 @@ export default function TvNowPlaying() {
                 }
               />
             )}
+            <TvButton
+              active={!!castTarget}
+              icon={<Cast className={icon} />}
+              label={
+                castSwitching
+                  ? t("player:cast.connecting")
+                  : (castTarget?.name ?? t("player:cast.playOn"))
+              }
+              title={
+                castTarget
+                  ? t("player:cast.playingOn", { device: castTarget.name })
+                  : t("player:cast.playOn")
+              }
+              onClick={() => void openCastMenu()}
+            />
             <TvButton
               title={t("common:moreOptions")}
               icon={<MoreHorizontal className={icon} />}
