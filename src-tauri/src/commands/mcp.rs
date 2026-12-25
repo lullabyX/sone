@@ -39,9 +39,7 @@ pub async fn mcp_publish_state(
     queue: Option<Vec<QueueTrackSnapshot>>,
 ) -> Result<(), SoneError> {
     let mut s = state.mcp_state.write().await;
-    if let Some(np) = now_playing {
-        s.now_playing = Some(np);
-    }
+    s.now_playing = now_playing;
     if let Some(q) = queue {
         s.queue = q;
     }
