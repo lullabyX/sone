@@ -38,6 +38,7 @@ export default function ShapePicker({
   /** The marked shape while the list is open. */
   const [active, setActive] = useState<Shape | null>(null);
   const isOpen = active !== null;
+  if (disabled && isOpen) setActive(null);
   const close = useCallback(() => setActive(null), []);
   const choose = (next: Shape) => {
     close();
@@ -163,9 +164,12 @@ function ShapeList({
   const { menuRef, style } = useContextMenu({ anchorRef, onClose });
   // It would stay where it is while its button moves away.
   useEffect(() => {
-    window.addEventListener("scroll", onClose, true);
-    return () => window.removeEventListener("scroll", onClose, true);
-  }, [onClose]);
+    const onScroll = (e: Event) => {
+      if ((e.target as Node).contains(anchorRef.current)) onClose();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => window.removeEventListener("scroll", onScroll, true);
+  }, [anchorRef, onClose]);
   return (
     <MenuPortal>
       <div

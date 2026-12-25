@@ -258,10 +258,42 @@ describe("near a dot", () => {
 });
 
 describe("resetting one dot", () => {
+  /** Presses, moves by so many px, and releases. */
+  const drag = (el: Element, by = 0) => {
+    press(el);
+    if (by) move(100 + by);
+    release(100 + by);
+  };
+
   it("works with a double click", () => {
     const { onCommit } = setup([4, 3, 0, 0, 0]);
+    drag(dot("Deep"));
+    drag(dot("Deep"));
     fireEvent.doubleClick(dot("Deep"));
     expect(onCommit.mock.calls).toEqual([[[0, 3, 0, 0, 0]]]);
+  });
+
+  // The web view goes by time and place, whether or not the dot moved.
+  it.each([
+    ["clicked, then dragged", 0, -50, 9],
+    ["nudged twice", -5, -5, 5],
+    ["nudged, then clicked", -5, 0, 4.5],
+  ])("doesn't happen to one that was %s", (_, first, second, gain) => {
+    setup([4, 3, 0, 0, 0]);
+    drag(dot("Deep"));
+    drag(dot("Deep"), first);
+    drag(dot("Deep"), second);
+    fireEvent.doubleClick(dot("Deep"));
+    expect(values()).toEqual([gain, 3, 0, 0, 0]);
+  });
+
+  it("needs both clicks on the curve", () => {
+    const { onCommit } = setup([4, 3, 0, 0, 0]);
+    drag(dot("Deep"));
+    drag(document.body);
+    drag(dot("Deep"));
+    fireEvent.doubleClick(dot("Deep"));
+    expect(onCommit).not.toHaveBeenCalled();
   });
 
   it("works with Delete", () => {

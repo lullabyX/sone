@@ -79,7 +79,8 @@ export default function PickRow({
         )}
         aria-busy={isWaiting}
         aria-current={!option && isInUse ? "true" : undefined}
-        onClick={onPick}
+        // The double click that opened the list isn't meant for a row.
+        onClick={(e) => e.detail < 2 && onPick()}
         className="absolute inset-0 rounded-lg"
         {...asOption}
       >

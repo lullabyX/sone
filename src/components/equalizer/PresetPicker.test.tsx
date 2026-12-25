@@ -352,6 +352,23 @@ describe("a preset of yours", () => {
     await click(screen.getByRole("button", { name: "Undo" }));
     expect(sentBy("eq_undo")).toEqual([{ token: 8 }]);
   });
+
+  it("goes alone when its bin is double-clicked", async () => {
+    await openChange();
+    await click(button("Remove Late nights"));
+    // The next row has moved up.
+    await click(button("Remove Sennheiser HD 650"), 2);
+    expect(sentBy("eq_remove")).toEqual([{ id: "own:1" }]);
+  });
+});
+
+it("opens with a double click without picking the row under it", async () => {
+  await openChange();
+  await click(option("No preset"), 2);
+  expect(sent).toEqual([]);
+  expect(isMain()).toBe(false);
+  await pressKeyOn(option("No preset"));
+  expect(sentBy("eq_use_preset")).toHaveLength(1);
 });
 
 it("says which one of the same name a button removes", async () => {

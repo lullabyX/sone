@@ -21,8 +21,9 @@ interface BandTableProps {
   onProblem: (field: Field, problem: FieldProblem | null) => void;
 }
 
+// 212px: the other columns and the gaps. All of it fits at 200% zoom that way.
 const columns =
-  "grid grid-cols-[minmax(120px,1.5fr)_minmax(56px,1fr)_minmax(52px,1fr)_minmax(52px,1fr)_28px] items-center gap-x-1.5 px-1.5";
+  "grid grid-cols-[minmax(min(120px,calc(100%-212px)),1.5fr)_minmax(56px,1fr)_minmax(52px,1fr)_minmax(52px,1fr)_28px] items-center gap-x-1.5 px-1.5";
 const FIELDS: readonly Field[] = ["freq", "gain", "q"];
 
 /** All adjustments of a correction, in the preset's order. */
@@ -97,7 +98,8 @@ export default memo(function BandTable({
                 aria-label={t("equalizer.editor.remove", { number })}
                 title={t("equalizer.editor.remove", { number })}
                 aria-disabled={disabled}
-                onClick={() => !disabled && onRemove(index)}
+                // The next row moves up under a double click.
+                onClick={(e) => !disabled && e.detail < 2 && onRemove(index)}
                 className={`w-7 h-7 grid place-items-center rounded-md transition-colors duration-150 ${
                   disabled
                     ? "text-th-text-disabled cursor-default"
