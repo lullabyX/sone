@@ -7,7 +7,7 @@ mod track_search;
 
 pub use server::{start_server, McpHandle};
 pub use state_mirror::{
-    new_state, McpStateRef, NowPlayingSnapshot, QueueTrackSnapshot,
+    new_state, McpStateRef, NowPlayingSnapshot, QueueTrackSnapshot, SourceSnapshot,
 };
 
 /// Start the MCP server if it is enabled in settings and not already running.

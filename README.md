@@ -103,7 +103,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
   </details>
 
-- **MCP server** — lets AI agents (Claude Code and other [Model Context Protocol](https://modelcontextprotocol.io) clients) search your library, control playback and manage playlists and favorites. Off by default.
+- **MCP server** — lets AI agents (Claude Code and other [Model Context Protocol](https://modelcontextprotocol.io) clients) search your library, control playback, manage playlists and favorites, and read the signal path. Off by default.
 
   <details>
   <summary>MCP setup and sample client configuration</summary>

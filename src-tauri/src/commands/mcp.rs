@@ -3,7 +3,7 @@ use tauri::State;
 
 use crate::AppState;
 use crate::error::SoneError;
-use crate::mcp::{NowPlayingSnapshot, QueueTrackSnapshot};
+use crate::mcp::{NowPlayingSnapshot, QueueTrackSnapshot, SourceSnapshot};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,12 +36,12 @@ pub async fn mcp_get_connection_info(
 pub async fn mcp_publish_state(
     state: State<'_, AppState>,
     now_playing: Option<NowPlayingSnapshot>,
+    source: Option<SourceSnapshot>,
     queue: Option<Vec<QueueTrackSnapshot>>,
 ) -> Result<(), SoneError> {
     let mut s = state.mcp_state.write().await;
-    if let Some(np) = now_playing {
-        s.now_playing = Some(np);
-    }
+    s.now_playing = now_playing;
+    s.source = source;
     if let Some(q) = queue {
         s.queue = q;
     }
