@@ -121,6 +121,10 @@ const ALIASES: [(&str, &str); 60] = [
     ("MrSpeakers Ether C Flow 1.1", "Dan Clark Audio Ether C Flow 1.1"),
 ];
 
+/// Beyerdynamic's DT numbers that the lists also have without the "Pro". It's the same headphones,
+/// unlike with the DT 770 and DT 990.
+const ALWAYS_PRO: [&str; 2] = ["1990", "1770"];
+
 /// How details name ear pads and tips by other makers. On headphones with one of the second names
 /// they are its own. Checked by hand.
 const OTHER_PADS: [(&str, &[&str]); 14] = [
@@ -184,6 +188,8 @@ struct Entry {
     model: Model,
     choice: Choice,
     names: Vec<SearchName>,
+    /// See `ALWAYS_PRO`.
+    pro_name: Option<SearchName>,
 }
 
 /// What the lists have for one model.
@@ -296,11 +302,13 @@ impl Catalog {
         let names = autoeq.iter().chain(&opra);
         let names = names.map(|n| SearchName::new(&with_plain_letters(n)));
         let names = names.collect::<BTreeSet<_>>().into_iter().collect();
+        let pro_name = with_pro(&name).map(|n| SearchName::new(&n));
         self.places.insert(id.clone(), self.models.len());
         self.models.push(Entry {
             model: Model { id, name, versions },
             choice,
             names,
+            pro_name,
         });
     }
 
@@ -375,7 +383,16 @@ impl Catalog {
             .models
             .iter()
             .filter_map(|entry| {
-                let best = |words: &Vec<_>| entry.names.iter().filter_map(|n| n.fit(words)).min();
+                let best = |words: &Vec<_>| {
+                    // "dt 990 pro" is not about the DT 1990.
+                    let pro = entry.pro_name.as_ref().and_then(|n| n.fit(words));
+                    let pro = pro.filter(|fit| fit.part != Part::Inside).map(|fit| Fit {
+                        is_other_spelling: true,
+                        ..fit
+                    });
+                    let names = entry.names.iter().filter_map(|n| n.fit(words));
+                    names.chain(pro).min()
+                };
                 let fit = match best(&typed) {
                     Some(fit) => (false, fit),
                     None => (true, best(&long)?),
@@ -593,6 +610,15 @@ fn model_id(name: &str) -> Option<String> {
 /// For the search only. Taking accents off doesn't change these letters.
 fn with_plain_letters(name: &str) -> String {
     name.replace(['ø', 'Ø'], "o").replace(['ł', 'Ł'], "l")
+}
+
+fn with_pro(name: &str) -> Option<String> {
+    let key = name_key(name);
+    ALWAYS_PRO.iter().find_map(|number| {
+        let rest = key.strip_prefix("beyerdynamicdt")?.strip_prefix(number)?;
+        let has_it = rest.starts_with("pro");
+        (!has_it).then(|| name.replacen(number, &format!("{number} Pro"), 1))
+    })
 }
 
 /// The word itself, then its other spellings.
@@ -993,6 +1019,53 @@ mod tests {
             assert!(seen.insert(other));
             assert!(ALIASES.iter().all(|(o, _)| *o != name));
         }
+    }
+
+    #[test]
+    fn dt_1990_and_dt_1770_are_also_found_as_pro() {
+        let rows = [
+            "DT1990",
+            "DT 1990 (balanced earpads)",
+            "DT 1990 Pro MKII",
+            "DT1770",
+            "DT 1770 (velour earpads)",
+            "DT 1770 Pro (velour earpads)",
+            "DT990",
+            "DT 990 Pro",
+            "DT770",
+            "DT 770 Pro",
+        ]
+        .map(|name| autoeq(&format!("Beyerdynamic {name}"), "someone/over-ear"));
+        let all = catalog(rows.into(), &[], Vec::new());
+        let found = |query: &str| -> Vec<String> {
+            let names = names(&all, query).into_iter();
+            names.map(|n| n.replace("Beyerdynamic ", "")).collect()
+        };
+        let dt_1990 = ["DT1990", "DT 1990 Pro MKII", "DT 1990 (balanced earpads)"];
+        assert_eq!(found("dt 1990 pro"), dt_1990);
+        assert_eq!(found("DT1990Pro"), dt_1990);
+        assert_eq!(found("beyerdynamic dt-1990 pr").len(), 3);
+        assert_eq!(
+            found("dt 1770 pro"),
+            [
+                "DT1770",
+                "DT 1770 Pro (velour earpads)",
+                "DT 1770 (velour earpads)"
+            ]
+        );
+
+        // A name typed in full still comes first.
+        let exact = "DT 1770 Pro (velour earpads)";
+        assert_eq!(found(exact)[0], exact);
+
+        // The other two are not the same as their "Pro".
+        assert_eq!(found("dt 990 pro"), ["DT 990 Pro", "DT 1990 Pro MKII"]);
+        assert_eq!(
+            found("dt 770 pro"),
+            ["DT 770 Pro", "DT 1770 Pro (velour earpads)"]
+        );
+        assert_eq!(found("dt 990")[..2], ["DT990", "DT 990 Pro"]);
+        assert_eq!(found("dt 770")[..2], ["DT770", "DT 770 Pro"]);
     }
 
     #[test]
