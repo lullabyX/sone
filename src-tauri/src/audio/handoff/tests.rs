@@ -2556,9 +2556,11 @@ fn late_next_track(a: &Clip) -> (WriterRig, PcmFormat, Arc<EqSlot>, crossbeam_ch
     let slot = eq_slot();
     let w = WriterRig::with_eq(&["S16LE"], &[48_000], &fmt, false, Some(Arc::clone(&slot)));
     let (deck, _) = w.arm(7, 3, 1.0);
+    // Before the writer runs: it skips a slot that is being read elsewhere.
+    let played = equalized(&slot, &fmt, &[&a.pcm]);
     w.tx.send(data(&a.pcm, &fmt, 9)).unwrap();
     w.tx.send(end_of_track(9)).unwrap();
-    wait_for_the_tail(&w, &equalized(&slot, &fmt, &[&a.pcm]));
+    wait_for_the_tail(&w, &played);
     (w, fmt, slot, deck)
 }
 
