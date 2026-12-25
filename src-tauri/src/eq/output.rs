@@ -35,7 +35,7 @@ pub struct Reading {
     pub playing: bool,
     /// Where the user moved SONE, when that isn't the default sink.
     pub moved_to: Option<String>,
-    /// `output` was found by following a virtual `sink`. For some that only works during a song.
+    /// `sink` is EasyEffects and `output` the device behind it, which is only known during a song.
     pub behind: bool,
 }
 
@@ -115,7 +115,10 @@ pub fn read_output(
         }
         None => None,
     };
-    let behind = traced.is_some() && !route.virtual_sinks.is_empty();
+    // Other virtual sinks, like combined ones, have a sound of their own.
+    let is_easyeffects = matches!(route.virtual_sinks[..], [only]
+        if only.prop("node.link-group") == Some("ee_sink_group"));
+    let behind = traced.is_some() && is_easyeffects;
     let output = traced
         .or_else(|| Some(last.filter(|l| l.sink == sink)?.output.clone()))
         .unwrap_or_else(|| OutputId {
@@ -1110,6 +1113,14 @@ mod tests {
         let paused = read_output(&s, &m.sys(), Some(&playing), None, true).unwrap();
         assert_eq!(paused.output, playing.output);
         assert!(!paused.playing && !paused.behind);
+
+        // Something else in front of it, which can lead elsewhere tomorrow.
+        let mut chain = s.clone();
+        chain.sinks += "\nSink #90\n\tName: front\n\tProperties:\n\
+                        \t\tdevice.master_device = \"easyeffects_sink\"\n";
+        chain.inputs = stream(900, 90, "no");
+        let r = read_output(&chain, &m.sys(), None, None, true).unwrap();
+        assert_eq!((r.output == playing.output, r.behind), (true, false));
         s.inputs.clear();
         let idle = read_output(&s, &m.sys(), Some(&paused), Some("easyeffects_sink"), false);
         assert_eq!(idle.unwrap().output, playing.output);

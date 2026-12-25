@@ -145,6 +145,7 @@ impl<P: Pactl> Watcher<P> {
 
     fn read(&mut self) {
         let snapshot = self.pactl.snapshot();
+        let has_answered = snapshot.is_some();
         self.read_at = Some(Instant::now());
         let Some(hub) = self.hub.upgrade() else {
             return;
@@ -169,6 +170,9 @@ impl<P: Pactl> Watcher<P> {
             self.last = Some(r.clone());
         }
         hub.output_seen(reading, true);
+        if has_answered {
+            hub.server_answered();
+        }
     }
 
     /// Waits for the sound server to come back, or for someone who wants to know now. False if
@@ -746,6 +750,37 @@ mod tests {
         eventually("the shared setting", Duration::from_secs(1), || {
             rig.output() == "default"
         });
+    }
+
+    #[test]
+    fn a_server_without_a_device_ends_the_shared_setting() {
+        let rig = Rig::new(&[]);
+        rig.server().silent = true;
+        rig.server().default = "auto_null";
+        let _thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
+        rig.settle();
+        assert_eq!(rig.output(), "default");
+        let _events = rig.feed();
+        rig.server().silent = false;
+        eventually("the server", Duration::from_secs(4), || rig.output() == "");
+
+        // A song that plays without the server goes on as before.
+        let rig = Rig::new(&[]);
+        rig.server().silent = true;
+        rig.server().default = "auto_null";
+        rig.hub.set_playing(Playing::Normal);
+        let _thread = watch(rig.fake.clone(), Arc::downgrade(&rig.hub));
+        rig.settle();
+        let _events = rig.feed();
+        rig.server().silent = false;
+        eventually("asking again", Duration::from_secs(4), || {
+            rig.server().subscriptions.len() == 2
+        });
+        rig.settle();
+        assert_eq!(rig.output(), "default");
+        rig.hub.set_playing(Playing::Nothing);
+        rig.settle();
+        assert_eq!(rig.output(), "");
     }
 
     /// Playing can start the server.

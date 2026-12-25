@@ -220,7 +220,7 @@ struct Data {
     last_own: u64,
     moved_to: Option<String>,
     pcms: BTreeMap<String, OutputId>,
-    /// The device each virtual sink led to last.
+    /// The device behind EasyEffects' sink the last time it was known.
     behind: BTreeMap<String, OutputId>,
 }
 
@@ -1056,7 +1056,6 @@ impl EqStore {
         }
     }
 
-    /// The device a virtual sink led to last.
     pub fn device_behind(&self, sink: &str) -> Option<OutputId> {
         self.data.behind.get(sink).cloned()
     }
