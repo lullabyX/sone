@@ -2,6 +2,7 @@ import type { LanguageCode } from "./languages";
 
 /** Texts that are the same in every language: names and technical terms. */
 export const SAME_EVERYWHERE: readonly string[] = [
+  "Cast",
   "Client ID",
   "CPU",
   "Ctrl",
@@ -31,6 +32,7 @@ export const SAME_AS_ENGLISH: Record<
     "Album",
     "Autoplay",
     "Bass",
+    "Beta",
     "Bio",
     "Client Secret",
     "Equalizer",
@@ -61,6 +63,7 @@ export const SAME_AS_ENGLISH: Record<
     "{{count}} Videos",
   ],
   es: [
+    "Beta",
     "Bit-perfect",
     "Client Secret",
     "Enter",
@@ -82,6 +85,7 @@ export const SAME_AS_ENGLISH: Record<
   ],
   "pt-BR": [
     "Backspace",
+    "Beta",
     "Bio",
     "Bit-perfect",
     "Client Secret",
@@ -115,6 +119,7 @@ export const SAME_AS_ENGLISH: Record<
     "ALSA direct",
     "Album",
     "Backspace",
+    "Beta",
     "Bit-perfect",
     "Client Secret",
     "Del",
@@ -173,6 +178,7 @@ export const SAME_AS_ENGLISH: Record<
     "Account",
     "Album",
     "Backspace",
+    "Beta",
     "Bio",
     "Bit-perfect",
     "Client Secret",
@@ -199,6 +205,7 @@ export const SAME_AS_ENGLISH: Record<
     "AI",
     "Album",
     "Artist",
+    "Beta",
     "Client Secret",
     "Del",
     "End",

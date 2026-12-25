@@ -54,7 +54,8 @@ export interface TvMenuItem {
 /** Untouched, changed without losing audio bits, or with bits lost. */
 export type TvCableState = "pristine" | "altered" | "lossy";
 
-export type TvMenuTone = "ok" | "warn" | "lossy" | "neutral";
+/** "sent": casting, SONE sends the stream untouched (device out of view). */
+export type TvMenuTone = "ok" | "warn" | "lossy" | "neutral" | "sent";
 
 /** The Signal path colours, as the desktop diagram uses them. */
 export const TONE_DOT: Record<TvMenuTone, string> = {
@@ -62,6 +63,7 @@ export const TONE_DOT: Record<TvMenuTone, string> = {
   warn: "bg-amber-400",
   lossy: "bg-red-400",
   neutral: "bg-th-text-muted",
+  sent: "bg-sky-400",
 };
 
 /** A verdict under a menu's header (the Signal path): a coloured dot and

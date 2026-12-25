@@ -5,6 +5,8 @@ import { Volume2, VolumeX, Volume1 } from "lucide-react";
 import { toggleMute, volumeAtom } from "../atoms/playback";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useVolumeLocked } from "../hooks/useVolumeLocked";
+import { castTargetAtom } from "../atoms/cast";
+import { castVolumeStep, stepCastLevel } from "../lib/castVolume";
 
 interface VolumeSliderProps {
   /** Container width class (default "w-[120px]") */
@@ -25,6 +27,7 @@ const VolumeSlider = memo(function VolumeSlider({
   const store = useStore();
   const { setVolume } = usePlaybackActions();
   const locked = useVolumeLocked();
+  const castTarget = useAtomValue(castTargetAtom);
   const displayVolume = locked ? 1 : volume;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -43,6 +46,12 @@ const VolumeSlider = memo(function VolumeSlider({
     const handleWheel = (e: WheelEvent) => {
       if (lockedRef.current) return;
       e.preventDefault();
+      const castStep = castVolumeStep(store);
+      if (castStep !== null) {
+        const by = e.deltaY < 0 ? castStep : -castStep;
+        setVolume(stepCastLevel(volumeRef.current, by));
+        return;
+      }
       const delta = e.deltaY < 0 ? WHEEL_STEP : -WHEEL_STEP;
       const next = Math.min(1, Math.max(0, volumeRef.current + delta));
       setVolume(Math.round(next * 100) / 100);
@@ -50,7 +59,7 @@ const VolumeSlider = memo(function VolumeSlider({
     // passive: false is required for preventDefault to take effect.
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
-  }, [setVolume]);
+  }, [setVolume, store]);
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (locked) return;
@@ -64,6 +73,11 @@ const VolumeSlider = memo(function VolumeSlider({
     <div
       ref={containerRef}
       className={`flex items-center gap-2 group/vol ${widthClass} ${locked ? "opacity-40 cursor-not-allowed" : ""}`}
+      title={
+        locked && castTarget
+          ? t("volume.deviceFixed", { device: castTarget.name })
+          : undefined
+      }
     >
       <button
         onClick={() => {

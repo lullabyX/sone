@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Couper le son",
     "unmute": "Rétablir le son",
-    "disabledBitPerfect": "Volume désactivé en mode bit-perfect"
+    "disabledBitPerfect": "Volume désactivé en mode bit-perfect",
+    "deviceFixed": "Le volume de {{device}} est fixe"
+  },
+  "cast": {
+    "playOn": "Lire sur",
+    "beta": "Bêta",
+    "playingOn": "Lecture sur {{device}}",
+    "playingHere": "Lecture sur cet ordinateur",
+    "thisComputer": "Cet ordinateur",
+    "connecting": "Connexion…",
+    "looking": "Recherche d’appareils…",
+    "none": "Aucun appareil trouvé",
+    "notFoundHint": "Les appareils doivent être sur le même réseau. Un pare-feu peut les masquer.",
+    "scanAgain": "Relancer la recherche",
+    "videoPlaying": "Indisponible pendant la lecture d’une vidéo",
+    "help": "Aide",
+    "helpTitle": "Aide sur la diffusion",
+    "helpNetwork": "Les appareils doivent être sur le même réseau que cet ordinateur.",
+    "helpFirewall": "Le pare-feu doit autoriser les connexions entrantes sur les ports UDP 5353 et TCP 5579.",
+    "connectFailed": "Impossible de se connecter à {{device}}.",
+    "unreachable": "Impossible de joindre {{device}}. Autorisez les connexions entrantes sur le port {{port}} ou vérifiez que l’appareil est sur le même réseau.",
+    "takenOver": "Une autre application utilise maintenant {{device}}.",
+    "trackFailed": "{{device}} n’a pas pu lire ce titre.",
+    "lost": "{{device}} ne répond plus.",
+    "ended": "Diffusion sur {{device}} terminée."
   },
   "equalizer": {
     "title": "Égaliseur",
@@ -100,7 +124,8 @@
       "on": "Égaliseur activé",
       "onAfterTrack": "Égaliseur activé à partir du prochain titre",
       "off": "Égaliseur désactivé",
-      "bitPerfect": "L’égaliseur est indisponible en mode bit-perfect"
+      "bitPerfect": "L’égaliseur est indisponible en mode bit-perfect",
+      "casting": "L’égaliseur n’est pas utilisé pendant la diffusion"
     },
     "nextOutput": "À partir du prochain titre : {{output}}",
     "video": "L’égaliseur ne modifie pas le son des vidéos",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Intact",
       "lossy": "Avec perte",
-      "modified": "Modifié"
+      "modified": "Modifié",
+      "sent": "Envoyé tel quel",
+      "deviceLimit": "Limite de l’appareil"
     },
     "alteredLossless": "Modifié sans perte",
+    "deviceLimitNote": "Limite de l’appareil : lecture de la version TIDAL en {{played}} (original : {{original}})",
     "result": {
       "pristine": "Intact : aucune altération détectée",
       "promoted": "Intact · bits étendus sans perte",
@@ -236,7 +264,8 @@
     "mode": {
       "exclusive": "Exclusif",
       "normal": "Normal",
-      "alsaDirect": "ALSA direct"
+      "alsaDirect": "ALSA direct",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Décodage",
@@ -246,7 +275,10 @@
       "gainStage": "+étage de gain",
       "passThrough": "inchangé",
       "softwareMixer": "mixeur logiciel",
-      "notDetected": "non détecté"
+      "notDetected": "non détecté",
+      "normalized": "(normalisé)",
+      "unmodified": "(inchangé)",
+      "castDevice": "Appareil Cast"
     },
     "headline": {
       "idle": "En attente : aucun titre en cours",
@@ -267,7 +299,8 @@
       "routed": "Signal acheminé par {{server}}",
       "notGuaranteed": "Hors mode bit-perfect : gain unitaire, non garanti",
       "passThrough": "Le pipeline ne modifie rien",
-      "muted": "{{server}} a coupé le son de la sortie"
+      "muted": "{{server}} a coupé le son de la sortie",
+      "sent": "SONE envoie le flux intact ; l’appareil applique son propre volume."
     },
     "change": {
       "resampled": "Rééchantillonné",
@@ -317,7 +350,8 @@
       "osResampledUnnamed": "Le mixeur du système a rééchantillonné le flux avant son arrivée à ALSA",
       "osReduced": "{{server}} a réduit la profondeur de bits avant l’arrivée du flux à ALSA",
       "osReducedUnnamed": "Le mixeur du système a réduit la profondeur de bits avant l’arrivée du flux à ALSA",
-      "deviceResampled": "{{server}} a rééchantillonné le flux avant son arrivée au périphérique"
+      "deviceResampled": "{{server}} a rééchantillonné le flux avant son arrivée au périphérique",
+      "castReplayGain": "La normalisation du volume modifie l’amplitude des échantillons avant la diffusion"
     },
     "caption": {
       "decompression": "décodage sans perte",
@@ -333,7 +367,8 @@
       "routeResample": "route rééch.",
       "osLayerConversion": "conversion système",
       "gainApplied": "gain actif",
-      "passThrough": "inchangé"
+      "passThrough": "inchangé",
+      "flacPassThrough": "FLAC inchangé"
     }
   }
 }

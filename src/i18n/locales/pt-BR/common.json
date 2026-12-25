@@ -136,7 +136,10 @@
     "exclusiveOff": "Saída exclusiva desativada",
     "bitPerfect": "Bit-perfect",
     "bitPerfectOn": "Bit-perfect ativado — vale a partir da próxima música",
-    "bitPerfectOff": "Bit-perfect desativado — vale a partir da próxima música"
+    "bitPerfectOff": "Bit-perfect desativado — vale a partir da próxima música",
+    "notUsedCasting": "Não se aplica durante a transmissão",
+    "exclusiveCasting": "A saída exclusiva não é usada durante a transmissão",
+    "bitPerfectCasting": "O bit-perfect não é usado durante a transmissão"
   },
   "radio": {
     "trackRadio": "Rádio da música",

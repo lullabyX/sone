@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Wycisz",
     "unmute": "Wyłącz wyciszenie",
-    "disabledBitPerfect": "Regulacja głośności nie działa w trybie bit-perfect"
+    "disabledBitPerfect": "Regulacja głośności nie działa w trybie bit-perfect",
+    "deviceFixed": "Urządzenie {{device}} ma stałą głośność"
+  },
+  "cast": {
+    "playOn": "Odtwarzaj na",
+    "beta": "Beta",
+    "playingOn": "Odtwarzanie na urządzeniu {{device}}",
+    "playingHere": "Odtwarzanie na tym komputerze",
+    "thisComputer": "Ten komputer",
+    "connecting": "Łączenie…",
+    "looking": "Szukanie urządzeń…",
+    "none": "Nie znaleziono urządzeń",
+    "notFoundHint": "Urządzenia muszą być w tej samej sieci. Zapora sieciowa może je ukrywać.",
+    "scanAgain": "Szukaj ponownie",
+    "videoPlaying": "Niedostępne podczas odtwarzania wideo",
+    "help": "Pomoc",
+    "helpTitle": "Pomoc dotycząca przesyłania",
+    "helpNetwork": "Urządzenia muszą być w tej samej sieci co ten komputer.",
+    "helpFirewall": "Zapora sieciowa musi przepuszczać połączenia przychodzące na portach UDP 5353 i TCP 5579.",
+    "connectFailed": "Nie udało się połączyć z urządzeniem {{device}}.",
+    "unreachable": "Brak połączenia z urządzeniem {{device}}. Zezwól na połączenia przychodzące na porcie {{port}} lub sprawdź, czy urządzenie jest w tej samej sieci.",
+    "takenOver": "Na urządzeniu {{device}} odtwarza teraz inna aplikacja.",
+    "trackFailed": "Nie udało się odtworzyć tego utworu na urządzeniu {{device}}.",
+    "lost": "Urządzenie {{device}} przestało odpowiadać.",
+    "ended": "Zakończono przesyłanie na urządzenie {{device}}."
   },
   "equalizer": {
     "title": "Korektor",
@@ -100,7 +124,8 @@
       "on": "Korektor włączony",
       "onAfterTrack": "Korektor włączony – od następnego utworu",
       "off": "Korektor wyłączony",
-      "bitPerfect": "Korektor jest niedostępny w trybie bit-perfect"
+      "bitPerfect": "Korektor jest niedostępny w trybie bit-perfect",
+      "casting": "Korektor nie działa podczas przesyłania"
     },
     "nextOutput": "Od następnego utworu: {{output}}",
     "video": "Korektor nie zmienia dźwięku wideo",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Nietknięty",
       "lossy": "Stratny",
-      "modified": "Zmieniony"
+      "modified": "Zmieniony",
+      "sent": "Wysłany bez zmian",
+      "deviceLimit": "Limit urządzenia"
     },
     "alteredLossless": "Zmiana bezstratna",
+    "deviceLimitNote": "Limit urządzenia: odtwarzana jest wersja {{played}} z TIDAL (oryginał: {{original}})",
     "result": {
       "pristine": "Nietknięty – nie wykryto zmian",
       "promoted": "Nietknięty · więcej bitów, bez strat",
@@ -240,7 +268,8 @@
     "mode": {
       "exclusive": "Exclusive",
       "normal": "Normalny",
-      "alsaDirect": "ALSA direct"
+      "alsaDirect": "ALSA direct",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Dekodowanie",
@@ -250,7 +279,10 @@
       "gainStage": "+wzmocnienie",
       "passThrough": "bez zmian",
       "softwareMixer": "mikser prog.",
-      "notDetected": "nie wykryto"
+      "notDetected": "nie wykryto",
+      "normalized": "(po normalizacji)",
+      "unmodified": "(bez zmian)",
+      "castDevice": "Urządzenie Cast"
     },
     "headline": {
       "idle": "Bezczynność – nic nie jest odtwarzane",
@@ -271,7 +303,8 @@
       "routed": "Dźwięk przechodzi przez {{server}}",
       "notGuaranteed": "Bit-perfect wył. – sygnał 1:1, bez gwarancji",
       "passThrough": "Sygnał przechodzi bez zmian",
-      "muted": "Wyjście wyciszone przez {{server}}"
+      "muted": "Wyjście wyciszone przez {{server}}",
+      "sent": "SONE wysyła strumień bez zmian; urządzenie stosuje własną głośność."
     },
     "change": {
       "resampled": "Resampling",
@@ -322,7 +355,8 @@
       "osResampledUnnamed": "Mikser systemowy wykonuje resampling strumienia, zanim dotrze on do ALSA",
       "osReduced": "{{server}} zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
       "osReducedUnnamed": "Mikser systemowy zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
-      "deviceResampled": "{{server}} wykonuje resampling strumienia, zanim dotrze on do urządzenia"
+      "deviceResampled": "{{server}} wykonuje resampling strumienia, zanim dotrze on do urządzenia",
+      "castReplayGain": "Normalizacja głośności skaluje próbki przed przesłaniem"
     },
     "caption": {
       "decompression": "bezstratne dekod.",
@@ -338,7 +372,8 @@
       "routeResample": "resampl. trasy",
       "osLayerConversion": "konw. w systemie",
       "gainApplied": "wzmocnienie",
-      "passThrough": "bez zmian"
+      "passThrough": "bez zmian",
+      "flacPassThrough": "FLAC bez zmian"
     }
   }
 }

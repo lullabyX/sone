@@ -144,7 +144,10 @@
     "exclusiveOff": "Tryb exclusive wyłączony",
     "bitPerfect": "Bit-perfect",
     "bitPerfectOn": "Tryb bit-perfect włączony – od następnego utworu",
-    "bitPerfectOff": "Tryb bit-perfect wyłączony – od następnego utworu"
+    "bitPerfectOff": "Tryb bit-perfect wyłączony – od następnego utworu",
+    "notUsedCasting": "Nie działa podczas przesyłania",
+    "exclusiveCasting": "Tryb exclusive nie działa podczas przesyłania",
+    "bitPerfectCasting": "Tryb bit-perfect nie działa podczas przesyłania"
   },
   "radio": {
     "trackRadio": "Radio utworu",

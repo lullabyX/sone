@@ -24,7 +24,9 @@ import {
   exclusiveModeAtom,
   volumeAtom,
   isPlayingAtom,
+  volumeNormalizationAtom,
 } from "../atoms/playback";
+import { castTargetAtom } from "../atoms/cast";
 import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getProxyBlockedReason } from "../lib/errorUtils";
@@ -584,6 +586,65 @@ describe("a locked volume says so", () => {
     expect(store.get(volumeAtom)).toBe(0.3);
     expect(invoke).toHaveBeenCalledWith("set_volume", { level: 0.3 });
     expect(store.get(tvVolumeLockedPingAtom)).toBe(0);
+  });
+});
+
+describe("output modes are left alone while casting", () => {
+  beforeEach(() => localStorage.clear());
+  const DEVICE = {
+    id: "d1",
+    name: "Living Room",
+    model: null,
+    host: "192.168.1.20",
+    port: 8009,
+  };
+
+  it("setBitPerfect and setExclusiveMode change nothing while casting", async () => {
+    const { store, result } = setup();
+    act(() => {
+      store.set(castTargetAtom, DEVICE);
+      store.set(volumeAtom, 0.4);
+      store.set(volumeNormalizationAtom, true);
+    });
+    vi.mocked(invoke).mockClear();
+    await act(() => result.current.setBitPerfect(true));
+    await act(() => result.current.setExclusiveMode(true));
+    expect(store.get(bitPerfectAtom)).toBe(false);
+    expect(store.get(exclusiveModeAtom)).toBe(false);
+    expect(store.get(volumeAtom)).toBe(0.4);
+    expect(store.get(volumeNormalizationAtom)).toBe(true);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("turning them off while casting keeps the stored modes", async () => {
+    const { store, result } = setup();
+    act(() => {
+      store.set(exclusiveModeAtom, true);
+      store.set(bitPerfectAtom, true);
+      store.set(castTargetAtom, DEVICE);
+    });
+    vi.mocked(invoke).mockClear();
+    await act(() => result.current.setExclusiveMode(false));
+    await act(() => result.current.setBitPerfect(false));
+    expect(store.get(exclusiveModeAtom)).toBe(true);
+    expect(store.get(bitPerfectAtom)).toBe(true);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("setExclusiveMode off on this computer also turns bit-perfect off", async () => {
+    const { store, result } = setup();
+    act(() => {
+      store.set(exclusiveModeAtom, true);
+      store.set(bitPerfectAtom, true);
+    });
+    vi.mocked(invoke).mockClear();
+    await act(() => result.current.setExclusiveMode(false));
+    expect(store.get(exclusiveModeAtom)).toBe(false);
+    expect(store.get(bitPerfectAtom)).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("set_bit_perfect", { enabled: false });
+    expect(invoke).toHaveBeenCalledWith("set_exclusive_mode", {
+      enabled: false,
+    });
   });
 });
 
@@ -1154,6 +1215,50 @@ describe("Play after a playback error", () => {
   });
 });
 
+describe("a play names the album of the track that follows", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    playResult = () => Promise.resolve({});
+  });
+
+  const onAlbum = (id: number, album: number) =>
+    track({
+      id,
+      album: { id: album, title: "A", cover: "" },
+    } as Partial<Track>);
+
+  const playArgs = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "play_tidal_track")
+      .map(([, args]) => args);
+
+  it("sends the next queued track's album", async () => {
+    const { result } = setup();
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      await result.current.playFromSource(onAlbum(1, 5), [
+        onAlbum(1, 5),
+        onAlbum(2, 5),
+      ]);
+    });
+    expect(playArgs()).toEqual([
+      expect.objectContaining({ trackId: 1, nextAlbumId: 5 }),
+    ]);
+  });
+
+  it("sends none when nothing follows", async () => {
+    const { result } = setup();
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      await result.current.playSingle(onAlbum(1, 5));
+    });
+    expect(playArgs()).toEqual([
+      expect.objectContaining({ trackId: 1, nextAlbumId: null }),
+    ]);
+  });
+});
+
 describe("a play that waited for a busy device", () => {
   const onRearm = vi.fn();
 
@@ -1230,6 +1335,21 @@ describe("a click while the next track is armed", () => {
       .filter(
         (cmd) => cmd === "clear_next_track" || cmd === "play_tidal_track",
       );
+
+  it("casting: exclusive leaves the armed track alone, as normal mode does", async () => {
+    const { store, result } = setup();
+    store.set(exclusiveModeAtom, true);
+    store.set(castTargetAtom, {
+      id: "d1",
+      name: "Living Room",
+      model: null,
+      host: "192.168.1.20",
+      port: 8009,
+    });
+    await act(() => result.current.playTrack(track({ id: 3 })));
+    expect(slotCommands()).toEqual(["play_tidal_track"]);
+    expect(events).toEqual(["played"]);
+  });
 
   it.each([
     ["exclusive", exclusiveModeAtom],

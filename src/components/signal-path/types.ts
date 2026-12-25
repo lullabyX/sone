@@ -100,6 +100,7 @@ export function amplitudeToSliderPercent(amplitude: number): number {
  *   "HDA-Intel - HDA Intel PCH" → "HDA Intel PCH"
  */
 export function dacDisplayName(sp: SignalPath | null): string | null {
+  if (sp?.backend === "Cast") return sp.castDevice ?? sp.outputDevice ?? null;
   const cardName = sp?.dac?.cardName;
   if (cardName) {
     let s = cardName;
@@ -360,6 +361,7 @@ export function signalHeadline(
 /** Output mode, bit-perfect and route, in the words the app's menus use. */
 export function outputModeFacts(sp: SignalPath | null | undefined): string[] {
   if (!sp?.backend) return [];
+  if (sp.backend === "Cast") return [i18n.t("player:signalPath.mode.cast")];
   const isDirectAlsa = sp.backend === "DirectAlsa";
   const route = isDirectAlsa
     ? i18n.t("player:signalPath.mode.alsaDirect")

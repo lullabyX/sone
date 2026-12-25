@@ -25,6 +25,7 @@ import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import { formatTime } from "../lib/format";
 import { isNavigableSource } from "../lib/playbackSource";
 import type { LabelledSource } from "../lib/sourceLabel";
+import { volumeLockReason, type VolumeLock } from "../lib/volumeLock";
 import TidalImage from "./TidalImage";
 import ResizeEdges from "./ResizeEdges";
 import AiBadge from "./AiBadge";
@@ -343,13 +344,12 @@ function ArtOverlayControls({
     shuffle: boolean;
     repeat: number;
     volume: number;
-    bitPerfect: boolean;
+    volumeLock: VolumeLock | null;
     sendVolume: (vol: number) => void;
     colors: VibrantColors;
     accentColor: string;
   };
 }) {
-  const { t } = useTranslation("player");
   const [showVolume, setShowVolume] = useState(false);
 
   return (
@@ -402,14 +402,14 @@ function ArtOverlayControls({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (!full.bitPerfect) setShowVolume((v) => !v);
+                if (!full.volumeLock) setShowVolume((v) => !v);
               }}
-              className={`w-9 h-9 flex items-center justify-center transition-colors ${full.bitPerfect ? "text-white/30 cursor-not-allowed" : "text-white/70 hover:text-white"}`}
+              className={`w-9 h-9 flex items-center justify-center transition-colors ${full.volumeLock ? "text-white/30 cursor-not-allowed" : "text-white/70 hover:text-white"}`}
               title={
-                full.bitPerfect ? t("volume.disabledBitPerfect") : undefined
+                full.volumeLock ? volumeLockReason(full.volumeLock) : undefined
               }
             >
-              {full.bitPerfect ? (
+              {full.volumeLock ? (
                 <VolumeX size={20} />
               ) : full.volume === 0 ? (
                 <VolumeX size={20} />
@@ -417,7 +417,7 @@ function ArtOverlayControls({
                 <Volume2 size={20} />
               )}
             </button>
-            {showVolume && !full.bitPerfect && (
+            {showVolume && !full.volumeLock && (
               <VolumeSlider
                 volume={full.volume}
                 sendVolume={full.sendVolume}
@@ -726,7 +726,7 @@ function NarrowTier({
   shuffle,
   repeat,
   volume,
-  bitPerfect,
+  volumeLock,
   sendCommand,
   sendVolume,
   colors,
@@ -739,7 +739,7 @@ function NarrowTier({
   shuffle: boolean;
   repeat: number;
   volume: number;
-  bitPerfect: boolean;
+  volumeLock: VolumeLock | null;
   sendCommand: (action: string, value?: number) => void;
   sendVolume: (vol: number) => void;
   colors: VibrantColors;
@@ -805,13 +805,13 @@ function NarrowTier({
           <div className="relative flex-shrink-0">
             <button
               onClick={() => {
-                if (!bitPerfect) setShowVolumeSlider((v) => !v);
+                if (!volumeLock) setShowVolumeSlider((v) => !v);
               }}
-              className={`w-6 h-8 flex items-center justify-center transition-colors ${bitPerfect ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
+              className={`w-6 h-8 flex items-center justify-center transition-colors ${volumeLock ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
               style={{ color: colors.textSecondary }}
-              title={bitPerfect ? t("volume.disabledBitPerfect") : undefined}
+              title={volumeLock ? volumeLockReason(volumeLock) : undefined}
             >
-              {bitPerfect ? (
+              {volumeLock ? (
                 <VolumeX size={18} />
               ) : volume === 0 ? (
                 <VolumeX size={18} />
@@ -819,7 +819,7 @@ function NarrowTier({
                 <Volume2 size={18} />
               )}
             </button>
-            {showVolumeSlider && !bitPerfect && (
+            {showVolumeSlider && !volumeLock && (
               <VolumeSlider
                 volume={volume}
                 sendVolume={sendVolume}
@@ -900,7 +900,7 @@ function CompactTier({
   shuffle,
   repeat,
   volume,
-  bitPerfect,
+  volumeLock,
   playbackSourceLabel,
   sendCommand,
   sendVolume,
@@ -915,7 +915,7 @@ function CompactTier({
   shuffle: boolean;
   repeat: number;
   volume: number;
-  bitPerfect: boolean;
+  volumeLock: VolumeLock | null;
   playbackSourceLabel: LabelledSource | null;
   sendCommand: (action: string, value?: number) => void;
   sendVolume: (vol: number) => void;
@@ -1006,13 +1006,13 @@ function CompactTier({
           <div className="relative flex-shrink-0">
             <button
               onClick={() => {
-                if (!bitPerfect) setShowVolume((v) => !v);
+                if (!volumeLock) setShowVolume((v) => !v);
               }}
-              className={`w-8 h-8 flex items-center justify-center transition-colors ${bitPerfect ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
+              className={`w-8 h-8 flex items-center justify-center transition-colors ${volumeLock ? "opacity-30 cursor-not-allowed" : "hover:!text-white"}`}
               style={{ color: colors.textSecondary }}
-              title={bitPerfect ? t("volume.disabledBitPerfect") : undefined}
+              title={volumeLock ? volumeLockReason(volumeLock) : undefined}
             >
-              {bitPerfect ? (
+              {volumeLock ? (
                 <VolumeX size={18} />
               ) : volume === 0 ? (
                 <VolumeX size={18} />
@@ -1020,7 +1020,7 @@ function CompactTier({
                 <Volume2 size={18} />
               )}
             </button>
-            {showVolume && !bitPerfect && (
+            {showVolume && !volumeLock && (
               <VolumeSlider
                 volume={volume}
                 sendVolume={sendVolume}
@@ -1101,7 +1101,7 @@ function FullTier({
   shuffle,
   repeat,
   volume,
-  bitPerfect,
+  volumeLock,
   displayPosition,
   duration,
   playbackSourceLabel,
@@ -1116,7 +1116,7 @@ function FullTier({
   shuffle: boolean;
   repeat: number;
   volume: number;
-  bitPerfect: boolean;
+  volumeLock: VolumeLock | null;
   displayPosition: number;
   duration: number;
   playbackSourceLabel: LabelledSource | null;
@@ -1159,7 +1159,7 @@ function FullTier({
             shuffle,
             repeat,
             volume,
-            bitPerfect,
+            volumeLock,
             sendVolume,
             colors,
             accentColor,
@@ -1316,7 +1316,7 @@ export default function MiniPlayer() {
             shuffle={state.shuffle}
             repeat={state.repeat}
             volume={state.volume}
-            bitPerfect={state.bitPerfect}
+            volumeLock={state.volumeLock}
             sendCommand={sendCommand}
             sendVolume={sendVolume}
             colors={colors}
@@ -1333,7 +1333,7 @@ export default function MiniPlayer() {
             shuffle={state.shuffle}
             repeat={state.repeat}
             volume={state.volume}
-            bitPerfect={state.bitPerfect}
+            volumeLock={state.volumeLock}
             playbackSourceLabel={state.playbackSourceLabel}
             sendCommand={sendCommand}
             sendVolume={sendVolume}
@@ -1352,7 +1352,7 @@ export default function MiniPlayer() {
             shuffle={state.shuffle}
             repeat={state.repeat}
             volume={state.volume}
-            bitPerfect={state.bitPerfect}
+            volumeLock={state.volumeLock}
             displayPosition={displayPosition}
             duration={state.duration}
             playbackSourceLabel={state.playbackSourceLabel}

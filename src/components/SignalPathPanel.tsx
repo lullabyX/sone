@@ -23,7 +23,8 @@ import { signalSummary } from "./signal-path/flow";
 import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 /** Green when every source bit reaches the DAC, red when bits are lost,
- *  amber when the audio is changed without losing bits. */
+ *  amber when the audio is changed without losing bits. Casting: blue when
+ *  SONE sends the stream untouched (the device is out of view). */
 const VERDICT = {
   pristine: {
     wordKey: "signalPath.verdict.pristine",
@@ -39,6 +40,18 @@ const VERDICT = {
   },
   modified: {
     wordKey: "signalPath.verdict.modified",
+    ringColor: "border-amber-400",
+    wordColor: "text-amber-300",
+    dotColor: "bg-amber-400",
+  },
+  sent: {
+    wordKey: "signalPath.verdict.sent",
+    ringColor: "border-sky-400",
+    wordColor: "text-sky-300",
+    dotColor: "bg-sky-400",
+  },
+  deviceLimit: {
+    wordKey: "signalPath.verdict.deviceLimit",
     ringColor: "border-amber-400",
     wordColor: "text-amber-300",
     dotColor: "bg-amber-400",
@@ -92,7 +105,11 @@ export default function SignalPathPanel({
 
   const sourceSummary = signalSourceSummary(streamInfo);
   const qualityLabel = getAudioQualityBadge(streamInfo?.audioQuality)?.label;
-  const { verdict, headline } = signalSummary(sp, streamInfo, currentTrack);
+  const { verdict, headline, castNote } = signalSummary(
+    sp,
+    streamInfo,
+    currentTrack,
+  );
 
   const verdictWord = t(VERDICT[verdict].wordKey);
   const preview = isSubscriptionPreview(streamInfo);
@@ -159,7 +176,7 @@ export default function SignalPathPanel({
                       style={{ opacity: 0.18 }}
                     />
                     <span
-                      className={`text-[19px] font-bold uppercase tracking-[0.18em] ${wordColor}`}
+                      className={`${verdictWord.length > 10 ? "text-[16px] max-w-[9rem]" : "text-[19px]"} text-center leading-snug font-bold uppercase tracking-[0.18em] ${wordColor}`}
                       style={{ fontFamily: "ui-monospace, monospace" }}
                     >
                       {verdictWord}
@@ -173,6 +190,12 @@ export default function SignalPathPanel({
                   {preview && (
                     <div className="text-[11px] font-medium text-th-error mb-4">
                       {previewNote()}
+                    </div>
+                  )}
+
+                  {castNote && (
+                    <div className="text-[11px] text-th-text-muted max-w-[360px] mb-4">
+                      {castNote}
                     </div>
                   )}
 

@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Stäng av ljudet",
     "unmute": "Slå på ljudet",
-    "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge"
+    "disabledBitPerfect": "Volymen kan inte ändras i bitperfekt läge",
+    "deviceFixed": "{{device}} har en fast volym"
+  },
+  "cast": {
+    "playOn": "Spela på",
+    "beta": "Beta",
+    "playingOn": "Spelas på {{device}}",
+    "playingHere": "Spelas på den här datorn",
+    "thisComputer": "Den här datorn",
+    "connecting": "Ansluter…",
+    "looking": "Söker efter enheter…",
+    "none": "Inga enheter hittades",
+    "notFoundHint": "Enheterna måste vara på samma nätverk. En brandvägg kan dölja dem.",
+    "scanAgain": "Sök igen",
+    "videoPlaying": "Inte tillgängligt medan en video spelas",
+    "help": "Hjälp",
+    "helpTitle": "Hjälp med att casta",
+    "helpNetwork": "Enheterna måste vara på samma nätverk som den här datorn.",
+    "helpFirewall": "Brandväggen måste tillåta inkommande anslutningar på UDP-port 5353 och TCP-port 5579.",
+    "connectFailed": "Det gick inte att ansluta till {{device}}.",
+    "unreachable": "Det gick inte att nå {{device}}. Tillåt inkommande anslutningar på port {{port}} eller kontrollera att enheten är på samma nätverk.",
+    "takenOver": "En annan app spelar nu på {{device}}.",
+    "trackFailed": "{{device}} kunde inte spela den här låten.",
+    "lost": "{{device}} svarar inte längre.",
+    "ended": "Castningen till {{device}} har avslutats."
   },
   "equalizer": {
     "title": "Equalizer",
@@ -100,7 +124,8 @@
       "on": "Equalizern är på",
       "onAfterTrack": "Equalizern är på – gäller från nästa låt",
       "off": "Equalizern är av",
-      "bitPerfect": "Equalizern är inte tillgänglig i bitperfekt läge"
+      "bitPerfect": "Equalizern är inte tillgänglig i bitperfekt läge",
+      "casting": "Equalizern används inte när du castar"
     },
     "nextOutput": "{{output}} används från nästa låt",
     "video": "Equalizern ändrar inte ljudet i videor",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Orörd",
       "lossy": "Med förlust",
-      "modified": "Ändrad"
+      "modified": "Ändrad",
+      "sent": "Skickad oförändrad",
+      "deviceLimit": "Enhetens gräns"
     },
     "alteredLossless": "Ändrad utan förlust",
+    "deviceLimitNote": "Enhetens gräns: TIDALs version i {{played}} spelas (original: {{original}})",
     "result": {
       "pristine": "Orörd – inga ändringar upptäckta",
       "promoted": "Orörd · bittransparent – utökad utan förlust",
@@ -232,7 +260,8 @@
     "mode": {
       "exclusive": "Exklusiv",
       "normal": "Normal",
-      "alsaDirect": "ALSA direkt"
+      "alsaDirect": "ALSA direkt",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Avkodning",
@@ -242,7 +271,10 @@
       "gainStage": "+nivåändring",
       "passThrough": "oförändrat",
       "softwareMixer": "mjukvarumixer",
-      "notDetected": "hittades inte"
+      "notDetected": "hittades inte",
+      "normalized": "(normaliserat)",
+      "unmodified": "(oförändrat)",
+      "castDevice": "Cast-enhet"
     },
     "headline": {
       "idle": "Vilande – ingen låt spelas",
@@ -263,7 +295,8 @@
       "routed": "Går via {{server}}",
       "notGuaranteed": "Bitperfekt läge är av – oskalat, men utan garanti",
       "passThrough": "Ljudet passerar oförändrat",
-      "muted": "{{server}} har stängt av ljudet på utgången"
+      "muted": "{{server}} har stängt av ljudet på utgången",
+      "sent": "SONE skickar strömmen oförändrad; enheten sköter volymen själv."
     },
     "change": {
       "resampled": "Omsamplad",
@@ -312,7 +345,8 @@
       "osResampledUnnamed": "Systemets mixer samplade om strömmen innan den nådde ALSA",
       "osReduced": "{{server}} sänkte bitdjupet innan strömmen nådde ALSA",
       "osReducedUnnamed": "Systemets mixer sänkte bitdjupet innan strömmen nådde ALSA",
-      "deviceResampled": "{{server}} samplade om strömmen innan den nådde enheten"
+      "deviceResampled": "{{server}} samplade om strömmen innan den nådde enheten",
+      "castReplayGain": "Volymnormaliseringen skalar samplingarna före castningen"
     },
     "caption": {
       "decompression": "förlustfri avkodning",
@@ -328,7 +362,8 @@
       "routeResample": "omsampling",
       "osLayerConversion": "OS-konvertering",
       "gainApplied": "ändrad nivå",
-      "passThrough": "orört"
+      "passThrough": "orört",
+      "flacPassThrough": "FLAC orört"
     }
   }
 }

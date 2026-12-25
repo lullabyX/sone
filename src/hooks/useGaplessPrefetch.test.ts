@@ -12,6 +12,7 @@ import {
   queueAtom,
   volumeNormalizationAtom,
 } from "../atoms/playback";
+import { castTargetAtom } from "../atoms/cast";
 import { PROXY_SAVED_EVENT } from "../atoms/proxy";
 import type { Track } from "../types";
 
@@ -24,6 +25,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 afterEach(cleanup);
 
 const DEAD = { id: 42, title: "dead", _qid: "q42" } as unknown as Track;
+const DEVICE = {
+  id: "d1",
+  name: "Living Room",
+  model: null,
+  host: "192.168.1.20",
+  port: 8009,
+};
 const LIVE = { id: 43, title: "live", _qid: "q43" } as unknown as Track;
 
 function setup(
@@ -156,6 +164,63 @@ describe("useGaplessPrefetch in exclusive and bit-perfect", () => {
       await waitFor(() => expect(armed()).toContain("set_next_track"));
     },
   );
+
+  it("casting: needs the concat element, whatever the mode", async () => {
+    vi.resetModules();
+    const core = await import("@tauri-apps/api/core");
+    const atoms = await import("../atoms/playback");
+    const cast = await import("../atoms/cast");
+    const hook = await import("./useGaplessPrefetch");
+    const mocked = vi.mocked(core.invoke);
+    mocked.mockReset();
+    mocked.mockImplementation(async (cmd: string) =>
+      cmd === "get_gapless_supported" ? false : {},
+    );
+    const armed = () => mocked.mock.calls.map((c) => c[0]);
+
+    const store = createStore();
+    store.set(atoms.currentTrackAtom, { id: 1 } as unknown as Track);
+    store.set(atoms.exclusiveModeAtom, true);
+    store.set(cast.castTargetAtom, DEVICE);
+    renderHook(() => hook.useGaplessPrefetch(() => LIVE, { current: null }), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(Provider, { store }, children),
+    });
+    await waitFor(() => expect(armed()).toContain("clear_next_track"));
+    expect(armed()).not.toContain("set_next_track");
+
+    store.set(cast.castTargetAtom, null);
+    await waitFor(() => expect(armed()).toContain("set_next_track"));
+  });
+
+  it("re-arms the same track when the output moves to or from a device", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "get_gapless_supported" ? true : {},
+    );
+    setup(store, () => LIVE);
+    await waitFor(() => expect(attempts()).toHaveLength(1));
+    store.set(castTargetAtom, DEVICE);
+    await waitFor(() => expect(attempts()).toHaveLength(2));
+    store.set(castTargetAtom, null);
+    await waitFor(() => expect(attempts()).toHaveLength(3));
+  });
+
+  it("casting: sends nothing for a normalization change", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, { id: 1 } as unknown as Track);
+    store.set(exclusiveModeAtom, true);
+    store.set(castTargetAtom, DEVICE);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "get_gapless_supported" ? true : {},
+    );
+    const pending = setup(store, () => LIVE).pendingNextRef;
+    await waitFor(() => expect(pending.current).not.toBeNull());
+    store.set(volumeNormalizationAtom, true);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(attempts()).toHaveLength(1);
+  });
 
   it("re-arms the same track after every mode or normalization change", async () => {
     const store = createStore();

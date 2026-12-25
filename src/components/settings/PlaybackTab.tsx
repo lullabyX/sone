@@ -15,6 +15,7 @@ import {
   manualQueueAtom,
 } from "../../atoms/playback";
 import { videoCoversAtom } from "../../atoms/ui";
+import { castTargetAtom } from "../../atoms/cast";
 import { resetPlaybackForContentChange } from "../../lib/playbackReset";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
@@ -33,6 +34,7 @@ export default function PlaybackTab() {
   const [gapless, setGapless] = useAtom(gaplessAtom);
   const bitPerfect = useAtomValue(bitPerfectAtom);
   const exclusiveMode = useAtomValue(exclusiveModeAtom);
+  const casting = !!useAtomValue(castTargetAtom);
   const [gaplessSupported, setGaplessSupported] = useState(false);
   const store = useStore();
 
@@ -42,7 +44,8 @@ export default function PlaybackTab() {
       .catch(() => {});
   }, []);
 
-  const gaplessDisabled = !gaplessSupported && !exclusiveMode && !bitPerfect;
+  const gaplessDisabled =
+    !gaplessSupported && (casting || (!exclusiveMode && !bitPerfect));
 
   const [pendingOff, setPendingOff] = useState<ContentKind | null>(null);
 

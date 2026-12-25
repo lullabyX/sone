@@ -1,5 +1,11 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, fireEvent, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  fireEvent,
+  screen,
+} from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import type { PropsWithChildren } from "react";
 
@@ -16,6 +22,7 @@ import {
   preMuteVolumeAtom,
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
+import { castTargetAtom, castVolumeControlAtom } from "../atoms/cast";
 import type { TidalVideo } from "../types";
 // usePlaybackActions (used by VolumeSlider) calls useToast(), which throws
 // outside a ToastProvider — so the rendered tree must be wrapped in it.
@@ -148,5 +155,43 @@ describe("VolumeSlider mute button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(store.get(volumeAtom)).toBe(0);
     expect(store.get(preMuteVolumeAtom)).toBe(0.6);
+  });
+});
+
+describe("VolumeSlider while casting", () => {
+  const DEVICE = {
+    id: "d1",
+    name: "Living Room",
+    model: null,
+    host: "192.168.1.20",
+    port: 8009,
+  };
+
+  it("scrolls in the device's own step", () => {
+    const { store, el } = setup({ volume: 0.5 });
+    store.set(castTargetAtom, DEVICE);
+    store.set(castVolumeControlAtom, { step: 0.04, fixed: false });
+    fireEvent.wheel(el, { deltaY: -100 });
+    expect(store.get(volumeAtom)).toBe(0.54);
+  });
+
+  it("scrolls 2 % when the device names no step", () => {
+    const { store, el } = setup({ volume: 0.5 });
+    store.set(castTargetAtom, DEVICE);
+    fireEvent.wheel(el, { deltaY: 100 });
+    expect(store.get(volumeAtom)).toBe(0.48);
+  });
+
+  it("is disabled for a device with a fixed volume", () => {
+    const { store, el } = setup({ volume: 0.5 });
+    act(() => {
+      store.set(castTargetAtom, DEVICE);
+      store.set(castVolumeControlAtom, { step: null, fixed: true });
+    });
+    fireEvent.wheel(el, { deltaY: -100 });
+    expect(store.get(volumeAtom)).toBe(0.5);
+    expect((screen.getByLabelText("Volume") as HTMLInputElement).disabled).toBe(
+      true,
+    );
   });
 });

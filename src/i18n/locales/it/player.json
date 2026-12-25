@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Disattiva audio",
     "unmute": "Riattiva audio",
-    "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect"
+    "disabledBitPerfect": "Volume non regolabile in modalità bit-perfect",
+    "deviceFixed": "{{device}} ha un volume fisso"
+  },
+  "cast": {
+    "playOn": "Riproduci su",
+    "beta": "Beta",
+    "playingOn": "In riproduzione su {{device}}",
+    "playingHere": "In riproduzione su questo computer",
+    "thisComputer": "Questo computer",
+    "connecting": "Connessione…",
+    "looking": "Ricerca dei dispositivi…",
+    "none": "Nessun dispositivo trovato",
+    "notFoundHint": "I dispositivi devono essere sulla stessa rete. Un firewall può nasconderli.",
+    "scanAgain": "Cerca di nuovo",
+    "videoPlaying": "Non disponibile durante la riproduzione di un video",
+    "help": "Aiuto",
+    "helpTitle": "Aiuto per la trasmissione",
+    "helpNetwork": "I dispositivi devono essere sulla stessa rete di questo computer.",
+    "helpFirewall": "Il firewall deve consentire le connessioni in entrata sulle porte UDP 5353 e TCP 5579.",
+    "connectFailed": "Impossibile connettersi a {{device}}.",
+    "unreachable": "Impossibile raggiungere {{device}}. Consenti le connessioni in entrata sulla porta {{port}} o controlla che il dispositivo sia sulla stessa rete.",
+    "takenOver": "Ora un’altra app sta usando {{device}}.",
+    "trackFailed": "{{device}} non è riuscito a riprodurre questo brano.",
+    "lost": "{{device}} non risponde più.",
+    "ended": "Trasmissione su {{device}} terminata."
   },
   "equalizer": {
     "title": "Equalizzatore",
@@ -100,7 +124,8 @@
       "on": "Equalizzatore attivato",
       "onAfterTrack": "Equalizzatore attivo dal prossimo brano",
       "off": "Equalizzatore disattivato",
-      "bitPerfect": "L’equalizzatore non è disponibile in modalità bit-perfect"
+      "bitPerfect": "L’equalizzatore non è disponibile in modalità bit-perfect",
+      "casting": "L’equalizzatore non viene usato durante la trasmissione"
     },
     "nextOutput": "Dal prossimo brano: {{output}}",
     "video": "L’equalizzatore non cambia l’audio dei video",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Intatto",
       "lossy": "Con perdita",
-      "modified": "Modificato"
+      "modified": "Modificato",
+      "sent": "Inviato senza modifiche",
+      "deviceLimit": "Limite del dispositivo"
     },
     "alteredLossless": "Cambio senza perdita",
+    "deviceLimitNote": "Limite del dispositivo: in riproduzione la versione TIDAL a {{played}} (originale: {{original}})",
     "result": {
       "pristine": "Intatto: nessuna alterazione rilevata",
       "promoted": "Intatto · più bit, senza alcuna perdita",
@@ -236,7 +264,8 @@
     "mode": {
       "exclusive": "Esclusiva",
       "normal": "Normale",
-      "alsaDirect": "ALSA diretta"
+      "alsaDirect": "ALSA diretta",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Decodifica",
@@ -246,7 +275,10 @@
       "gainStage": "+stadio gain",
       "passThrough": "invariato",
       "softwareMixer": "mixer sw",
-      "notDetected": "non rilevato"
+      "notDetected": "non rilevato",
+      "normalized": "(normalizzato)",
+      "unmodified": "(invariato)",
+      "castDevice": "Dispositivo Cast"
     },
     "headline": {
       "idle": "Inattivo: nessun brano in riproduzione",
@@ -267,7 +299,8 @@
       "routed": "Instradato tramite {{server}}",
       "notGuaranteed": "Senza bit-perfect: volume 100%, nessuna garanzia",
       "passThrough": "La pipeline non modifica nulla",
-      "muted": "Uscita silenziata in {{server}}"
+      "muted": "Uscita silenziata in {{server}}",
+      "sent": "SONE invia il flusso intatto; il dispositivo applica il proprio volume."
     },
     "change": {
       "resampled": "Ricampionato",
@@ -317,7 +350,8 @@
       "osResampledUnnamed": "Il mixer di sistema ha ricampionato il flusso prima di ALSA",
       "osReduced": "{{server}} ha ridotto la profondità di bit prima di ALSA",
       "osReducedUnnamed": "Il mixer di sistema ha ridotto la profondità di bit prima di ALSA",
-      "deviceResampled": "{{server}} ha ricampionato il flusso prima che arrivasse al dispositivo"
+      "deviceResampled": "{{server}} ha ricampionato il flusso prima che arrivasse al dispositivo",
+      "castReplayGain": "La normalizzazione del volume scala i campioni prima della trasmissione"
     },
     "caption": {
       "decompression": "decompr. senza perdita",
@@ -333,7 +367,8 @@
       "routeResample": "ricamp. sink",
       "osLayerConversion": "conv. di sistema",
       "gainApplied": "con gain",
-      "passThrough": "invariato"
+      "passThrough": "invariato",
+      "flacPassThrough": "FLAC invariato"
     }
   }
 }

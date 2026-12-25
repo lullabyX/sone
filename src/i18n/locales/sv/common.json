@@ -128,7 +128,10 @@
     "exclusiveOff": "Exklusiv utgång är av",
     "bitPerfect": "Bitperfekt",
     "bitPerfectOn": "Bitperfekt läge är på – gäller från nästa låt",
-    "bitPerfectOff": "Bitperfekt läge är av – gäller från nästa låt"
+    "bitPerfectOff": "Bitperfekt läge är av – gäller från nästa låt",
+    "notUsedCasting": "Används inte när du castar",
+    "exclusiveCasting": "Exklusiv utgång används inte när du castar",
+    "bitPerfectCasting": "Bitperfekt läge används inte när du castar"
   },
   "radio": {
     "trackRadio": "Låtradio",

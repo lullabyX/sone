@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useRef } from "react";
-import { useStore } from "jotai";
+import { useStore, type createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import {
   isPlayingAtom,
@@ -51,12 +51,15 @@ import {
   getInterpolatedPosition,
   markPlaybackLoading,
   clearResumePoint,
+  setResumePoint,
   peekResumePoint,
   moveResumePoint,
   audioErrorCount,
   currentResumePoint,
 } from "../lib/playbackPosition";
 import { GAPLESS_REARM_EVENT } from "./useGaplessPrefetch";
+import { trackMeta } from "../lib/castMeta";
+import { castTargetAtom } from "../atoms/cast";
 import {
   isRateLimitedError,
   isTrackUnavailable,
@@ -201,11 +204,24 @@ export function cancelPendingResume() {
   }
 }
 
+type Store = ReturnType<typeof createStore>;
+
+function predictNext(store: Store): Track | null {
+  const prefs = readContentPrefs(store);
+  return pickGaplessNext({
+    repeat: store.get(repeatAtom),
+    manualHead: store.get(manualQueueAtom)[0] ?? null,
+    contextHead: store.get(queueAtom)[0] ?? null,
+    isBlocked: (t) => isContentBlocked(t, prefs),
+  });
+}
+
 /** Invoke play_tidal_track with automatic device-busy retry.
  *  When PipeWire holds the ALSA device after pipeline teardown, this retries
  *  with 500ms delays (up to 5s) while keeping the UI responsive. */
 async function invokePlayWithRetry(
-  trackId: number,
+  store: Store,
+  track: Track,
   useTrackGain: boolean,
   onFirstRetry: () => void,
   startSecs?: number,
@@ -214,9 +230,12 @@ async function invokePlayWithRetry(
     try {
       const before = currentResumePoint();
       const info = await invoke<StreamInfo>("play_tidal_track", {
-        trackId,
+        trackId: track.id,
         useTrackGain,
         startSecs: startSecs ?? null,
+        meta: trackMeta(track),
+        // A cast device shows the album as the title only while tracks follow.
+        nextAlbumId: predictNext(store)?.album?.id ?? null,
       });
       // Changed meanwhile: an error that beat the reply set one for this very
       // play, or a seek moved it, which the caller applies.
@@ -397,8 +416,10 @@ export function usePlaybackActions() {
       // The playing track may end while this one's stream is looked up; joining
       // the armed one then would leave its title over this track. Before the
       // title is set, so a join that just happened is overwritten by the click.
+      // Casting always uses the normal pipeline.
       const exclusiveOutput =
-        store.get(exclusiveModeAtom) || store.get(bitPerfectAtom);
+        !store.get(castTargetAtom) &&
+        (store.get(exclusiveModeAtom) || store.get(bitPerfectAtom));
       if (exclusiveOutput) await invoke("clear_next_track").catch(() => {});
       const generation = ++playGenerationRef.current;
       const stamped = ensureQid(normalizeTrack(track));
@@ -429,7 +450,8 @@ export function usePlaybackActions() {
 
       try {
         const info = await invokePlayWithRetry(
-          stamped.id,
+          store,
+          stamped,
           store.get(useTrackGainAtom),
           () => {
             store.set(isPlayingAtom, false);
@@ -537,6 +559,32 @@ export function usePlaybackActions() {
     }
   }, [store]);
 
+  const reportResumeError = useCallback(
+    (error: unknown) => {
+      store.set(isPlayingAtom, false);
+      markPlaybackLoading(false);
+      if (isNetworkError(error)) {
+        checkNetworkError(error);
+      } else if (isRateLimitedError(error)) {
+        showToast(
+          i18n.t("menus:playback.tryAgainIn", {
+            seconds: retryAfterSecs(error) ?? 5,
+          }),
+          "info",
+        );
+      } else if (isUnplayableError(error)) {
+        showToast(i18n.t("common:trackUnavailable"), "info");
+      } else {
+        window.dispatchEvent(
+          new CustomEvent("playback-error", {
+            detail: extractPlaybackError(error),
+          }),
+        );
+      }
+    },
+    [store, showToast],
+  );
+
   const resumeTrack = useCallback(async () => {
     store.set(userPausedAtom, false);
     // Video is current → play the shared <video>.
@@ -566,7 +614,11 @@ export function usePlaybackActions() {
       const track = store.get(currentTrackAtom);
       if (!track) return;
 
-      const isFinished = await invoke<boolean>("is_track_finished");
+      // A resume point means playback was stopped there (an error, or a cast
+      // switch while paused): nothing is loaded to resume.
+      const stopped = currentResumePoint()?.trackId === track.id;
+      const isFinished =
+        stopped || (await invoke<boolean>("is_track_finished"));
       if (isFinished) {
         // Where an error stopped the track, if it did; otherwise a replay of a
         // finished track from the top.
@@ -576,7 +628,8 @@ export function usePlaybackActions() {
         // during the reload.
         markPlaybackLoading(true);
         const info = await invokePlayWithRetry(
-          track.id,
+          store,
+          track,
           store.get(useTrackGainAtom),
           () => {
             store.set(isPlayingAtom, false);
@@ -621,28 +674,46 @@ export function usePlaybackActions() {
       store.set(isPlayingAtom, true);
     } catch (error) {
       console.error("Failed to resume track:", error);
-      store.set(isPlayingAtom, false);
-      markPlaybackLoading(false);
-      if (isNetworkError(error)) {
-        checkNetworkError(error);
-      } else if (isRateLimitedError(error)) {
-        showToast(
-          i18n.t("menus:playback.tryAgainIn", {
-            seconds: retryAfterSecs(error) ?? 5,
-          }),
-          "info",
-        );
-      } else if (isUnplayableError(error)) {
-        showToast(i18n.t("common:trackUnavailable"), "info");
-      } else {
-        window.dispatchEvent(
-          new CustomEvent("playback-error", {
-            detail: extractPlaybackError(error),
-          }),
-        );
-      }
+      reportResumeError(error);
     }
-  }, [store, showToast]);
+  }, [store, showToast, reportResumeError]);
+
+  /** Plays the current track again from `positionSecs` on a fresh pipeline
+   *  (moving between this computer and a cast device, or a cast restart). */
+  const replayCurrentAt = useCallback(
+    async (positionSecs: number) => {
+      const track = store.get(currentTrackAtom);
+      if (!track || track.itemType === "video") return;
+      store.set(userPausedAtom, false);
+      const errors = audioErrorCount();
+      markPlaybackLoading(true);
+      try {
+        const info = await invokePlayWithRetry(
+          store,
+          track,
+          store.get(useTrackGainAtom),
+          () => {
+            store.set(isPlayingAtom, false);
+            showToast(i18n.t("menus:playback.preparingExclusive"), "info");
+          },
+          positionSecs,
+        );
+        if (audioErrorCount() !== errors) {
+          markPlaybackLoading(false);
+          return;
+        }
+        store.set(streamInfoAtom, info);
+        store.set(isPlayingAtom, true);
+        notifySeek(positionSecs);
+        window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
+      } catch (error) {
+        console.error("Failed to replay track:", error);
+        setResumePoint(track.id, positionSecs);
+        reportResumeError(error);
+      }
+    },
+    [store, showToast, reportResumeError],
+  );
 
   const togglePlayPause = useCallback(async () => {
     // For a LIVE video, decide from the element itself — videoPlayingAtom trails the
@@ -661,15 +732,10 @@ export function usePlaybackActions() {
 
   /** Peek the next track for gapless registration. Returns null unless the next track
    *  is the AVAILABLE head of manual/context queue. Read-only: never mutates any atom. */
-  const predictNextTrack = useCallback((): Track | null => {
-    const prefs = readContentPrefs(store);
-    return pickGaplessNext({
-      repeat: store.get(repeatAtom),
-      manualHead: store.get(manualQueueAtom)[0] ?? null,
-      contextHead: store.get(queueAtom)[0] ?? null,
-      isBlocked: (t) => isContentBlocked(t, prefs),
-    });
-  }, [store]);
+  const predictNextTrack = useCallback(
+    (): Track | null => predictNext(store),
+    [store],
+  );
 
   /** Bookkeeping for a track the backend is ALREADY playing gaplessly.
    *  Mirrors playTrack's success path WITHOUT invoking play: bumps the generation
@@ -727,7 +793,8 @@ export function usePlaybackActions() {
       store.set(volumeAtom, level); // the <video> element reads this atom
       // Never push a non-unity level to the GStreamer pipeline while bit-perfect
       // is on — that would attenuate (and un-bit-perfect) audio playback.
-      if (store.get(bitPerfectAtom)) return;
+      // Casting, the level goes to the device instead.
+      if (store.get(bitPerfectAtom) && !store.get(castTargetAtom)) return;
       try {
         await invoke("set_volume", { level });
       } catch (error) {
@@ -768,8 +835,11 @@ export function usePlaybackActions() {
     [store],
   );
 
+  // Exclusive and bit-perfect are local-DAC modes: while casting every path
+  // leaves them as stored (bit-perfect's volume ramp would hit the device).
   const setBitPerfect = useCallback(
     async (enabled: boolean) => {
+      if (store.get(castTargetAtom)) return;
       const currentlyEnabled = store.get(bitPerfectAtom);
       if (enabled === currentlyEnabled) return;
 
@@ -819,6 +889,19 @@ export function usePlaybackActions() {
       }
     },
     [store, rampVolume],
+  );
+
+  const setExclusiveMode = useCallback(
+    async (enabled: boolean) => {
+      if (store.get(castTargetAtom)) return;
+      store.set(exclusiveModeAtom, enabled);
+      // Through the action, so volume and normalization come back too.
+      const bitPerfectOff =
+        !enabled && store.get(bitPerfectAtom) ? setBitPerfect(false) : null;
+      invoke("set_exclusive_mode", { enabled }).catch(() => {});
+      await bitPerfectOff;
+    },
+    [store, setBitPerfect],
   );
 
   const seekTo = useCallback(
@@ -1060,7 +1143,8 @@ export function usePlaybackActions() {
             markPlaybackLoading(true);
             try {
               const info = await invokePlayWithRetry(
-                current.id,
+                store,
+                current,
                 store.get(useTrackGainAtom),
                 () => {
                   store.set(isPlayingAtom, false);
@@ -1525,7 +1609,8 @@ export function usePlaybackActions() {
           preloadImage(getTidalImageUrl(prevTrack.album?.cover, 640));
           preloadImage(getTidalImageUrl(prevTrack.album?.cover, 1280));
           const info = await invokePlayWithRetry(
-            prevTrack.id,
+            store,
+            prevTrack,
             store.get(useTrackGainAtom),
             () => {
               store.set(isPlayingAtom, false);
@@ -1668,7 +1753,8 @@ export function usePlaybackActions() {
 
             try {
               const info = await invokePlayWithRetry(
-                prevTrack.id,
+                store,
+                prevTrack,
                 store.get(useTrackGainAtom),
                 () => {
                   store.set(isPlayingAtom, false);
@@ -1956,10 +2042,12 @@ export function usePlaybackActions() {
     playTrack,
     pauseTrack,
     resumeTrack,
+    replayCurrentAt,
     togglePlayPause,
     setVolume,
     setVolumeNormalization,
     setBitPerfect,
+    setExclusiveMode,
     seekTo,
     addToQueue,
     playNextInQueue,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { DacHwParams, SignalPath } from "../../atoms/playback";
+import type { StreamInfo } from "../../types";
 import i18n from "../../i18n";
 import { setFormatLocale } from "../../lib/localeFormat";
 import { signalSummary } from "./flow";
@@ -490,5 +491,121 @@ describe("outputModeFacts", () => {
   });
   it("is empty while idle", () => {
     expect(outputModeFacts(null)).toEqual([]);
+  });
+  it("names only the cast route while casting, never the local mixer", () => {
+    expect(
+      outputModeFacts({
+        ...(base as object),
+        backend: "Cast",
+        osMixer: { server: "PipeWire" },
+      } as never),
+    ).toEqual(["Cast"]);
+  });
+});
+
+describe("signal flow while casting", () => {
+  const cast = (over: Partial<SignalPath> = {}): SignalPath =>
+    shared(48000, {
+      backend: "Cast",
+      castDevice: "Living Room TV",
+      outputDevice: "Living Room TV",
+      dac: null,
+      osMixer: null,
+      ...over,
+    });
+  const flac = (over: Partial<StreamInfo> = {}): StreamInfo => ({
+    url: "",
+    codec: "flac",
+    bitDepth: 24,
+    sampleRate: 96000,
+    ...over,
+  });
+  const chain = (s: ReturnType<typeof signalSummary>) =>
+    s.nodes.map((n) =>
+      [n.title, n.primary, n.secondary].filter((v) => v).join(" "),
+    );
+
+  it("cast flow shows unmodified hop and device", () => {
+    const s = signalSummary(cast(), flac(), null);
+    expect(chain(s)).toEqual([
+      "TIDAL stream FLAC 24/96",
+      "SONE (unmodified)",
+      "Living Room TV FLAC 24/96",
+    ]);
+    expect(s.cables).toHaveLength(2);
+    expect(s.allAlterations).toEqual([]);
+    expect(s.castNote).toBeNull();
+  });
+
+  it("calls an untouched cast SENT UNMODIFIED, never PRISTINE", () => {
+    const s = signalSummary(cast(), flac(), null);
+    expect(s.verdict).toBe("sent");
+    expect(s.isPristineVerdict).toBe(false);
+    expect(s.headline).toBe(
+      "SONE sends the stream untouched; the device applies its own volume.",
+    );
+  });
+
+  it("cast flow shows normalized when normalization on", () => {
+    const s = signalSummary(
+      cast({ volumeNormalization: true, normGainFactor: 0.5 }),
+      flac(),
+      null,
+    );
+    expect(chain(s)[1]).toBe("SONE (normalized)");
+    expect(s.allAlterations.map((a) => a.label)).toEqual(["REPLAYGAIN"]);
+    expect(s.verdict).toBe("modified");
+    expect(s.headline).toBe("ReplayGain applied · -6.0 dB");
+  });
+
+  it("cast flow ignores the local DAC and software volume", () => {
+    const s = signalSummary(cast({ dac, userVolume: 0.3 }), flac(), null);
+    expect(s.allAlterations).toEqual([]);
+    expect(s.verdict).toBe("sent");
+  });
+
+  it("cast flow has no equalizer, which belongs to this computer", () => {
+    const s = signalSummary(
+      cast({ eq: { name: "HD 650", unnamed: null, quieterDb: 5 } }),
+      flac(),
+      null,
+    );
+    expect(s.allAlterations).toEqual([]);
+    expect(s.verdict).toBe("sent");
+  });
+
+  it("cast downgrade note shows original rate", () => {
+    const s = signalSummary(
+      cast(),
+      flac({ bitDepth: 16, sampleRate: 44100, castDowngradedFrom: 192000 }),
+      null,
+    );
+    expect(s.verdict).toBe("deviceLimit");
+    expect(s.castNote).toBe(
+      "Device limit: playing TIDAL's 44.1 kHz version (original 192 kHz)",
+    );
+    expect(
+      signalSummary(cast(), flac({ castDowngradedFrom: 176400 }), null)
+        .castNote,
+    ).toBe(
+      "Device limit: playing TIDAL's 44.1 kHz version (original 176.4 kHz)",
+    );
+  });
+
+  it("leaves a local bit-perfect path PRISTINE", () => {
+    const s = signalSummary(
+      shared(192000, {
+        backend: "DirectAlsa",
+        exclusiveMode: true,
+        bitPerfect: true,
+        osMixer: null,
+        dac: { ...dac, format: "S24_LE", rate: 192000 },
+      }),
+      flac({ sampleRate: 192000 }),
+      null,
+    );
+    expect(s.verdict).toBe("pristine");
+    expect(s.isPristineVerdict).toBe(true);
+    expect(s.castVerdict).toBeNull();
   });
 });
