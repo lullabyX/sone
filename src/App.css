@@ -287,12 +287,13 @@ svg[stroke-width="3"] {
     center / 100% 100% no-repeat;
 }
 
-/* Turn Cursor to pointer when hovering over buttons */
+/* Turn Cursor to a pointer state when hovering over buttons */
 button,
 button * {
   cursor: pointer;
 }
 
+/* Turn Cursor to a not-allowed state when hovering over disabled buttons */
 button:disabled,
 button:disabled * {
   cursor: not-allowed;
