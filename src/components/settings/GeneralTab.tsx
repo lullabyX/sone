@@ -2,7 +2,11 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
-import { decorationsAtom, hideTitleBarAtom } from "../../atoms/ui";
+import {
+  decorationsAtom,
+  hideTitleBarAtom,
+  miniplayerShadowAtom,
+} from "../../atoms/ui";
 import { tvModeAtom } from "../../atoms/tv";
 import { useToast } from "../../contexts/ToastContext";
 import Toggle from "../Toggle";
@@ -19,6 +23,7 @@ export default function GeneralTab() {
   const { t } = useTranslation(["settings", "common"]);
   const [decorations, setDecorations] = useAtom(decorationsAtom);
   const [hideTitleBar, setHideTitleBar] = useAtom(hideTitleBarAtom);
+  const [miniplayerShadow, setMiniplayerShadow] = useAtom(miniplayerShadowAtom);
   const [minimizeToTray, setMinimizeToTray] = useState(false);
   const [tvMode, setTvMode] = useAtom(tvModeAtom);
   const { showToast } = useToast();
@@ -132,6 +137,14 @@ export default function GeneralTab() {
             }}
           >
             <Toggle on={minimizeToTray} />
+          </button>
+        </SettingRow>
+        <SettingRow
+          title={t("window.miniplayerShadow")}
+          subtitle={t("window.miniplayerShadowHint")}
+        >
+          <button onClick={() => setMiniplayerShadow(!miniplayerShadow)}>
+            <Toggle on={miniplayerShadow} />
           </button>
         </SettingRow>
       </div>

@@ -116,7 +116,9 @@
   "window": {
     "title": "Fenster",
     "closeToTray": "Im Infobereich weiterlaufen",
-    "closeToTrayHint": "Beim Schließen des Fensters läuft SONE weiter, statt sich zu beenden"
+    "closeToTrayHint": "Beim Schließen des Fensters läuft SONE weiter, statt sich zu beenden",
+    "miniplayerShadow": "Schatten des Miniplayers",
+    "miniplayerShadowHint": "Ausschalten, wenn um den Miniplayer ein durchsichtiger Rand zu sehen ist"
   },
   "tv": {
     "title": "TV",

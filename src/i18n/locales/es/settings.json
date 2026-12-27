@@ -116,7 +116,9 @@
   "window": {
     "title": "Ventana",
     "closeToTray": "Dejar en la bandeja al cerrar",
-    "closeToTrayHint": "Minimizar a la bandeja del sistema en lugar de salir"
+    "closeToTrayHint": "Minimizar a la bandeja del sistema en lugar de salir",
+    "miniplayerShadow": "Sombra del minirreproductor",
+    "miniplayerShadowHint": "Desactívala si ves un borde transparente alrededor del minirreproductor"
   },
   "tv": {
     "title": "TV",

@@ -116,7 +116,9 @@
   "window": {
     "title": "Fenêtre",
     "closeToTray": "Fermer dans la zone de notification",
-    "closeToTrayHint": "Réduit SONE dans la zone de notification au lieu de quitter"
+    "closeToTrayHint": "Réduit SONE dans la zone de notification au lieu de quitter",
+    "miniplayerShadow": "Ombre du mini-lecteur",
+    "miniplayerShadowHint": "À désactiver si une bordure transparente apparaît autour du mini-lecteur"
   },
   "tv": {
     "title": "TV",

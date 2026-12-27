@@ -116,7 +116,9 @@
   "window": {
     "title": "Okno",
     "closeToTray": "Zamykaj do zasobnika",
-    "closeToTrayHint": "Zamknięcie okna zostawia SONE w zasobniku systemowym"
+    "closeToTrayHint": "Zamknięcie okna zostawia SONE w zasobniku systemowym",
+    "miniplayerShadow": "Cień miniodtwarzacza",
+    "miniplayerShadowHint": "Wyłącz, jeśli wokół miniodtwarzacza widać przezroczystą ramkę"
   },
   "tv": {
     "title": "TV",
