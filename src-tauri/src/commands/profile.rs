@@ -25,7 +25,7 @@ pub async fn update_profile_meta(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[update_profile_meta]: artist_id={}, dry_run={}", artist_id, dry_run);
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client
         .update_artist_meta(artist_id, name.as_deref(), handle.as_deref(), dry_run)
         .await
@@ -39,7 +39,7 @@ pub async fn update_profile_bio(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[update_profile_bio]: bio_id={}", bio_id);
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.update_bio(&bio_id, &text).await
 }
 
@@ -51,7 +51,7 @@ pub async fn update_profile_links(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[update_profile_links]: artist_id={}, n={}", artist_id, links.len());
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.update_external_links(artist_id, links).await
 }
 
