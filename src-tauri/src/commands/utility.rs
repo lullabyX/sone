@@ -312,6 +312,19 @@ pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), 
 }
 
 #[tauri::command]
+pub fn get_dac_start_delay() -> u32 {
+    crate::audio::DAC_START_DELAY_MS.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn set_dac_start_delay(state: State<'_, AppState>, ms: u32) -> Result<(), SoneError> {
+    let ms = ms.min(3000);
+    crate::audio::DAC_START_DELAY_MS.store(ms, Ordering::Relaxed);
+    state.update_settings(|s| s.dac_start_delay_ms = ms)?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn get_gapless(state: State<'_, AppState>) -> bool {
     state.gapless.load(Ordering::Relaxed)
 }
@@ -377,19 +390,6 @@ pub fn list_audio_devices(state: State<'_, AppState>) -> Result<Vec<AudioDevice>
     let devices = crate::audio::list_alsa_devices().map_err(SoneError::Audio)?;
     *state.cached_audio_devices.lock().unwrap() = Some(devices.clone());
     Ok(devices)
-}
-
-#[tauri::command]
-pub fn get_dac_start_delay() -> u32 {
-    crate::audio::DAC_START_DELAY_MS.load(Ordering::Relaxed)
-}
-
-#[tauri::command]
-pub fn set_dac_start_delay(state: State<'_, AppState>, ms: u32) -> Result<(), SoneError> {
-    let ms = ms.min(3000);
-    crate::audio::DAC_START_DELAY_MS.store(ms, Ordering::Relaxed);
-    state.update_settings(|s| s.dac_start_delay_ms = ms)?;
-    Ok(())
 }
 
 /// Snap confinement blocks the Discord socket unless the user runs a relay.
