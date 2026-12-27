@@ -335,6 +335,13 @@ Make sure the GStreamer plugins are installed. You need at least `gstreamer1.0-p
 </details>
 
 <details>
+<summary>Music videos don't play</summary>
+
+They need an H.264 decoder for GStreamer. Install its libav plugin and restart SONE: `gstreamer1.0-libav` (Debian/Ubuntu), `gst-libav` (Arch), `gstreamer-plugins-libav` (openSUSE) or `gstreamer1-plugin-libav` (Fedora).
+
+</details>
+
+<details>
 <summary>Audio won't play with a proxy enabled</summary>
 
 A proxy with a username and password needs GStreamer's curl source (`curlhttpsrc`). Check whether you have it:
