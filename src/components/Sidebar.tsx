@@ -21,6 +21,7 @@ import {
 } from "../api/tidal";
 import { useNavigation } from "../hooks/useNavigation";
 import { useAuth } from "../hooks/useAuth";
+import { useMediaPlay } from "../hooks/useMediaPlay";
 import {
   getTidalImageUrl,
   type MediaItemType,
@@ -67,6 +68,16 @@ import { currentViewAtom } from "../atoms/navigation";
 import AiBadge from "./AiBadge";
 import SaveForLaterNavButton from "./SaveForLaterNavButton";
 
+const playlistMediaItem = (playlist: Playlist): MediaItemType => ({
+  type: "playlist",
+  uuid: playlist.uuid,
+  title: playlist.title,
+  image: playlist.image,
+  creatorName:
+    playlist.creator?.name ||
+    (playlist.creator?.id === 0 ? "TIDAL" : undefined),
+});
+
 const FILTER_KEYS = {
   playlists: "common:media.playlists",
   albums: "common:media.albums",
@@ -98,6 +109,7 @@ export default function Sidebar() {
 
   // Playlist sort
   const [playlistSort, setPlaylistSort] = useAtom(playlistSortAtom);
+  const playMedia = useMediaPlay();
 
   // Playlists + folders: cursor-based pagination from folders endpoint
   const playlistFetch = useCallback(
@@ -374,15 +386,7 @@ export default function Sidebar() {
       e.preventDefault();
       e.stopPropagation();
       setContextMenu({
-        item: {
-          type: "playlist",
-          uuid: playlist.uuid,
-          title: playlist.title,
-          image: playlist.image,
-          creatorName:
-            playlist.creator?.name ||
-            (playlist.creator?.id === 0 ? "TIDAL" : undefined),
-        },
+        item: playlistMediaItem(playlist),
         position: { x: e.clientX, y: e.clientY },
       });
     },
@@ -689,7 +693,13 @@ export default function Sidebar() {
                   return (
                     <button
                       key={playlist.uuid}
-                      onClick={() => handlePlaylistClick(playlist)}
+                      onClick={(e) => {
+                        // The second click of a double-click is already there.
+                        if (e.detail < 2) handlePlaylistClick(playlist);
+                      }}
+                      onDoubleClick={() =>
+                        playMedia(playlistMediaItem(playlist))
+                      }
                       onContextMenu={(e) =>
                         handlePlaylistContextMenu(e, playlist)
                       }
