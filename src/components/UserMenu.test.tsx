@@ -75,6 +75,23 @@ describe("UserMenu avatar + profile navigation", () => {
   });
 });
 
+describe("UserMenu shortcuts", () => {
+  afterEach(cleanup);
+
+  it("turns off a shortcut with Backspace and leaves the others", () => {
+    const { store } = renderMenu(null);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
+    });
+    fireEvent.doubleClick(screen.getByText("Next track"));
+    fireEvent.keyDown(window, { code: "Backspace" });
+    expect(store.get(shortcutsAtom)).toEqual({
+      ...DEFAULT_BINDINGS,
+      nextTrack: null,
+    });
+  });
+});
+
 describe("UserMenu output device", () => {
   afterEach(cleanup);
 
@@ -107,22 +124,5 @@ describe("UserMenu output device", () => {
     fireEvent.click(screen.getByRole("button", { name: "Speakers" }));
     expect(sent()).toEqual([{ device: "hw:2" }]);
     expect(store.get(exclusiveDeviceAtom)).toBe("hw:2");
-  });
-});
-
-describe("UserMenu shortcuts", () => {
-  afterEach(cleanup);
-
-  it("turns off a shortcut with Backspace and leaves the others", () => {
-    const { store } = renderMenu(null);
-    act(() => {
-      window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
-    });
-    fireEvent.doubleClick(screen.getByText("Next track"));
-    fireEvent.keyDown(window, { code: "Backspace" });
-    expect(store.get(shortcutsAtom)).toEqual({
-      ...DEFAULT_BINDINGS,
-      nextTrack: null,
-    });
   });
 });
