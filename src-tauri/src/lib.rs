@@ -1249,6 +1249,7 @@ pub fn run() {
             commands::utility::get_system_info,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
+            commands::utility::set_miniplayer_margin,
             commands::utility::get_webkit_version,
             commands::utility::set_decorations,
             #[cfg(target_os = "linux")]
@@ -1269,7 +1270,6 @@ pub fn run() {
             commands::utility::get_exclusive_device,
             commands::utility::set_exclusive_device,
             commands::utility::list_audio_devices,
-            commands::utility::set_miniplayer_margin,
             commands::utility::is_snap,
             commands::utility::get_discord_rpc,
             commands::utility::set_discord_rpc,
