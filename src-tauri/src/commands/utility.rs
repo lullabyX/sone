@@ -366,17 +366,40 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
 }
 
 #[tauri::command]
-pub fn list_audio_devices(state: State<'_, AppState>) -> Result<Vec<AudioDevice>, SoneError> {
+pub async fn list_audio_devices(
+    state: State<'_, AppState>,
+    refresh: Option<bool>,
+) -> Result<Vec<AudioDevice>, SoneError> {
     // Return cached devices if available (avoids slow GStreamer DeviceMonitor probe)
     let cached = state.cached_audio_devices.lock().unwrap().clone();
-    if let Some(devices) = cached {
-        return Ok(devices);
+    if refresh != Some(true) {
+        if let Some(devices) = cached {
+            return Ok(devices);
+        }
     }
 
-    // First call: probe directly (not via audio thread) and cache
-    let devices = crate::audio::list_alsa_devices().map_err(SoneError::Audio)?;
+    // Probe directly (not via audio thread) and cache
+    let mut devices = tokio::task::spawn_blocking(crate::audio::list_alsa_devices)
+        .await
+        .map_err(|e| SoneError::Audio(e.to_string()))?
+        .map_err(SoneError::Audio)?;
+    let selected = state.exclusive_device.lock().unwrap().clone();
+    keep_selected(&mut devices, cached, selected);
     *state.cached_audio_devices.lock().unwrap() = Some(devices.clone());
     Ok(devices)
+}
+
+/// The probe can miss the DAC that exclusive output is holding; keep its entry.
+fn keep_selected(
+    devices: &mut Vec<AudioDevice>,
+    cached: Option<Vec<AudioDevice>>,
+    selected: Option<String>,
+) {
+    let Some(id) = selected else { return };
+    if devices.iter().any(|d| d.id == id) {
+        return;
+    }
+    devices.extend(cached.into_iter().flatten().find(|d| d.id == id));
 }
 
 /// Snap confinement blocks the Discord socket unless the user runs a relay.
@@ -1336,6 +1359,34 @@ mod tests {
             !cell.unreachable(),
             "and a cell that sent nothing has observed nothing"
         );
+    }
+}
+
+#[cfg(test)]
+mod audio_device_tests {
+    use super::{keep_selected, AudioDevice};
+
+    fn devices(ids: &[&str]) -> Vec<AudioDevice> {
+        ids.iter()
+            .map(|id| AudioDevice {
+                id: id.to_string(),
+                name: id.to_string(),
+            })
+            .collect()
+    }
+
+    fn refreshed(probed: &[&str], cached: &[&str], selected: Option<&str>) -> Vec<String> {
+        let mut found = devices(probed);
+        keep_selected(&mut found, Some(devices(cached)), selected.map(Into::into));
+        found.into_iter().map(|d| d.id).collect()
+    }
+
+    #[test]
+    fn a_refresh_keeps_only_the_selected_device_the_probe_missed() {
+        assert_eq!(refreshed(&["b"], &["a", "c"], Some("a")), ["b", "a"]);
+        assert_eq!(refreshed(&["a", "b"], &["a"], Some("a")), ["a", "b"]);
+        assert_eq!(refreshed(&["b"], &["a"], None), ["b"]);
+        assert_eq!(refreshed(&["b"], &["c"], Some("a")), ["b"]);
     }
 }
 
