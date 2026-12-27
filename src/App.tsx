@@ -36,6 +36,7 @@ import { currentVideoAtom } from "./atoms/video";
 import { decorationsAtom, hideTitleBarAtom } from "./atoms/ui";
 import { tvModeAtom } from "./atoms/tv";
 import { ToastProvider } from "./contexts/ToastContext";
+import { useSystemTheme } from "./hooks/useSystemTheme";
 import { useTheme } from "./hooks/useTheme";
 import { useZoom } from "./hooks/useZoom";
 import { useTvLaunch } from "./hooks/useTvLaunch";
@@ -249,6 +250,7 @@ function AppVideo() {
 
 function App() {
   useZoom();
+  useSystemTheme();
   useTheme();
   useTvLaunch();
   useLanguageSync();

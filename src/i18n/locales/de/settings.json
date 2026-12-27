@@ -169,6 +169,8 @@
   },
   "themes": {
     "presets": "Vorlagen",
+    "followSystem": "Systemdesign folgen",
+    "followSystemHint": "SONE merkt sich je ein Design für den dunklen und den hellen Modus",
     "custom": "Eigene Farben",
     "accent": "Akzent",
     "background": "Hintergrund",

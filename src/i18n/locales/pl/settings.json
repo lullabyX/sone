@@ -169,6 +169,8 @@
   },
   "themes": {
     "presets": "Gotowe motywy",
+    "followSystem": "Używaj motywu systemowego",
+    "followSystemHint": "SONE zapamiętuje osobny motyw dla trybu ciemnego i jasnego",
     "custom": "Własny motyw",
     "accent": "Akcent",
     "background": "Tło",

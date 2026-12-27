@@ -169,6 +169,8 @@
   },
   "themes": {
     "presets": "Presets",
+    "followSystem": "Follow the system theme",
+    "followSystemHint": "SONE remembers the theme you pick in dark mode and the one you pick in light mode",
     "custom": "Custom",
     "accent": "Accent",
     "background": "Background",

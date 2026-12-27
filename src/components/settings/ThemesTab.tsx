@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAtom } from "jotai";
-import { themeAtom } from "../../atoms/theme";
+import { invoke } from "@tauri-apps/api/core";
+import { followSystemThemeAtom, themeAtom } from "../../atoms/theme";
 import {
   DEFAULT_THEME,
   PRESET_THEMES,
@@ -11,6 +12,8 @@ import {
 import { Check, RotateCcw } from "lucide-react";
 import ColorPicker from "./ColorPicker";
 import ThemeMiniPreview from "./ThemeMiniPreview";
+import SettingRow from "./SettingRow";
+import Toggle from "../Toggle";
 
 const SECTION_LABEL =
   "text-[10.5px] font-bold tracking-[1.4px] uppercase text-th-text-faint mb-3";
@@ -20,6 +23,8 @@ type PickerTarget = "accent" | "bg";
 export default function ThemesTab() {
   const { t } = useTranslation("settings");
   const [theme, setTheme] = useAtom(themeAtom);
+  const [followSystem, setFollowSystem] = useAtom(followSystemThemeAtom);
+  const [systemKnown, setSystemKnown] = useState(false);
   const [localAccent, setLocalAccent] = useState(theme.accent);
   const [localBg, setLocalBg] = useState(theme.bgBase);
   const [activePreset, setActivePreset] = useState<string | null>(
@@ -38,6 +43,12 @@ export default function ThemesTab() {
   const accentSwatchRef = useRef<HTMLButtonElement>(null);
   const bgSwatchRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    invoke<boolean | null>("get_system_dark")
+      .then((dark) => setSystemKnown(typeof dark === "boolean"))
+      .catch(() => {});
+  }, []);
 
   // Sync local state when theme atom changes externally
   useEffect(() => {
@@ -121,6 +132,19 @@ export default function ThemesTab() {
 
   return (
     <div>
+      {systemKnown && (
+        <div className="mb-[30px] rounded-[14px] bg-th-surface border border-th-border-subtle overflow-hidden">
+          <SettingRow
+            title={t("themes.followSystem")}
+            subtitle={t("themes.followSystemHint")}
+          >
+            <button onClick={() => setFollowSystem(!followSystem)}>
+              <Toggle on={followSystem} />
+            </button>
+          </SettingRow>
+        </div>
+      )}
+
       {/* Presets */}
       <section>
         <h3 className={SECTION_LABEL}>{t("themes.presets")}</h3>
