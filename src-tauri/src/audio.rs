@@ -5874,12 +5874,49 @@ fn list_alsa_devices_inner() -> Result<Vec<AudioDevice>, String> {
         if let Some(path) = path {
             let name = dev.display_name().to_string();
             log::debug!("[list_alsa_devices] found: '{}' -> {}", name, path);
-            result.push(AudioDevice { id: path, name });
+            let card = props
+                .get::<String>("api.alsa.card.name")
+                .or_else(|_| props.get::<String>("alsa.card_name"))
+                .ok();
+            add_device(&mut result, AudioDevice { id: path, name }, card);
         }
     }
 
     log::debug!("[list_alsa_devices] returning {} devices", result.len());
     Ok(result)
+}
+
+/// The sound server can split one ALSA device into several outputs (line out,
+/// headphones). SONE opens the device itself, so they are one choice here,
+/// named after the card.
+fn add_device(devices: &mut Vec<AudioDevice>, device: AudioDevice, card: Option<String>) {
+    match devices.iter_mut().find(|d| d.id == device.id) {
+        Some(known) => known.name = card.unwrap_or_else(|| known.name.clone()),
+        None => devices.push(device),
+    }
+}
+
+#[cfg(test)]
+mod device_list_tests {
+    use super::*;
+
+    #[test]
+    fn outputs_of_one_alsa_device_are_one_entry() {
+        let mut list = Vec::new();
+        for (id, name) in [
+            ("hw:M4", "M4 Line Out"),
+            ("hw:PCH", "Laptop"),
+            ("hw:M4", "M4 Headphones"),
+        ] {
+            let device = AudioDevice {
+                id: id.into(),
+                name: name.into(),
+            };
+            add_device(&mut list, device, Some("MOTU M4".into()));
+        }
+        let names: Vec<_> = list.iter().map(|d| (d.id.as_str(), d.name.as_str())).collect();
+        assert_eq!(names, [("hw:M4", "MOTU M4"), ("hw:PCH", "Laptop")]);
+    }
 }
 
 /// Gapless (2b architecture) needs the `concat` element. The chain is legacy
