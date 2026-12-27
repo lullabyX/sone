@@ -238,11 +238,9 @@ pub fn setup(app: &tauri::App) {
                 log::info!("ksni tray icon registered");
             }
             Err(e) => {
+                // "Close to tray" stays as the user set it: launching SONE again
+                // or MPRIS Raise brings a hidden window back without a tray.
                 log::warn!("Failed to create ksni tray: {e}");
-                let state = app_handle.state::<crate::AppState>();
-                state
-                    .minimize_to_tray
-                    .store(false, std::sync::atomic::Ordering::Relaxed);
             }
         }
     });
