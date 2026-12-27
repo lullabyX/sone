@@ -311,6 +311,26 @@ pub fn config_dir_for_env() -> Option<std::path::PathBuf> {
     dirs::config_dir().map(|d| d.join("sone"))
 }
 
+/// The first `max` characters, for logs and error messages. Slicing by bytes
+/// panics when the cut lands inside a letter like "é".
+pub(crate) fn clip(text: &str, max: usize) -> &str {
+    text.char_indices()
+        .nth(max)
+        .map_or(text, |(end, _)| &text[..end])
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::clip;
+
+    #[test]
+    fn clip_never_cuts_inside_a_letter() {
+        assert_eq!(clip("aéb", 2), "aé");
+        assert_eq!(clip("日本", 2), "日本");
+        assert_eq!(clip("", 5), "");
+    }
+}
+
 pub fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
