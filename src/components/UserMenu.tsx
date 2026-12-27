@@ -34,6 +34,7 @@ import {
   formatCombo,
   keyFromEvent,
   comboEquals,
+  comboKey,
   isReserved,
   type ActionId,
   type KeyCombo,
@@ -114,6 +115,13 @@ export default function UserMenu() {
 
       const combo = keyFromEvent(e);
       if (!combo) return; // pure modifier — keep capturing
+
+      if (comboKey(combo) === "Backspace|") {
+        setBindings({ ...bindings, [editingId]: null });
+        setEditingId(null);
+        setReservedHint(false);
+        return;
+      }
 
       if (isReserved(combo)) {
         setReservedHint(true);

@@ -78,7 +78,7 @@
     "fixed": "Tego skrótu nie można zmienić",
     "reserved": "Skrót zajęty – wybierz inny",
     "pressKey": "Naciśnij klawisz…",
-    "editHint": "Kliknij dwukrotnie, aby zmienić · Esc anuluje",
+    "editHint": "Kliknij dwukrotnie, aby zmienić · Backspace wyłącza · Esc anuluje",
     "restoreDefaults": "Przywróć domyślne",
     "dismissOverlay": "Zamknij okno lub menu na wierzchu",
     "actions": {

@@ -78,7 +78,7 @@
     "fixed": "Non modifiable",
     "reserved": "Déjà réservé, choisissez-en un autre",
     "pressKey": "Appuyez sur une touche…",
-    "editHint": "Double-cliquez pour modifier · Échap pour annuler",
+    "editHint": "Double-cliquez pour modifier · Retour arrière pour désactiver · Échap pour annuler",
     "restoreDefaults": "Rétablir par défaut",
     "dismissOverlay": "Fermer la fenêtre du dessus",
     "actions": {

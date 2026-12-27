@@ -78,7 +78,7 @@
     "fixed": "Não pode ser alterado",
     "reserved": "Reservado — escolha outro",
     "pressKey": "Pressione uma tecla…",
-    "editHint": "Clique duas vezes para editar · Esc para cancelar",
+    "editHint": "Clique duas vezes para editar · Backspace para desativar · Esc para cancelar",
     "restoreDefaults": "Restaurar padrões",
     "dismissOverlay": "Fechar o que estiver por cima",
     "actions": {

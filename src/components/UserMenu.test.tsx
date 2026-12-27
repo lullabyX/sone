@@ -26,6 +26,7 @@ import { ToastProvider } from "../contexts/ToastContext";
 import { userNameAtom, currentUserAvatarAtom } from "../atoms/auth";
 import { exclusiveDeviceAtom, exclusiveModeAtom } from "../atoms/playback";
 import { currentViewAtom } from "../atoms/navigation";
+import { DEFAULT_BINDINGS, shortcutsAtom } from "../lib/shortcuts";
 
 function renderMenu(avatar: string | null) {
   const store = createStore();
@@ -71,6 +72,23 @@ describe("UserMenu avatar + profile navigation", () => {
   it("no longer shows a separate Profile menu item", () => {
     renderMenu(null);
     expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
+  });
+});
+
+describe("UserMenu shortcuts", () => {
+  afterEach(cleanup);
+
+  it("turns off a shortcut with Backspace and leaves the others", () => {
+    const { store } = renderMenu(null);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
+    });
+    fireEvent.doubleClick(screen.getByText("Next track"));
+    fireEvent.keyDown(window, { code: "Backspace" });
+    expect(store.get(shortcutsAtom)).toEqual({
+      ...DEFAULT_BINDINGS,
+      nextTrack: null,
+    });
   });
 });
 
