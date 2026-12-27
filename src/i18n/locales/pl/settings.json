@@ -149,6 +149,8 @@
     "gapless": "Odtwarzanie bez przerw",
     "gaplessHint": "Płynne przejścia między utworami, które się łączą",
     "gaplessUnsupported": "Niedostępne w tej instalacji GStreamera",
+    "dacDelay": "Opóźnienie startu DAC",
+    "dacDelayHint": "Odtwarza najpierw ciszę, jeśli DAC ucina początek utworu",
     "normalize": "Normalizacja głośności",
     "normalizeHint": "Wyrównuje różnice głośności między utworami",
     "normalizeOff": "Wyłączona, gdy działa wyjście bit-perfect",

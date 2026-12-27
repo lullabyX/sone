@@ -149,6 +149,8 @@
     "gapless": "Lückenlose Wiedergabe",
     "gaplessHint": "Nahtlose Übergänge zwischen zusammenhängenden Titeln",
     "gaplessUnsupported": "Mit dieser GStreamer-Installation nicht verfügbar",
+    "dacDelay": "Startverzögerung für den DAC",
+    "dacDelayHint": "Zuerst Stille abspielen, falls der DAC den Anfang eines Titels abschneidet",
     "normalize": "Lautstärke normalisieren",
     "normalizeHint": "Lautstärkeunterschiede zwischen Titeln ausgleichen",
     "normalizeOff": "Deaktiviert, solange die bitperfekte Ausgabe an ist",

@@ -206,6 +206,9 @@ pub struct Settings {
     pub report_plays: bool,
     #[serde(default = "defaults::yes")]
     pub update_check_on_launch: bool,
+    /// Silence before a track when the DAC has just been opened.
+    #[serde(default)]
+    pub dac_start_delay_ms: u32,
 }
 
 impl Default for Settings {
@@ -239,6 +242,7 @@ impl Default for Settings {
             overlay_host: "127.0.0.1".to_string(),
             report_plays: true,
             update_check_on_launch: true,
+            dac_start_delay_ms: 0,
         }
     }
 }
@@ -807,6 +811,12 @@ pub fn run() {
                     .load(std::sync::atomic::Ordering::Relaxed);
                 let bp = state.bit_perfect.load(std::sync::atomic::Ordering::Relaxed);
                 let dev = state.exclusive_device.lock().unwrap().clone();
+                if let Some(saved) = state.load_settings() {
+                    crate::audio::DAC_START_DELAY_MS.store(
+                        saved.dac_start_delay_ms,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                }
                 if excl || bp {
                     state.audio_player.set_exclusive_mode(excl, dev).ok();
                 }
@@ -1271,6 +1281,8 @@ pub fn run() {
             commands::utility::set_exclusive_mode,
             commands::utility::get_bit_perfect,
             commands::utility::set_bit_perfect,
+            commands::utility::get_dac_start_delay,
+            commands::utility::set_dac_start_delay,
             commands::utility::get_gapless,
             commands::utility::get_gapless_supported,
             commands::utility::set_gapless,

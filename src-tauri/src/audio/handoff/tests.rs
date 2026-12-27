@@ -2375,3 +2375,18 @@ fn a_padded_track_shows_what_it_was_decoded_to() {
     assert_eq!(path.decoded_format.as_deref(), Some("S16LE"));
     assert_eq!(path.output_format.as_deref(), Some("S24LE"));
 }
+
+#[test]
+fn the_start_delay_comes_before_the_track_and_is_not_counted() {
+    let fmt = pcm_format("S16LE", 48_000);
+    let w = WriterRig::new(&["S16LE"], &[48_000], &fmt, true);
+    // Only this test's writer reads it: the rig holds the turn.
+    crate::audio::DAC_START_DELAY_MS.store(500, Ordering::Relaxed);
+    let a = clip(16, 48_000, 200, 3);
+    w.tx.send(data(&a.pcm, &fmt, 0)).unwrap();
+    w.wait_written(&a.pcm);
+    crate::audio::DAC_START_DELAY_MS.store(0, Ordering::Relaxed);
+    let start = find(&written(&w.dac.log()), &a.pcm).unwrap();
+    assert!(start >= 48_000 / 2 * 4, "only {start} bytes of silence");
+    assert_eq!(w.frames_written.load(Ordering::Relaxed) as usize, a.pcm.len() / 4);
+}

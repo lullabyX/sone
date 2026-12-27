@@ -149,6 +149,8 @@
     "gapless": "Oavbruten uppspelning",
     "gaplessHint": "Inga pauser mellan låtar som går in i varandra",
     "gaplessUnsupported": "Inte tillgängligt med den här GStreamer-installationen",
+    "dacDelay": "Startfördröjning för DAC",
+    "dacDelayHint": "Spela tystnad först om DAC:en klipper bort början av låten",
     "normalize": "Normalisera volymen",
     "normalizeHint": "Jämna ut volymskillnader mellan låtar",
     "normalizeOff": "Avstängt när bitperfekt läge är på",

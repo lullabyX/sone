@@ -1621,6 +1621,10 @@ fn open_pcm_retrying(device: &str, busy_retries: u32) -> alsa::Result<Dac> {
     }
 }
 
+/// Silence played after the DAC is opened, for DACs that mute while they lock
+/// on to a sample rate. Milliseconds.
+pub static DAC_START_DELAY_MS: AtomicU32 = AtomicU32::new(0);
+
 #[cfg(target_os = "linux")]
 #[allow(clippy::too_many_arguments)]
 fn spawn_alsa_writer(
@@ -1743,6 +1747,7 @@ fn spawn_alsa_writer(
             let mut writer_gen = writer_gen; // a switch brings the next track's
             let mut inbox = handoff::Inbox::new(rx);
             let mut current_fmt = initial_format;
+            let mut just_opened = true;
             let period_duration = std::time::Duration::from_millis(50);
 
             let silence_frames = (current_fmt.sample_rate as usize * 50) / 1000;
@@ -1867,6 +1872,15 @@ fn spawn_alsa_writer(
                             Err("device_disconnected")
                         }
                     },
+                }
+            }
+
+            /// Plays the start delay, 50 ms at a time so a stop ends it. Not
+            /// counted as played, so the track still starts at 0:00.
+            fn play_start_delay(pcm: &Dac, silence_buf: &[u8], stop: &AtomicBool) {
+                for _ in 0..DAC_START_DELAY_MS.load(Ordering::Relaxed) / 50 {
+                    // The track's own write reports a fault.
+                    if write_silence(pcm, silence_buf, stop).is_err() { return; }
                 }
             }
 
@@ -2077,6 +2091,7 @@ fn spawn_alsa_writer(
                             match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
+                                    just_opened = true;
                                     if negotiated.gst_format != chunk.format.gst_format
                                         || negotiated.channels != chunk.format.channels {
                                         log::error!(
@@ -2102,6 +2117,11 @@ fn spawn_alsa_writer(
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
+                        }
+                        if std::mem::take(&mut just_opened) {
+                            play_start_delay(&pcm, &silence_buf, &stop);
+                            if stop.load(Ordering::Acquire) { break 'main; }
+                            if chunk.generation < writer_gen.load(Ordering::Acquire) { continue; }
                         }
                         resolve_pending(&mut pending_promotion_from, &current_fmt);
                         if shared.set_open_fmt(Some(&current_fmt)) {
@@ -2131,6 +2151,7 @@ fn spawn_alsa_writer(
                             match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
+                                    just_opened = true;
                                     // Format fallback is allowed here (handled below); a
                                     // CHANNEL mismatch is not — it would misframe writes.
                                     if negotiated.channels != requested.channels {
@@ -2283,6 +2304,7 @@ fn spawn_alsa_writer(
                                     match opened {
                                         Ok(new_pcm) => {
                                             pcm = new_pcm;
+                                            just_opened = true;
                                             current_fmt = next_fmt;
                                             sp.set_output(&current_fmt.gst_format, current_fmt.sample_rate, current_fmt.channels);
                                             sp.clear_format_fallback();
@@ -2295,6 +2317,7 @@ fn spawn_alsa_writer(
                                             match reopen_alsa(&device, &current_fmt, &rate, &mut silence_buf, bit_perfect) {
                                                 Ok((new_pcm, negotiated)) => {
                                                     pcm = new_pcm;
+                                                    just_opened = true;
                                                     current_fmt = negotiated;
                                                 }
                                                 Err(e) => {
@@ -2346,6 +2369,7 @@ fn spawn_alsa_writer(
                                         match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
+                                                just_opened = true;
                                                 if negotiated.gst_format != chunk.format.gst_format
                                                     || negotiated.channels != chunk.format.channels {
                                                     log::error!(
@@ -2375,6 +2399,11 @@ fn spawn_alsa_writer(
                                         // Same format — flush stale silence from ring buffer
                                         pcm.drop().ok();
                                         pcm.prepare().ok();
+                                    }
+                                    if std::mem::take(&mut just_opened) {
+                                        play_start_delay(&pcm, &silence_buf, &stop);
+                                        if stop.load(Ordering::Acquire) { break 'main; }
+                                        if chunk.generation < writer_gen.load(Ordering::Acquire) { continue; }
                                     }
                                     resolve_pending(&mut pending_promotion_from, &current_fmt);
                                     if shared.set_open_fmt(Some(&current_fmt)) {
@@ -2418,6 +2447,7 @@ fn spawn_alsa_writer(
                                         match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
+                                                just_opened = true;
                                                 if negotiated.channels != requested.channels {
                                                     log::error!(
                                                         "[alsa-writer] channel mismatch after format-hint reopen (idle): requested={}ch, ALSA={}ch",

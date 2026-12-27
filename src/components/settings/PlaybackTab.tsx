@@ -21,8 +21,14 @@ import SettingRow from "./SettingRow";
 import QualityPicker from "./QualityPicker";
 import ContentOffDialog, { type ContentKind } from "./ContentOffDialog";
 
+const DAC_DELAYS_MS = [0, 500, 1000, 2000];
+
 export default function PlaybackTab() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const milliseconds = new Intl.NumberFormat(i18n.language, {
+    style: "unit",
+    unit: "millisecond",
+  });
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [volumeNormalization, setVolumeNormalization] = useAtom(
@@ -34,7 +40,14 @@ export default function PlaybackTab() {
   const bitPerfect = useAtomValue(bitPerfectAtom);
   const exclusiveMode = useAtomValue(exclusiveModeAtom);
   const [gaplessSupported, setGaplessSupported] = useState(false);
+  const [dacDelay, setDacDelay] = useState(0);
   const store = useStore();
+
+  useEffect(() => {
+    invoke<number>("get_dac_start_delay")
+      .then((ms) => setDacDelay(ms ?? 0))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     invoke<boolean>("get_gapless_supported")
@@ -114,6 +127,33 @@ export default function PlaybackTab() {
             <Toggle on={gapless && !gaplessDisabled} />
           </button>
         </SettingRow>
+
+        {(exclusiveMode || bitPerfect) && (
+          <SettingRow
+            title={t("playback.dacDelay")}
+            subtitle={t("playback.dacDelayHint")}
+          >
+            <div className="flex gap-1">
+              {DAC_DELAYS_MS.map((ms) => (
+                <button
+                  key={ms}
+                  aria-pressed={ms === dacDelay}
+                  onClick={() => {
+                    setDacDelay(ms);
+                    invoke("set_dac_start_delay", { ms }).catch(() => {});
+                  }}
+                  className={`px-2 py-1 rounded-md text-[12px] tabular-nums ${
+                    ms === dacDelay
+                      ? "bg-th-accent text-th-on-accent"
+                      : "text-th-text-secondary hover:bg-th-hl-faint"
+                  }`}
+                >
+                  {milliseconds.format(ms)}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+        )}
 
         <SettingRow
           title={t("playback.normalize")}

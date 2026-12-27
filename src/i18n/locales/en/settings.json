@@ -149,6 +149,8 @@
     "gapless": "Gapless playback",
     "gaplessHint": "Seamless transitions between continuous tracks",
     "gaplessUnsupported": "Not available with this GStreamer installation",
+    "dacDelay": "DAC start delay",
+    "dacDelayHint": "Play silence first if your DAC cuts off the start of a track",
     "normalize": "Normalize volume",
     "normalizeHint": "Even out volume differences between tracks",
     "normalizeOff": "Disabled while bit-perfect output is on",

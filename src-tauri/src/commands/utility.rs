@@ -312,6 +312,19 @@ pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), 
 }
 
 #[tauri::command]
+pub fn get_dac_start_delay() -> u32 {
+    crate::audio::DAC_START_DELAY_MS.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn set_dac_start_delay(state: State<'_, AppState>, ms: u32) -> Result<(), SoneError> {
+    let ms = ms.min(3000);
+    crate::audio::DAC_START_DELAY_MS.store(ms, Ordering::Relaxed);
+    state.update_settings(|s| s.dac_start_delay_ms = ms)?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn get_gapless(state: State<'_, AppState>) -> bool {
     state.gapless.load(Ordering::Relaxed)
 }
