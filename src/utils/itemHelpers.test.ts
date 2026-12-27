@@ -597,6 +597,12 @@ describe("getArtistAlbumSubtitle", () => {
     ).toBe("Various Artists · 2026");
   });
 
+  it("names the artist when there is no page artist", () => {
+    expect(
+      getArtistAlbumSubtitle(own({ releaseDate: "2026-06-28", type: "ALBUM" })),
+    ).toBe("HOOKUPS · 2026");
+  });
+
   it("omits an unknown release type", () => {
     expect(getArtistAlbumSubtitle(own({ releaseDate: "2020-03-01" }), 42)).toBe(
       "2020",

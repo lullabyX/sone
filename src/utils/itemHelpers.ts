@@ -199,11 +199,11 @@ const RELEASE_TYPE_KEYS: Record<string, ParseKeys> = {
   SINGLE: "media.single",
 };
 
-/** Album card subtitle on an artist's pages: "2026 · Album", or
- *  "Various Artists · 2026" when the artist only appears on it. */
+/** Album card subtitle. On an artist's pages: "2026 · Album". Elsewhere, or
+ *  when the artist only appears on it: "Various Artists · 2026". */
 export function getArtistAlbumSubtitle(
   item: any,
-  artistId: number,
+  artistId?: number,
 ): string | undefined {
   const year = /^\d{4}/.exec(item?.releaseDate ?? "")?.[0];
   if (!year) return undefined;
