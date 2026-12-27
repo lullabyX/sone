@@ -58,6 +58,15 @@ const QUALITY_LABEL = {
   LOW: "video.qualityLow",
 } as const satisfies Record<VideoQuality, ParseKeys<"player">>;
 
+/** True if the web engine says it cannot decode H.264, which every TIDAL video
+ *  uses. WebKitGTK answers from the installed GStreamer plugins. */
+function lacksH264(): boolean {
+  return (
+    typeof MediaSource !== "undefined" &&
+    !MediaSource.isTypeSupported('video/mp4;codecs="avc1.4d401f"')
+  );
+}
+
 // ─── HLS attach: native-first, hls.js fallback ──────────────────────────────
 
 /** Returns a cleanup fn. Tries native HLS; falls back to hls.js (MSE). */
@@ -513,7 +522,9 @@ export default function VideoPlayer() {
       {(loading || failed) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           {failed ? (
-            <p className="text-th-text-muted text-sm">{t("video.failed")}</p>
+            <p className="text-th-text-muted text-sm">
+              {lacksH264() ? t("video.missingCodec") : t("video.failed")}
+            </p>
           ) : (
             <Loader2 size={40} className="text-th-text-primary animate-spin" />
           )}

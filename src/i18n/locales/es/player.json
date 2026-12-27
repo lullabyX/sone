@@ -52,6 +52,7 @@
     "expand": "Ampliar video",
     "minimize": "Minimizar video",
     "failed": "No se pudo reproducir este video",
+    "missingCodec": "Los videos necesitan un decodificador H.264. Instala el plugin libav de GStreamer y reinicia SONE.",
     "quality": "Calidad",
     "qualityHigh": "Alta",
     "qualityMedium": "Media",

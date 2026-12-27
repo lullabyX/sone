@@ -52,6 +52,7 @@
     "expand": "Förstora videon",
     "minimize": "Förminska videon",
     "failed": "Videon går inte att spela",
+    "missingCodec": "Videor kräver en H.264-avkodare. Installera GStreamers libav-plugin och starta om SONE.",
     "quality": "Kvalitet",
     "qualityHigh": "Hög",
     "qualityMedium": "Medel",
