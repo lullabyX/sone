@@ -105,7 +105,9 @@ export default function TvSettings() {
   // on, and pick the first one when none is chosen yet.
   useEffect(() => {
     if (!exclusive) return;
-    invoke<{ id: string; name: string }[]>("list_audio_devices")
+    invoke<{ id: string; name: string }[]>("list_audio_devices", {
+      refresh: reload > 0,
+    })
       .then((list) => {
         setDevices(list);
         if (!store.get(exclusiveDeviceAtom) && list.length > 0) {

@@ -108,3 +108,29 @@ describe("UserMenu output device", () => {
     expect(store.get(exclusiveDeviceAtom)).toBe("hw:2");
   });
 });
+
+describe("UserMenu device refresh", () => {
+  afterEach(cleanup);
+
+  it("looks for new devices when the menu is opened", async () => {
+    let list = [{ id: "hw:1", name: "DAC" }];
+    vi.mocked(invoke).mockImplementation(async (cmd: string, args) => {
+      if (cmd !== "list_audio_devices") return undefined;
+      const { refresh } = args as { refresh: boolean };
+      return refresh ? list : [];
+    });
+    const { store } = renderMenu(null);
+    act(() => {
+      store.set(exclusiveDeviceAtom, "hw:2");
+      store.set(exclusiveModeAtom, true);
+    });
+    await screen.findByRole("button", { name: "Select device" });
+
+    fireEvent.click(screen.getByTitle("Account"));
+    list = [...list, { id: "hw:2", name: "USB DAC" }];
+    fireEvent.click(screen.getByTitle("Account"));
+    expect(
+      await screen.findByRole("button", { name: "USB DAC" }),
+    ).not.toBeNull();
+  });
+});
