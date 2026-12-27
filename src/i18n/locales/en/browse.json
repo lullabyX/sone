@@ -78,7 +78,7 @@
     "fixed": "Not rebindable",
     "reserved": "Reserved — pick another",
     "pressKey": "Press a key…",
-    "editHint": "Double-click to edit · Esc to cancel",
+    "editHint": "Double-click to edit · Backspace to turn off · Esc to cancel",
     "restoreDefaults": "Restore defaults",
     "dismissOverlay": "Dismiss topmost overlay",
     "actions": {

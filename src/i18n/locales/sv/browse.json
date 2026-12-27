@@ -78,7 +78,7 @@
     "fixed": "Kan inte ändras",
     "reserved": "Upptaget – välj ett annat",
     "pressKey": "Tryck på en tangent…",
-    "editHint": "Dubbelklicka för att ändra · Esc för att avbryta",
+    "editHint": "Dubbelklicka för att ändra · Backsteg för att stänga av · Esc för att avbryta",
     "restoreDefaults": "Återställ till standard",
     "dismissOverlay": "Stäng det som ligger överst",
     "actions": {

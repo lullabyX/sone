@@ -78,7 +78,7 @@
     "fixed": "No se puede cambiar",
     "reserved": "Combinación reservada: elegir otra",
     "pressKey": "Presionar una tecla…",
-    "editHint": "Doble clic para editar · Esc para cancelar",
+    "editHint": "Doble clic para editar · Retroceso para desactivar · Esc para cancelar",
     "restoreDefaults": "Restablecer atajos",
     "dismissOverlay": "Cerrar la ventana emergente",
     "actions": {

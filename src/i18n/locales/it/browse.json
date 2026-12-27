@@ -78,7 +78,7 @@
     "fixed": "Non modificabile",
     "reserved": "Già in uso: scegline un’altra",
     "pressKey": "Premi un tasto…",
-    "editHint": "Doppio clic per modificare · Esc per annullare",
+    "editHint": "Doppio clic per modificare · Backspace per disattivare · Esc per annullare",
     "restoreDefaults": "Ripristina predefinite",
     "dismissOverlay": "Chiudi la finestra in primo piano",
     "actions": {

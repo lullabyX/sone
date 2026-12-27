@@ -26,6 +26,7 @@ import { ToastProvider } from "../contexts/ToastContext";
 import { userNameAtom, currentUserAvatarAtom } from "../atoms/auth";
 import { exclusiveDeviceAtom, exclusiveModeAtom } from "../atoms/playback";
 import { currentViewAtom } from "../atoms/navigation";
+import { DEFAULT_BINDINGS, shortcutsAtom } from "../lib/shortcuts";
 
 function renderMenu(avatar: string | null) {
   const store = createStore();
@@ -106,5 +107,22 @@ describe("UserMenu output device", () => {
     fireEvent.click(screen.getByRole("button", { name: "Speakers" }));
     expect(sent()).toEqual([{ device: "hw:2" }]);
     expect(store.get(exclusiveDeviceAtom)).toBe("hw:2");
+  });
+});
+
+describe("UserMenu shortcuts", () => {
+  afterEach(cleanup);
+
+  it("turns off a shortcut with Backspace and leaves the others", () => {
+    const { store } = renderMenu(null);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("toggle-shortcuts"));
+    });
+    fireEvent.doubleClick(screen.getByText("Next track"));
+    fireEvent.keyDown(window, { code: "Backspace" });
+    expect(store.get(shortcutsAtom)).toEqual({
+      ...DEFAULT_BINDINGS,
+      nextTrack: null,
+    });
   });
 });

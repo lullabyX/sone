@@ -78,7 +78,7 @@
     "fixed": "Nicht änderbar",
     "reserved": "Schon belegt – wähle ein anderes",
     "pressKey": "Taste drücken …",
-    "editHint": "Doppelklick zum Ändern · Esc zum Abbrechen",
+    "editHint": "Doppelklick zum Ändern · Rücktaste zum Ausschalten · Esc zum Abbrechen",
     "restoreDefaults": "Zurücksetzen",
     "dismissOverlay": "Menü oder Dialog schließen",
     "actions": {
