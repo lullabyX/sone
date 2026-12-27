@@ -67,7 +67,10 @@ function setup() {
     </Provider>
   );
   const { result } = renderHook(() => usePlaybackActions(), { wrapper });
-  return { store, result };
+  /** The hook as another component on the same page uses it. */
+  const elsewhere = () =>
+    renderHook(() => usePlaybackActions(), { wrapper }).result;
+  return { store, result, elsewhere };
 }
 
 describe("setShuffledQueue keys off the current global shuffle state", () => {
@@ -1285,5 +1288,65 @@ describe("a click while the next track is armed", () => {
     await act(() => result.current.playTrack(track({ id: 3 })));
     expect(slotCommands()).toEqual(["play_tidal_track"]);
     expect(events).toEqual(["played"]);
+  });
+});
+
+describe("a play started in one component replaces one from another", () => {
+  let fail: (error: unknown) => void;
+  beforeEach(() => {
+    localStorage.clear();
+    playResult = (args) =>
+      args?.trackId === 1
+        ? new Promise((_, reject) => (fail = reject))
+        : Promise.resolve({});
+  });
+  afterEach(() => {
+    playResult = () => Promise.resolve({});
+  });
+  const gone = { kind: "Api", message: { status: 404, body: "" } };
+
+  it("a late failure doesn't put the old title back", async () => {
+    const { store, result, elsewhere } = setup();
+    const other = elsewhere();
+    store.set(currentTrackAtom, track({ id: 9 }));
+    await act(async () => {
+      const first = result.current.playTrack(track({ id: 1 }));
+      await other.current.playTrack(track({ id: 2 }));
+      fail(gone);
+      await first;
+    });
+    expect(store.get(currentTrackAtom)?.id).toBe(2);
+    expect(store.get(isPlayingAtom)).toBe(true);
+  });
+
+  it("the replaced track isn't put back in the queue", async () => {
+    const { store, result, elsewhere } = setup();
+    const other = elsewhere();
+    store.set(queueAtom, [track({ id: 1 })]);
+    await act(async () => {
+      const next = result.current.playNext();
+      await vi.waitFor(() => expect(store.get(currentTrackAtom)?.id).toBe(1));
+      await other.current.playSingle(track({ id: 2 }));
+      fail(gone);
+      await next;
+    });
+    expect(store.get(currentTrackAtom)?.id).toBe(2);
+    expect(store.get(queueAtom)).toEqual([]);
+  });
+
+  it("Previous replaces a track that is still loading", async () => {
+    const { store, result, elsewhere } = setup();
+    const other = elsewhere();
+    store.set(historyAtom, [track({ id: 8 })]);
+    store.set(currentTrackAtom, track({ id: 9 }));
+    await act(async () => {
+      const first = result.current.playTrack(track({ id: 1 }), {
+        skipHistoryPush: true,
+      });
+      await other.current.playPrevious();
+      fail(gone);
+      await first;
+    });
+    expect(store.get(currentTrackAtom)?.id).toBe(8);
   });
 });
