@@ -113,20 +113,69 @@ pub fn display_supported(display_type: &str, opt_out: Option<&str>) -> bool {
     display_type == "GdkWaylandDisplay" && opt_out != Some("0")
 }
 
+/// How many frames the page presents before the popup goes, once the page has
+/// its bars back. The first may have been drawn before the page showed them.
+const PAGE_FRAMES_BEFORE_HIDE: u8 = 2;
+
+/// When to hide the popup after the page asked for its bars back.
+///
+/// The page's frame with its own bars takes a few frames to reach the window.
+/// Hiding at once leaves that long with no bars at all, so the popup stays
+/// until the page has presented, or a timeout passes with no frame.
+#[derive(Default)]
+pub struct PendingHide {
+    frames_left: std::cell::Cell<u8>,
+    serial: std::cell::Cell<u32>,
+}
+
+impl PendingHide {
+    /// Starts the wait; the answer names it for `expire`.
+    pub fn request(&self) -> u32 {
+        self.frames_left.set(PAGE_FRAMES_BEFORE_HIDE);
+        self.serial.set(self.serial.get().wrapping_add(1));
+        self.serial.get()
+    }
+
+    /// The popup is wanted again.
+    pub fn cancel(&self) {
+        self.frames_left.set(0);
+    }
+
+    /// The page presented a frame: whether to hide now.
+    pub fn page_frame(&self) -> bool {
+        let left = self.frames_left.get();
+        self.frames_left.set(left.saturating_sub(1));
+        left == 1
+    }
+
+    /// The timeout of wait `serial` passed: whether to hide now.
+    pub fn expire(&self, serial: u32) -> bool {
+        let waiting = self.frames_left.get() > 0 && self.serial.get() == serial;
+        if waiting {
+            self.frames_left.set(0);
+        }
+        waiting
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod surface {
     use std::cell::RefCell;
     use std::rc::Rc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use gtk::cairo;
     use gtk::glib;
     use gtk::prelude::*;
 
     use super::{
-        bar_progress, bar_scale, display_supported, phase_on_arrival, surface_box, Placement,
-        OPT_OUT_VAR,
+        bar_progress, bar_scale, display_supported, phase_on_arrival, surface_box, PendingHide,
+        Placement, OPT_OUT_VAR,
     };
+
+    /// A hidden window presents no frames to count, so the popup goes after
+    /// this long whatever happens.
+    const HIDE_TIMEOUT: Duration = Duration::from_millis(150);
 
     /// What the popup is drawing.
     struct Shown {
@@ -140,6 +189,7 @@ mod surface {
     struct Overlay {
         popup: gtk::Window,
         shown: Rc<RefCell<Option<Shown>>>,
+        pending_hide: Rc<PendingHide>,
     }
 
     thread_local! {
@@ -191,7 +241,12 @@ mod surface {
         }
     }
 
-    fn build(parent: &gtk::Window) -> Overlay {
+    fn hide_now(popup: &gtk::Window, shown: &RefCell<Option<Shown>>) {
+        popup.hide();
+        *shown.borrow_mut() = None;
+    }
+
+    fn build(parent: &gtk::Window, webview: &webkit2gtk::WebView) -> Overlay {
         // A tooltip-type popup with a parent is what GTK maps as a Wayland
         // subsurface: it keeps its place over the window and commits alone.
         let popup = gtk::Window::new(gtk::WindowType::Popup);
@@ -218,13 +273,30 @@ mod surface {
         });
         // The page takes its bars back when the window goes away, but only
         // once it hears of it.
-        let weak = popup.downgrade();
+        let pending_hide = Rc::new(PendingHide::default());
+        let (weak, pending, gone) = (popup.downgrade(), pending_hide.clone(), shown.clone());
         parent.connect_unmap(move |_| {
             if let Some(popup) = weak.upgrade() {
-                popup.hide();
+                pending.cancel();
+                hide_now(&popup, &gone);
             }
         });
-        Overlay { popup, shown }
+        // Every frame the page presents is a draw of the web view. Hiding
+        // from here puts the popup's going in the same commit as that frame.
+        let (weak, pending, gone) = (popup.downgrade(), pending_hide.clone(), shown.clone());
+        webview.connect_draw(move |_, _| {
+            if pending.page_frame() {
+                if let Some(popup) = weak.upgrade() {
+                    hide_now(&popup, &gone);
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        Overlay {
+            popup,
+            shown,
+            pending_hide,
+        }
     }
 
     pub fn show(webview: &webkit2gtk::WebView, placement: Placement) -> Result<(), String> {
@@ -250,7 +322,8 @@ mod surface {
             {
                 *slot = None;
             }
-            let overlay = slot.get_or_insert_with(|| build(&parent));
+            let overlay = slot.get_or_insert_with(|| build(&parent, webview));
+            overlay.pending_hide.cancel();
             *overlay.shown.borrow_mut() = Some(Shown {
                 placement,
                 dx: area.dx,
@@ -273,12 +346,27 @@ mod surface {
         Ok(())
     }
 
+    /// Hides the popup once the page has presented its own bars: see
+    /// `PendingHide`.
     pub fn hide() {
         OVERLAY.with(|cell| {
-            if let Some(overlay) = cell.borrow().as_ref() {
-                overlay.popup.hide();
-                *overlay.shown.borrow_mut() = None;
-            }
+            let slot = cell.borrow();
+            let Some(overlay) = slot.as_ref().filter(|o| o.popup.is_visible()) else {
+                return;
+            };
+            let wait = overlay.pending_hide.request();
+            let (weak, pending, gone) = (
+                overlay.popup.downgrade(),
+                overlay.pending_hide.clone(),
+                overlay.shown.clone(),
+            );
+            glib::timeout_add_local_once(HIDE_TIMEOUT, move || {
+                if pending.expire(wait) {
+                    if let Some(popup) = weak.upgrade() {
+                        hide_now(&popup, &gone);
+                    }
+                }
+            });
         });
     }
 }
@@ -343,7 +431,7 @@ pub async fn playing_bars_show(
 pub async fn playing_bars_hide(window: tauri::WebviewWindow) {
     #[cfg(target_os = "linux")]
     if on_webview(&window, |_| surface::hide()).await.is_some() {
-        log::debug!("[playing-bars] surface hidden");
+        log::debug!("[playing-bars] surface handed back");
     }
     #[cfg(not(target_os = "linux"))]
     let _ = window;
@@ -439,6 +527,57 @@ mod tests {
                 dy: 1.0,
             }
         );
+    }
+
+    #[test]
+    fn the_popup_stays_until_the_page_has_presented_twice() {
+        let pending = PendingHide::default();
+        pending.request();
+        assert!(!pending.page_frame());
+        assert!(pending.page_frame());
+        assert!(!pending.page_frame());
+    }
+
+    #[test]
+    fn page_frames_do_not_hide_a_popup_nobody_asked_to_hide() {
+        assert!(!PendingHide::default().page_frame());
+    }
+
+    #[test]
+    fn the_timeout_hides_a_popup_the_page_never_presented_for() {
+        let pending = PendingHide::default();
+        let wait = pending.request();
+        assert!(pending.expire(wait));
+        assert!(!pending.page_frame());
+    }
+
+    #[test]
+    fn the_timeout_leaves_a_popup_that_page_frames_already_hid() {
+        let pending = PendingHide::default();
+        let wait = pending.request();
+        pending.page_frame();
+        pending.page_frame();
+        assert!(!pending.expire(wait));
+    }
+
+    #[test]
+    fn showing_again_calls_the_hide_off() {
+        let pending = PendingHide::default();
+        let wait = pending.request();
+        pending.cancel();
+        assert!(!pending.page_frame());
+        assert!(!pending.page_frame());
+        assert!(!pending.expire(wait));
+    }
+
+    #[test]
+    fn an_old_timeout_does_not_end_a_newer_wait() {
+        let pending = PendingHide::default();
+        let old = pending.request();
+        pending.cancel();
+        let new = pending.request();
+        assert!(!pending.expire(old));
+        assert!(pending.expire(new));
     }
 
     #[test]
