@@ -287,14 +287,11 @@ svg[stroke-width="3"] {
     center / 100% 100% no-repeat;
 }
 
-/* Turn Cursor to a pointer state when hovering over buttons */
-button,
-button * {
-  cursor: pointer;
-}
-
-/* Turn Cursor to a not-allowed state when hovering over disabled buttons */
-button:disabled,
-button:disabled * {
-  cursor: not-allowed;
+/* Tailwind v4 leaves buttons on the arrow cursor. Kept in the base layer so a
+   `cursor-*` utility on a button still wins. Disabled buttons keep the arrow:
+   many are only busy, where `not-allowed` would read as an error. */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
