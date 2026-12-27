@@ -357,6 +357,15 @@ Your DAC may not support the track's format. Bit-perfect mode never resamples or
 </details>
 
 <details>
+<summary>No tray icon (Hyprland, niri, GNOME)</summary>
+
+SONE uses the StatusNotifierItem standard, and the desktop has to provide a place for those icons. Hyprland and niri have none of their own: use a bar with a tray, such as Waybar with its `tray` module. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/). KDE Plasma works as it is.
+
+If the window is hidden and there is no icon to click, start SONE again to bring it back.
+
+</details>
+
+<details>
 <summary>Gamepad d-pad does nothing or the triggers act wrong in TV mode</summary>
 
 A controller missing from libmanette's built-in layouts gets a fallback layout with no d-pad and the triggers on the wrong axes. libmanette 0.2.7 (Ubuntu 24.04) has no DualSense layout, for one. Add the controller's `platform:Linux` lines from the [SDL controller database](https://github.com/mdqinc/SDL_GameControllerDB) to `~/.config/libmanette/gamecontrollerdb` and reconnect it.
