@@ -388,6 +388,17 @@ On WebKitGTK 2.54 and newer, `WEBKIT_DISABLE_COMPOSITING_MODE=1` gives a black w
 
 </details>
 
+<details>
+<summary>The bars on the playing song sit in the wrong place or over something else</summary>
+
+On Wayland, while the page is still, SONE draws the bouncing bars of the playing song on a small surface of their own laid over the row. Drawn in the page they make the whole window redraw 60 times a second, which costs a lot of CPU ([#352](https://github.com/lullabyX/sone/issues/352)). To keep them in the page:
+
+```bash
+SONE_PLAYING_BARS_SURFACE=0 sone
+```
+
+</details>
+
 ## TV mode
 
 A fullscreen 10-foot interface for a TV, a living-room media PC (HTPC) or a large monitor. Large covers, a clear focus highlight, no mouse needed: a TV remote, a gamepad or a keyboard drives everything, with the same lossless, Hi-Res and bit-perfect playback as the desktop layout.

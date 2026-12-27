@@ -206,6 +206,13 @@ svg[stroke-width="3"] {
   animation-play-state: paused;
 }
 
+/* A surface of its own is drawing these bars (playingBarsSurface). Paused as
+   well as hidden: a hidden bar that still bounces keeps the window redrawing. */
+[data-bars-isolated] .playing-bar {
+  animation-play-state: paused;
+  visibility: hidden;
+}
+
 /* Adaptive card scroll — cards fill container exactly, scroll-snap for paging.
    cardScrollRef sets the column counts from the measured width. */
 .card-scroll {
