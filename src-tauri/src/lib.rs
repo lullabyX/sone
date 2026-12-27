@@ -22,6 +22,7 @@ mod scrobble;
 mod signal_path;
 mod system_info;
 mod pipeline_probe;
+mod playing_bars;
 mod theme_config;
 #[cfg(target_os = "linux")]
 mod tray;
@@ -1138,6 +1139,10 @@ pub fn run() {
             // theme file
             theme_config::theme_file_get,
             theme_config::theme_file_set,
+            // playing bars surface
+            playing_bars::playing_bars_supported,
+            playing_bars::playing_bars_show,
+            playing_bars::playing_bars_hide,
             // auth
             commands::auth::greet,
             commands::auth::load_saved_auth,

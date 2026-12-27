@@ -59,6 +59,7 @@ import { isKeyClaimed } from "../lib/keyClaim";
 import { comboKey, shortcutsAtom } from "../lib/shortcuts";
 import { pageZoom, useRowDrag } from "../hooks/useRowDrag";
 import DragCard from "./DragCard";
+import PlayingBars from "./PlayingBars";
 
 type RowPointerDown = (
   e: React.PointerEvent<HTMLElement>,
@@ -407,17 +408,7 @@ const TrackRow = memo(function TrackRow({
             <Check size={13} strokeWidth={3} />
           </span>
         ) : playing ? (
-          <div className="flex items-end gap-[3px] h-4">
-            <span className="w-[3px] h-full bg-th-accent rounded-full playing-bar" />
-            <span
-              className="w-[3px] h-full bg-th-accent rounded-full playing-bar"
-              style={{ animationDelay: "0.2s" }}
-            />
-            <span
-              className="w-[3px] h-full bg-th-accent rounded-full playing-bar"
-              style={{ animationDelay: "0.4s" }}
-            />
-          </div>
+          <PlayingBars />
         ) : (
           <>
             <span
