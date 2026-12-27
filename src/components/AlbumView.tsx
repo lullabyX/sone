@@ -144,6 +144,7 @@ export default function AlbumView({
   const tracks = pageData?.tracks ?? [];
   const sections = pageData?.sections ?? [];
   const copyright = pageData?.copyright;
+  const credits = pageData?.credits ?? [];
 
   // Group tracks by volume for multi-disc albums
   const volumeGroups = useMemo(() => {
@@ -591,6 +592,25 @@ export default function AlbumView({
               <div className="text-[12px] text-th-text-disabled mt-1 uppercase">
                 {copyright}
               </div>
+            )}
+            {credits.length > 0 && (
+              <section className="mt-6">
+                <h3 className="text-md font-semibold text-th-text-primary mb-3">
+                  {t("common:credits")}
+                </h3>
+                <dl className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-6 gap-y-3 text-[13px]">
+                  {credits.map((credit, i) => (
+                    <div key={`${credit.creditType}-${i}`}>
+                      <dt className="text-th-text-muted">
+                        {credit.creditType}
+                      </dt>
+                      <dd className="text-th-text-primary">
+                        {credit.contributors.map((c) => c.name).join(", ")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             )}
           </div>
         )}

@@ -6274,7 +6274,9 @@ impl TidalClient {
                             }
                         }
                         // Credits
-                        if let Some(creds) = module.get("credits").and_then(|c| c.as_array()) {
+                        if let Some(creds) =
+                            module.pointer("/credits/items").and_then(|c| c.as_array())
+                        {
                             for c in creds {
                                 if let Ok(credit) = serde_json::from_value::<TidalCredit>(c.clone())
                                 {
@@ -9235,5 +9237,23 @@ mod auth_reply_tests {
     fn a_readable_reply_is_returned() {
         let body = r#"{"access_token":"a","refresh_token":"b","expires_in":1,"token_type":"Bearer"}"#;
         assert_eq!(parse_auth_reply::<AuthTokens>(body).unwrap().refresh_token, "b");
+    }
+}
+
+#[cfg(test)]
+mod album_page_tests {
+    use super::*;
+    use crate::proxy_http::ProxiedHttp;
+
+    #[test]
+    fn the_header_credits_are_read() {
+        let body = r#"{"rows":[{"modules":[{"type":"ALBUM_HEADER",
+            "album":{"id":1,"title":"Album"},
+            "credits":{"items":[{"type":"Producer","contributors":[{"name":"Ann","id":3},{"name":"Ben","id":null}]}]}}]}]}"#;
+        let page = TidalClient::new(ProxiedHttp::blocked("test"))
+            .parse_album_page(body)
+            .unwrap();
+        assert_eq!(page.credits[0].credit_type, "Producer");
+        assert_eq!(page.credits[0].contributors.len(), 2);
     }
 }
