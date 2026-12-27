@@ -43,7 +43,11 @@ import FolderContextMenu from "./FolderContextMenu";
 import DebouncedFilterInput from "./DebouncedFilterInput";
 import SortDropdown from "./SortDropdown";
 import PageContainer from "./PageContainer";
-import { buildMediaItem, folderSubtitle } from "../utils/itemHelpers";
+import {
+  buildMediaItem,
+  folderSubtitle,
+  getArtistAlbumSubtitle,
+} from "../utils/itemHelpers";
 import { FolderOpen, MoreHorizontal } from "lucide-react";
 import type { MediaItemType, PlaylistOrFolder } from "../types";
 
@@ -709,6 +713,11 @@ export default function LibraryViewAll({
                   <MediaCard
                     key={key}
                     item={actualItem}
+                    subtitleOverride={
+                      libraryType === "albums"
+                        ? getArtistAlbumSubtitle(actualItem)
+                        : undefined
+                    }
                     isArtist={isArtist}
                     userId={libraryType === "playlists" ? userId : undefined}
                     onClick={() => handleItemClick(item)}

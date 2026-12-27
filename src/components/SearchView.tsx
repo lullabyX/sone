@@ -29,6 +29,7 @@ import {
   buildVideoTrackFromHit,
   getArtistImage,
   getTrackArtistDisplay,
+  getArtistAlbumSubtitle,
 } from "../utils/itemHelpers";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
@@ -419,6 +420,7 @@ export default function SearchView({
                         <MediaCard
                           key={album.id}
                           item={album}
+                          subtitleOverride={getArtistAlbumSubtitle(album)}
                           onClick={() =>
                             navigateToAlbum(album.id, {
                               title: album.title,
@@ -607,6 +609,7 @@ export default function SearchView({
                   <MediaCard
                     key={album.id}
                     item={album}
+                    subtitleOverride={getArtistAlbumSubtitle(album)}
                     onClick={() =>
                       navigateToAlbum(album.id, {
                         title: album.title,
