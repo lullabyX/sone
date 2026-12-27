@@ -187,6 +187,12 @@ curl -1sLf 'https://dl.cloudsmith.io/public/lullabyx/sone/setup.rpm.sh' | sudo -
 sudo dnf install sone
 ```
 
+If `dnf` stops with `Curl error (77)` about `/etc/pki/tls/certs/ca-bundle.crt`, your repository file still names a certificate file that Fedora has removed. Drop that line and dnf uses the system's certificates:
+
+```bash
+sudo sed -i '/^sslcacert=/d' /etc/yum.repos.d/lullabyx-sone.repo
+```
+
 </details>
 
 <details>
