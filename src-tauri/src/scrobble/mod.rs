@@ -606,10 +606,10 @@ impl ScrobbleManager {
                     "Re-queuing {} failed scrobbles for {provider_name}",
                     failed.len()
                 );
-                self.queue
-                    .requeue(provider_name, account.as_deref(), failed, attempted)
-                    .await;
             }
+            self.queue
+                .requeue(provider_name, account.as_deref(), failed, attempted)
+                .await;
         }
     }
 
