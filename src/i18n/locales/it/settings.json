@@ -155,6 +155,8 @@
     "normalizeOffTooltip": "Disattivato in modalità bit-perfect",
     "animatedCovers": "Copertine animate",
     "animatedCoversHint": "Mostra nel player le copertine in movimento, se disponibili",
+    "trackNotifications": "Notifiche dei brani",
+    "trackNotificationsHint": "Mostra una notifica sul desktop quando inizia un nuovo brano",
     "allowExplicit": "Consenti contenuti espliciti",
     "allowExplicitHint": "Consenti la riproduzione di brani segnalati come espliciti",
     "allowAi": "Consenti contenuti IA",

@@ -46,6 +46,7 @@ import { currentViewAtom } from "../atoms/navigation";
 import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
   isPlayingAtom,
+  trackNotificationsAtom,
   currentTrackAtom,
   queueAtom,
   historyAtom,
@@ -1297,6 +1298,27 @@ export function AppInitializer() {
 
     const unsub = store.sub(currentTrackAtom, updateTooltip);
     return unsub;
+  }, [store]);
+
+  // ================================================================
+  //  TRACK NOTIFICATIONS — opt-in, once per track that starts playing
+  // ================================================================
+  useEffect(() => {
+    let lastId: number | undefined;
+    const notify = () => {
+      const track = store.get(currentTrackAtom);
+      if (!track || track.id === lastId || !store.get(isPlayingAtom)) return;
+      lastId = track.id;
+      if (!store.get(trackNotificationsAtom)) return;
+      invoke("notify_track", {
+        title: getTrackDisplayTitle(track),
+        artist: getTrackArtistDisplay(track),
+      }).catch(() => {});
+    };
+    const unsubs = [currentTrackAtom, isPlayingAtom].map((a) =>
+      store.sub(a, notify),
+    );
+    return () => unsubs.forEach((unsub) => unsub());
   }, [store]);
 
   // ================================================================

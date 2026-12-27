@@ -155,6 +155,8 @@
     "normalizeOffTooltip": "Avstängt i bitperfekt läge",
     "animatedCovers": "Animerade albumomslag",
     "animatedCoversHint": "Visa rörliga omslag i spelaren när de finns",
+    "trackNotifications": "Låtaviseringar",
+    "trackNotificationsHint": "Visa en skrivbordsavisering när en ny låt börjar",
     "allowExplicit": "Tillåt explicit innehåll",
     "allowExplicitHint": "Tillåt uppspelning av låtar som är märkta som explicita",
     "allowAi": "Tillåt AI-innehåll",

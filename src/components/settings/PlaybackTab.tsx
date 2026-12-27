@@ -4,6 +4,7 @@ import { useAtom, useAtomValue, useStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import {
   autoplayAtom,
+  trackNotificationsAtom,
   bitPerfectAtom,
   volumeNormalizationAtom,
   gaplessAtom,
@@ -24,6 +25,9 @@ import ContentOffDialog, { type ContentKind } from "./ContentOffDialog";
 export default function PlaybackTab() {
   const { t } = useTranslation("settings");
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
+  const [trackNotifications, setTrackNotifications] = useAtom(
+    trackNotificationsAtom,
+  );
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [volumeNormalization, setVolumeNormalization] = useAtom(
     volumeNormalizationAtom,
@@ -147,6 +151,15 @@ export default function PlaybackTab() {
         >
           <button onClick={() => setVideoCovers(!videoCovers)}>
             <Toggle on={videoCovers} />
+          </button>
+        </SettingRow>
+
+        <SettingRow
+          title={t("playback.trackNotifications")}
+          subtitle={t("playback.trackNotificationsHint")}
+        >
+          <button onClick={() => setTrackNotifications(!trackNotifications)}>
+            <Toggle on={trackNotifications} />
           </button>
         </SettingRow>
 

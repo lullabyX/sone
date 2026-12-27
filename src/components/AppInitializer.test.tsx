@@ -47,6 +47,7 @@ import {
   playbackSourceAtom,
   preMuteVolumeAtom,
   queueAtom,
+  trackNotificationsAtom,
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
@@ -124,6 +125,43 @@ it("keeps the update check's answer for TV Settings", async () => {
   );
   await act(async () => {});
   expect(store.get(updateInfoAtom)).toEqual(info);
+});
+
+it("notifies once per track that starts playing, only when turned on", async () => {
+  vi.mocked(invoke).mockClear();
+  const store = createStore();
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  const track = (id: number) =>
+    ({ id, title: `Song ${id}`, artist: { id: 1, name: "Band" } }) as never;
+  const sent = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "notify_track")
+      .map(([, args]) => args);
+
+  act(() => {
+    store.set(currentTrackAtom, track(1));
+    store.set(isPlayingAtom, true);
+  });
+  expect(sent()).toEqual([]);
+
+  act(() => {
+    store.set(trackNotificationsAtom, true);
+    store.set(isPlayingAtom, false);
+    store.set(currentTrackAtom, track(2));
+  });
+  expect(sent()).toEqual([]);
+  act(() => store.set(isPlayingAtom, true));
+  act(() => store.set(isPlayingAtom, false));
+  act(() => store.set(isPlayingAtom, true));
+  expect(sent()).toEqual([{ title: "Song 2", artist: "Band" }]);
 });
 
 describe("launch update check", () => {

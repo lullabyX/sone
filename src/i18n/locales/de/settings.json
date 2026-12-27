@@ -155,6 +155,8 @@
     "normalizeOffTooltip": "Im Bitperfekt-Modus deaktiviert",
     "animatedCovers": "Animierte Albumcover",
     "animatedCoversHint": "Bewegte Cover im Player zeigen, wenn es sie gibt",
+    "trackNotifications": "Titelbenachrichtigungen",
+    "trackNotificationsHint": "Beim Start eines neuen Titels eine Desktop-Benachrichtigung zeigen",
     "allowExplicit": "Explizite Inhalte erlauben",
     "allowExplicitHint": "Auch Titel abspielen, die als explizit gekennzeichnet sind",
     "allowAi": "KI-Inhalte erlauben",
