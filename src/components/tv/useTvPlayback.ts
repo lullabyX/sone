@@ -21,8 +21,9 @@ import type { TvNav } from "./TvNavContext";
 const REFUSED_KEYS = {
   explicit: "tv:playback.explicitOff",
   ai: "tv:playback.aiOff",
+  user: "browse:contentOff.user",
   unavailable: "tv:playback.unavailable",
-} satisfies Record<string, ParseKeys<["common", "tv"]>>;
+} satisfies Record<string, ParseKeys<["common", "tv", "browse"]>>;
 
 /**
  * The only way TV starts playback. A track that cannot play is refused here

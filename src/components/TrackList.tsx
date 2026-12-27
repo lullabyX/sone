@@ -41,7 +41,7 @@ import {
   usePageScrollElement,
 } from "../contexts/PageScrollContext";
 import { isTrackUnavailable } from "../lib/trackAvailability";
-import { isContentBlocked } from "../lib/contentFilter";
+import { contentBlockReason } from "../lib/contentFilter";
 import i18n from "../i18n";
 import { formatDate } from "../lib/localeFormat";
 import { useContentPrefs } from "../hooks/useContentPrefs";
@@ -262,7 +262,8 @@ const TrackRow = memo(function TrackRow({
   const dotsButtonRef = useRef<HTMLButtonElement>(null);
 
   const contentPrefs = useContentPrefs();
-  const isBlocked = isContentBlocked(track, contentPrefs);
+  const blockReason = contentBlockReason(track, contentPrefs);
+  const isBlocked = blockReason !== null;
 
   const isActiveAtom = useMemo(
     () => atom((get) => (get(currentTrackAtom)?.id ?? null) === track.id),
@@ -386,7 +387,10 @@ const TrackRow = memo(function TrackRow({
       data-selected={isSelected ? "true" : undefined}
       onClickCapture={handleClickCapture}
       onClick={handleClick}
-      onContextMenu={isBlocked ? undefined : handleRowContextMenu}
+      // What the listener blocked can be unblocked from its menu.
+      onContextMenu={
+        isBlocked && blockReason !== "user" ? undefined : handleRowContextMenu
+      }
       onPointerDown={
         onDragPointerDown && !isBlocked
           ? (e) => onDragPointerDown(e, rowKey, track)

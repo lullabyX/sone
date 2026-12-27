@@ -129,7 +129,11 @@
     "selectClick": "Ctrl+klik",
     "goToRadio": "Przejdź do radia utworu",
     "loadingRadio": "Wczytywanie radia…",
-    "radioUnavailable": "Radio utworu niedostępne"
+    "radioUnavailable": "Radio utworu niedostępne",
+    "block": "Zablokuj utwór",
+    "unblock": "Odblokuj utwór",
+    "blockArtist": "Zablokuj wykonawcę",
+    "unblockArtist": "Odblokuj wykonawcę"
   },
   "trackList": {
     "title": "Tytuł",

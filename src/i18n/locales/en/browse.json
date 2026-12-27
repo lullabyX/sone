@@ -128,7 +128,8 @@
   },
   "contentOff": {
     "ai": "AI content is turned off in Settings",
-    "explicit": "Explicit content is turned off in Settings"
+    "explicit": "Explicit content is turned off in Settings",
+    "user": "You blocked this track or its artist"
   },
   "proxy": {
     "blocked": "Proxy blocked — nothing can connect.",

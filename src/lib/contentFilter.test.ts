@@ -38,6 +38,22 @@ describe("contentBlockReason", () => {
   });
 });
 
+describe("what the listener blocked", () => {
+  const prefs = { ...all, blocked: { tracks: [1], artists: [7] } };
+  it("covers the track, but not an album with the same id", () => {
+    expect(contentBlockReason({ id: 1, album: {} } as never, prefs)).toBe(
+      "user",
+    );
+    expect(contentBlockReason({ id: 1 } as never, prefs)).toBeNull();
+  });
+  it("covers every track the artist is on", () => {
+    const by = (...ids: number[]) =>
+      ({ id: 2, album: {}, artists: ids.map((id) => ({ id })) }) as never;
+    expect(contentBlockReason(by(3, 7), prefs)).toBe("user");
+    expect(contentBlockReason(by(3), prefs)).toBeNull();
+  });
+});
+
 describe("blockedMessage", () => {
   it("names the setting that blocks", () => {
     expect(blockedMessage("ai")).toBe("AI content is turned off in Settings");

@@ -128,7 +128,8 @@
   },
   "contentOff": {
     "ai": "Treści AI są wyłączone w Ustawieniach",
-    "explicit": "Treści nieprzyzwoite są wyłączone w Ustawieniach"
+    "explicit": "Treści nieprzyzwoite są wyłączone w Ustawieniach",
+    "user": "Ten utwór lub jego wykonawca jest przez Ciebie zablokowany"
   },
   "proxy": {
     "blocked": "Problem z serwerem proxy – nic nie może się połączyć.",
