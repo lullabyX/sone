@@ -202,7 +202,8 @@ svg[stroke-width="3"] {
   animation: barBounce 1s ease-in-out infinite;
 }
 
-[data-offscreen] .playing-bar {
+[data-offscreen] .playing-bar,
+.window-unfocused .playing-bar {
   animation-play-state: paused;
 }
 
