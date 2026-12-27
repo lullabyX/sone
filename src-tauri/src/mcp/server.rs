@@ -79,11 +79,8 @@ pub async fn start_server(
         .map_err(|e| SoneError::Mcp(format!("local_addr: {e}")))?
         .port();
 
-    log::info!(
-        "MCP server listening on http://127.0.0.1:{}/{}/mcp",
-        bound_port,
-        token
-    );
+    // Without the path: it holds the token, and logs get attached to bug reports.
+    log::info!("MCP server listening on http://127.0.0.1:{bound_port}");
 
     let task = crate::http_util::spawn_with_shutdown(listener, app, cancel.clone(), "MCP");
 
