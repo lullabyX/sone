@@ -167,7 +167,7 @@ impl SoneMcpServer {
 
     #[rmcp::tool(
         name = "create_playlist",
-        description = "Create a new playlist with optional initial tracks. Returns the new playlist's uuid."
+        description = "Create a new unlisted playlist (not shown on the profile) with optional initial tracks. Returns the new playlist's uuid."
     )]
     async fn create_playlist(
         &self,
@@ -183,7 +183,7 @@ impl SoneMcpServer {
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let playlist = client
-            .create_playlist(&name, &description, "PUBLIC")
+            .create_playlist(&name, &description, "UNLISTED")
             .await
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
         let uuid = playlist.uuid.clone();
