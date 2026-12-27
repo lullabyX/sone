@@ -379,6 +379,19 @@ pub fn list_audio_devices(state: State<'_, AppState>) -> Result<Vec<AudioDevice>
     Ok(devices)
 }
 
+#[tauri::command]
+pub fn get_dac_start_delay() -> u32 {
+    crate::audio::DAC_START_DELAY_MS.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn set_dac_start_delay(state: State<'_, AppState>, ms: u32) -> Result<(), SoneError> {
+    let ms = ms.min(3000);
+    crate::audio::DAC_START_DELAY_MS.store(ms, Ordering::Relaxed);
+    state.update_settings(|s| s.dac_start_delay_ms = ms)?;
+    Ok(())
+}
+
 /// Snap confinement blocks the Discord socket unless the user runs a relay.
 #[tauri::command]
 pub fn is_snap() -> bool {

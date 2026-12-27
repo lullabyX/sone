@@ -149,6 +149,8 @@
     "gapless": "Reproducción sin pausas",
     "gaplessHint": "Transiciones sin cortes entre canciones que van unidas",
     "gaplessUnsupported": "No disponible con esta instalación de GStreamer",
+    "dacDelay": "Retardo de inicio del DAC",
+    "dacDelayHint": "Reproducir silencio primero si el DAC corta el inicio de las canciones",
     "normalize": "Normalizar el volumen",
     "normalizeHint": "Reducir las diferencias de volumen entre canciones",
     "normalizeOff": "Desactivado mientras la salida bit-perfect está activa",
