@@ -199,7 +199,9 @@ svg[stroke-width="3"] {
 
 .playing-bar {
   will-change: transform;
-  animation: barBounce 1s ease-in-out infinite;
+  /* Ten frames a second instead of the display's refresh rate. The 0.1s steps
+     line up with the bars' 0.2s delays, so all three move on the same frame. */
+  animation: barBounce 1s steps(5) infinite;
 }
 
 [data-offscreen] .playing-bar {
