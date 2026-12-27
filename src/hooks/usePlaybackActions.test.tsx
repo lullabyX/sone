@@ -24,6 +24,8 @@ import {
   exclusiveModeAtom,
   volumeAtom,
   isPlayingAtom,
+  autoplayAtom,
+  userPausedAtom,
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
@@ -1349,4 +1351,23 @@ describe("a play started in one component replaces one from another", () => {
     });
     expect(store.get(currentTrackAtom)?.id).toBe(8);
   });
+});
+
+it("Previous after a pause counts as playing again", async () => {
+  const { store, result } = setup();
+  store.set(historyAtom, [track({ id: 8 })]);
+  store.set(currentTrackAtom, track({ id: 9 }));
+  store.set(userPausedAtom, true);
+  await act(() => result.current.playPrevious());
+  expect(store.get(currentTrackAtom)?.id).toBe(8);
+  expect(store.get(userPausedAtom)).toBe(false);
+});
+
+it("autoplay stops cleanly after a track without a radio", async () => {
+  const { store, result } = setup();
+  store.set(autoplayAtom, true);
+  store.set(currentTrackAtom, track({ id: 9 }));
+  store.set(isPlayingAtom, true);
+  await act(() => result.current.playNext());
+  expect(store.get(isPlayingAtom)).toBe(false);
 });

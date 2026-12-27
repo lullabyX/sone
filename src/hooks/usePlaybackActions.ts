@@ -1389,8 +1389,9 @@ export function usePlaybackActions() {
               );
               historyIds.add(current.id);
               const trackMixId = current.mixes?.TRACK_MIX;
-              if (!trackMixId) return;
-              const { tracks: radio } = await getMixItems(trackMixId);
+              const radio = trackMixId
+                ? (await getMixItems(trackMixId)).tracks
+                : [];
               const prefs = readContentPrefs(store);
               const fresh = radio.filter(
                 (t) =>
@@ -1468,6 +1469,7 @@ export function usePlaybackActions() {
 
       // Explicit user action — clear the skip-loop counter.
       store.set(consecutiveFailCountAtom, 0);
+      store.set(userPausedAtom, false);
 
       // Stop old pipeline to prevent stale track-finished events. It also
       // ends the listen, so there is nothing left to resume.
