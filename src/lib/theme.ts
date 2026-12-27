@@ -329,6 +329,14 @@ export const PRESET_THEMES: Theme[] = [
 
 export const DEFAULT_THEME: Theme = PRESET_THEMES[0];
 
+export const DEFAULT_LIGHT_THEME: Theme = PRESET_THEMES.find(
+  (p) => p.name === "Daylight",
+)!;
+
+export function isDarkTheme(theme: Theme): boolean {
+  return hexToHsl(theme.bgBase)[2] < 50;
+}
+
 /** The default before Midnight Cyan, migrated once by `bootstrapThemeFile`. */
 export const LEGACY_DEFAULT_THEME: Theme = PRESET_THEMES.find(
   (p) => p.name === "Violet Night",

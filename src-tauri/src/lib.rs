@@ -21,6 +21,7 @@ mod scrobble;
 mod signal_path;
 mod system_info;
 mod pipeline_probe;
+mod system_theme;
 mod theme_config;
 #[cfg(target_os = "linux")]
 mod tray;
@@ -1009,6 +1010,7 @@ pub fn run() {
 
             // Pick up external edits to theme.json while the app runs.
             theme_config::spawn_theme_watcher(app.handle().clone());
+            system_theme::spawn_watcher(app.handle().clone());
 
             // System tray icon (ksni — native D-Bus StatusNotifierItem)
             #[cfg(target_os = "linux")]
@@ -1099,6 +1101,7 @@ pub fn run() {
             // theme file
             theme_config::theme_file_get,
             theme_config::theme_file_set,
+            system_theme::get_system_dark,
             // auth
             commands::auth::greet,
             commands::auth::load_saved_auth,

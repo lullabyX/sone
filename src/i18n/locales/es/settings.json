@@ -169,6 +169,8 @@
   },
   "themes": {
     "presets": "Predefinidos",
+    "followSystem": "Seguir el tema del sistema",
+    "followSystemHint": "SONE recuerda el tema que eliges en modo oscuro y el que eliges en modo claro",
     "custom": "Personalizado",
     "accent": "Acento",
     "background": "Fondo",

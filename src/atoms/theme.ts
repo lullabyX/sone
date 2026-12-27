@@ -5,6 +5,7 @@ import {
 } from "jotai/utils";
 import {
   type Theme,
+  DEFAULT_LIGHT_THEME,
   DEFAULT_THEME,
   THEME_STORAGE_KEY,
   isTheme,
@@ -21,5 +22,20 @@ export const themeAtom = atomWithStorage<Theme>(
   THEME_STORAGE_KEY,
   DEFAULT_THEME,
   themeStorage,
+  { getOnInit: true },
+);
+
+export const followSystemThemeAtom = atomWithStorage(
+  "sone.followSystemTheme.v1",
+  false,
+  undefined,
+  { getOnInit: true },
+);
+
+/** The themes used while the desktop is dark and light. */
+export const systemThemesAtom = atomWithStorage<{ dark: Theme; light: Theme }>(
+  "sone.systemThemes.v1",
+  { dark: DEFAULT_THEME, light: DEFAULT_LIGHT_THEME },
+  undefined,
   { getOnInit: true },
 );

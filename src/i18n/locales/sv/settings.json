@@ -169,6 +169,8 @@
   },
   "themes": {
     "presets": "Färdiga teman",
+    "followSystem": "Följ systemets tema",
+    "followSystemHint": "SONE kommer ihåg ett tema för mörkt läge och ett för ljust",
     "custom": "Egna färger",
     "accent": "Accentfärg",
     "background": "Bakgrund",
