@@ -5,6 +5,7 @@ import type { DirectHitItem, Track } from "../types";
 import {
   buildTrackFromHit,
   buildVideoTrackFromHit,
+  fillTrackTags,
   getTrackArtistDisplay,
   getTrackPrimaryArtist,
   getTrackArtistDiscordDisplay,
@@ -43,6 +44,17 @@ describe("formatStreamQuality", () => {
     setFormatLocale("de", []);
     expect(formatStreamQuality(stream, formatKhz)).toBe("24-BIT 44,1KHZ FLAC");
   });
+});
+
+it("fills track tags once, leaving a tag in a song's name alone", () => {
+  const track = {
+    title: "{artist} & $&",
+    artist: { name: "Band" },
+    album: { title: "LP" },
+  } as Track;
+  expect(fillTrackTags("{track} / {artist} / {album} {x}", track)).toBe(
+    "{artist} & $& / Band / LP {x}",
+  );
 });
 
 describe("getTrackPrimaryArtist", () => {

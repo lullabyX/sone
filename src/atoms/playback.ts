@@ -100,6 +100,16 @@ export const autoplayAtom = atomWithStorage("sone.autoplay.v1", false);
 export const trackNotificationsAtom = atomWithStorage(
   "sone.trackNotifications.v1",
   false,
+  undefined,
+  { getOnInit: true },
+);
+/** The notification's title, with {track}, {artist} and {album} tags.
+ *  Empty = the default in the app's language. */
+export const trackNotificationTextAtom = atomWithStorage(
+  "sone.trackNotificationText.v1",
+  "",
+  undefined,
+  { getOnInit: true },
 );
 
 /** true = use track replay gain (shuffle/mixed queue), false = use album replay gain (album in order) */

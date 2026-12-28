@@ -157,6 +157,7 @@
     "animatedCoversHint": "Pokazuj w odtwarzaczu ruchome okładki, jeśli są dostępne",
     "trackNotifications": "Powiadomienia o utworach",
     "trackNotificationsHint": "Pokazuj powiadomienie na pulpicie, gdy zaczyna się nowy utwór",
+    "trackNotificationText": "Tekst powiadomienia",
     "allowExplicit": "Zezwalaj na treści nieprzyzwoite",
     "allowExplicitHint": "Odtwarzaj utwory oznaczone jako „explicit”",
     "allowAi": "Zezwalaj na treści AI",

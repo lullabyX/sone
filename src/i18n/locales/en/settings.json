@@ -157,6 +157,7 @@
     "animatedCoversHint": "Play motion covers in the player when available",
     "trackNotifications": "Track notifications",
     "trackNotificationsHint": "Show a desktop notification when a new song starts",
+    "trackNotificationText": "Notification text",
     "allowExplicit": "Allow explicit content",
     "allowExplicitHint": "Allow playing tracks marked as explicit",
     "allowAi": "Allow AI content",

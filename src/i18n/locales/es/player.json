@@ -2,6 +2,7 @@
   "playingFrom": "Reproduciendo desde <name>{{name}}</name>",
   "nextUpFrom": "A continuación: <name>{{name}}</name>",
   "nothingPlaying": "No se está reproduciendo nada",
+  "trackNotification": "Reproduciendo: {track}",
   "source": {
     "search": "Búsqueda: {{query}}",
     "recommended": "{{playlist}}: recomendadas"

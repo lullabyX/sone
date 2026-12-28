@@ -2,6 +2,7 @@
   "playingFrom": "Tocando de: <name>{{name}}</name>",
   "nextUpFrom": "A seguir de: <name>{{name}}</name>",
   "nothingPlaying": "Nenhuma música tocando",
+  "trackNotification": "Tocando agora: {track}",
   "source": {
     "search": "Busca “{{query}}”",
     "recommended": "{{playlist}} (recomendadas)"

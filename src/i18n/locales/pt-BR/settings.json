@@ -157,6 +157,7 @@
     "animatedCoversHint": "Mostrar capas em movimento no player quando houver",
     "trackNotifications": "Notificações de música",
     "trackNotificationsHint": "Mostrar uma notificação na área de trabalho quando uma música começa",
+    "trackNotificationText": "Texto da notificação",
     "allowExplicit": "Permitir conteúdo explícito",
     "allowExplicitHint": "Permitir tocar músicas marcadas como explícitas",
     "allowAi": "Permitir conteúdo de IA",

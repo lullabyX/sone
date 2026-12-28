@@ -93,7 +93,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 - **TIDAL play reporting** — keeps Recently Played in sync with what you play in SONE. On by default.
 - **[Private session](#private-session)** — pauses scrobbling and play reporting until SONE closes.
 - **Discord Rich Presence** — the current track with cover art and a "Listen on TIDAL" link.
-- **Track notifications** — a desktop notification when a new track starts. Off by default.
+- **Track notifications** — a desktop notification when a new track starts, with text you can change. Off by default.
 - **Proxy support** — HTTP or SOCKS5 for everything, audio included, with optional login. If the proxy is unreachable, SONE stops rather than going around it.
 - **OBS overlay** — a now-playing widget for streaming software. Off by default.
 

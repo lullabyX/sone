@@ -47,6 +47,7 @@ import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
   isPlayingAtom,
   trackNotificationsAtom,
+  trackNotificationTextAtom,
   currentTrackAtom,
   queueAtom,
   historyAtom,
@@ -137,6 +138,7 @@ import type {
 import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import { sourcesAfterAdvance } from "../lib/gaplessPredict";
 import {
+  fillTrackTags,
   getTrackArtistDisplay,
   getTrackArtistDiscordDisplay,
   formatStreamQuality,
@@ -1311,7 +1313,9 @@ export function AppInitializer() {
       lastId = track.id;
       if (!store.get(trackNotificationsAtom)) return;
       invoke("notify_track", {
-        title: getTrackDisplayTitle(track),
+        title:
+          fillTrackTags(store.get(trackNotificationTextAtom), track) ||
+          fillTrackTags(i18n.t("player:trackNotification"), track),
         artist: getTrackArtistDisplay(track),
       }).catch(() => {});
     };

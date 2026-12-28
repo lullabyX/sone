@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle } from "lucide-react";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
+import TrackTextField from "./TrackTextField";
 import { currentTrackAtom, streamInfoAtom } from "../../atoms/playback";
 import { userNameAtom } from "../../atoms/auth";
 import { getTrackDisplayTitle, getTidalImageUrl } from "../../types";
@@ -14,8 +15,6 @@ import {
 } from "../../utils/itemHelpers";
 
 const discordDefault = "TIDAL via SONE";
-
-const TAGS = ["{track}", "{artist}", "{album}"] as const;
 
 const SNAP_RELAY = `mkdir -p $XDG_RUNTIME_DIR/snap.sone
 socat UNIX-LISTEN:$XDG_RUNTIME_DIR/snap.sone/discord-ipc-0,fork \\
@@ -28,7 +27,6 @@ export default function DiscordTab() {
   const [relayCopied, setRelayCopied] = useState(false);
   const [discordStatusText, setDiscordStatusText] = useState("");
   const discordStatusSaveTimer = useRef<number | undefined>(undefined);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const currentTrack = useAtomValue(currentTrackAtom);
   const streamInfo = useAtomValue(streamInfoAtom);
@@ -59,21 +57,6 @@ export default function DiscordTab() {
   const updateDiscordStatusText = (text: string) => {
     setDiscordStatusText(text);
     saveStatusText(text);
-  };
-
-  const insertTag = (tag: string) => {
-    const el = inputRef.current;
-    const v = discordStatusText;
-    const s = el?.selectionStart ?? v.length;
-    const next = v.slice(0, s) + tag + v.slice(s);
-    setDiscordStatusText(next);
-    saveStatusText(next);
-    requestAnimationFrame(() => {
-      if (!el) return;
-      const caret = s + tag.length;
-      el.focus();
-      el.setSelectionRange(caret, caret);
-    });
   };
 
   // Sample fields: live track if playing, else the static showcase track.
@@ -167,37 +150,13 @@ export default function DiscordTab() {
 
       {discordRpc && (
         <div className="px-4 pb-3 pt-3.5 border-t border-th-border-subtle space-y-1.5">
-          <label
-            htmlFor="discord-status-text"
-            className="block text-[11px] text-th-text-muted"
-          >
-            {t("discord.statusText")}
-          </label>
-          <input
+          <TrackTextField
             id="discord-status-text"
-            ref={inputRef}
-            type="text"
+            label={t("discord.statusText")}
             value={discordStatusText}
-            onChange={(e) => updateDiscordStatusText(e.target.value)}
             placeholder="{track} by {artist} on {album}"
-            className="w-full px-2.5 py-1.5 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-primary placeholder:text-th-text-disabled focus:border-th-accent/50 focus:outline-none"
+            onChange={updateDiscordStatusText}
           />
-
-          <div className="flex flex-wrap items-center gap-[7px] pt-1.5">
-            <span className="text-[11px] text-th-text-muted">
-              {t("discord.tags")}
-            </span>
-            {TAGS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => insertTag(tag)}
-                className="font-mono text-[11px] font-semibold text-th-accent rounded-[7px] px-2 py-[3px] border border-th-accent/30 bg-th-accent/10 hover:bg-th-accent/20 active:scale-[0.94] transition-[background,transform]"
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
 
           {/* In a server — member-list status row */}
           <p className="text-[10px] font-bold tracking-[1px] uppercase text-th-text-faint pt-4 pb-2">

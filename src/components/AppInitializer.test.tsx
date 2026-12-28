@@ -48,6 +48,7 @@ import {
   preMuteVolumeAtom,
   queueAtom,
   trackNotificationsAtom,
+  trackNotificationTextAtom,
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
@@ -161,7 +162,30 @@ it("notifies once per track that starts playing, only when turned on", async () 
   act(() => store.set(isPlayingAtom, true));
   act(() => store.set(isPlayingAtom, false));
   act(() => store.set(isPlayingAtom, true));
-  expect(sent()).toEqual([{ title: "Song 2", artist: "Band" }]);
+  expect(sent()).toEqual([{ title: "Now playing: Song 2", artist: "Band" }]);
+
+  act(() => {
+    store.set(trackNotificationTextAtom, "{artist} - {track}");
+    store.set(currentTrackAtom, track(3));
+  });
+  // Song 4 has no album, which leaves nothing to show.
+  act(() => {
+    store.set(trackNotificationTextAtom, " {album} ");
+    store.set(currentTrackAtom, track(4));
+  });
+  expect(sent().slice(1)).toEqual([
+    { title: "Band - Song 3", artist: "Band" },
+    { title: "Now playing: Song 4", artist: "Band" },
+  ]);
+});
+
+it("keeps track notifications on after a restart", async () => {
+  localStorage.setItem("sone.trackNotifications.v1", "true");
+  // Storage is read when the atom module loads, so a restart needs a fresh one.
+  vi.resetModules();
+  const atoms = await import("../atoms/playback");
+  // No component has mounted the atom, as when Settings was never opened.
+  expect(createStore().get(atoms.trackNotificationsAtom)).toBe(true);
 });
 
 describe("launch update check", () => {

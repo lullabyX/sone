@@ -157,6 +157,7 @@
     "animatedCoversHint": "Affiche les pochettes animées dans le lecteur quand il y en a",
     "trackNotifications": "Notifications de titre",
     "trackNotificationsHint": "Affiche une notification sur le bureau à chaque nouveau titre",
+    "trackNotificationText": "Texte de la notification",
     "allowExplicit": "Autoriser le contenu explicite",
     "allowExplicitHint": "Permet de lire les titres signalés comme explicites",
     "allowAi": "Autoriser le contenu généré par IA",
