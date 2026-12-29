@@ -39,7 +39,10 @@ import {
 import { Heading } from "./MainView";
 import { SIDE_BY_SIDE_PX } from "./toastSpace";
 import { useBandEdits, type Place } from "./useBandEdits";
-import { useClosedByLayers } from "./useClosedByLayers";
+import {
+  useClosedByClickElsewhere,
+  useClosedByLayers,
+} from "./useClosedByLayers";
 import { useFreshState } from "./useFreshState";
 import { usePointerMoved } from "./usePointerMoved";
 import { useStatusText } from "./useStatusText";
@@ -242,6 +245,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
     isBitPerfect ? onClose : onBack,
     DISMISS_PRIORITY.equalizer,
   );
+  useClosedByClickElsewhere(onClose);
   useClosedByLayers(onClose);
   const keptFocus = useKeptFocus(windowRef, undefined, true);
 
