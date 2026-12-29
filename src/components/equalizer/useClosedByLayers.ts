@@ -16,3 +16,17 @@ export function useClosedByLayers(onClose: () => void) {
     [onClose],
   );
 }
+
+/** A click there leaves the window open. It is part of the player bar itself. */
+const STAYS_OPEN = ".player-bar, .sone-toasts, [data-menu-portal]";
+
+/** Closes the panel or the editor with a click anywhere else in the app. */
+export function useClosedByClickElsewhere(onClose: () => void) {
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if (!(e.target as Element).closest(STAYS_OPEN)) onClose();
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [onClose]);
+}

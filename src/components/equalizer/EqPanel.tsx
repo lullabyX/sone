@@ -27,14 +27,14 @@ import PasteView from "./PasteView";
 import PresetPicker from "./PresetPicker";
 import QuestionView from "./QuestionView";
 import SubView from "./SubView";
-import { useClosedByLayers } from "./useClosedByLayers";
+import {
+  useClosedByClickElsewhere,
+  useClosedByLayers,
+} from "./useClosedByLayers";
 import { useFreshState } from "./useFreshState";
 import { useHeadphoneSearch } from "./useHeadphoneSearch";
 import { usePicking } from "./usePicking";
 import VersionsView from "./VersionsView";
-
-/** A click there leaves the panel open. It is part of the player bar itself. */
-const STAYS_OPEN = ".player-bar, .sone-toasts, [data-menu-portal]";
 
 /** The output is usually known before that, so nothing flashes. */
 const WAIT_FOR_OUTPUT_MS = 300;
@@ -157,13 +157,7 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
     DISMISS_PRIORITY.equalizer,
   );
 
-  useEffect(() => {
-    const onMouseDown = (e: MouseEvent) => {
-      if (!(e.target as Element).closest(STAYS_OPEN)) onClose();
-    };
-    document.addEventListener("mousedown", onMouseDown);
-    return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [onClose]);
+  useClosedByClickElsewhere(onClose);
   useClosedByLayers(onClose);
 
   // A mouse click never focuses the button, so it was the keyboard.

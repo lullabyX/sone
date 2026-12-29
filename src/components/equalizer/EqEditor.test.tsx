@@ -236,10 +236,12 @@ describe("opening and closing", () => {
     expect(editor() ?? panel()).toBeNull();
   });
 
-  it("stays open with a click elsewhere", async () => {
+  it("closes everything with a click elsewhere, but not with one inside", async () => {
     await openEditor();
-    await click(screen.getByText("elsewhere"));
+    await click(editor()!);
     expect(editor()).toBeTruthy();
+    await click(screen.getByText("elsewhere"));
+    expect(editor() ?? panel()).toBeNull();
   });
 
   it.each(["modal", "overlay"] as const)(
@@ -422,6 +424,15 @@ describe("the adjustments", () => {
       () =>
         void offs.push(registerDismissable(DISMISS_PRIORITY.modal, vi.fn())),
     );
+    await settle(100);
+    expect(editor()).toBeNull();
+    expect(lastBands()[0].gain).toBe(9);
+  });
+
+  it("aren't lost when a click elsewhere closes the editor", async () => {
+    await openEditor();
+    await typeIn("Gain 1", "9");
+    await click(screen.getByText("elsewhere"));
     await settle(100);
     expect(editor()).toBeNull();
     expect(lastBands()[0].gain).toBe(9);
