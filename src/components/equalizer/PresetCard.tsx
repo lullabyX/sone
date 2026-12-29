@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Preset } from "../../api/equalizer";
-import { hasCorrection, presetName, versionDetail } from "./eqText";
+import { presetName, versionDetail } from "./eqText";
 import PresetCredit from "./PresetCredit";
 
 interface PresetCardProps {
@@ -50,7 +50,6 @@ export default function PresetCard({
   const detail = isOwn
     ? t("equalizer.ownPreset")
     : versionDetail(preset.version, preset.credit);
-  const isCorrecting = hasCorrection(preset);
   const hasCredit = preset.credit !== null || preset.basedOn !== null;
 
   return (
@@ -63,25 +62,15 @@ export default function PresetCard({
           >
             {name}
           </p>
-          <p className="flex items-center gap-1.5 text-[12px] leading-[18px] text-th-text-muted">
-            {isCorrecting && (
-              <>
-                {/* The grey line of the curve. */}
-                <span
-                  aria-hidden="true"
-                  data-sample
-                  className="shrink-0 w-3.5 h-0.5 rounded-full bg-th-text-muted"
-                />
-                <span className="shrink-0">{t("equalizer.correction")}</span>
-              </>
-            )}
-            {isCorrecting && detail && <span aria-hidden="true">·</span>}
-            {detail && (
-              <span data-version title={detail} className="truncate">
-                {detail}
-              </span>
-            )}
-          </p>
+          {detail && (
+            <p
+              data-version
+              title={detail}
+              className="truncate text-[12px] leading-[18px] text-th-text-muted"
+            >
+              {detail}
+            </p>
+          )}
         </div>
         {onChange && (
           <button

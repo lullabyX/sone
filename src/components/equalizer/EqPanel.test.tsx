@@ -612,6 +612,18 @@ describe("the preset", () => {
     expect(text).toContain("Preset by oratory1990");
   });
 
+  it("names both lines of the curve, and the grey one only when it is there", async () => {
+    const legend = () => panel()!.querySelector("[data-legend]")!.textContent;
+    await setup({
+      current: outputView({ preset: "opra:hd650" }),
+      presets: [headphones()],
+    });
+    expect(legend()).toBe("Headphone correctionYour changes");
+    cleanup();
+    await setup();
+    expect(legend()).toBe("Your changes");
+  });
+
   it("has a translated name when nobody named it", async () => {
     await setup({
       current: outputView({ preset: "own:1" }),
