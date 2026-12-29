@@ -3,6 +3,7 @@ import { atomWithStorage } from "jotai/utils";
 import type { Track, StreamInfo, PlaybackSource } from "../types";
 import type { Preset } from "../api/equalizer";
 import { currentVideoAtom } from "./video";
+import { castTargetAtom, castVolumeControlAtom } from "./cast";
 
 type Store = ReturnType<typeof createStore>;
 
@@ -61,6 +62,8 @@ export interface SignalPath {
   outputRate: number | null;
   outputChannels: number | null;
   outputDevice: string | null;
+  /** The Cast device receiving the stream; null when playing locally. */
+  castDevice?: string | null;
   exclusiveMode: boolean;
   bitPerfect: boolean;
   volumeNormalization: boolean;
@@ -133,8 +136,12 @@ export const bitPerfectAtom = atom(false);
 
 /** Bit-perfect locks volume at unity, but only for audio: video audio is
  *  lossy and plays through the <video> element, so it stays adjustable. */
-export const volumeLockedAtom = atom(
-  (get) => get(bitPerfectAtom) && !get(currentVideoAtom),
+// Casting, the volume is the device's: bit-perfect doesn't govern it, and a
+// device with a fixed volume locks it.
+export const volumeLockedAtom = atom((get) =>
+  get(castTargetAtom)
+    ? get(castVolumeControlAtom).fixed
+    : get(bitPerfectAtom) && !get(currentVideoAtom),
 );
 export const isVolumeLocked = (store: Store) => store.get(volumeLockedAtom);
 

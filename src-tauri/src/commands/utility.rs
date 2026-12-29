@@ -254,6 +254,10 @@ pub fn get_exclusive_mode(state: State<'_, AppState>) -> bool {
 
 #[tauri::command]
 pub fn set_exclusive_mode(state: State<'_, AppState>, enabled: bool) -> Result<(), SoneError> {
+    // Casting never uses them, and the stored choice must survive the cast.
+    if state.cast.is_casting() {
+        return Ok(());
+    }
     state.exclusive_mode.store(enabled, Ordering::Relaxed);
 
     if !enabled {
@@ -287,6 +291,9 @@ pub fn get_bit_perfect(state: State<'_, AppState>) -> bool {
 
 #[tauri::command]
 pub fn set_bit_perfect(state: State<'_, AppState>, enabled: bool) -> Result<(), SoneError> {
+    if state.cast.is_casting() {
+        return Ok(());
+    }
     state.bit_perfect.store(enabled, Ordering::Relaxed);
 
     if enabled && !state.exclusive_mode.load(Ordering::Relaxed) {

@@ -436,6 +436,8 @@ export interface StreamInfo {
   albumPeakAmplitude?: number;
   trackReplayGain?: number;
   trackPeakAmplitude?: number;
+  /** Original sample rate when casting played a lower-rate version instead. */
+  castDowngradedFrom?: number;
 }
 
 export interface VideoStreamInfo {

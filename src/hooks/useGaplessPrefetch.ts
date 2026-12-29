@@ -16,6 +16,8 @@ import {
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
 import { PROXY_SAVED_EVENT } from "../atoms/proxy";
+import { castTargetAtom } from "../atoms/cast";
+import { trackMeta } from "../lib/castMeta";
 import type { Track, StreamInfo } from "../types";
 
 /** Re-arm the next track after the current one was rebuilt in place (a fresh
@@ -65,9 +67,10 @@ export function useGaplessPrefetch(
       store.get(gaplessAtom) &&
       !store.get(currentVideoAtom) && // a video is the current item → not audio-gapless
       !!store.get(currentTrackAtom) &&
-      // The support probe is about concat, which only normal mode uses.
-      (store.get(exclusiveModeAtom) ||
-        store.get(bitPerfectAtom) ||
+      // The support probe is about concat, which only normal mode uses, and
+      // casting always does.
+      ((!store.get(castTargetAtom) &&
+        (store.get(exclusiveModeAtom) || store.get(bitPerfectAtom))) ||
         cachedSupported);
     return enabled ? predictNextTrack() : null;
   }, [store, predictNextTrack]);
@@ -129,6 +132,7 @@ export function useGaplessPrefetch(
         trackId: next.id,
         qid,
         useTrackGain: store.get(useTrackGainAtom),
+        meta: trackMeta(next),
       });
       // Superseded or not, the backend now holds this track.
       pendingNextRef.current = {
@@ -180,8 +184,8 @@ export function useGaplessPrefetch(
     void refresh();
   }, [refresh]);
 
-  // A proxy save, an in-place replay, or a change of output mode or volume
-  // normalization invalidates the slot rather than changing the prediction: the
+  // A proxy save, an in-place replay, or a change of output, output mode or
+  // volume normalization invalidates the slot rather than changing the prediction: the
   // backend drops the prepared track (opened under settings it no longer
   // holds), builds a fresh pipeline without one, or holds one with a stale gain,
   // and the predicted next track is exactly as it was, so the dedup in
@@ -194,6 +198,7 @@ export function useGaplessPrefetch(
 
   // In normal mode the backend keeps the gain of a track it already holds.
   const onNormalizationChange = useCallback(() => {
+    if (store.get(castTargetAtom)) return;
     if (store.get(exclusiveModeAtom) || store.get(bitPerfectAtom)) onSlotLost();
   }, [store, onSlotLost]);
 
@@ -221,6 +226,7 @@ export function useGaplessPrefetch(
       store.sub(bitPerfectAtom, onSlotLost),
       store.sub(volumeNormalizationAtom, onNormalizationChange),
       store.sub(gaplessAtom, refreshImmediate),
+      store.sub(castTargetAtom, onSlotLost),
     ];
     void refresh();
     return () => {

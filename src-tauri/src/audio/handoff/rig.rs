@@ -286,11 +286,11 @@ impl Rig {
     }
 
     pub fn play(&self, uri: &str) {
-        self.player.play_url(uri, None).unwrap();
+        self.player.play_url(uri, None, None, 0).unwrap();
     }
 
     pub fn play_from(&self, uri: &str, secs: f32) {
-        self.player.play_url(uri, Some(secs)).unwrap();
+        self.player.play_url(uri, Some(secs), None, 0).unwrap();
     }
 
     /// Arms `clip` as the next track.

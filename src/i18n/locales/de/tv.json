@@ -270,6 +270,7 @@
     "lossyCount_other": "{{count}} mit Verlust"
   },
   "volumeFixed": "Lautstärke fest · bitperfekte Ausgabe",
+  "volumeFixedOn": "Feste Lautstärke auf {{device}}",
   "screenMargin": {
     "title": "Bildschirmrand",
     "hint": "Bild verkleinern, wenn dein Fernseher die Ränder abschneidet",

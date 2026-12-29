@@ -49,6 +49,7 @@ import { TrackArtists } from "./TrackArtists";
 import QualityBadge from "./QualityBadge";
 import SignalPathPanel from "./SignalPathPanel";
 import VolumeSlider from "./VolumeSlider";
+import CastButton from "./CastButton";
 import EqButton from "./equalizer/EqButton";
 import EqPanel from "./equalizer/EqPanel";
 import TrackContextMenu from "./TrackContextMenu";
@@ -666,7 +667,8 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider widthClass="w-[72px] grow max-w-[min(120px,max(25%,calc(100%-223px)))]" />
+      <CastButton />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[min(120px,max(25%,calc(100%-243px)))]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -779,14 +781,14 @@ export default function PlayerBar() {
       {/* Right: Volume & Extras */}
       {/* The left group keeps its 30%. This one takes what it needs from the
           seek bar, down to the 228px of the transport buttons (70% - 228px).
-          - 50% - 130px: the six gaps, 4 to 16px each. That leaves the volume
-            slider as wide as with 16px gaps and no equalizer button, also with
-            the longest format ("16-BIT 44.1kHz MP4A.40.2").
-          - 324px: that format, five icons, 5px gaps and a 90px slider.
-          - 100% - 223px: in narrow windows, usual formats keep a gap to "repeat".
-          - 180px: as the left group. With less than 300px the format and the
+          - 50% - 146px: the seven gaps, 4 to 16px each. That leaves the volume
+            slider as wide as with 16px gaps and no equalizer or cast button,
+            also with the longest format ("16-BIT 44.1kHz MP4A.40.2").
+          - 360px: that format, six icons, 5px gaps and a 105px slider.
+          - 100% - 243px: in narrow windows, usual formats keep a gap to "repeat".
+          - 180px: as the left group. With less than 320px the format and the
             badge wrap and the slider shrinks. */}
-      <div className="flex items-center justify-end gap-[clamp(4px,calc((50%-130px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
+      <div className="flex items-center justify-end gap-[clamp(4px,calc((50%-146px)/7),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),360px)]">
         <QualityBadge onClick={() => setSignalPathOpen(true)} />
         <EqButton ref={eqButtonRef} />
         <DrawerButtons />

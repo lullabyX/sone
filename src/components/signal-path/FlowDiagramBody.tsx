@@ -31,6 +31,8 @@ export default function FlowDiagramBody({
     trackArtist,
     sourceQualityLine,
     sourceQuality,
+    castNote,
+    castVerdict,
   } = buildSignalFlow(sp, streamInfo, currentTrack);
 
   const cableColor = (s: CableState): string =>
@@ -47,20 +49,23 @@ export default function FlowDiagramBody({
         ? "text-amber-300"
         : "text-red-400";
 
-  const result = isPristineVerdict
-    ? losslessPromotion
-      ? t("signalPath.result.promoted")
-      : t("signalPath.result.pristine")
-    : lossyCount > 0
-      ? alteredCount > 0
-        ? t("signalPath.result.lossyAndModified", {
-            count: lossyCount,
-            modified: alteredCount,
-          })
-        : t("signalPath.result.lossy", { count: lossyCount })
-      : alteredCount > 0
-        ? t("signalPath.result.modified", { count: alteredCount })
-        : t("signalPath.verdict.modified");
+  const result =
+    castVerdict === "sent" || castVerdict === "deviceLimit"
+      ? t(`signalPath.verdict.${castVerdict}`)
+      : isPristineVerdict
+        ? losslessPromotion
+          ? t("signalPath.result.promoted")
+          : t("signalPath.result.pristine")
+        : lossyCount > 0
+          ? alteredCount > 0
+            ? t("signalPath.result.lossyAndModified", {
+                count: lossyCount,
+                modified: alteredCount,
+              })
+            : t("signalPath.result.lossy", { count: lossyCount })
+          : alteredCount > 0
+            ? t("signalPath.result.modified", { count: alteredCount })
+            : t("signalPath.verdict.modified");
 
   return (
     <>
@@ -203,6 +208,11 @@ export default function FlowDiagramBody({
             <span>{t("signalPath.verdict.lossy")}</span>
           </div>
         </div>
+        {castNote && (
+          <div className="mt-4 text-center text-[11px] text-th-text-muted">
+            {castNote}
+          </div>
+        )}
       </div>
 
       {/* Alterations rows */}
@@ -235,11 +245,13 @@ export default function FlowDiagramBody({
       {/* Verdict line */}
       <div
         className={`relative px-4 py-3 border-t border-th-border-subtle flex items-center justify-center text-[11px] font-bold tracking-[0.15em] ${
-          isPristineVerdict
-            ? "text-green-400"
-            : lossyCount > 0
-              ? "text-red-400"
-              : "text-amber-300"
+          castVerdict === "sent"
+            ? "text-sky-300"
+            : isPristineVerdict
+              ? "text-green-400"
+              : lossyCount > 0
+                ? "text-red-400"
+                : "text-amber-300"
         }`}
       >
         {onBack && (

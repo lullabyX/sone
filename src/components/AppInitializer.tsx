@@ -111,6 +111,14 @@ import { useOverlayBridge } from "../hooks/useOverlayBridge";
 import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
 import { useFullscreenEscape } from "../hooks/useFullscreenEscape";
 import { useIdleInhibit } from "../hooks/useIdleInhibit";
+import { useCastEvents } from "../hooks/useCastEvents";
+import { castTargetAtom, localVolumeBeforeCastAtom } from "../atoms/cast";
+import { castVolumeStep, stepCastLevel } from "../lib/castVolume";
+import {
+  cancelDeviceSeek,
+  pendingDeviceSeek,
+  seekOnDevice,
+} from "../lib/seekBatch";
 import { useToast } from "../contexts/ToastContext";
 import { nextPreviewNotice, showPreviewToast } from "../lib/previewNotice";
 import {
@@ -237,6 +245,7 @@ export function AppInitializer() {
     togglePlayPause,
     setVolume,
     setBitPerfect,
+    setExclusiveMode,
     toggleShuffle,
     seekTo,
     predictNextTrack,
@@ -249,6 +258,7 @@ export function AppInitializer() {
     useFavorites();
   useMcpBridge();
   useOverlayBridge();
+  useCastEvents();
   const setDrawerOpen = useSetAtom(drawerOpenAtom);
   const setMaximized = useSetAtom(maximizedPlayerAtom);
   const setDecorations = useSetAtom(decorationsAtom);
@@ -959,6 +969,18 @@ export function AppInitializer() {
     // leaks a non-unity volume (e.g. one set during video) on cold start. Read the
     // authoritative value from the backend instead.
     (async () => {
+      // Still casting (a reloaded webview): the slider is the device's level,
+      // and pushing it would set the device.
+      const cast = await invoke<{ device: unknown } | null>(
+        "cast_status",
+      ).catch(() => null);
+      if (cast?.device) return;
+      // Quit while casting: the stored level is the device's, not this computer's.
+      const beforeCast = store.get(localVolumeBeforeCastAtom);
+      if (beforeCast !== null) {
+        store.set(volumeAtom, beforeCast);
+        store.set(localVolumeBeforeCastAtom, null);
+      }
       let bitPerfect = store.get(bitPerfectAtom);
       try {
         bitPerfect = await invoke<boolean>("get_bit_perfect");
@@ -1149,7 +1171,7 @@ export function AppInitializer() {
       kind: string;
       message?: unknown;
       cause?: "network" | "ended_early" | "other";
-      position?: number;
+      position?: number | null;
     }>("audio-error", (event) => {
       noteAudioError();
       store.set(isPlayingAtom, false);
@@ -1159,8 +1181,16 @@ export function AppInitializer() {
         store.set(streamInfoAtom, null);
       }
       const track = store.get(currentTrackAtom);
-      if (typeof position === "number" && track) {
-        setResumePoint(track.id, position);
+      // Casting, the backend leaves it out: the listener is behind the
+      // encoder, where the bar (fed by the device) is.
+      const at =
+        typeof position === "number"
+          ? position
+          : store.get(castTargetAtom)
+            ? getInterpolatedPosition()
+            : undefined;
+      if (at !== undefined && track) {
+        setResumePoint(track.id, at);
         invoke("notify_track_paused").catch(() => {});
       }
       if (kind === "device_busy") {
@@ -1427,6 +1457,11 @@ export function AppInitializer() {
 
   useEffect(() => {
     const unlistenSeek = listen<number>("mpris:seek", async (event) => {
+      if (store.get(castTargetAtom)) {
+        const from = pendingDeviceSeek(store) ?? getInterpolatedPosition();
+        seekOnDevice(store, Math.max(0, from + event.payload), seekTo);
+        return;
+      }
       try {
         const current = await invoke<number>("get_playback_position");
         const newPos = Math.max(0, current + event.payload);
@@ -1449,7 +1484,8 @@ export function AppInitializer() {
       "mpris:set-position",
       async (event) => {
         const pos = Math.max(0, event.payload);
-        await seekTo(pos);
+        if (store.get(castTargetAtom)) seekOnDevice(store, pos, seekTo);
+        else await seekTo(pos);
       },
     );
     const unlistenOpenUri = listen<string>("mpris:open-uri", (event) => {
@@ -1462,6 +1498,7 @@ export function AppInitializer() {
       handleDeepLink(url);
     });
     return () => {
+      cancelDeviceSeek();
       unlistenSeek.then((fn) => fn());
       unlistenVolume.then((fn) => fn());
       unlistenShuffle.then((fn) => fn());
@@ -1485,6 +1522,11 @@ export function AppInitializer() {
   const volumeOnTv = () => store.get(tvModeAtom) && store.get(tvVolumeOnTvAtom);
   const stepVolume = (dir: 1 | -1) => {
     if (volumeOnTv()) return;
+    const castStep = castVolumeStep(store);
+    if (castStep !== null) {
+      setVolume(stepCastLevel(store.get(volumeAtom), dir * castStep));
+      return;
+    }
     const step = store.get(tvModeAtom) ? TV_VOLUME_STEP : 0.1;
     const next = Math.round((store.get(volumeAtom) + dir * step) * 100) / 100;
     setVolume(Math.min(1, Math.max(0, next)));
@@ -1519,17 +1561,16 @@ export function AppInitializer() {
     },
     refreshData: () => void refreshApp(),
     toggleExclusive: () => {
+      if (store.get(castTargetAtom)) {
+        showToast(i18n.t("common:output.exclusiveCasting"));
+        return;
+      }
       const isExclusive = store.get(exclusiveModeAtom);
       if (isExclusive) {
-        store.set(exclusiveModeAtom, false);
-        if (store.get(bitPerfectAtom)) {
-          setBitPerfect(false);
-        }
-        invoke("set_exclusive_mode", { enabled: false }).catch(() => {});
+        void setExclusiveMode(false);
         showToast(i18n.t("common:output.exclusiveOff"));
       } else {
-        store.set(exclusiveModeAtom, true);
-        invoke("set_exclusive_mode", { enabled: true }).catch(() => {});
+        void setExclusiveMode(true);
         invoke<Array<{ id: string; name: string }>>("list_audio_devices")
           .then((devices) => {
             if (!store.get(exclusiveDeviceAtom) && devices.length > 0) {
@@ -1544,6 +1585,10 @@ export function AppInitializer() {
       }
     },
     toggleBitPerfect: () => {
+      if (store.get(castTargetAtom)) {
+        showToast(i18n.t("common:output.bitPerfectCasting"));
+        return;
+      }
       const isBP = store.get(bitPerfectAtom);
       if (isBP) {
         setBitPerfect(false);
@@ -1551,8 +1596,7 @@ export function AppInitializer() {
       } else {
         const isExclusive = store.get(exclusiveModeAtom);
         if (!isExclusive) {
-          store.set(exclusiveModeAtom, true);
-          invoke("set_exclusive_mode", { enabled: true }).catch(() => {});
+          void setExclusiveMode(true);
           invoke<Array<{ id: string; name: string }>>("list_audio_devices")
             .then((devices) => {
               if (!store.get(exclusiveDeviceAtom) && devices.length > 0) {

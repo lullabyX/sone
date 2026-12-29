@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import type { EqState } from "../api/equalizer";
+import { castTargetAtom } from "../atoms/cast";
 import { receiveEqStateAtom } from "../atoms/equalizer";
 import { eqState, outputView } from "../components/equalizer/testState";
 import { useUndoToast } from "../components/equalizer/useUndoToast";
@@ -62,6 +63,7 @@ function setup(state: Partial<EqState> = {}) {
     { wrapper },
   );
   return {
+    store,
     receives: (over: Partial<EqState>) => act(async () => receive(over)),
     watching: () => watching,
     toggle: () => result.current.press(),
@@ -85,6 +87,26 @@ describe("the equalizer's shortcut", () => {
     expect(says("Equalizer on")).toBe(0);
     await press();
     expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
+  });
+
+  it("switches nothing while casting, and says why", async () => {
+    const { store, press } = setup();
+    act(() =>
+      store.set(castTargetAtom, {
+        id: "d1",
+        name: "Living Room",
+        model: null,
+        host: "192.168.1.20",
+        port: 8009,
+      }),
+    );
+    await press();
+    expect(toggles()).toBe(0);
+    expect(says("The equalizer is not used while casting")).toBe(1);
+    act(() => store.set(castTargetAtom, null));
+    answers = ["off"];
+    await press();
+    expect(says("Equalizer off")).toBe(1);
   });
 
   // That it still works is tested in `eq/hub.rs`.

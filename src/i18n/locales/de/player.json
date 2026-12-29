@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Stummschalten",
     "unmute": "Ton einschalten",
-    "disabledBitPerfect": "Lautstärke im Bitperfekt-Modus deaktiviert"
+    "disabledBitPerfect": "Lautstärke im Bitperfekt-Modus deaktiviert",
+    "deviceFixed": "{{device}} hat eine feste Lautstärke"
+  },
+  "cast": {
+    "playOn": "Abspielen auf",
+    "beta": "Beta",
+    "playingOn": "Wiedergabe auf {{device}}",
+    "playingHere": "Wiedergabe auf diesem Computer",
+    "thisComputer": "Dieser Computer",
+    "connecting": "Verbinden …",
+    "looking": "Geräte werden gesucht …",
+    "none": "Keine Geräte gefunden",
+    "notFoundHint": "Die Geräte müssen im selben Netzwerk sein. Eine Firewall kann sie verbergen.",
+    "scanAgain": "Erneut suchen",
+    "videoPlaying": "Nicht verfügbar, solange ein Video läuft",
+    "help": "Hilfe",
+    "helpTitle": "Hilfe zum Casten",
+    "helpNetwork": "Die Geräte müssen im selben Netzwerk sein wie dieser Computer.",
+    "helpFirewall": "Eine Firewall muss eingehende Verbindungen auf UDP-Port 5353 und TCP-Port 5579 zulassen.",
+    "connectFailed": "Keine Verbindung zu {{device}} möglich.",
+    "unreachable": "{{device}} ist nicht erreichbar. Lass eingehende Verbindungen auf Port {{port}} zu oder prüfe, ob das Gerät im selben Netzwerk ist.",
+    "takenOver": "Auf {{device}} spielt jetzt eine andere App.",
+    "trackFailed": "{{device}} konnte diesen Titel nicht abspielen.",
+    "lost": "{{device}} antwortet nicht mehr.",
+    "ended": "Casten auf {{device}} beendet."
   },
   "equalizer": {
     "title": "Equalizer",
@@ -100,7 +124,8 @@
       "on": "Equalizer an",
       "onAfterTrack": "Equalizer an – gilt ab dem nächsten Titel",
       "off": "Equalizer aus",
-      "bitPerfect": "Der Equalizer ist im Bitperfekt-Modus nicht verfügbar"
+      "bitPerfect": "Der Equalizer ist im Bitperfekt-Modus nicht verfügbar",
+      "casting": "Der Equalizer wird beim Casten nicht verwendet"
     },
     "nextOutput": "{{output}} wird ab dem nächsten Titel verwendet",
     "video": "Der Equalizer ändert den Ton von Videos nicht",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Original",
       "lossy": "Mit Verlust",
-      "modified": "Verändert"
+      "modified": "Verändert",
+      "sent": "Unverändert gesendet",
+      "deviceLimit": "Gerätelimit"
     },
     "alteredLossless": "Verlustfrei geändert",
+    "deviceLimitNote": "Gerätelimit: TIDALs Version mit {{played}} wird abgespielt (Original: {{original}})",
     "result": {
       "pristine": "Original – keine Änderungen erkannt",
       "promoted": "Original · bittransparent erweitert",
@@ -232,7 +260,8 @@
     "mode": {
       "exclusive": "Exklusiv",
       "normal": "Normal",
-      "alsaDirect": "ALSA direkt"
+      "alsaDirect": "ALSA direkt",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Dekodierung",
@@ -242,7 +271,10 @@
       "gainStage": "+ Gain-Stufe",
       "passThrough": "unverändert",
       "softwareMixer": "SW-Mixer",
-      "notDetected": "nicht erkannt"
+      "notDetected": "nicht erkannt",
+      "normalized": "(normalisiert)",
+      "unmodified": "(unverändert)",
+      "castDevice": "Cast-Gerät"
     },
     "headline": {
       "idle": "Inaktiv – es läuft kein Titel",
@@ -263,7 +295,8 @@
       "routed": "Läuft über {{server}}",
       "notGuaranteed": "Bitperfekt aus – Pegel bei 100 %, keine Garantie",
       "passThrough": "Pipeline reicht das Signal unverändert durch",
-      "muted": "{{server}} hat die Ausgabe stummgeschaltet"
+      "muted": "{{server}} hat die Ausgabe stummgeschaltet",
+      "sent": "SONE sendet den Stream unverändert; das Gerät regelt die Lautstärke selbst."
     },
     "change": {
       "resampled": "Umgerechnet",
@@ -312,7 +345,8 @@
       "osResampledUnnamed": "Der Systemmixer hat den Stream umgerechnet, bevor er ALSA erreicht hat",
       "osReduced": "{{server}} hat die Bittiefe reduziert, bevor der Stream ALSA erreicht hat",
       "osReducedUnnamed": "Der Systemmixer hat die Bittiefe reduziert, bevor der Stream ALSA erreicht hat",
-      "deviceResampled": "{{server}} hat den Stream umgerechnet, bevor er das Gerät erreicht hat"
+      "deviceResampled": "{{server}} hat den Stream umgerechnet, bevor er das Gerät erreicht hat",
+      "castReplayGain": "Die Lautstärkenormalisierung skaliert die Samples vor dem Casten"
     },
     "caption": {
       "decompression": "verlustfrei entpackt",
@@ -328,7 +362,8 @@
       "routeResample": "umgerechnet",
       "osLayerConversion": "OS-Umwandlung",
       "gainApplied": "Gain aktiv",
-      "passThrough": "unberührt"
+      "passThrough": "unberührt",
+      "flacPassThrough": "FLAC unberührt"
     }
   }
 }

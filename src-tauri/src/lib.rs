@@ -39,6 +39,7 @@ pub mod render_mode;
 pub mod gst_selfcheck;
 pub mod updater;
 mod proxy_http;
+mod cast;
 
 pub use error::SoneError;
 pub use signal_path::{SignalPath, SignalPathTracker};
@@ -60,6 +61,9 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 use tidal_api::{AuthTokens, TidalClient};
 use tokio::sync::Mutex;
+
+/// How long quitting waits for a cast device to take STOP.
+const CAST_EXIT_STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 mod defaults {
     pub fn yes() -> bool { true }
@@ -300,6 +304,7 @@ pub struct AppState {
     pub overlay_handle: Mutex<Option<crate::overlay::OverlayHandle>>,
     pub signal_path: Arc<SignalPathTracker>,
     pub render_trial: std::sync::Mutex<Option<render_mode::ActiveTrial>>,
+    pub cast: cast::CastManager,
     /// Off-the-record mode for the current app session, nothing is persisted
     /// no scrobbling and no TIDAL play reports while it's on
     pub private_session: AtomicBool,
@@ -588,6 +593,7 @@ impl AppState {
             overlay_handle: Mutex::new(None),
             signal_path,
             render_trial: std::sync::Mutex::new(None),
+            cast: cast::CastManager::default(),
             private_session: AtomicBool::new(false),
         }
     }
@@ -961,6 +967,41 @@ pub fn run() {
                 });
             }
 
+            // A pause or play made on the cast device counts as one made here.
+            {
+                let handle = app.handle().clone();
+                app.listen("cast-paused", move |event| {
+                    let Some(paused) = serde_json::from_str::<serde_json::Value>(event.payload())
+                        .ok()
+                        .and_then(|v| v["paused"].as_bool())
+                    else {
+                        return;
+                    };
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = handle.state::<AppState>();
+                        if state.cast.session().is_none() {
+                            return;
+                        }
+                        let player = state.audio_player.clone();
+                        let followed = tauri::async_runtime::spawn_blocking(move || {
+                            commands::playback::follow_device_pause(&*player, paused)
+                        })
+                        .await;
+                        if let Ok(Err(e)) = followed {
+                            log::warn!("[cast] following the device's pause/play: {e}");
+                        }
+                        if paused {
+                            state.tidal_reporter.on_pause().await;
+                            state.scrobble_manager.on_pause().await;
+                        } else {
+                            state.tidal_reporter.on_resume().await;
+                            state.scrobble_manager.on_resume().await;
+                        }
+                    });
+                });
+            }
+
             // Scrobble outgoing track AND store rg/peak on gapless track-advanced
             // (this listener has AppState, which the audio worker does not).
             {
@@ -1271,6 +1312,10 @@ pub fn run() {
             commands::playback::update_mpris_shuffle,
             commands::playback::update_mpris_loop_status,
             commands::playback::update_mpris_fullscreen,
+            commands::cast::cast_discover,
+            commands::cast::cast_connect,
+            commands::cast::cast_disconnect,
+            commands::cast::cast_status,
             // scrobble
             commands::scrobble::notify_track_started,
             commands::scrobble::notify_track_paused,
@@ -1396,6 +1441,13 @@ pub fn run() {
                 let state = app.state::<AppState>();
                 state.equalizer.stop_watching();
                 state.equalizer.flush();
+                // The device gets STOP while the rest of the exit runs.
+                let cast_stop = state.cast.session().and_then(|session| {
+                    std::thread::Builder::new()
+                        .name("cast-exit".into())
+                        .spawn(move || session.stop_on_exit(CAST_EXIT_STOP_WAIT))
+                        .ok()
+                });
                 state.discord.send(crate::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;
@@ -1406,6 +1458,9 @@ pub fn run() {
                     state.scrobble_manager.flush().await;
                     state.tidal_reporter.flush().await;
                 });
+                if let Some(cast_stop) = cast_stop {
+                    let _ = cast_stop.join();
+                }
                 if crate::render_mode::restart_requested() {
                     crate::render_mode::exec_relaunch();
                 }

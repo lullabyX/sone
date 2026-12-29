@@ -281,6 +281,7 @@
     "lossyCount_other": "{{count}} con pérdida"
   },
   "volumeFixed": "Volumen fijo · salida bit-perfect",
+  "volumeFixedOn": "Volumen fijo en {{device}}",
   "screenMargin": {
     "title": "Margen de pantalla",
     "hint": "Reducir la imagen si la TV corta los bordes",

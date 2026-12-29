@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { Band, EqState, OutputView, Taste } from "../../api/equalizer";
 import { useEqActions } from "../../hooks/useEqualizer";
 import Toggle from "../Toggle";
+import CastingNote from "./CastingNote";
 import EqCurve from "./EqCurve";
 import { hasCorrection, outputName } from "./eqText";
 import HoldButton from "./HoldButton";
@@ -74,6 +75,7 @@ export default function MainView({ state, opener }: MainViewProps) {
         <Heading output={current} />
         <OnSwitch on={on} onChange={(isOn) => void setOn(key, isOn)} />
       </div>
+      <CastingNote />
       {(!canTellOutputs || sharedPorts) && (
         <p className="shrink-0 -mt-2 text-[12px] leading-4 text-th-text-muted">
           {canTellOutputs

@@ -218,3 +218,46 @@ describe("signalPathMenu", () => {
     ).toMatchObject({ tone: "neutral", word: "DAC INACTIVE" });
   });
 });
+
+describe("signal path while casting", () => {
+  const cast = pristine({
+    backend: "Cast",
+    castDevice: "Living Room TV",
+    outputDevice: "Living Room TV",
+    exclusiveMode: false,
+    bitPerfect: false,
+    outputFormat: null,
+  });
+  const info = {
+    url: "",
+    codec: "flac",
+    bitDepth: 16,
+    sampleRate: 44100,
+    castDowngradedFrom: 192000,
+  };
+
+  it("shows the device as the last stage with the downgrade note", () => {
+    const menu = signalPathMenu(cast, info, null);
+    expect(menu.verdict).toMatchObject({
+      tone: "warn",
+      word: "DEVICE LIMIT",
+      facts: "Living Room TV · Cast",
+      headline:
+        "SONE sends the stream untouched; the device applies its own volume.",
+      note: "Device limit: playing TIDAL's 44.1 kHz version (original 192 kHz)",
+    });
+    expect(menu.items.map((i) => i.label)).toEqual([
+      "TIDAL",
+      "SONE",
+      "Living Room TV",
+    ]);
+  });
+
+  it("gives an untouched cast its own tone, not the green one", () => {
+    expect(signalTone(cast)).toBe("sent");
+    expect(
+      signalPathMenu(cast, { ...info, castDowngradedFrom: undefined }, null)
+        .verdict,
+    ).toMatchObject({ tone: "sent", word: "SENT UNMODIFIED" });
+  });
+});

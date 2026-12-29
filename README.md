@@ -54,6 +54,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Volume normalization** — ReplayGain, album or track gain by context.
 - **Equalizer** — choose your headphones by name for a ready-made correction, and drag five dots to taste. Works in normal and exclusive output and remembers the sound for each output.
 - **Autoplay** — plays similar tracks when the queue ends.
+- **Play on Google Cast** — a Chromecast, Google TV or Cast speaker gets the track as FLAC, without resampling. See [Casting](#casting).
 
 See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
@@ -324,6 +325,38 @@ The signal path panel shows what is in effect for the playing track. More in the
 ### Private session
 
 **Settings → Scrobbling → Private session** sends no scrobbles (Last.fm, ListenBrainz, Libre.fm) and reports no plays to TIDAL. It lasts until SONE closes; the next launch starts with it off.
+
+<a id="casting"></a>
+
+### Casting (beta)
+
+Casting is new and hasn't been verified on every device yet; if something doesn't work with yours, please [open an issue](https://github.com/lullabyX/sone/issues).
+
+**Play on** (the cast icon next to the volume, or in TV mode's Now Playing) sends the music to a Google Cast device: a Chromecast, a Google TV or a speaker with Cast built in. The device gets FLAC at the track's own sample rate and bit depth, up to 24-bit/96 kHz, changed only by volume normalization when it's on. Tracks above 96 kHz play in CD quality, and High (AAC) tracks are decoded and sent as FLAC, so they stay lossy.
+
+If no device shows up, or a device can't play:
+
+- The device and this computer must be on the same network.
+- Allow incoming UDP port 5353 (mDNS, to find devices) and TCP port 5579 (the device fetches the music from SONE).
+
+firewalld (add `--zone=<zone>` to each command if your network isn't in the default zone):
+
+```sh
+sudo firewall-cmd --permanent --add-service=mdns
+sudo firewall-cmd --permanent --add-port=5579/tcp
+sudo firewall-cmd --reload
+```
+
+ufw:
+
+```sh
+sudo ufw allow 5353/udp
+sudo ufw allow 5579/tcp
+```
+
+Some VPNs block traffic on the local network. If devices only disappear while the VPN is on, allow local network access in its settings.
+
+Receiver apps on Android phones and some TV boxes won't load music from an IP address. For those, SONE names this computer instead: by its name on your network when your router has one, otherwise through [sslip.io](https://sslip.io) or [nip.io](https://nip.io), public DNS services that turn a name like `192-168-0-150.sslip.io` back into that address. They only see your computer's local network address, and a device that takes the plain address is never sent these names.
 
 ### Rendering
 

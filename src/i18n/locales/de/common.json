@@ -128,7 +128,10 @@
     "exclusiveOff": "Exklusive Ausgabe aus",
     "bitPerfect": "Bitperfekt",
     "bitPerfectOn": "Bitperfekt an – gilt ab dem nächsten Titel",
-    "bitPerfectOff": "Bitperfekt aus – gilt ab dem nächsten Titel"
+    "bitPerfectOff": "Bitperfekt aus – gilt ab dem nächsten Titel",
+    "notUsedCasting": "Beim Casten nicht verwendet",
+    "exclusiveCasting": "Die exklusive Ausgabe wird beim Casten nicht verwendet",
+    "bitPerfectCasting": "Bitperfekt wird beim Casten nicht verwendet"
   },
   "radio": {
     "trackRadio": "Titelradio",

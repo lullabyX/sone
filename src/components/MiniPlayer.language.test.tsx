@@ -48,7 +48,7 @@ const state: MiniplayerState = {
     id: "favorites",
     name: "Loved Tracks",
   },
-  bitPerfect: true,
+  volumeLock: { device: null },
   accentColor: "#fff",
 };
 
@@ -66,7 +66,10 @@ beforeEach(() => {
   });
   i18n.addResourceBundle("de", "player", {
     playingFrom: "Wiedergabe aus <name>{{name}}</name>",
-    volume: { disabledBitPerfect: "Lautstärke gesperrt" },
+    volume: {
+      disabledBitPerfect: "Lautstärke gesperrt",
+      deviceFixed: "{{device}}: feste Lautstärke",
+    },
   });
 });
 afterEach(async () => {
@@ -88,6 +91,13 @@ it("names the source and a missing artist in its own window's language", async (
   expect(screen.getByText("Wiedergabe aus Lieblingstitel")).toBeTruthy();
   expect(screen.getByText("Unbekannt")).toBeTruthy();
   expect(screen.getByTitle("Lautstärke gesperrt")).toBeTruthy();
+
+  act(() =>
+    events.update!({
+      payload: { ...state, volumeLock: { device: "Living Room" } },
+    }),
+  );
+  expect(screen.getByTitle("Living Room: feste Lautstärke")).toBeTruthy();
 });
 
 it("starts in the saved language, follows the main window and never changes the backend's", async () => {

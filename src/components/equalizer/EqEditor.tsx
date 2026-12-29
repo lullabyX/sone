@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { AlertCircle } from "lucide-react";
 import type { Band, EqState, OutputView } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import { bandEditAtom } from "../../atoms/equalizer";
 import { useElementSize } from "../../hooks/useElementSize";
 import { useEqualizer } from "../../hooks/useEqualizer";
@@ -26,6 +27,7 @@ import {
 } from "./bandFields";
 import BandTable from "./BandTable";
 import BitPerfectNotice from "./BitPerfectNotice";
+import CastingNote from "./CastingNote";
 import CorrectionGraph from "./CorrectionGraph";
 import EditorActions from "./EditorActions";
 import EditorHeader from "./EditorHeader";
@@ -113,7 +115,9 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
   useFreshState();
 
   const { current, next, presets } = state;
-  const isBitPerfect = state.status === "bitPerfect";
+  const casting = useAtomValue(castTargetAtom) !== null;
+  // Casting, bit-perfect isn't used either.
+  const isBitPerfect = !casting && state.status === "bitPerfect";
   const seen = [current, next].find((o) => o?.key === opened.output.key);
   if (seen && seen !== opened.output) setOpened({ ...opened, output: seen });
   const { output } = opened;
@@ -297,6 +301,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
           onDone={onBack}
         />
       </div>
+      <CastingNote />
       {hasMoved && outputName(current) && (
         <p className="shrink-0 -mt-1 text-[12px] leading-4 text-th-text-primary break-words">
           {t("equalizer.movedAway", { output: outputName(current) })}

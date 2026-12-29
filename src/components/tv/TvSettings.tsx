@@ -18,6 +18,7 @@ import {
   queueAtom,
   volumeNormalizationAtom,
 } from "../../atoms/playback";
+import { castTargetAtom } from "../../atoms/cast";
 import { themeAtom } from "../../atoms/theme";
 import { videoCoversAtom } from "../../atoms/ui";
 import {
@@ -66,7 +67,7 @@ export default function TvSettings() {
   const nav = useTvNav();
   const store = useStore();
   const { showToast } = useToast();
-  const { setBitPerfect, setVolume } = usePlaybackActions();
+  const { setBitPerfect, setExclusiveMode, setVolume } = usePlaybackActions();
   const [maxQuality, setMaxQuality] = useAtom(maxQualityAtom);
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
   const [gapless, setGapless] = useAtom(gaplessAtom);
@@ -74,7 +75,8 @@ export default function TvSettings() {
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [allowExplicit, setAllowExplicit] = useAtom(allowExplicitAtom);
   const [allowAi, setAllowAi] = useAtom(allowAiAtom);
-  const [exclusive, setExclusive] = useAtom(exclusiveModeAtom);
+  const exclusive = useAtomValue(exclusiveModeAtom);
+  const casting = !!useAtomValue(castTargetAtom);
   const [device, setDevice] = useAtom(exclusiveDeviceAtom);
   const bitPerfect = useAtomValue(bitPerfectAtom);
   const [theme, setTheme] = useAtom(themeAtom);
@@ -134,7 +136,8 @@ export default function TvSettings() {
     if (row && (!active || active === document.body)) focusElement(row);
   }, [devices]);
 
-  const gaplessDisabled = !gaplessSupported && !exclusive && !bitPerfect;
+  const gaplessDisabled =
+    !gaplessSupported && (casting || (!exclusive && !bitPerfect));
 
   // As on the desktop: turning a content type off clears the queue, so it is
   // confirmed first when something is playing or queued.
@@ -195,13 +198,16 @@ export default function TvSettings() {
       <TvSettingsSection title={t("settings.output")}>
         <TvSettingsRow
           title={t("common:output.exclusive")}
-          subtitle={t("settings.exclusiveHint")}
+          subtitle={
+            casting
+              ? t("common:output.notUsedCasting")
+              : t("settings.exclusiveHint")
+          }
           toggle={exclusive}
+          disabled={casting}
           onSelect={() => {
             const next = !exclusive;
-            setExclusive(next);
-            if (!next && bitPerfect) setBitPerfect(false);
-            invoke("set_exclusive_mode", { enabled: next }).catch(() => {});
+            void setExclusiveMode(next);
             showToast(
               next
                 ? t("common:output.exclusiveOn")
@@ -209,7 +215,7 @@ export default function TvSettings() {
             );
           }}
         />
-        {exclusive && devices?.length === 0 && (
+        {exclusive && !casting && devices?.length === 0 && (
           <TvSettingsRow
             title={t("settings.noDevices")}
             subtitle={t("settings.noDevicesHint")}
@@ -219,7 +225,7 @@ export default function TvSettings() {
             }}
           />
         )}
-        {exclusive && (
+        {exclusive && !casting && (
           <div ref={deviceListRef} className="contents">
             {devices?.map((d) => (
               <TvSettingsRow
@@ -242,8 +248,13 @@ export default function TvSettings() {
         {exclusive && (
           <TvSettingsRow
             title={t("common:output.bitPerfect")}
-            subtitle={t("settings.bitPerfectHint")}
+            subtitle={
+              casting
+                ? t("common:output.notUsedCasting")
+                : t("settings.bitPerfectHint")
+            }
             toggle={bitPerfect}
+            disabled={casting}
             onSelect={() => {
               const next = !bitPerfect;
               setBitPerfect(next);

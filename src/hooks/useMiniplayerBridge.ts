@@ -15,7 +15,7 @@ export function useMiniplayerBridge() {
     repeat: 0,
     volume: 1,
     playbackSourceLabel: null,
-    bitPerfect: false,
+    volumeLock: null,
     accentColor: "#00FFFF",
   });
 

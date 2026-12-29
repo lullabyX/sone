@@ -12,6 +12,7 @@ import {
   conversionState,
   deriveAlterations,
   signalHeadline,
+  signalSourceSummary,
   displayFormat,
   formatRate,
   carriedFormat,
@@ -23,6 +24,10 @@ import { presetName } from "../equalizer/eqText";
 import { getAudioQualityBadge } from "../../utils/itemHelpers";
 
 export type CableState = "pristine" | "altered" | "lossy";
+
+/** Casting: SONE only vouches for what it sends; the device is out of view. */
+export type CastVerdict = "sent" | "deviceLimit" | "modified";
+export type SignalVerdict = "pristine" | "lossy" | "modified" | CastVerdict;
 
 export interface Alteration {
   state: "altered" | "lossy";
@@ -111,28 +116,16 @@ export function buildSignalFlow(
     losslessPromotion,
   } = deriveAlterations(sp);
 
+  if (sp?.backend === "Cast")
+    return buildCastFlow(sp, streamInfo, currentTrack);
+
   const sourceCodec = streamInfo?.codec?.toUpperCase() ?? null;
-  const sourceBits = streamInfo?.bitDepth ?? null;
-  const sourceRate = streamInfo?.sampleRate ?? null;
   const sourceQuality =
     getAudioQualityBadge(streamInfo?.audioQuality || currentTrack?.audioQuality)
       ?.label ?? null;
 
-  const trackTitle = currentTrack?.title ?? null;
-  // Prefer the full `artists` list when present (Tidal sets both, with `artist`
-  // being only the primary). Falls back to the singular `artist` for sources
-  // that only populate that field.
-  const trackArtist =
-    (currentTrack?.artists && currentTrack.artists.length > 0
-      ? currentTrack.artists.map((a) => a.name).join(", ")
-      : currentTrack?.artist?.name) ?? null;
-
-  const sourceQualityLine = [
-    sourceCodec,
-    sourceBits && sourceRate ? `${sourceBits}/${formatKhz(sourceRate)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const { trackTitle, trackArtist } = trackLabels(currentTrack);
+  const sourceQualityLine = signalSourceSummary(streamInfo);
 
   const mixSource: {
     fmt: string | null;
@@ -614,22 +607,148 @@ export function buildSignalFlow(
     trackArtist,
     sourceQualityLine,
     sourceQuality,
+    castNote: null as string | null,
+    castVerdict: null as CastVerdict | null,
+  };
+}
+
+function trackLabels(currentTrack: Track | null) {
+  return {
+    trackTitle: currentTrack?.title ?? null,
+    // Prefer the full `artists` list when present (Tidal sets both, with
+    // `artist` being only the primary). Falls back to the singular `artist`
+    // for sources that only populate that field.
+    trackArtist:
+      (currentTrack?.artists && currentTrack.artists.length > 0
+        ? currentTrack.artists.map((a) => a.name).join(", ")
+        : currentTrack?.artist?.name) ?? null,
+  };
+}
+
+/** Casting: SONE decodes and sends FLAC to the device; only normalization
+ *  can change the samples on the way. */
+function buildCastFlow(
+  sp: SignalPath,
+  streamInfo: StreamInfo | null,
+  currentTrack: Track | null,
+) {
+  const { normFactor, normAltered } = deriveAlterations(sp);
+  const sourceCodec = streamInfo?.codec?.toUpperCase() ?? null;
+  const sourceQualityLine = signalSourceSummary(streamInfo);
+  const sourceQuality =
+    getAudioQualityBadge(streamInfo?.audioQuality || currentTrack?.audioQuality)
+      ?.label ?? null;
+  const bitsAndRate = signalSourceSummary(
+    streamInfo ? { ...streamInfo, codec: undefined } : null,
+  );
+
+  const nodes: NodeSpec[] = [
+    {
+      title: "TIDAL",
+      primary: i18n.t("player:signalPath.node.stream"),
+      secondary: sourceQualityLine || "—",
+      tertiary: sourceQuality ?? null,
+    },
+    {
+      title: "SONE",
+      primary: sp.volumeNormalization
+        ? i18n.t("player:signalPath.node.normalized")
+        : i18n.t("player:signalPath.node.unmodified"),
+      secondary: null,
+      tertiary: null,
+    },
+    {
+      title:
+        sp.castDevice ??
+        sp.outputDevice ??
+        formatUpperCase(i18n.t("player:signalPath.node.castDevice")),
+      primary: "FLAC",
+      secondary: bitsAndRate || null,
+      tertiary: null,
+    },
+  ];
+
+  const sendAlterations: Alteration[] = normAltered
+    ? [
+        {
+          state: "altered",
+          label: changeLabel("replayGain"),
+          detail: `${gainFactorToDb(normFactor)} (×${formatFixed(normFactor, 3)})`,
+          short: gainFactorToDb(normFactor),
+          reason: i18n.t("player:signalPath.reason.castReplayGain"),
+        },
+      ]
+    : [];
+  const cables: CableSpec[] = [
+    {
+      state: "pristine",
+      caption: sourceCodec
+        ? `${sourceCodec} → PCM`
+        : i18n.t("player:signalPath.caption.decompression"),
+      alterations: [],
+    },
+    {
+      state: normAltered ? "altered" : "pristine",
+      caption: normAltered
+        ? i18n.t("player:signalPath.caption.gainApplied")
+        : i18n.t("player:signalPath.caption.flacPassThrough"),
+      alterations: sendAlterations,
+    },
+  ];
+
+  const downgradedFrom = streamInfo?.castDowngradedFrom;
+  return {
+    nodes,
+    cables,
+    allAlterations: sendAlterations,
+    lossyCount: 0,
+    alteredCount: sendAlterations.length,
+    isPristineVerdict: false,
+    losslessPromotion: false,
+    ...trackLabels(currentTrack),
+    sourceQualityLine,
+    sourceQuality,
+    castNote: downgradedFrom
+      ? i18n.t("player:signalPath.deviceLimitNote", {
+          played: formatRate(44100),
+          original: formatRate(downgradedFrom),
+        })
+      : null,
+    castVerdict: (downgradedFrom
+      ? "deviceLimit"
+      : normAltered
+        ? "modified"
+        : "sent") as CastVerdict | null,
   };
 }
 
 /** The verdict: pristine (every source bit reaches the DAC), lossy (audio
  *  bits are lost on the way: a resample, a narrowed bit depth, a mute), or
  *  modified (changed without losing bits, or not guaranteed untouched). The
- *  headline leads with the first lossy change. */
+ *  headline leads with the first lossy change. Casting has its own verdicts:
+ *  sent unmodified, device limit, or modified by normalization. */
 export function signalSummary(
   sp: SignalPath | null,
   streamInfo: StreamInfo | null,
   currentTrack: Track | null,
 ) {
   const flow = buildSignalFlow(sp, streamInfo, currentTrack);
+  if (flow.castVerdict) {
+    const { normAltered, normFactor } = deriveAlterations(sp);
+    const verdict: SignalVerdict = flow.castVerdict;
+    return {
+      ...flow,
+      verdict,
+      headline: normAltered
+        ? i18n.t("player:signalPath.headline.gain", {
+            gain: gainFactorToDb(normFactor),
+          })
+        : i18n.t("player:signalPath.headline.sent"),
+    };
+  }
   const { isPristine, lossyFormatChange } = deriveAlterations(sp);
   const lossy = !isPristine && (flow.lossyCount > 0 || lossyFormatChange);
-  const verdict: "pristine" | "lossy" | "modified" = isPristine
+  const verdict: SignalVerdict = isPristine
     ? "pristine"
     : lossy
       ? "lossy"

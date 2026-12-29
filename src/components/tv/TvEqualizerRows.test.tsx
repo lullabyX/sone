@@ -20,6 +20,7 @@ vi.mock("../../hooks/useAuth", () => {
 });
 
 import type { EqState, OutputView } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import { receiveEqStateAtom } from "../../atoms/equalizer";
 import { bitPerfectAtom, exclusiveModeAtom } from "../../atoms/playback";
 import { currentVideoAtom } from "../../atoms/video";
@@ -39,6 +40,13 @@ import { mockInvoke, renderTv, setupTvTest, stubLayout } from "./tvTestUtils";
 
 setupTvTest();
 
+const DEVICE = {
+  id: "d1",
+  name: "Living Room",
+  model: null,
+  host: "192.168.1.20",
+  port: 8009,
+};
 const HD650 = headphones();
 const LATE = ownPreset();
 const PRESETS = [HD650, LATE];
@@ -778,6 +786,39 @@ describe("bit-perfect on TV", () => {
     expect(messages()).toEqual([
       "The equalizer isn't available in bit-perfect mode",
     ]);
+  });
+});
+
+describe("casting on TV", () => {
+  const NOT = "Not used while casting";
+
+  it.each([
+    ["on this output", {}, false],
+    ["with bit-perfect on", { status: "bitPerfect" as const }, true],
+  ])("disables both rows %s", async (_, state, isSet) => {
+    const store = createStore();
+    store.set(exclusiveModeAtom, isSet);
+    store.set(bitPerfectAtom, isSet);
+    store.set(castTargetAtom, DEVICE);
+    setup({ ...on({ preset: LATE.id }), ...state }, store);
+    expect(eqRow().textContent).toBe(`Equalizer${NOT}`);
+    expect(presetRow().textContent).toBe(`Preset${NOT}`);
+    for (const r of [eqRow(), presetRow()]) {
+      expect(r.hasAttribute("disabled")).toBe(true);
+      await press(r);
+    }
+    expect(sent()).toEqual([]);
+    expect(entries()).toEqual([]);
+    expect(messages()).toEqual([]);
+  });
+
+  it("takes nothing from a list opened before", async () => {
+    const { store } = setup(on());
+    await press(presetRow());
+    act(() => store.set(castTargetAtom, DEVICE));
+    await choose("Late nights");
+    expect(sent()).toEqual([]);
+    expect(messages()).toEqual(["The equalizer is not used while casting"]);
   });
 });
 

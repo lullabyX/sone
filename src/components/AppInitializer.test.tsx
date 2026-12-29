@@ -48,6 +48,7 @@ import { maximizedPlayerAtom } from "../atoms/ui";
 import { updateInfoAtom } from "../atoms/updates";
 import {
   bitPerfectAtom,
+  exclusiveModeAtom,
   currentTrackAtom,
   contextSourceAtom,
   isPlayingAtom,
@@ -58,9 +59,14 @@ import {
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
 import { eqStateAtom, eqWindowAtom } from "../atoms/equalizer";
-import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
+import {
+  clearResumePoint,
+  currentResumePoint,
+  notifySeek,
+} from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
+import { castTargetAtom, localVolumeBeforeCastAtom } from "../atoms/cast";
 import { setFormatLocale } from "../lib/localeFormat";
 
 type Mode = { full?: boolean; tv?: boolean };
@@ -322,6 +328,96 @@ describe("M mutes and unmutes", () => {
   });
 });
 
+describe("volume after casting", () => {
+  const start = async (casting: boolean) => {
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      Promise.resolve(
+        cmd === "cast_status"
+          ? { device: casting ? { id: "d1" } : null, receiver: null }
+          : cmd === "get_bit_perfect"
+            ? false
+            : undefined,
+      ),
+    );
+    // Both levels as saved when SONE quit while casting.
+    const store = createStore();
+    store.set(volumeAtom, 0.9);
+    store.set(localVolumeBeforeCastAtom, 0.4);
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    return store;
+  };
+
+  it("restores the local volume on startup after quitting while casting", async () => {
+    const store = await start(false);
+    expect(store.get(volumeAtom)).toBe(0.4);
+    expect(store.get(localVolumeBeforeCastAtom)).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("sone.localVolumeBeforeCast.v1") ?? "0"),
+    ).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("set_volume", { level: 0.4 });
+  });
+
+  it("leaves the device's level alone when the backend is still casting", async () => {
+    const store = await start(true);
+    expect(store.get(volumeAtom)).toBe(0.9);
+    expect(store.get(localVolumeBeforeCastAtom)).toBe(0.4);
+    expect(invoke).not.toHaveBeenCalledWith("set_volume", expect.anything());
+  });
+});
+
+describe("output mode shortcuts while casting", () => {
+  it("Ctrl+E and Ctrl+B change nothing and say why", async () => {
+    const store = createStore();
+    store.set(volumeAtom, 0.4);
+    store.set(castTargetAtom, {
+      id: "d1",
+      name: "Living Room",
+      model: null,
+      host: "192.168.1.20",
+      port: 8009,
+    });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    vi.mocked(invoke).mockClear();
+    for (const code of ["KeyE", "KeyB"]) {
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            code,
+            key: code.slice(-1).toLowerCase(),
+            ctrlKey: true,
+          }),
+        );
+      });
+    }
+    expect(store.get(exclusiveModeAtom)).toBe(false);
+    expect(store.get(bitPerfectAtom)).toBe(false);
+    expect(store.get(volumeAtom)).toBe(0.4);
+    for (const cmd of ["set_exclusive_mode", "set_bit_perfect", "set_volume"])
+      expect(invoke).not.toHaveBeenCalledWith(cmd, expect.anything());
+    expect(
+      screen.getByText("Exclusive output is not used while casting"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Bit-perfect is not used while casting"),
+    ).toBeTruthy();
+  });
+});
+
 describe("network error toast", () => {
   const raise = async (tv: boolean) => {
     const store = createStore();
@@ -455,6 +551,83 @@ describe("a stream that ended early", () => {
   it("points at the proxy when one is on", async () => {
     await endEarly(true);
     expect(screen.getByText(/check your proxy settings/)).toBeTruthy();
+  });
+
+  it("casting, Play resumes where the listener was, not where the encoder was", async () => {
+    const store = createStore();
+    store.set(castTargetAtom, {
+      id: "d1",
+      name: "Living Room",
+      model: null,
+      host: "192.168.1.20",
+      port: 8009,
+    } as never);
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    store.set(currentTrackAtom, track(1));
+    store.set(isPlayingAtom, true);
+    notifySeek(61);
+    await act(async () =>
+      handlers["audio-error"]({
+        payload: {
+          kind: "playback_error",
+          message: "Stream ended early at 70.0s of 660.0s",
+          cause: "ended_early",
+          position: null,
+        },
+      }),
+    );
+    expect(currentResumePoint()?.trackId).toBe(1);
+    expect(currentResumePoint()?.secs).toBeCloseTo(61, 0);
+    expect(store.get(isPlayingAtom)).toBe(false);
+  });
+});
+
+describe("media-key seeks while casting", () => {
+  it("restart the stream once for a burst, at the last position", async () => {
+    const store = createStore();
+    store.set(currentTrackAtom, {
+      id: 1,
+      title: "Song",
+      duration: 300,
+    } as never);
+    store.set(castTargetAtom, {
+      id: "d1",
+      name: "Living Room",
+      model: null,
+      host: "192.168.1.20",
+      port: 8009,
+    });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      handlers["mpris:seek"]({ payload: 10 });
+      handlers["mpris:seek"]({ payload: 10 });
+      handlers["mpris:seek"]({ payload: 10 });
+      handlers["mpris:set-position"]({ payload: 95 });
+      handlers["mpris:seek"]({ payload: -5 });
+    });
+    expect(invoke).not.toHaveBeenCalledWith("seek_track", expect.anything());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    const seeks = vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "seek_track");
+    expect(seeks).toEqual([["seek_track", { positionSecs: 90 }]]);
   });
 });
 

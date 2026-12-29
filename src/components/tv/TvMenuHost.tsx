@@ -1567,6 +1567,7 @@ const VERDICT_TEXT: Record<TvMenuTone, string> = {
   warn: "text-amber-300",
   lossy: "text-red-400",
   neutral: "text-th-text-muted",
+  sent: "text-sky-300",
 };
 
 function MenuVerdict({ verdict }: { verdict: TvMenuVerdict }) {

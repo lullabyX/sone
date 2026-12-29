@@ -24,6 +24,7 @@ import {
   exclusiveDeviceAtom,
 } from "../atoms/playback";
 import { currentUserAvatarAtom } from "../atoms/auth";
+import { castTargetAtom } from "../atoms/cast";
 import { tvModeAtom } from "../atoms/tv";
 import { useToast } from "../contexts/ToastContext";
 import {
@@ -61,10 +62,11 @@ export default function UserMenu() {
   const [bindings, setBindings] = useAtom(shortcutsAtom);
   const [editingId, setEditingId] = useState<ActionId | null>(null);
   const [reservedHint, setReservedHint] = useState(false);
-  const [exclusiveMode, setExclusiveMode] = useAtom(exclusiveModeAtom);
+  const exclusiveMode = useAtomValue(exclusiveModeAtom);
   const bitPerfect = useAtomValue(bitPerfectAtom);
   const [exclusiveDevice, setExclusiveDevice] = useAtom(exclusiveDeviceAtom);
-  const { setBitPerfect } = usePlaybackActions();
+  const casting = !!useAtomValue(castTargetAtom);
+  const { setBitPerfect, setExclusiveMode } = usePlaybackActions();
   const [audioDevices, setAudioDevices] = useState<
     Array<{ id: string; name: string }>
   >([]);
@@ -187,6 +189,12 @@ export default function UserMenu() {
 
   const menuItemClass =
     "w-full flex items-center gap-3 px-4 py-2.5 text-[13px] text-th-text-secondary hover:text-th-text-primary hover:bg-th-border-subtle transition-colors";
+  const localOutputClass = `${menuItemClass} disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-th-text-secondary`;
+  const notUsedWhileCasting = casting && (
+    <span className="block text-[11px] text-th-text-faint">
+      {t("common:output.notUsedCasting")}
+    </span>
+  );
 
   return (
     <div ref={menuRef} className="relative">
@@ -234,26 +242,23 @@ export default function UserMenu() {
 
           {/* Exclusive output */}
           <button
+            disabled={casting}
+            title={casting ? t("common:output.notUsedCasting") : undefined}
             onClick={() => {
               const next = !exclusiveMode;
-              setExclusiveMode(next);
-              if (!next && bitPerfect) {
-                // Disabling exclusive also disables bit-perfect; route through
-                // the action so volume/normalization restore to previous state.
-                setBitPerfect(false);
-              }
-              invoke("set_exclusive_mode", { enabled: next }).catch(() => {});
+              void setExclusiveMode(next);
               showToast(
                 next
                   ? t("common:output.exclusiveOn")
                   : t("common:output.exclusiveOff"),
               );
             }}
-            className={menuItemClass}
+            className={localOutputClass}
           >
             <Headphones size={16} />
             <span className="flex-1 text-left">
               {t("common:output.exclusive")}
+              {notUsedWhileCasting}
             </span>
             <Toggle on={exclusiveMode} />
           </button>
@@ -263,8 +268,9 @@ export default function UserMenu() {
             <div className="px-4 py-1 relative">
               <div className="ml-7">
                 <button
+                  disabled={casting}
                   onClick={() => setDeviceDropdownOpen((p) => !p)}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-secondary hover:border-th-accent/50 transition-colors"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-th-inset border border-th-border-subtle text-[12px] text-th-text-secondary hover:border-th-accent/50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:border-th-border-subtle"
                 >
                   <span className="truncate">
                     {audioDevices.find((d) => d.id === exclusiveDevice)?.name ||
@@ -275,7 +281,7 @@ export default function UserMenu() {
                     className={`shrink-0 transition-transform ${deviceDropdownOpen ? "rotate-180" : ""}`}
                   />
                 </button>
-                {deviceDropdownOpen && (
+                {deviceDropdownOpen && !casting && (
                   <div className="absolute left-4 right-4 ml-7 mt-1 bg-th-elevated border border-th-border-subtle rounded-md shadow-xl z-10 py-1 max-h-[160px] overflow-y-auto">
                     {audioDevices.map((d) => (
                       <button
@@ -307,6 +313,8 @@ export default function UserMenu() {
           {/* Bit-perfect mode (visible when exclusive on) */}
           {exclusiveMode && (
             <button
+              disabled={casting}
+              title={casting ? t("common:output.notUsedCasting") : undefined}
               onClick={() => {
                 const next = !bitPerfect;
                 setBitPerfect(next);
@@ -316,11 +324,12 @@ export default function UserMenu() {
                     : t("common:output.bitPerfectOff"),
                 );
               }}
-              className={menuItemClass}
+              className={localOutputClass}
             >
               <Shield size={16} />
               <span className="flex-1 text-left">
                 {t("common:output.bitPerfect")}
+                {notUsedWhileCasting}
               </span>
               <Toggle on={bitPerfect} />
             </button>

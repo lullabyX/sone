@@ -17,6 +17,7 @@ vi.mock("@tauri-apps/api/event", async (original) => ({
 }));
 
 import type { Band, EqState, OutputView, Preset } from "../../api/equalizer";
+import { castTargetAtom } from "../../atoms/cast";
 import { currentVideoAtom } from "../../atoms/video";
 import { DISMISS_PRIORITY, registerDismissable } from "../../lib/dismissStack";
 import type { TidalVideo } from "../../types";
@@ -1365,6 +1366,25 @@ describe("the same states as the panel", () => {
     await becomes({ status: "bitPerfect" });
     await key("Escape");
     expect(editor() ?? panel()).toBeNull();
+  });
+
+  it("casting, also with bit-perfect on", async () => {
+    const { becomes, store } = await openEditor();
+    act(() =>
+      store.set(castTargetAtom, {
+        id: "d1",
+        name: "Living Room",
+        model: null,
+        host: "192.168.1.20",
+        port: 8009,
+      }),
+    );
+    expect(editor()!.textContent).toContain("Not used while casting");
+    expect(editor()!.textContent).not.toContain("quieter");
+    await becomes({ status: "bitPerfect" });
+    expect(fields()).toHaveLength(6);
+    act(() => store.set(castTargetAtom, null));
+    expect(screen.getByText("Not available in bit-perfect mode")).toBeTruthy();
   });
 
   it("switched off", async () => {

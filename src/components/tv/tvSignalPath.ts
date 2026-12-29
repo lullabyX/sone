@@ -15,15 +15,27 @@ import type {
 /** The Now Playing badge's dot: green when every source bit reaches the DAC
  *  untouched, red when audio bits are lost on the way, amber when the audio
  *  is changed without losing bits, grey while nothing is playing, the output
- *  is starting or the DAC is inactive. */
-export function signalTone(sp: SignalPath | null): TvMenuTone {
+ *  is starting or the DAC is inactive, blue while casting an untouched
+ *  stream. */
+export function signalTone(
+  sp: SignalPath | null,
+  streamInfo: StreamInfo | null = null,
+): TvMenuTone {
   if (!sp?.backend) return "neutral";
-  if (!sp.dac && !sp.outputFormat) return "neutral";
-  if (sp.dac?.state === "Closed") return "neutral";
-  return TONE[signalSummary(sp, null, null).verdict];
+  if (sp.backend !== "Cast") {
+    if (!sp.dac && !sp.outputFormat) return "neutral";
+    if (sp.dac?.state === "Closed") return "neutral";
+  }
+  return TONE[signalSummary(sp, streamInfo, null).verdict];
 }
 
-const TONE = { pristine: "ok", lossy: "lossy", modified: "warn" } as const;
+const TONE = {
+  pristine: "ok",
+  lossy: "lossy",
+  modified: "warn",
+  sent: "sent",
+  deviceLimit: "warn",
+} as const;
 
 const join = (parts: (string | null | undefined)[]) =>
   parts.filter((v) => v && v !== "—").join(" · ");
@@ -36,17 +48,20 @@ function verdictFor(
   lossy: number,
   altered: number,
 ): TvMenuVerdict {
-  const tone = signalTone(sp);
-  const facts = join([
-    dacDisplayName(sp),
-    sp?.exclusiveMode
-      ? i18n.t("player:signalPath.mode.exclusive")
-      : i18n.t("tv:signalPath.shared"),
-    sp?.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
-    sp?.backend === "DirectAlsa"
-      ? i18n.t("player:signalPath.mode.alsaDirect")
-      : sp?.osMixer?.server,
-  ]);
+  const tone = signalTone(sp, streamInfo);
+  const facts =
+    sp?.backend === "Cast"
+      ? join([dacDisplayName(sp), i18n.t("player:signalPath.mode.cast")])
+      : join([
+          dacDisplayName(sp),
+          sp?.exclusiveMode
+            ? i18n.t("player:signalPath.mode.exclusive")
+            : i18n.t("tv:signalPath.shared"),
+          sp?.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
+          sp?.backend === "DirectAlsa"
+            ? i18n.t("player:signalPath.mode.alsaDirect")
+            : sp?.osMixer?.server,
+        ]);
   if (!sp?.backend) {
     return {
       tone,
@@ -88,6 +103,7 @@ function verdictFor(
           ]) || undefined,
     headline: summary.headline,
     facts,
+    note: summary.castNote ?? undefined,
   };
 }
 
@@ -129,7 +145,7 @@ export function signalPathMenu(
   const items: TvMenuItem[] = [];
   nodes.forEach((node, i) => {
     const source = i === 0;
-    const dac = i === nodes.length - 1;
+    const dac = i === nodes.length - 1 && sp.backend !== "Cast";
     items.push({
       label: node.title,
       // The source's first value is just "stream"; its quality is what counts.

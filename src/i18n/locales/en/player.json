@@ -45,7 +45,31 @@
   "volume": {
     "mute": "Mute",
     "unmute": "Unmute",
-    "disabledBitPerfect": "Volume disabled in bit-perfect mode"
+    "disabledBitPerfect": "Volume disabled in bit-perfect mode",
+    "deviceFixed": "{{device}} has a fixed volume"
+  },
+  "cast": {
+    "playOn": "Play on",
+    "beta": "Beta",
+    "playingOn": "Playing on {{device}}",
+    "playingHere": "Playing on this computer",
+    "thisComputer": "This computer",
+    "connecting": "Connecting…",
+    "looking": "Looking for devices…",
+    "none": "No devices found",
+    "notFoundHint": "Devices must be on the same network. A firewall can hide them.",
+    "scanAgain": "Scan again",
+    "videoPlaying": "Not available while a video is playing",
+    "help": "Help",
+    "helpTitle": "Casting help",
+    "helpNetwork": "Devices must be on the same network as this computer.",
+    "helpFirewall": "A firewall must allow incoming UDP port 5353 and TCP port 5579.",
+    "connectFailed": "Couldn't connect to {{device}}.",
+    "unreachable": "Couldn't reach {{device}}. Allow incoming connections on port {{port}}, or check it's on the same network.",
+    "takenOver": "Another app is now playing on {{device}}.",
+    "trackFailed": "{{device}} couldn't play this track.",
+    "lost": "{{device}} stopped responding.",
+    "ended": "Casting to {{device}} ended."
   },
   "equalizer": {
     "title": "Equalizer",
@@ -100,7 +124,8 @@
       "on": "Equalizer on",
       "onAfterTrack": "Equalizer on — starts with the next track",
       "off": "Equalizer off",
-      "bitPerfect": "The equalizer isn't available in bit-perfect mode"
+      "bitPerfect": "The equalizer isn't available in bit-perfect mode",
+      "casting": "The equalizer is not used while casting"
     },
     "nextOutput": "{{output}} starts with the next track",
     "video": "The equalizer doesn't change video sound",
@@ -214,9 +239,12 @@
     "verdict": {
       "pristine": "Pristine",
       "lossy": "Lossy",
-      "modified": "Modified"
+      "modified": "Modified",
+      "sent": "Sent unmodified",
+      "deviceLimit": "Device limit"
     },
     "alteredLossless": "Altered lossless",
+    "deviceLimitNote": "Device limit: playing TIDAL's {{played}} version (original {{original}})",
     "result": {
       "pristine": "Pristine — no alterations detected",
       "promoted": "Pristine · bit-transparent — lossless promotion",
@@ -232,7 +260,8 @@
     "mode": {
       "exclusive": "Exclusive",
       "normal": "Normal",
-      "alsaDirect": "ALSA direct"
+      "alsaDirect": "ALSA direct",
+      "cast": "Cast"
     },
     "node": {
       "decode": "Decode",
@@ -242,7 +271,10 @@
       "gainStage": "+gain stage",
       "passThrough": "pass-thru",
       "softwareMixer": "sw mixer",
-      "notDetected": "not detected"
+      "notDetected": "not detected",
+      "normalized": "(normalized)",
+      "unmodified": "(unmodified)",
+      "castDevice": "Cast device"
     },
     "headline": {
       "idle": "Idle — no track playing",
@@ -263,7 +295,8 @@
       "routed": "Routed through {{server}}",
       "notGuaranteed": "Bit-perfect mode off — pipeline at unity, not guaranteed",
       "passThrough": "Pipeline pass-through",
-      "muted": "{{server}} has the output muted"
+      "muted": "{{server}} has the output muted",
+      "sent": "SONE sends the stream untouched; the device applies its own volume."
     },
     "change": {
       "resampled": "Resampled",
@@ -312,7 +345,8 @@
       "osResampledUnnamed": "OS mixer resampled the stream before it reached ALSA",
       "osReduced": "{{server}} reduced bit depth before it reached ALSA",
       "osReducedUnnamed": "OS mixer reduced bit depth before it reached ALSA",
-      "deviceResampled": "{{server}} resampled the stream before it reached the device"
+      "deviceResampled": "{{server}} resampled the stream before it reached the device",
+      "castReplayGain": "Loudness normalization scales samples before casting"
     },
     "caption": {
       "decompression": "lossless decompression",
@@ -328,7 +362,8 @@
       "routeResample": "route resample",
       "osLayerConversion": "OS-layer conversion",
       "gainApplied": "gain applied",
-      "passThrough": "pass-thru"
+      "passThrough": "pass-thru",
+      "flacPassThrough": "FLAC pass-thru"
     }
   }
 }

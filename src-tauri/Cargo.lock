@@ -5288,6 +5288,7 @@ dependencies = [
  "md5",
  "minisign-verify",
  "mpris-server",
+ "native-tls",
  "notify",
  "notify-debouncer-full",
  "proptest",

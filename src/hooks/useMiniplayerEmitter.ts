@@ -8,8 +8,10 @@ import {
   volumeAtom,
   playbackSourceAtom,
   contextSourceAtom,
-  bitPerfectAtom,
+  volumeLockedAtom,
 } from "../atoms/playback";
+import { castTargetAtom } from "../atoms/cast";
+import { volumeLock, type VolumeLock } from "../lib/volumeLock";
 import { favoriteTrackIdsAtom } from "../atoms/favorites";
 import { miniplayerOpenAtom } from "../atoms/ui";
 import { themeAtom } from "../atoms/theme";
@@ -44,7 +46,8 @@ export interface MiniplayerState {
   repeat: number;
   volume: number;
   playbackSourceLabel: LabelledSource | null;
-  bitPerfect: boolean;
+  /** What keeps the volume from being changed, or null when it can be. */
+  volumeLock: VolumeLock | null;
   accentColor: string;
   error?: string;
 }
@@ -102,7 +105,7 @@ export function useMiniplayerEmitter() {
             radioOf: source.radioOf,
           }
         : null,
-      bitPerfect: store.get(bitPerfectAtom),
+      volumeLock: volumeLock(store),
       accentColor,
       error: lastErrorRef.current,
     };
@@ -133,7 +136,8 @@ export function useMiniplayerEmitter() {
       favoriteTrackIdsAtom,
       playbackSourceAtom,
       contextSourceAtom,
-      bitPerfectAtom,
+      volumeLockedAtom,
+      castTargetAtom,
     ];
 
     const unsubs = atoms.map((a) => store.sub(a, scheduleEmit));

@@ -270,6 +270,7 @@
     "lossyCount_other": "{{count}} lossy"
   },
   "volumeFixed": "Volume fixed · bit-perfect output",
+  "volumeFixedOn": "Volume fixed on {{device}}",
   "screenMargin": {
     "title": "Screen margin",
     "hint": "Shrink the picture if your TV cuts off its edges",

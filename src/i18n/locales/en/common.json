@@ -128,7 +128,10 @@
     "exclusiveOff": "Exclusive output off",
     "bitPerfect": "Bit-perfect",
     "bitPerfectOn": "Bit-perfect on — takes effect next track",
-    "bitPerfectOff": "Bit-perfect off — takes effect next track"
+    "bitPerfectOff": "Bit-perfect off — takes effect next track",
+    "notUsedCasting": "Not used while casting",
+    "exclusiveCasting": "Exclusive output is not used while casting",
+    "bitPerfectCasting": "Bit-perfect is not used while casting"
   },
   "radio": {
     "trackRadio": "Track Radio",

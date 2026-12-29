@@ -1,5 +1,5 @@
 {
-  "ignore": ["src-tauri/**"],
+  "ignore": ["src-tauri/**", "cast-receiver/receiver.d.ts"],
   "ignoreDependencies": ["autoprefixer"],
   "entry": ["src/hooks/usePlayback.ts"]
 }

@@ -270,6 +270,7 @@
     "lossyCount_other": "{{count}} med förlust"
   },
   "volumeFixed": "Volymen är låst · bitperfekt läge",
+  "volumeFixedOn": "Volymen är låst på {{device}}",
   "screenMargin": {
     "title": "Skärmmarginal",
     "hint": "Gör bilden mindre om TV:n skär av kanterna",

@@ -292,6 +292,7 @@
     "lossyCount_other": "{{count}} stratnego"
   },
   "volumeFixed": "Stała głośność · wyjście bit-perfect",
+  "volumeFixedOn": "Stała głośność na urządzeniu {{device}}",
   "screenMargin": {
     "title": "Margines ekranu",
     "hint": "Zmniejsz obraz, jeśli telewizor ucina jego brzegi",

@@ -2,6 +2,7 @@ import { memo, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { atom, useAtom, useAtomValue } from "jotai";
 import { SlidersHorizontal } from "lucide-react";
+import { castTargetAtom } from "../../atoms/cast";
 import { eqStateAtom, eqWindowAtom } from "../../atoms/equalizer";
 import { isPlayingAtom } from "../../atoms/playback";
 import { clickWithoutFocus, keepSpaceOnButtons } from "./focus";
@@ -29,7 +30,9 @@ const EqButton = memo(function EqButton({
 }: {
   ref?: Ref<HTMLButtonElement>;
 }) {
-  const { t } = useTranslation("player");
+  const { t } = useTranslation(["player", "common"]);
+  const casting = useAtomValue(castTargetAtom) !== null;
+  const isChanging = useIsChanging();
   const [eqWindow, setEqWindow] = useAtom(eqWindowAtom);
   const isOpen = eqWindow !== "closed";
   const label = t("equalizer.title");
@@ -43,9 +46,11 @@ const EqButton = memo(function EqButton({
       onClick={() => setEqWindow(isOpen ? "closed" : "panel")}
       aria-expanded={isOpen}
       aria-label={label}
-      title={label}
+      title={
+        casting ? `${label} · ${t("common:output.notUsedCasting")}` : label
+      }
       className={`transition-colors duration-150 ${
-        useIsChanging()
+        isChanging && !casting
           ? "text-th-accent"
           : isOpen
             ? "text-th-text-primary"
