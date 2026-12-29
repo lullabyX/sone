@@ -91,6 +91,7 @@ export default function MainView({ state, opener }: MainViewProps) {
             : undefined
         }
       />
+      <Legend isCorrecting={hasCorrection(preset)} className={dimmed} />
       <div
         ref={slotRef}
         className={`min-h-[104px] transition-opacity duration-150 ${isOriginal ? "opacity-25" : dimmed}`}
@@ -140,6 +141,34 @@ export default function MainView({ state, opener }: MainViewProps) {
         )}
       </div>
     </>
+  );
+}
+
+interface LegendProps {
+  isCorrecting: boolean;
+  className: string;
+}
+
+/** What the grey and the accent line of the curve are. */
+function Legend({ isCorrecting, className }: LegendProps) {
+  const { t } = useTranslation("player");
+  const sample = "shrink-0 w-3.5 h-0.5 rounded-full";
+  return (
+    <p
+      data-legend
+      className={`shrink-0 -mb-2 flex flex-wrap items-center justify-center gap-x-4 text-[12px] leading-[18px] text-th-text-muted ${className}`}
+    >
+      {isCorrecting && (
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={`${sample} bg-th-text-muted`} />
+          {t("equalizer.correction")}
+        </span>
+      )}
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className={`${sample} bg-th-accent`} />
+        {t("equalizer.yourChanges")}
+      </span>
+    </p>
   );
 }
 

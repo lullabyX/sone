@@ -38,19 +38,11 @@ it("asks for a first choice", () => {
   expect(names()).toEqual(["Choose a preset"]);
 });
 
-it("says what the grey line is, also on an own preset", () => {
-  const text = (bands: typeof CORRECTION) => {
-    cleanup();
-    const { container } = render(
-      <PresetCard preset={ownPreset({ bands })} hasPresets />,
-    );
-    const sample = container.querySelector("[data-sample]");
-    return [sample?.nextElementSibling?.textContent, container.textContent];
-  };
-  const [beside, all] = text(CORRECTION);
-  expect(beside).toBe("Headphone correction");
-  expect(all).toContain("Your own preset");
-  expect(text([])).toEqual([undefined, "Late nightsYour own preset"]);
+it("says that a preset is the user's own", () => {
+  const { container } = render(
+    <PresetCard preset={ownPreset({ bands: CORRECTION })} hasPresets />,
+  );
+  expect(container.textContent).toBe("Late nightsYour own preset");
 });
 
 it("leaves out a version that only repeats the credit", () => {
