@@ -410,6 +410,17 @@ it("draws both lines, and the taste line during a drag", () => {
   release(50);
 });
 
+it("marks 6 dB up and down, the same distance from the middle", () => {
+  const { container } = setup();
+  const marks = [
+    ...container.querySelectorAll<HTMLElement>("[data-scale] > div"),
+  ];
+  expect(marks.map((m) => m.textContent)).toEqual(["+6 dB", "-6 dB"]);
+  const [up, down] = marks.map((m) => parseFloat(m.style.top));
+  expect(up).toBeCloseTo(70);
+  expect(down).toBeCloseTo(190);
+});
+
 it("draws the correction again only when it changed", () => {
   const { container, become } = setup();
   const grey = container.querySelector('[data-line="correction"]')!;

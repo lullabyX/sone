@@ -33,6 +33,8 @@ interface EqCurveProps {
 const NAMES_PX = 20;
 const RANGE_DB = 13;
 const MAX_DB = 10;
+/** Lines that show how strong a change is. */
+const SCALE_DB = [6, -6];
 const STEP_DB = 0.5;
 /** How far from a dot a click still takes it. */
 const REACH_PX = 36;
@@ -284,6 +286,24 @@ export default memo(function EqCurve(props: EqCurveProps) {
       className="group/curve relative w-full touch-none data-dragging:cursor-grabbing"
       style={{ height: heightPx }}
     >
+      <div
+        aria-hidden="true"
+        data-scale
+        className="text-[11px] leading-4 text-th-text-muted"
+      >
+        {SCALE_DB.map((db) => (
+          <div
+            key={db}
+            className="absolute inset-x-0 h-px bg-th-border-subtle"
+            style={{ top: dbToY(db, plotPx, RANGE_DB) }}
+          >
+            {/* Right of the first dot, which would cover it at the edge. */}
+            <span className="absolute bottom-0 left-[11%] whitespace-nowrap">
+              {`${db > 0 ? "+" : ""}${db} dB`}
+            </span>
+          </div>
+        ))}
+      </div>
       <div
         className="absolute inset-x-0 h-px bg-th-slider-track"
         style={{ top: plotPx / 2 }}
