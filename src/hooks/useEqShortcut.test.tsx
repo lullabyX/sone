@@ -7,7 +7,9 @@ import { invoke } from "@tauri-apps/api/core";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import type { EqState } from "../api/equalizer";
+import type { TidalVideo } from "../types";
 import { receiveEqStateAtom } from "../atoms/equalizer";
+import { currentVideoAtom } from "../atoms/video";
 import { eqState, outputView } from "../components/equalizer/testState";
 import { useUndoToast } from "../components/equalizer/useUndoToast";
 import { ToastProvider } from "../contexts/ToastContext";
@@ -63,6 +65,7 @@ function setup(state: Partial<EqState> = {}) {
   );
   return {
     receives: (over: Partial<EqState>) => act(async () => receive(over)),
+    showsVideo: () => act(() => store.set(currentVideoAtom, {} as TidalVideo)),
     watching: () => watching,
     toggle: () => result.current.press(),
     offerUndo: (message: string) =>
@@ -105,6 +108,18 @@ describe("the equalizer's shortcut", () => {
     expect(says("Equalizer on — starts with the next track")).toBe(1);
     await press();
     expect(says("Equalizer off")).toBe(1);
+  });
+
+  it("says during a video that its sound stays as it is", async () => {
+    const { press, showsVideo } = setup({ status: "afterTrack" });
+    showsVideo();
+    answers = ["on", "off", "bitPerfect"];
+    await press();
+    expect(says("Equalizer on — it doesn't change video sound")).toBe(1);
+    await press();
+    expect(says("Equalizer off — it doesn't change video sound")).toBe(1);
+    await press();
+    expect(says("The equalizer isn't available in bit-perfect mode")).toBe(1);
   });
 
   it("is about the output playing now, also with another one waiting", async () => {

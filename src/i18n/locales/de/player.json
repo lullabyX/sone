@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Equalizer an",
       "onAfterTrack": "Equalizer an – gilt ab dem nächsten Titel",
+      "onVideo": "Equalizer an – ändert den Ton von Videos nicht",
       "off": "Equalizer aus",
+      "offVideo": "Equalizer aus – ändert den Ton von Videos nicht",
       "bitPerfect": "Der Equalizer ist im Bitperfekt-Modus nicht verfügbar"
     },
     "nextOutput": "{{output}} wird ab dem nächsten Titel verwendet",

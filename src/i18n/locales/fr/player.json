@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Égaliseur activé",
       "onAfterTrack": "Égaliseur activé à partir du prochain titre",
+      "onVideo": "Égaliseur activé, sans effet sur le son des vidéos",
       "off": "Égaliseur désactivé",
+      "offVideo": "Égaliseur désactivé, sans effet sur le son des vidéos",
       "bitPerfect": "L’égaliseur est indisponible en mode bit-perfect"
     },
     "nextOutput": "À partir du prochain titre : {{output}}",

@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Equalizern är på",
       "onAfterTrack": "Equalizern är på – gäller från nästa låt",
+      "onVideo": "Equalizern är på – ändrar inte ljudet i videor",
       "off": "Equalizern är av",
+      "offVideo": "Equalizern är av – ändrar inte ljudet i videor",
       "bitPerfect": "Equalizern är inte tillgänglig i bitperfekt läge"
     },
     "nextOutput": "{{output}} används från nästa låt",

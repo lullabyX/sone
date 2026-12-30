@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Equalizzatore attivato",
       "onAfterTrack": "Equalizzatore attivo dal prossimo brano",
+      "onVideo": "Equalizzatore attivato: non cambia l’audio dei video",
       "off": "Equalizzatore disattivato",
+      "offVideo": "Equalizzatore disattivato: non cambia l’audio dei video",
       "bitPerfect": "L’equalizzatore non è disponibile in modalità bit-perfect"
     },
     "nextOutput": "Dal prossimo brano: {{output}}",
