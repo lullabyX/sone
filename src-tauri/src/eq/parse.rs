@@ -46,14 +46,19 @@ pub fn parse_preset(text: &str) -> Result<Vec<Band>, ParseError> {
         if is_name {
             continue;
         }
-        match read_line(&lower) {
-            Some(Some(_)) if bands.len() == MAX_BANDS => return Err(ParseError::TooMany),
-            Some(band) => bands.extend(band),
-            None => {
-                return Err(ParseError::Line {
-                    number: i + 1,
-                    text: line.chars().take(MAX_ERROR_CHARS).collect(),
-                })
+        let mut from = 0;
+        for until in command_starts(&lower).chain([line.len()]) {
+            let command = from..until;
+            from = until;
+            match read_line(lower[command.clone()].trim()) {
+                Some(Some(_)) if bands.len() == MAX_BANDS => return Err(ParseError::TooMany),
+                Some(band) => bands.extend(band),
+                None => {
+                    return Err(ParseError::Line {
+                        number: i + 1,
+                        text: line[command].trim().chars().take(MAX_ERROR_CHARS).collect(),
+                    })
+                }
             }
         }
     }
@@ -61,6 +66,23 @@ pub fn parse_preset(text: &str) -> Result<Vec<Band>, ParseError> {
         return Err(ParseError::Empty);
     }
     Ok(bands)
+}
+
+/// Where another command starts in a lower-case line. Some apps copy a preset without its
+/// line breaks.
+fn command_starts(line: &str) -> impl Iterator<Item = usize> + '_ {
+    let is_flattened = line.starts_with("filter") || line.starts_with("preamp");
+    line.match_indices("filter")
+        .map(|(at, _)| at)
+        .filter(move |&at| {
+            let number = line[at + "filter".len()..].trim_start();
+            is_flattened
+                && line[..at].ends_with(char::is_whitespace)
+                && number
+                    .trim_start_matches(|c: char| c.is_ascii_digit())
+                    .trim_start()
+                    .starts_with(':')
+        })
 }
 
 fn label(line: &str) -> Option<&str> {
@@ -272,6 +294,53 @@ mod tests {
                 band(Shape::Peak, 2001.0, -3.4, 1.61),
             ])
         );
+    }
+
+    #[test]
+    fn text_without_its_line_breaks() {
+        let lines = [
+            "Preamp: -6.1 dB",
+            "Filter 1: ON LSC Fc 105 Hz Gain -0.5 dB Q 0.70",
+            "Filter 2: OFF PK Fc 300 Hz Gain 2 dB Q 1",
+            "Filter: ON HSC Fc 10000 Hz Gain 2 dB",
+            "FILTER 4 : ON PK Fc 2001 Hz Gain -3.4 dB Q 1.61",
+        ];
+        let expected = parse_preset(&lines.join("\n"));
+        assert_eq!(expected.as_ref().map(Vec::len), Ok(3));
+        for between in [" ", "  ", "\t", "\u{a0}"] {
+            assert_eq!(parse_preset(&lines.join(between)), expected, "{between:?}");
+            assert_eq!(
+                parse_preset(&lines[1..].join(between)),
+                expected,
+                "{between:?}"
+            );
+        }
+        let mixed = format!(
+            "# mine\n{} {}\n{}",
+            lines[0],
+            lines[1],
+            lines[3..].join(" ")
+        );
+        assert_eq!(parse_preset(&mixed), expected);
+    }
+
+    #[test]
+    fn names_the_command_that_cant_be_read() {
+        let text = "Preamp: -6 dB\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1 Filter 2: ON XX Fc 1 Hz  Filter 3: OFF";
+        let expected = ParseError::Line {
+            number: 2,
+            text: "Filter 2: ON XX Fc 1 Hz".into(),
+        };
+        assert_eq!(parse_preset(text), Err(expected));
+    }
+
+    #[test]
+    fn other_lines_are_read_whole() {
+        // Notes may mention a filter.
+        let text = "Notes: see filter 2: narrow\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1";
+        assert_eq!(parse_preset(text).map(|b| b.len()), Ok(1));
+        refused("Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 1 and filter two");
+        refused("Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 1 xfilter 2: OFF");
     }
 
     #[test]
