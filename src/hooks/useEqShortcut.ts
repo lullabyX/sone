@@ -2,18 +2,26 @@ import { useCallback } from "react";
 import { useStore } from "jotai";
 import i18n from "../i18n";
 import { eqStateAtom } from "../atoms/equalizer";
+import { currentVideoAtom } from "../atoms/video";
 import { useToast } from "../contexts/ToastContext";
 import type { Toggled } from "../api/equalizer";
 import { useEqActions } from "./useEqualizer";
 
 /** Says that the equalizer was switched on or off. */
 export function useToggledMessage() {
+  const store = useStore();
   const { showToast } = useToast();
   return useCallback(
     (result: Toggled, isLater = false) => {
+      // A video covers the panel, which says it otherwise.
+      const hasVideo = store.get(currentVideoAtom) !== null;
       showToast(
         i18n.t(
-          `player:equalizer.toggled.${isLater && result === "on" ? "onAfterTrack" : result}`,
+          result === "bitPerfect"
+            ? "player:equalizer.toggled.bitPerfect"
+            : hasVideo
+              ? `player:equalizer.toggled.${result}Video`
+              : `player:equalizer.toggled.${isLater && result === "on" ? "onAfterTrack" : result}`,
         ),
         result === "bitPerfect" ? "error" : "success",
         undefined,
@@ -21,7 +29,7 @@ export function useToggledMessage() {
         "equalizer",
       );
     },
-    [showToast],
+    [store, showToast],
   );
 }
 

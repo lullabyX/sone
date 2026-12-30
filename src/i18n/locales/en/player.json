@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Equalizer on",
       "onAfterTrack": "Equalizer on — starts with the next track",
+      "onVideo": "Equalizer on — it doesn't change video sound",
       "off": "Equalizer off",
+      "offVideo": "Equalizer off — it doesn't change video sound",
       "bitPerfect": "The equalizer isn't available in bit-perfect mode"
     },
     "nextOutput": "{{output}} starts with the next track",

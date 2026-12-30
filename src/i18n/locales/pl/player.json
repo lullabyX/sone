@@ -100,7 +100,9 @@
     "toggled": {
       "on": "Korektor włączony",
       "onAfterTrack": "Korektor włączony – od następnego utworu",
+      "onVideo": "Korektor włączony – nie zmienia dźwięku wideo",
       "off": "Korektor wyłączony",
+      "offVideo": "Korektor wyłączony – nie zmienia dźwięku wideo",
       "bitPerfect": "Korektor jest niedostępny w trybie bit-perfect"
     },
     "nextOutput": "Od następnego utworu: {{output}}",
