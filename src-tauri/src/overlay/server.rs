@@ -266,6 +266,13 @@ const OVERLAY_HTML: &str = r#"<!DOCTYPE html>
     opacity: 0.35;
   }
 
+  /* Idle (nothing playing / paused): title only */
+  #widget.idle #quality-badge,
+  #widget.idle .progress-row,
+  #widget.idle #playing-icon {
+    display: none;
+  }
+
   @keyframes bounce {
     0%, 100% { transform: scaleY(0.4); }
     50%       { transform: scaleY(1);   }
@@ -361,7 +368,31 @@ const OVERLAY_HTML: &str = r#"<!DOCTYPE html>
   }
 
   function applyState(state) {
-    const isNew = state.title !== currentTitle;
+    // Nothing loaded or playback paused: show a bare "Paused" card and no track info
+    if (!state.title || !state.isPlaying) {
+      const wasIdle = widget.classList.contains('idle');
+      currentTitle = '';
+      isPlaying    = false;
+      stopTick();
+      titleEl.textContent = 'Paused';
+      artistEl.textContent = 'Nothing playing right now';
+      coverImg.style.display = 'none';
+      coverPlaceholder.style.display = 'flex';
+      widget.classList.add('idle');
+      if (!wasIdle) {
+        widget.classList.remove('visible');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => widget.classList.add('visible'));
+        });
+      } else {
+        widget.classList.add('visible');
+      }
+      return;
+    }
+    const leavingIdle = widget.classList.contains('idle');
+    widget.classList.remove('idle');
+
+    const isNew = state.title !== currentTitle || leavingIdle;
     currentTitle = state.title;
 
     titleEl.textContent  = state.title  || '—';
