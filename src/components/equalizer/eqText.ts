@@ -41,6 +41,17 @@ export function versionDetail(
   return label.slice(prefix.length);
 }
 
+/** What the card of the preset in use says under its name. The device it was
+ *  measured on tells versions apart in a list, and means little on its own. */
+export function cardDetail(
+  label: string | null,
+  credit: Credit | null,
+): string | null {
+  const { measuredBy } = credit ?? {};
+  const isDevice = !!measuredBy && !!label?.startsWith(`${measuredBy} • `);
+  return isDevice ? null : versionDetail(label, credit);
+}
+
 /** "Harman Target • pleather earpads" → "Pleather earpads": what people can
  *  tell from their headphones, without the target. */
 export function optionName(label: string): string {

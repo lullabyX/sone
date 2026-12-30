@@ -45,7 +45,7 @@ it("says that a preset is the user's own", () => {
   expect(container.textContent).toBe("Late nightsYour own preset");
 });
 
-it("leaves out a version that only repeats the credit", () => {
+it("leaves out a version that only repeats the credit or names a measuring device", () => {
   const version = (label: string) => {
     cleanup();
     const credit = {
@@ -60,6 +60,9 @@ it("leaves out a version that only repeats the credit", () => {
     return container.querySelector("[data-version]")?.textContent;
   };
   expect(version("crinacle")).toBeUndefined();
-  expect(version("crinacle • GRAS 43AG-7")).toBe("GRAS 43AG-7");
+  expect(version("crinacle • GRAS 43AG-7")).toBeUndefined();
+  expect(version("crinacle/GRAS 43AG-7/Sundara (2020)")).toBe(
+    "GRAS 43AG-7/Sundara (2020)",
+  );
   expect(version("Harman Target • 2020")).toBe("Harman Target • 2020");
 });

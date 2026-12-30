@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Preset } from "../../api/equalizer";
-import { presetName, versionDetail } from "./eqText";
+import { cardDetail, presetName } from "./eqText";
 import PresetCredit from "./PresetCredit";
 
 interface PresetCardProps {
@@ -49,7 +49,7 @@ export default function PresetCard({
   const isOwn = preset.kind === "own";
   const detail = isOwn
     ? t("equalizer.ownPreset")
-    : versionDetail(preset.version, preset.credit);
+    : cardDetail(preset.version, preset.credit);
   const hasCredit = preset.credit !== null || preset.basedOn !== null;
 
   return (
