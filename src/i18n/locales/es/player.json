@@ -245,6 +245,8 @@
       "decode": "Decodificador",
       "mix": "Mezclador",
       "stream": "flujo",
+      "localFile": "Archivo local",
+      "file": "archivo",
       "channels": "{{channels}} can.",
       "gainStage": "+ganancia",
       "passThrough": "sin cambios",
@@ -263,6 +265,7 @@
       "fallback": "El DAC rechazó {{from}}: se usa {{to}}",
       "bitDepthReduced": "Profundidad de bits reducida {{from}} → {{to}}",
       "eq": "El ecualizador da forma al sonido",
+      "converted": "Conversión {{detail}}",
       "bitDepthReducedBy": "{{server}} redujo los bits {{from}} → {{to}}",
       "volumeAndGain": "El volumen y ReplayGain escalan las muestras",
       "gain": "ReplayGain aplicado · {{gain}}",
@@ -273,6 +276,7 @@
       "muted": "La salida está silenciada en {{server}}"
     },
     "change": {
+      "converted": "Conversión",
       "resampled": "Remuestreo",
       "promoted": "Ampliación de bits",
       "containerRepack": "Reempaquetado",
@@ -297,9 +301,12 @@
       "virtualSinks_many": "{{count}} de salidas virtuales",
       "virtualSinks_other": "{{count}} salidas virtuales",
       "eq": "{{name}}, {{db}} dB más bajo",
-      "eqOwn": "Cambios propios"
+      "eqOwn": "Cambios propios",
+      "bits": "{{bits}} bits"
     },
     "reason": {
+      "converted": "El formato propio del archivo se convirtió para la salida: no se pierde nada del audio",
+      "convertedLossy": "El formato propio del archivo se convirtió para la salida: se pierde parte del original",
       "resampled": "El DAC no acepta la frecuencia de muestreo original en el modo de salida exclusiva elegido",
       "promoted": "Relleno con ceros, sin pérdida: los valores de las muestras no cambian",
       "containerRepack": "audioconvert reempaquetó las muestras: los bits de audio se conservan, solo cambia el orden de los bytes",
@@ -320,10 +327,13 @@
       "osResampledUnnamed": "El mezclador del sistema remuestreó el flujo antes de que llegara a ALSA",
       "osReduced": "{{server}} redujo la profundidad de bits antes de que el flujo llegara a ALSA",
       "osReducedUnnamed": "El mezclador del sistema redujo la profundidad de bits antes de que el flujo llegara a ALSA",
+      "osFloatLost": "{{server}} convirtió las muestras de punto flotante en enteros antes de que llegaran a ALSA",
+      "osFloatLostUnnamed": "El mezclador del sistema convirtió las muestras de punto flotante en enteros antes de que llegaran a ALSA",
       "deviceResampled": "{{server}} remuestreó el flujo antes de que llegara al dispositivo"
     },
     "caption": {
       "decompression": "descompr. sin pérdida",
+      "converted": "conversión",
       "resample": "remues. {{from}}→{{to}}",
       "promote": "amplía {{from}}→{{to}}",
       "fallback": "cambio {{from}}→{{to}}",

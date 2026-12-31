@@ -22,6 +22,8 @@ pub enum DiscordCommand {
         duration_secs: f64,
         url: String,
         quality_text: String,
+        /// A song from the user's own files, which has no online cover or page.
+        local: bool,
     },
     SetPlaying {
         is_playing: bool,
@@ -51,6 +53,7 @@ struct CurrentActivity {
     duration_secs: f64,
     url: String,
     quality_text: String,
+    local: bool,
     status_text: String,
     is_playing: bool,
     play_start_epoch: i64,
@@ -173,6 +176,7 @@ impl DiscordHandle {
                         duration_secs,
                         url,
                         quality_text,
+                        local,
                     } => {
                         current.title = title;
                         current.artist = artist;
@@ -181,6 +185,7 @@ impl DiscordHandle {
                         current.duration_secs = duration_secs;
                         current.url = url;
                         current.quality_text = quality_text;
+                        current.local = local;
 
                         if current.is_playing {
                             current.play_start_epoch = now_epoch_secs();
@@ -272,6 +277,14 @@ fn now_epoch_secs() -> i64 {
 }
 
 fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -> Result<(), ()> {
+    if let Err(e) = client.set_activity(build_activity(current)) {
+        log::warn!("Failed to set Discord activity: {e}");
+        return Err(());
+    }
+    Ok(())
+}
+
+fn build_activity(current: &CurrentActivity) -> activity::Activity<'static> {
     let state_text = if current.artist.is_empty() {
         current.album.clone()
     } else if current.album.is_empty() {
@@ -283,7 +296,7 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
     let mut act = activity::Activity::new()
         .activity_type(activity::ActivityType::Listening)
         .details(current.title.clone())
-        .state(&state_text);
+        .state(state_text);
 
     if !current.status_text.trim().is_empty() {
         let custom_name = render_status_text(
@@ -312,7 +325,12 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
 
     // Album art + quality hover text
     let assets;
-    if !current.art_url.is_empty() {
+    if current.local {
+        assets = activity::Assets::new()
+            .large_image(SONE_LOGO_URL)
+            .large_text("SONE");
+        act = act.assets(assets);
+    } else if !current.art_url.is_empty() {
         let mut a = activity::Assets::new()
             .large_image(current.art_url.clone())
             .small_image(SONE_LOGO_URL)
@@ -326,7 +344,7 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
 
     // "Listen on TIDAL" button
     let buttons;
-    if !current.url.is_empty() {
+    if !current.local && !current.url.is_empty() {
         buttons = vec![activity::Button::new(
             "Listen on TIDAL",
             current.url.clone(),
@@ -334,11 +352,7 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
         act = act.buttons(buttons);
     }
 
-    if let Err(e) = client.set_activity(act) {
-        log::warn!("Failed to set Discord activity: {e}");
-        return Err(());
-    }
-    Ok(())
+    act
 }
 
 fn render_status_text(template: &str, title: &str, artist: &str, album: &str) -> String {
@@ -346,4 +360,80 @@ fn render_status_text(template: &str, title: &str, artist: &str, album: &str) ->
         .replace("{track}", title)
         .replace("{artist}", artist)
         .replace("{album}", album)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn playing() -> CurrentActivity {
+        CurrentActivity {
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            art_url: "https://resources.tidal.com/images/ab/cd/320x320.jpg".into(),
+            duration_secs: 200.0,
+            url: "tidal://track/123".into(),
+            quality_text: "24-BIT 96KHZ FLAC".into(),
+            local: false,
+            status_text: "{track} - {artist}".into(),
+            is_playing: true,
+            play_start_epoch: 1000,
+        }
+    }
+
+    fn sent(current: &CurrentActivity) -> Value {
+        serde_json::to_value(build_activity(current)).unwrap()
+    }
+
+    #[test]
+    fn an_online_song_keeps_its_cover_badge_and_button() {
+        assert_eq!(
+            sent(&playing()),
+            json!({
+                "name": "Song - Artist",
+                "type": 2,
+                "details": "Song",
+                "state": "by Artist on Album",
+                "timestamps": { "start": 1000, "end": 1200 },
+                "assets": {
+                    "large_image": "https://resources.tidal.com/images/ab/cd/320x320.jpg",
+                    "large_text": "24-BIT 96KHZ FLAC",
+                    "small_image": SONE_LOGO_URL,
+                    "small_text": "SONE for TIDAL",
+                },
+                "buttons": [{ "label": "Listen on TIDAL", "url": "tidal://track/123" }],
+            })
+        );
+        let coverless = CurrentActivity {
+            art_url: String::new(),
+            ..playing()
+        };
+        assert!(sent(&coverless).get("assets").is_none());
+    }
+
+    #[test]
+    fn a_local_song_shows_the_logo_and_no_button() {
+        let expected = json!({
+            "name": "Song - Artist",
+            "type": 2,
+            "details": "Song",
+            "state": "by Artist on Album",
+            "timestamps": { "start": 1000, "end": 1200 },
+            "assets": { "large_image": SONE_LOGO_URL, "large_text": "SONE" },
+        });
+        // Whatever addresses come along with it.
+        let with_addresses = CurrentActivity {
+            local: true,
+            ..playing()
+        };
+        assert_eq!(sent(&with_addresses), expected);
+        let without = CurrentActivity {
+            art_url: String::new(),
+            url: String::new(),
+            ..with_addresses
+        };
+        assert_eq!(sent(&without), expected);
+    }
 }

@@ -1602,6 +1602,163 @@ fn a_recording_split_in_two_arrives_whole_in_exclusive() {
     a_recording_split_in_two_arrives_whole(Rig::new(F, &[48_000]), 301);
 }
 
+/// Mono 16-bit noise, and the same as stereo with both channels alike.
+fn mono(millis: u32, seed: u32) -> (Clip, Vec<u8>) {
+    let noise = clip(16, 48_000, millis, seed).pcm;
+    let pcm: Vec<u8> = noise.chunks(4).flat_map(|f| [f[0], f[1]]).collect();
+    let both = pcm.chunks(2).flat_map(|s| [s[0], s[1], s[0], s[1]]).collect();
+    (clip_shaped(1, 16, 48_000, pcm), both)
+}
+
+#[test]
+fn a_mono_file_goes_out_on_both_channels_untouched() {
+    for bit_perfect in [false, true] {
+        let rig = Rig::new(&["S16LE"], &[48_000]);
+        let rig = if bit_perfect { rig.bit_perfect() } else { rig };
+        let (a, both) = mono(400, 310);
+        play(&rig, &a);
+        assert_ends_after(&rig, 0);
+        heard(&rig, &both);
+    }
+}
+
+#[test]
+fn a_mono_file_joins_a_stereo_one() {
+    for bit_perfect in [false, true] {
+        let rig = Rig::new(&["S16LE"], &[48_000]);
+        let rig = if bit_perfect { rig.bit_perfect() } else { rig };
+        let a = clip(16, 48_000, 1_200, 311);
+        let (b, both) = mono(400, 312);
+        play(&rig, &a);
+        rig.arm(&b, 2);
+        assert_ends_after(&rig, 1);
+        let start = heard(&rig, &a.pcm);
+        assert_eq!(opens_after(&rig, start), []);
+        assert!(heard(&rig, &both) >= start + a.pcm.len());
+    }
+}
+
+/// Outside bit-perfect the converter may dither an 8-bit file's last bit.
+#[test]
+fn an_8_bit_file_is_padded_to_16_bit() {
+    for bit_perfect in [false, true] {
+        let rig = Rig::new(&["S16LE"], &[48_000]);
+        let rig = if bit_perfect { rig.bit_perfect() } else { rig };
+        let noise = clip(16, 48_000, 400, 313).pcm;
+        let pcm: Vec<u8> = noise.chunks(2).map(|s| s[0]).collect();
+        let padded: Vec<u8> = pcm.iter().flat_map(|u| [0, u ^ 0x80]).collect();
+        play(&rig, &clip_shaped(2, 8, 48_000, pcm));
+        assert_ends_after(&rig, 0);
+        if bit_perfect {
+            heard(&rig, &padded);
+            continue;
+        }
+        let samples = |bytes: &[u8]| -> Vec<i32> {
+            let pairs = bytes.chunks_exact(2);
+            pairs.map(|s| i32::from(i16::from_le_bytes([s[0], s[1]]))).collect()
+        };
+        let (out, want) = (samples(&written(&rig.dac.log())), samples(&padded));
+        let close = |at: usize| want.iter().zip(&out[at..]).all(|(w, o)| (w - o).abs() <= 1);
+        assert!(
+            (0..=out.len() - want.len()).any(close),
+            "more than the last bit changed"
+        );
+    }
+}
+
+#[test]
+fn a_surround_file_plays_as_stereo() {
+    for bit_perfect in [false, true] {
+        let rig = Rig::new(&["S16LE"], &[48_000]);
+        let rig = if bit_perfect { rig.bit_perfect() } else { rig };
+        let frames = 48_000 * 400 / 1000;
+        let noise = clip(16, 48_000, 1_200, 314).pcm;
+        let a = clip_shaped(6, 16, 48_000, noise[..frames * 12].to_vec());
+        play(&rig, &a);
+        assert_ends_after(&rig, 0);
+        let out = written(&rig.dac.log());
+        let heard: Vec<_> = out.chunks(4).filter(|f| f.iter().any(|b| *b != 0)).collect();
+        assert!(heard.len().abs_diff(frames) < 64, "{} frames", heard.len());
+        assert!(rig.dac.log().iter().all(|w| !matches!(w, Wrote::Open { channels, .. } if *channels != 2)));
+    }
+}
+
+#[test]
+fn files_of_every_shape_play_through_the_equalizer() {
+    let frames = 48_000 * 400 / 1000;
+    let noise = clip(16, 48_000, 1_200, 315).pcm;
+    let shapes = [
+        clip_shaped(1, 16, 48_000, noise[..frames * 2].to_vec()),
+        clip_shaped(6, 16, 48_000, noise[..frames * 12].to_vec()),
+        clip_shaped(2, 8, 48_000, noise[..frames * 2].to_vec()),
+        clip_float(48_000, 400, 316),
+    ];
+    for a in shapes {
+        let rig = Rig::new(F, &[48_000]);
+        rig.equalize();
+        play(&rig, &a);
+        assert_ends_after(&rig, 0);
+        let out = written(&rig.dac.log());
+        let heard = out.chunks(8).filter(|f| f.iter().any(|b| *b != 0)).count();
+        assert!(heard.abs_diff(frames) < 64, "{heard} frames");
+    }
+}
+
+#[test]
+fn a_file_and_a_stream_never_join() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, _) = split(303);
+    play(&rig, &a);
+    rig.arm_with(&b.data_uri(), 2, 1.0, false);
+    rig.wait("track-finished");
+    assert_eq!(rig.count("track-advanced"), 0);
+}
+
+#[test]
+fn a_stream_and_a_file_never_join() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, _) = split(305);
+    rig.play(&a.data_uri());
+    rig.wait_written(&a.pcm[..bytes_in(100)]);
+    rig.arm(&b, 2);
+    rig.wait("track-finished");
+    assert_eq!(rig.count("track-advanced"), 0);
+}
+
+#[test]
+fn a_file_of_any_shape_follows_a_stereo_one() {
+    let frames = 48_000 * 400 / 1000;
+    let noise = clip(16, 48_000, 1_200, 317).pcm;
+    let shapes = [
+        clip_shaped(6, 16, 48_000, noise[..frames * 12].to_vec()),
+        clip_shaped(2, 8, 48_000, noise[..frames * 2].to_vec()),
+        clip_float(48_000, 400, 318),
+        clip(24, 96_000, 400, 319),
+    ];
+    for bit_perfect in [false, true] {
+        for b in &shapes {
+            let rig = Rig::new(F, &[48_000, 96_000]);
+            let rig = if bit_perfect { rig.bit_perfect() } else { rig };
+            let a = clip(16, 48_000, 1_200, 320);
+            play(&rig, &a);
+            rig.arm(b, 2);
+            assert_eq!(rig.wait("track-advanced")["trackId"], 2);
+            assert_ends_after(&rig, 1);
+            heard(&rig, &a.pcm);
+        }
+    }
+}
+
+#[test]
+fn a_stream_is_followed_by_a_stream() {
+    let rig = Rig::new(F, &[48_000]);
+    let (a, b, _) = split(304);
+    rig.play(&a.data_uri());
+    rig.wait_written(&a.pcm[..bytes_in(100)]);
+    rig.arm_with(&b.data_uri(), 2, 1.0, false);
+    assert_eq!(rig.wait("track-advanced")["trackId"], 2);
+}
+
 #[test]
 fn three_tracks_join_one_after_another() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();

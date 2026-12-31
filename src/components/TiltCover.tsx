@@ -113,6 +113,7 @@ interface GlState {
   uGlare: WebGLUniformLocation | null;
   uGlareR: WebGLUniformLocation | null;
   uGlareO: WebGLUniformLocation | null;
+  img: HTMLImageElement | null; // the cover the texture belongs to
   uploadedSrc: string;
   textureReady: boolean;
   lost: boolean;
@@ -202,6 +203,7 @@ function initGl(canvas: HTMLCanvasElement): GlState | null {
     uGlare: u("uGlare"),
     uGlareR: u("uGlareR"),
     uGlareO: u("uGlareO"),
+    img: null,
     uploadedSrc: "",
     textureReady: false,
     lost: false,
@@ -233,6 +235,7 @@ export function TiltCover({
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
   const activeRef = useRef(false);
+  const watcherRef = useRef<MutationObserver | null>(null);
   const cur = useRef({ rx: 0, ry: 0, gl: 0 });
   const tgt = useRef({
     rx: 0,
@@ -267,6 +270,8 @@ export function TiltCover({
       canvas.removeEventListener("webglcontextrestored", onRestored);
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
+      watcherRef.current?.disconnect();
+      watcherRef.current = null;
       glRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
       glRef.current = null;
     };
@@ -283,9 +288,15 @@ export function TiltCover({
     );
   }
 
-  /** Upload the cover <img> into the GL texture (with mipmaps) when it changes. */
+  /** Upload the cover <img> into the GL texture (with mipmaps) when it changes.
+   *  Without an <img>, or with another one, the old texture no longer counts. */
   const syncTexture = (s: GlState): boolean => {
-    const img = rootRef.current?.querySelector("img");
+    const img = rootRef.current?.querySelector("img") ?? null;
+    if (img !== s.img) {
+      s.img = img;
+      s.uploadedSrc = "";
+      s.textureReady = false;
+    }
     if (!img || !img.complete || img.naturalWidth === 0) return s.textureReady;
     const src = img.currentSrc || img.src;
     if (src !== s.uploadedSrc) {
@@ -367,13 +378,13 @@ export function TiltCover({
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 
-  const setActive = (on: boolean) => {
+  const setActive = (on: boolean, fade = !on) => {
     if (activeRef.current === on) return;
     activeRef.current = on;
     const canvas = canvasRef.current;
     if (canvas) {
       // Instant swap in (canvas matches the DOM cover at rest); soft fade out.
-      canvas.style.transition = on ? "none" : "opacity 150ms ease-out";
+      canvas.style.transition = fade ? "opacity 150ms ease-out" : "none";
       canvas.style.opacity = on ? "1" : "0";
     }
     // Hide the flat DOM cover while the canvas is active — otherwise the
@@ -403,6 +414,7 @@ export function TiltCover({
       renderGl();
       setActive(true);
     } else if (rootRef.current) {
+      setActive(false, false);
       // CSS fallback (affine on WebKitGTK, correct elsewhere). The shader path
       // is unavailable, so lean the DOM cover directly.
       const root = rootRef.current;
@@ -438,6 +450,16 @@ export function TiltCover({
     }
   };
 
+  /** The mouse can rest on the cover while the song changes: draw again then. */
+  const watchCover = () => {
+    if (watcherRef.current || !rootRef.current) return;
+    watcherRef.current = new MutationObserver(kick);
+    watcherRef.current.observe(rootRef.current, {
+      childList: true,
+      subtree: true,
+    });
+  };
+
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const fx = (e.clientX - r.left) / r.width;
@@ -463,10 +485,13 @@ export function TiltCover({
       glare.style.background = glareBg((1 - fx) * 100, (1 - fy) * 100);
       glare.style.opacity = falloff.toFixed(3);
     }
+    watchCover();
     kick();
   };
 
   const onLeave = () => {
+    watcherRef.current?.disconnect();
+    watcherRef.current = null;
     const t = tgt.current;
     t.rx = 0;
     t.ry = 0;
@@ -483,6 +508,9 @@ export function TiltCover({
       style={style}
       onMouseMove={onMove}
       onMouseLeave={onLeave}
+      onLoadCapture={() => {
+        if (watcherRef.current) kick();
+      }}
     >
       <div
         ref={rootRef}

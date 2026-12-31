@@ -3,7 +3,11 @@ import type { StreamInfo, Track } from "../../types";
 import i18n from "../../i18n";
 import { formatUpperCase } from "../../lib/localeFormat";
 import { signalSummary } from "../signal-path/flow";
-import { dacDisplayName } from "../signal-path/types";
+import {
+  dacDisplayName,
+  deriveAlterations,
+  isStarting,
+} from "../signal-path/types";
 import { isSubscriptionPreview, previewNote } from "../../lib/previewNotice";
 import type {
   TvMenuItem,
@@ -16,11 +20,14 @@ import type {
  *  untouched, red when audio bits are lost on the way, amber when the audio
  *  is changed without losing bits, grey while nothing is playing, the output
  *  is starting or the DAC is inactive. */
-export function signalTone(sp: SignalPath | null): TvMenuTone {
+export function signalTone(
+  sp: SignalPath | null,
+  streamInfo: StreamInfo | null,
+): TvMenuTone {
   if (!sp?.backend) return "neutral";
-  if (!sp.dac && !sp.outputFormat) return "neutral";
+  if (isStarting(sp, streamInfo)) return "neutral";
   if (sp.dac?.state === "Closed") return "neutral";
-  return TONE[signalSummary(sp, null, null).verdict];
+  return TONE[signalSummary(sp, streamInfo, null).verdict];
 }
 
 const TONE = { pristine: "ok", lossy: "lossy", modified: "warn" } as const;
@@ -36,13 +43,15 @@ function verdictFor(
   lossy: number,
   altered: number,
 ): TvMenuVerdict {
-  const tone = signalTone(sp);
+  const tone = signalTone(sp, streamInfo);
   const facts = join([
     dacDisplayName(sp),
     sp?.exclusiveMode
       ? i18n.t("player:signalPath.mode.exclusive")
       : i18n.t("tv:signalPath.shared"),
-    sp?.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
+    deriveAlterations(sp, streamInfo).bitPerfect
+      ? i18n.t("common:output.bitPerfect")
+      : null,
     sp?.backend === "DirectAlsa"
       ? i18n.t("player:signalPath.mode.alsaDirect")
       : sp?.osMixer?.server,

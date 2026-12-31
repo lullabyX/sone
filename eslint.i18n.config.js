@@ -154,6 +154,7 @@ export default [
       "src/components/equalizer/testState.ts",
       "src/components/equalizer/testPanel.tsx",
       "src/lib/saveForLater.fixture.ts",
+      "src/lib/localLibrary.fixture.ts",
       "src/i18n/**",
     ],
   },

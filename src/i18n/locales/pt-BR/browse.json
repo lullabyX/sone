@@ -153,8 +153,11 @@
     "stoppedStream": "Reprodução interrompida — a transmissão caiu",
     "stoppedProxy": "Reprodução interrompida — verifique as configurações do proxy",
     "stoppedTrack": "Reprodução interrompida — não foi possível tocar esta música",
+    "stoppedFile": "Reprodução interrompida — não foi possível ler este arquivo",
+    "skippingDamaged": "O arquivo de “{{title}}” parece danificado — pulando",
     "resampling": "O DAC não aceita {{from}} — reamostrando para {{to}}",
     "formatChanged": "O DAC não aceita {{from}} — tocando em {{to}} (sem perdas)",
+    "formatConverted": "O DAC não aceita {{from}} — tocando em {{to}}",
     "scrobbleExpired": "Sessão expirada: {{service}} — reconecte em Configurações › Scrobbling"
   }
 }

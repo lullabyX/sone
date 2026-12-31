@@ -205,16 +205,14 @@ fn proxy_objects_and_http_clients_are_built_only_in_proxy_http() {
 
 /// Every request the API client makes must go through `TidalClient::dispatch`.
 ///
-/// `dispatch` is where a transport failure is recorded against the proxy that
-/// carried it, so a `.send()` added anywhere else in that file is not a bug you
-/// would see: the request works, the failure surfaces as it always did, and the
-/// only thing lost is the observation — silently, for exactly the requests the
-/// pre-login banner exists to explain.
+/// `dispatch` is where a request naming a local song is refused, and where a
+/// transport failure is recorded against the proxy that carried it. A request
+/// sent anywhere else in that file works, so nobody would see that both are
+/// gone.
 ///
 /// Substring matching over source text, with the same limits as its siblings.
-/// Comment lines are stripped, so the doc comment on `dispatch` (which names
-/// `.send()` deliberately) does not count itself; a `.send()` hidden inside a
-/// macro or spelled `send ()` would pass.
+/// Comment lines are stripped; a call hidden inside a macro or spelled
+/// `send ()` would pass.
 ///
 /// Falsified on both halves, because a guard that counts to one is vacuous if
 /// its anchor has been renamed out from under it: the `dispatch` signature must
@@ -234,27 +232,166 @@ fn the_api_clients_requests_are_sent_in_exactly_one_place() {
         f.display()
     );
 
-    let sends: Vec<&str> = body
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .filter(|l| l.contains(".send()"))
-        .collect();
+    let calls = |needle: &str| -> Vec<&str> {
+        body.lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .filter(|l| l.contains(needle))
+            .collect()
+    };
 
+    let sends = calls(".send()");
+    assert!(
+        sends.is_empty(),
+        "{}: `.send()` skips `dispatch`, so a local id could get out and the \
+         proxy observation is lost: {sends:?}",
+        f.display()
+    );
+
+    let executes = calls(".execute(");
     assert_eq!(
-        sends.len(),
+        executes.len(),
         1,
-        "{}: {} `.send()` sites, expected exactly one (inside `dispatch`). \
-         A request sent anywhere else loses the proxy observation: {:?}",
+        "{}: {} `.execute(` sites, expected exactly one (inside `dispatch`): \
+         {executes:?}",
         f.display(),
-        sends.len(),
-        sends
+        executes.len()
     );
     assert!(
-        sends[0].contains("observe_at("),
-        "{}: the one `.send()` no longer reports to the cell: `{}`",
+        executes[0].contains("observe_at("),
+        "{}: the one `.execute(` no longer reports to the cell: `{}`",
         f.display(),
-        sends[0].trim()
+        executes[0].trim()
     );
+}
+
+/// The code of the function that starts with `signature`, without comments and
+/// with every run of whitespace as one space.
+fn function_code(file: &str, signature: &str) -> String {
+    let body = without_comments(&fs::read_to_string(file).unwrap());
+    let at = body
+        .find(signature)
+        .unwrap_or_else(|| panic!("{file}: no `{signature}`; this guard needs a new anchor"));
+    let code = &body[block_of(&body, at)];
+    code[1..].split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The stream resolver answers a local id as its very first statement: before
+/// the TIDAL client is asked, and before `note_stream_resolved` could make the
+/// song reportable.
+#[test]
+fn a_local_song_is_resolved_before_anything_online_is_touched() {
+    let code = function_code("src/commands/playback.rs", "pub async fn resolve_play_uri(");
+    let gate = "if is_local_id(track_id) {";
+    assert!(
+        code.starts_with(gate),
+        "resolve_play_uri must start with `{gate}`"
+    );
+    let answer = &code[block_of(&code, 0)];
+    assert!(
+        answer.contains("return ") && !answer.contains("tidal"),
+        "a local id must be answered inside its own block, without TIDAL: {answer}"
+    );
+}
+
+/// A `local:` cover is answered before its address is logged, looked up in the
+/// disk cache or requested.
+#[test]
+fn a_local_cover_is_answered_before_the_log_the_cache_and_the_network() {
+    let code = function_code("src/commands/utility.rs", "pub async fn get_image_bytes(");
+    let gate = "if is_local_cover(&url) {";
+    assert!(
+        code.starts_with(gate),
+        "get_image_bytes must start with `{gate}`"
+    );
+    let answer = &code[block_of(&code, 0)];
+    assert!(
+        answer.contains("return "),
+        "a local cover must be answered inside its own block: {answer}"
+    );
+    for online in ["log::", "disk_cache", "proxied_http"] {
+        assert!(!answer.contains(online), "`{online}` in: {answer}");
+        assert!(code.contains(online), "`{online}` is gone; re-anchor");
+    }
+}
+
+/// MCP handlers can't run in a test. A local id must be refused before any other
+/// work: `create_playlist` would leave an empty playlist behind, and
+/// `play_source` only sends an event, so it would report success.
+#[test]
+fn mcp_tools_refuse_a_local_id_first() {
+    for (file, tools) in [
+        (
+            "favorites",
+            &["favorite_track", "is_track_favorited", "favorite_album"][..],
+        ),
+        (
+            "catalog",
+            &["get_track_radio", "get_track_lyrics", "get_album_tracks"],
+        ),
+        ("playlists", &["create_playlist", "add_to_playlist"]),
+        ("playback", &["play_source", "shuffle_source"]),
+    ] {
+        let path = format!("src/mcp/tools/{file}.rs");
+        let body = without_comments(&fs::read_to_string(&path).unwrap());
+        for tool in tools {
+            let code = body
+                .split_once(&format!("async fn {tool}("))
+                .and_then(|(_, rest)| rest.split_once("-> Result<CallToolResult, ErrorData> {"))
+                .unwrap_or_else(|| panic!("{path}: no `{tool}`; this guard needs a new anchor"))
+                .1;
+            assert!(
+                code.trim_start().starts_with("require_tidal("),
+                "{path}: `{tool}` must start with `require_tidal(`"
+            );
+        }
+    }
+}
+
+/// The play reporter posts without `dispatch`, so nothing after this call would
+/// stop a local id. It must be told "no track" for a local song, which closes
+/// the previous song's session and opens none. An online song queued among a
+/// local album's songs must not name that album as its source either.
+///
+/// The scrobblers get the same choice: a song that must not be scrobbled ends
+/// the previous one's play instead of starting its own.
+#[test]
+fn the_play_reporter_never_hears_of_a_local_song() {
+    let mut starts = Vec::new();
+    for f in rust_sources() {
+        let body = without_comments(&fs::read_to_string(&f).unwrap());
+        let code: String = body.split_whitespace().collect();
+        for (at, call) in code.match_indices("tidal_reporter.on_track_started(") {
+            let args = &code[at + call.len()..];
+            starts.push(args[..args.len().min(160)].to_string());
+        }
+    }
+    assert_eq!(starts.len(), 1, "one place starts a session: {starts:?}");
+    assert!(
+        starts[0].starts_with("reportable_id(payload.track_id),"),
+        "the reporter gets an unfiltered id: {}",
+        starts[0]
+    );
+    assert!(
+        starts[0].contains(",reportable_source(payload.source_type,payload.source_id),)"),
+        "the reporter gets an unfiltered source: {}",
+        starts[0]
+    );
+
+    let code = function_code(
+        "src/commands/scrobble.rs",
+        "pub async fn notify_track_started(",
+    );
+    for needed in [
+        "let track = scrobble_track(&payload);",
+        "match track { \
+         Some(track) => state.scrobble_manager.on_track_started(track).await, \
+         None => state.scrobble_manager.on_track_stopped().await, }",
+    ] {
+        assert!(
+            code.contains(needed),
+            "notify_track_started lacks `{needed}`"
+        );
+    }
 }
 
 /// `Url::set_port` is a trap for proxy URIs: it drops the port from the
@@ -732,6 +869,36 @@ fn the_proxy_hook_is_attached_once_per_pipeline() {
     assert_eq!(
         pipelines, 2,
         "audio.rs is expected to build exactly two pipelines"
+    );
+}
+
+/// A gapless branch uses the route its pipeline was built with, and a file's
+/// pipeline has none: a network song attached to it would play around the
+/// proxy. No runtime test reaches the normal-mode part of the worker's
+/// `SetNextTrack` arm.
+#[test]
+fn a_next_song_joins_only_a_pipeline_of_its_own_side() {
+    let body = without_comments(&audio_rs_production_source());
+    let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let arm = body
+        .split_once("AudioCommand::SetNextTrack { uri, norm_gain, track_id, qid, replay_gain, peak_amplitude, is_dash, reply, } => {")
+        .expect("the worker's SetNextTrack arm")
+        .1;
+    let (before_attach, _) = arm
+        .split_once("AttachJob::Attach {")
+        .expect("SetNextTrack attaches the next branch");
+    let gate = before_attach
+        .split_once("let effective_gapless = ")
+        .and_then(|(_, rest)| rest.split_once(';'))
+        .expect("SetNextTrack decides effective_gapless")
+        .0;
+    assert!(
+        gate.ends_with("&& same_side(current_uri.as_deref(), &uri)") && !gate.contains("||"),
+        "a file and a network song must never share a pipeline, got: {gate}"
+    );
+    assert!(
+        before_attach.contains("if !effective_gapless || normal_clones.is_none() {"),
+        "SetNextTrack must check effective_gapless before it attaches"
     );
 }
 

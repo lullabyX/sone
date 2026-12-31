@@ -86,16 +86,26 @@ pub fn clip_float(rate: u32, millis: u32, seed: u32) -> Clip {
     wav(3, 32, rate, pcm.collect())
 }
 
+/// A WAV with this many channels holding exactly these sample bytes: the
+/// shapes only a file of the user's own has.
+pub fn clip_shaped(channels: u16, bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
+    wav_of(1, channels, bits, rate, pcm)
+}
+
 /// `encoding` is the WAV format tag: 1 is integer PCM, 3 is float.
 fn wav(encoding: u16, bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
-    let frame = 2 * bits / 8;
+    wav_of(encoding, 2, bits, rate, pcm)
+}
+
+fn wav_of(encoding: u16, channels: u16, bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
+    let frame = channels * bits / 8;
     let mut wav = Vec::with_capacity(44 + pcm.len());
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
     wav.extend_from_slice(&encoding.to_le_bytes());
-    wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+    wav.extend_from_slice(&channels.to_le_bytes());
     wav.extend_from_slice(&rate.to_le_bytes());
     wav.extend_from_slice(&(rate * u32::from(frame)).to_le_bytes());
     wav.extend_from_slice(&frame.to_le_bytes());
@@ -111,6 +121,14 @@ fn wav(encoding: u16, bits: u16, rate: u32, pcm: Vec<u8>) -> Clip {
 impl Clip {
     pub fn uri(&self) -> String {
         format!("file://{}", self.file.path().display())
+    }
+
+    /// The same WAV as a URI that is not a file's.
+    pub fn data_uri(&self) -> String {
+        use base64::Engine;
+        let wav = std::fs::read(self.file.path()).expect("read wav");
+        let encoded = base64::engine::general_purpose::STANDARD.encode(wav);
+        format!("data:audio/x-wav;base64,{encoded}")
     }
 }
 
@@ -286,11 +304,16 @@ impl Rig {
     }
 
     pub fn play(&self, uri: &str) {
-        self.player.play_url(uri, None).unwrap();
+        self.start(uri, None);
     }
 
     pub fn play_from(&self, uri: &str, secs: f32) {
-        self.player.play_url(uri, Some(secs)).unwrap();
+        self.start(uri, Some(secs));
+    }
+
+    fn start(&self, uri: &str, secs: Option<f32>) {
+        let started = self.player.queue_url(uri, secs).unwrap();
+        started.recv().expect("the audio thread lives").unwrap();
     }
 
     /// Arms `clip` as the next track.

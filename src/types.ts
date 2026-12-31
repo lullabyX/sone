@@ -1,3 +1,7 @@
+/** A local song's cover: only get_image_bytes can load it, not an <img>. */
+export const isLocalCover = (cover: string): boolean =>
+  cover.startsWith("local:");
+
 // Helper to convert Tidal cover UUID to image URL
 export function getTidalImageUrl(
   coverUuid: string | undefined,
@@ -8,6 +12,11 @@ export function getTidalImageUrl(
   // If it's already a full URL, return it as is (or resize if supported, but usually these are static)
   if (coverUuid.startsWith("http")) {
     return coverUuid;
+  }
+
+  // get_image_bytes reads these from disk, in two sizes
+  if (isLocalCover(coverUuid)) {
+    return `${coverUuid}/${size <= 320 ? 320 : 1280}`;
   }
 
   // Tidal cover UUIDs need to be converted: uuid with dashes -> path with slashes
@@ -73,6 +82,48 @@ export interface MediaMetadata {
   tags: string[]; // "LOSSLESS" | "HIRES_LOSSLESS" | "DOLBY_ATMOS"
 }
 
+/** What only a song from the user's own files has. */
+export interface LocalInfo {
+  format: string;
+  /** Has both a title and an artist tag. */
+  tagged: boolean;
+  /** The first of several artists; `artist.name` joins them all. */
+  mainArtist?: string;
+  albumArtist?: string;
+  recordingMbid?: string;
+}
+
+export interface LocalAlbum {
+  id: number;
+  title: string;
+  artist: string;
+  cover?: string;
+  year?: string;
+  songCount: number;
+  duration: number;
+}
+
+export interface LocalFolder {
+  id: number;
+  path: string;
+  songCount: number;
+  connected: boolean;
+}
+
+export interface LocalLibrary {
+  folders: LocalFolder[];
+  songs: Track[];
+  albums: LocalAlbum[];
+  /** Unix time in seconds. */
+  lastScan: number | null;
+  scanning: boolean;
+}
+
+export interface LocalScanProgress {
+  read: number;
+  found: number;
+}
+
 export interface Track {
   id: number;
   title: string;
@@ -125,6 +176,7 @@ export interface Track {
   itemUuid?: string;
   /** Video thumbnail UUID (videos carry `imageId` instead of `album.cover`). */
   imageId?: string;
+  local?: LocalInfo;
   _qid?: string;
 }
 
@@ -274,6 +326,8 @@ type ViewTarget =
   | { type: "explore" }
   | { type: "feed" }
   | { type: "saveForLater" }
+  | { type: "local"; tab?: "songs" | "albums" }
+  | { type: "localAlbum"; albumId: number }
   | { type: "explorePage"; apiPath: string; title: string }
   | {
       type: "artistTracks";
@@ -436,6 +490,9 @@ export interface StreamInfo {
   albumPeakAmplitude?: number;
   trackReplayGain?: number;
   trackPeakAmplitude?: number;
+  channels?: number;
+  /** "int" | "float" */
+  sampleType?: string;
 }
 
 export interface VideoStreamInfo {

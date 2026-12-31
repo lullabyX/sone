@@ -5,6 +5,7 @@ import {
   blockedMessage,
   filterSnapshotTracks,
 } from "./contentFilter";
+import { localSong } from "./localLibrary.fixture";
 
 const all = { allowExplicit: true, allowAi: true };
 const noAi = { allowExplicit: true, allowAi: false };
@@ -31,6 +32,10 @@ describe("contentBlockReason", () => {
     expect(contentBlockReason({ ai: false, explicit: false }, none)).toBeNull();
     expect(contentBlockReason(null, none)).toBeNull();
     expect(contentBlockReason(undefined, none)).toBeNull();
+  });
+  it("never blocks a local song", () => {
+    expect(isContentBlocked(localSong(1), none)).toBe(false);
+    expect(filterSnapshotTracks([localSong(1)], none)).toHaveLength(1);
   });
   it("ignores the album stub embedded in a track", () => {
     const t = { ai: false, album: { ai: true } } as never;

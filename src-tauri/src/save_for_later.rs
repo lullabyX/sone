@@ -68,7 +68,7 @@ pub fn next_cursor(doc: &Value) -> Option<String> {
         .filter(|c| !c.is_empty())
 }
 
-fn form_decode(s: &str) -> String {
+pub fn form_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

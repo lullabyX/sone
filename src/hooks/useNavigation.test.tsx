@@ -130,3 +130,43 @@ describe("useNavigation save for later", () => {
     expect(store.get(currentViewAtom)).toMatchObject({ type: "saveForLater" });
   });
 });
+
+describe("useNavigation local", () => {
+  const LOCAL_ALBUM = 2 ** 52 + 7;
+
+  beforeEach(() => {
+    vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+  });
+
+  function open(go: (nav: ReturnType<typeof useNavigation>) => void) {
+    const store = createStore();
+    store.set(drawerOpenAtom, true);
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result } = renderHook(() => useNavigation(), { wrapper });
+    act(() => go(result.current));
+    expect(store.get(drawerOpenAtom)).toBe(false);
+    return store.get(currentViewAtom);
+  }
+
+  it("opens the Local page, on a tab if asked", () => {
+    expect(open((nav) => nav.navigateToLocal())).toMatchObject({
+      type: "local",
+    });
+    expect(open((nav) => nav.navigateToLocal("albums"))).toMatchObject({
+      type: "local",
+      tab: "albums",
+    });
+  });
+
+  it("opens a local album, also through navigateToAlbum", () => {
+    const view = { type: "localAlbum", albumId: LOCAL_ALBUM };
+    expect(open((nav) => nav.navigateToLocalAlbum(LOCAL_ALBUM))).toMatchObject(
+      view,
+    );
+    expect(
+      open((nav) => nav.navigateToAlbum(LOCAL_ALBUM, { title: "Mine" })),
+    ).toMatchObject(view);
+  });
+});

@@ -14,6 +14,7 @@ import { favoriteTrackIdsAtom } from "../atoms/favorites";
 import { miniplayerOpenAtom } from "../atoms/ui";
 import { themeAtom } from "../atoms/theme";
 import i18n from "../i18n";
+import { isLocalTrack } from "../lib/localTracks";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
 import type { LabelledSource } from "../lib/sourceLabel";
 import { usePlaybackActions } from "./usePlaybackActions";
@@ -36,6 +37,7 @@ export interface MiniplayerState {
     album: { id: number; cover?: string; vibrantColor?: string };
     ai?: boolean;
   } | null;
+  isLocal: boolean;
   isPlaying: boolean;
   position: number;
   duration: number;
@@ -87,6 +89,7 @@ export function useMiniplayerEmitter() {
             ai: track.ai,
           }
         : null,
+      isLocal: isLocalTrack(track),
       isPlaying,
       position: getInterpolatedPosition(),
       duration: track?.duration ?? 0,
@@ -201,6 +204,8 @@ export function useMiniplayerEmitter() {
     navigateToMix,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   } = useNavigation();
   const { showToast } = useToast();
 
@@ -231,7 +236,7 @@ export function useMiniplayerEmitter() {
             break;
           case "toggle-favorite": {
             const track = store.get(currentTrackAtom);
-            if (!track) break;
+            if (!track || isLocalTrack(track)) break;
             const favIds = store.get(favoriteTrackIdsAtom);
             if (favIds.has(track.id)) {
               await removeFavoriteTrack(track.id);
@@ -277,7 +282,7 @@ export function useMiniplayerEmitter() {
           }
           case "show-artist": {
             const t = store.get(currentTrackAtom);
-            if (t?.artist) {
+            if (t?.artist?.id) {
               await focusMainWindow();
               navigateToArtist(t.artist.id, { name: t.artist.name });
             }
@@ -335,13 +340,21 @@ export function useMiniplayerEmitter() {
                 await focusMainWindow();
                 navigateToSaveForLater();
                 break;
+              case "local":
+                await focusMainWindow();
+                navigateToLocal();
+                break;
+              case "local-album":
+                await focusMainWindow();
+                navigateToLocalAlbum(Number(src.id));
+                break;
               // Non-navigable sources (e.g. "playlist-recs"): no focus, no nav.
             }
             break;
           }
           case "share": {
             const shareTrack = store.get(currentTrackAtom);
-            if (shareTrack) {
+            if (shareTrack && !isLocalTrack(shareTrack)) {
               try {
                 await navigator.clipboard.writeText(
                   getTrackShareUrl(shareTrack.id),
@@ -382,6 +395,8 @@ export function useMiniplayerEmitter() {
     navigateToMix,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
     showToast,
   ]);
 

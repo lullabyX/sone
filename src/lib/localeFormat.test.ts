@@ -5,6 +5,7 @@ import {
   formatExactKhz,
   formatFixed,
   formatKhz,
+  formatMinutes,
   formatNumber,
   formatPercent,
   formatUpperCase,
@@ -114,6 +115,17 @@ describe("formatPercent", () => {
     expect(formatPercent(7)).toBe("7\u00a0%");
     setFormatLocale("de", ["de_CH.UTF-8"]);
     expect(formatPercent(7)).toBe("7\u00a0%");
+  });
+});
+
+describe("formatMinutes", () => {
+  it("writes hours and minutes with the language's short units", () => {
+    expect(formatMinutes(26)).toBe("26 min");
+    expect(formatMinutes(65)).toBe("1 hr 5 min");
+    setFormatLocale("de", []);
+    expect(formatMinutes(65)).toBe("1 Std. 5 Min.");
+    setFormatLocale("pl", []);
+    expect(formatMinutes(65)).toBe("1 godz. 5 min");
   });
 });
 

@@ -13,7 +13,7 @@ interface TrackArtistsProps {
   artists?: ArtistInfo[];
   /** Singular artist fallback */
   artist?: ArtistInfo;
-  /** CSS class for each artist name span */
+  /** CSS class for each clickable artist name */
   className?: string;
   /** Fallback text when no artist data exists */
   fallback?: string;
@@ -26,7 +26,8 @@ function UnknownArtist() {
   return t("unknownArtist");
 }
 
-/** Renders comma-separated, individually-clickable artist names. */
+/** Renders comma-separated, individually-clickable artist names; one without
+ *  an id is plain text. */
 export const TrackArtists = memo(function TrackArtists({
   artists,
   artist,
@@ -46,20 +47,24 @@ export const TrackArtists = memo(function TrackArtists({
     <>
       {list.map((a, i) => (
         <span key={`${a.id}-${i}`}>
-          <span
-            data-row-link
-            className={className}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onArtistClick) {
-                onArtistClick(a);
-              } else if (a.id) {
-                navigateToArtist(a.id, { name: a.name, picture: a.picture });
-              }
-            }}
-          >
-            {a.name}
-          </span>
+          {a.id ? (
+            <span
+              data-row-link
+              className={className}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onArtistClick) {
+                  onArtistClick(a);
+                } else {
+                  navigateToArtist(a.id, { name: a.name, picture: a.picture });
+                }
+              }}
+            >
+              {a.name}
+            </span>
+          ) : (
+            a.name
+          )}
           {i < list.length - 1 && ", "}
         </span>
       ))}

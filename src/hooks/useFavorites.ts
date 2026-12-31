@@ -25,6 +25,7 @@ import {
   removeArtistFromFollowedCache,
   invalidateCache,
 } from "../api/tidal";
+import { isLocalId } from "../lib/localTracks";
 import type {
   Track,
   AlbumDetail,
@@ -55,6 +56,7 @@ export function useFavorites() {
 
   const addFavoriteTrack = useCallback(
     async (trackId: number, track?: Track): Promise<void> => {
+      if (isLocalId(trackId)) return;
       if (!authTokens?.user_id) throw new Error("Not authenticated");
       setFavoriteTrackIds((prev: Set<number>) => new Set([...prev, trackId]));
       if (track) addTrackToFavoritesCache(authTokens.user_id, track);
@@ -79,6 +81,7 @@ export function useFavorites() {
 
   const removeFavoriteTrack = useCallback(
     async (trackId: number): Promise<void> => {
+      if (isLocalId(trackId)) return;
       if (!authTokens?.user_id) throw new Error("Not authenticated");
       setFavoriteTrackIds((prev: Set<number>) => {
         const next = new Set(prev);

@@ -17,6 +17,7 @@ import { getTidalImageUrl, getTrackDisplayTitle, type Track } from "../types";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import { formatTime } from "../lib/format";
+import { isLocalTrack } from "../lib/localTracks";
 import { isNavigableSource } from "../lib/playbackSource";
 import { getTrackArtistDisplay } from "../utils/itemHelpers";
 import TidalImage from "./TidalImage";
@@ -25,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue, useAtom, useSetAtom } from "jotai";
 import {
   currentTrackAtom,
+  currentTrackIsLocalAtom,
   isPlayingAtom,
   repeatAtom,
   shuffleAtom,
@@ -124,6 +126,8 @@ const TrackInfoSection = memo(function TrackInfoSection() {
     );
   }
 
+  const albumId = currentTrack.album?.id;
+
   return (
     <>
       <div
@@ -139,10 +143,10 @@ const TrackInfoSection = memo(function TrackInfoSection() {
       <div className="flex flex-col justify-center min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
-            onClick={() =>
-              currentTrack.album?.id && navigateToAlbum(currentTrack.album.id)
-            }
-            className="text-th-text-primary text-[13px] font-semibold truncate hover:underline cursor-pointer leading-tight"
+            onClick={albumId ? () => navigateToAlbum(albumId) : undefined}
+            className={`text-th-text-primary text-[13px] font-semibold truncate leading-tight ${
+              albumId ? "hover:underline cursor-pointer" : ""
+            }`}
           >
             {getTrackDisplayTitle(currentTrack)}
           </span>
@@ -206,7 +210,7 @@ const FavoriteButton = memo(function FavoriteButton() {
     removeFavoriteVideo,
   ]);
 
-  if (!currentTrack) return null;
+  if (!currentTrack || isLocalTrack(currentTrack)) return null;
 
   return (
     <button
@@ -270,6 +274,8 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
     navigateToArtistTracks,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   } = useNavigation();
 
   const navigateToSource = useCallback(() => {
@@ -319,6 +325,12 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
       case "save-for-later":
         navigateToSaveForLater();
         break;
+      case "local":
+        navigateToLocal();
+        break;
+      case "local-album":
+        navigateToLocalAlbum(source.id as number);
+        break;
     }
   }, [
     source,
@@ -329,6 +341,8 @@ export const PlayingFromLabel = memo(function PlayingFromLabel() {
     navigateToArtistTracks,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   ]);
 
   if (!source) return null;
@@ -649,23 +663,26 @@ const TransportControls = memo(function TransportControls() {
 const DrawerButtons = memo(function DrawerButtons() {
   const { t } = useTranslation(["player", "common"]);
   const { drawerOpen, drawerTab, toggleDrawerTab } = useDrawer();
+  const isLocal = useAtomValue(currentTrackIsLocalAtom);
 
   const lyricsActive = drawerOpen && drawerTab === "lyrics";
   const queueActive = drawerOpen && drawerTab === "queue";
 
   return (
     <>
-      <button
-        onClick={() => toggleDrawerTab("lyrics")}
-        className={`${
-          lyricsActive
-            ? "text-th-accent"
-            : "text-th-text-faint hover:text-th-text-primary"
-        } transition-colors duration-150`}
-        title={t("common:lyrics")}
-      >
-        <Mic2 size={16} strokeWidth={2} />
-      </button>
+      {!isLocal && (
+        <button
+          onClick={() => toggleDrawerTab("lyrics")}
+          className={`${
+            lyricsActive
+              ? "text-th-accent"
+              : "text-th-text-faint hover:text-th-text-primary"
+          } transition-colors duration-150`}
+          title={t("common:lyrics")}
+        >
+          <Mic2 size={16} strokeWidth={2} />
+        </button>
+      )}
       <VolumeSlider widthClass="w-[72px] grow max-w-[min(120px,max(25%,calc(100%-223px)))]" />
       <button
         onClick={() => toggleDrawerTab("queue")}

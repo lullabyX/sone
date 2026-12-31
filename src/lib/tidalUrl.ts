@@ -1,4 +1,5 @@
 import type { AppView } from "../types";
+import { isLocalId } from "./localTracks";
 
 export type DeepLinkAction =
   | { kind: "navigate"; view: AppView }
@@ -17,12 +18,12 @@ export function parseTidalUrl(url: string): DeepLinkAction | null {
   switch (contentType) {
     case "track": {
       const id = parseInt(contentId, 10);
-      if (isNaN(id)) return null;
+      if (isNaN(id) || isLocalId(id)) return null;
       return { kind: "playTrack", trackId: id };
     }
     case "album": {
       const id = parseInt(contentId, 10);
-      if (isNaN(id)) return null;
+      if (isNaN(id) || isLocalId(id)) return null;
       return { kind: "navigate", view: { type: "album", albumId: id } };
     }
     case "artist": {

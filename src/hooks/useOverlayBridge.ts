@@ -19,6 +19,7 @@ import {
   UNKNOWN_ARTIST,
 } from "../utils/itemHelpers";
 import { getTidalImageUrl } from "../types";
+import { isLocalTrack } from "../lib/localTracks";
 import { getInterpolatedPosition } from "../lib/playbackPosition";
 import { deriveTheme, themeToCssVars } from "../lib/theme";
 
@@ -75,7 +76,10 @@ export function useOverlayBridge() {
           title: track.title ?? "",
           artist: getTrackArtistDisplay(track, UNKNOWN_ARTIST),
           album: track.album?.title ?? null,
-          coverUrl: getTidalImageUrl(trackCoverId(track), 640),
+          // The overlay's page can't load a local cover.
+          coverUrl: isLocalTrack(track)
+            ? ""
+            : getTidalImageUrl(trackCoverId(track), 640),
           isPlaying: playing,
           positionSeconds,
           durationSeconds: track.duration ?? 0,

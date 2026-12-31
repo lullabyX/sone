@@ -269,6 +269,14 @@ describe("viewForSource", () => {
     });
   });
 
+  it("has no screen for local sources yet", () => {
+    for (const source of [
+      { type: "local", id: "local", name: "Local", tracks: [] },
+      { type: "local-album", id: 2 ** 52, name: "Mine", tracks: [] },
+    ])
+      expect(viewForSource(source)).toBeNull();
+  });
+
   it("has nowhere to go for other sources", () => {
     expect(
       viewForSource({ type: "tv-row", id: "x", name: "Row", tracks: [] }),

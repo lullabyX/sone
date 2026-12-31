@@ -21,6 +21,7 @@ import { rowDragActiveAtom } from "../atoms/ui";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
 import { __resetPlaylistEditsForTests } from "../lib/playlistEdits";
 import { loadLanguage } from "../i18n";
+import { LOCAL, localSong } from "../lib/localLibrary.fixture";
 import type { Track } from "../types";
 import { mkTrack, signedIn } from "./tv/tvTestUtils";
 
@@ -696,6 +697,24 @@ describe("SelectionPill", () => {
     expect(screen.getByRole("menuitem", { name: "Add to queue" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });
+
+  it.each([1000, 600, 400])(
+    "local songs can only be queued, at a width of %d",
+    (width) => {
+      pillWidth = width;
+      const { store, pick } = setup([localSong(1), localSong(2)]);
+      pick(`t${LOCAL + 1}`, `t${LOCAL + 2}`);
+      const names = within(slot)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"));
+      expect(names).toEqual(["Play next", "Add to queue", "Clear selection"]);
+      fireEvent.click(button("Add to queue"));
+      expect(store.get(manualQueueAtom).map((t) => t.id)).toEqual([
+        LOCAL + 1,
+        LOCAL + 2,
+      ]);
+    },
+  );
 
   describe("move", () => {
     const fakeReorder = (enabled = true) => ({

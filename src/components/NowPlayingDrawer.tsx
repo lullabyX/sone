@@ -15,6 +15,7 @@ import {
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import { findActiveLine, parseLrc, type LrcLine } from "../lib/lrc";
+import { isLocalTrack } from "../lib/localTracks";
 import { isNavigableSource } from "../lib/playbackSource";
 import {
   useState,
@@ -32,6 +33,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   isPlayingAtom,
   currentTrackAtom,
+  currentTrackIsLocalAtom,
   queueAtom,
   historyAtom,
   manualQueueAtom,
@@ -138,6 +140,8 @@ const QueueTab = memo(function QueueTab({
     navigateToArtistTracks,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   } = useNavigation();
   const { showToast } = useToast();
 
@@ -187,6 +191,12 @@ const QueueTab = memo(function QueueTab({
       case "save-for-later":
         navigateToSaveForLater();
         break;
+      case "local":
+        navigateToLocal();
+        break;
+      case "local-album":
+        navigateToLocalAlbum(source.id as number);
+        break;
     }
   }, [
     source,
@@ -197,6 +207,8 @@ const QueueTab = memo(function QueueTab({
     navigateToArtistTracks,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   ]);
 
   const navigateToContextQueueSource = useCallback(() => {
@@ -241,6 +253,12 @@ const QueueTab = memo(function QueueTab({
       case "save-for-later":
         navigateToSaveForLater();
         break;
+      case "local":
+        navigateToLocal();
+        break;
+      case "local-album":
+        navigateToLocalAlbum(s.id as number);
+        break;
     }
   }, [
     contextQueueSource,
@@ -251,6 +269,8 @@ const QueueTab = memo(function QueueTab({
     navigateToArtistTracks,
     navigateToFavorites,
     navigateToSaveForLater,
+    navigateToLocal,
+    navigateToLocalAlbum,
   ]);
 
   // Use refs so drag/drop handlers always read the current values
@@ -365,7 +385,9 @@ const QueueTab = memo(function QueueTab({
   const trackRowNav = useCallback(
     (track: Track) => ({
       isFav: favoriteTrackIds.has(track.id),
-      onToggleFavorite: () => handleToggleFavorite(track.id, track),
+      onToggleFavorite: isLocalTrack(track)
+        ? undefined
+        : () => handleToggleFavorite(track.id, track),
       onArtistClick:
         track.artist?.id || track.artists?.[0]?.id
           ? handleArtistClick
@@ -1642,6 +1664,8 @@ export default function NowPlayingDrawer() {
     size: coverSize,
   } = useFittedCoverSize();
   const activeTab = (drawerTab || "queue") as TabId;
+  const isLocal = useAtomValue(currentTrackIsLocalAtom);
+  const tabs = isLocal ? TABS.filter((t) => t.id === "queue") : TABS;
   const setActiveTab = (tab: TabId) => setDrawerTab(tab);
 
   const vibrantColor = currentTrack?.album?.vibrantColor;
@@ -1756,7 +1780,7 @@ export default function NowPlayingDrawer() {
           {/* Tab bar + close */}
           <div className="flex items-center justify-between px-6 pt-5 pb-2">
             <div className="flex items-center gap-1 flex-wrap">
-              {TABS.map((tab) => (
+              {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}

@@ -1,10 +1,13 @@
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
+
+use crate::local::is_local_id;
 
 const MB_API_BASE: &str = "https://musicbrainz.org/ws/2";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -13,7 +16,7 @@ const MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(1100);
 /// Result of an ISRC lookup: the recording MBID plus the artist MBIDs from the
 /// matched recording's artist credit (populated only on an artist-corroborated
 /// match — see `fetch_mbid`).
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct MbidLookup {
     #[serde(default)]
     pub recording_mbid: Option<String>,
@@ -70,35 +73,48 @@ impl MusicBrainzLookup {
     /// Uses title + artist to filter ambiguous results.
     /// Returns an empty/default `MbidLookup` (recording_mbid `None`, artist_mbids
     /// empty) on cache miss with no result, or on error.
-    pub async fn lookup_isrc(&self, isrc: &str, track_name: &str, artist_name: &str) -> MbidLookup {
-        {
-            let cache = self.cache.lock().await;
-            if let Some(cached) = cache.get(isrc) {
-                return cached.clone();
-            }
-        }
+    pub async fn lookup_isrc(
+        &self,
+        isrc: &str,
+        track_name: &str,
+        artist_name: &str,
+        track_id: u64,
+    ) -> MbidLookup {
+        let fetch = async {
+            self.wait_for_turn().await;
+            self.fetch_mbid(isrc, track_name, artist_name).await
+        };
+        self.cached_or(cache_key(isrc, track_id), fetch).await
+    }
 
-        {
-            let mut last = self.last_request.lock().await;
-            let elapsed = last.elapsed();
-            if elapsed < MIN_REQUEST_INTERVAL {
-                tokio::time::sleep(MIN_REQUEST_INTERVAL - elapsed).await;
-            }
-            *last = Instant::now();
+    async fn cached_or(
+        &self,
+        key: String,
+        fetch: impl Future<Output = Result<MbidLookup, String>>,
+    ) -> MbidLookup {
+        if let Some(cached) = self.cache.lock().await.get(&key) {
+            return cached.clone();
         }
-
-        match self.fetch_mbid(isrc, track_name, artist_name).await {
+        match fetch.await {
             Ok(lookup) => {
-                let mut cache = self.cache.lock().await;
-                cache.insert(isrc.to_string(), lookup.clone());
+                self.cache.lock().await.insert(key, lookup.clone());
                 self.dirty.store(true, Ordering::Relaxed);
                 lookup
             }
             Err(e) => {
-                log::debug!("MusicBrainz ISRC lookup failed for {isrc}: {e}");
+                log::debug!("MusicBrainz ISRC lookup failed for {key}: {e}");
                 MbidLookup::default()
             }
         }
+    }
+
+    async fn wait_for_turn(&self) {
+        let mut last = self.last_request.lock().await;
+        let elapsed = last.elapsed();
+        if elapsed < MIN_REQUEST_INTERVAL {
+            tokio::time::sleep(MIN_REQUEST_INTERVAL - elapsed).await;
+        }
+        *last = Instant::now();
     }
 
     /// Persist the cache to disk if dirty. Call periodically or on shutdown.
@@ -190,6 +206,16 @@ impl MusicBrainzLookup {
             &track_name.to_lowercase(),
             &artist_name.to_lowercase(),
         ))
+    }
+}
+
+/// The result also depends on the title and artist, and a file's tags are often
+/// written differently, so a local song's result must not answer for an online one.
+fn cache_key(isrc: &str, track_id: u64) -> String {
+    if is_local_id(track_id) {
+        format!("local:{isrc}")
+    } else {
+        isrc.to_string()
     }
 }
 
@@ -294,10 +320,68 @@ fn extract_artist_mbids(recording: &serde_json::Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::local::LOCAL_ID_BASE;
     use serde_json::json;
 
     fn recording(id: &str, credits: serde_json::Value) -> serde_json::Value {
         json!({ "id": id, "title": "Song", "artist-credit": credits })
+    }
+
+    const ISRC: &str = "USRC17607839";
+    const ONLINE: u64 = 123;
+
+    fn found(recording: Option<&str>, artists: &[&str]) -> MbidLookup {
+        MbidLookup {
+            recording_mbid: recording.map(Into::into),
+            artist_mbids: artists.iter().map(|id| id.to_string()).collect(),
+        }
+    }
+
+    /// Without a cached result it asks nobody: no client can be built.
+    fn offline(dir: &tempfile::TempDir) -> MusicBrainzLookup {
+        MusicBrainzLookup::new(dir.path(), crate::proxy_http::ProxiedHttp::blocked("test"))
+    }
+
+    #[tokio::test]
+    async fn local_and_online_lookups_never_share_a_result() {
+        let title_only = found(Some("other"), &[]);
+        let corroborated = found(Some("rec"), &["artist"]);
+        for (first, second, result) in [
+            (LOCAL_ID_BASE, ONLINE, found(None, &[])),
+            (LOCAL_ID_BASE, ONLINE, title_only),
+            (ONLINE, LOCAL_ID_BASE, corroborated),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mb = offline(&dir);
+            let answer = result.clone();
+            let key = cache_key(ISRC, first);
+            mb.cached_or(key, async { Ok(answer) }).await;
+            assert_eq!(mb.lookup_isrc(ISRC, "Song", "A", first).await, result);
+
+            let own = found(Some("own"), &["own"]);
+            let answer = own.clone();
+            let key = cache_key(ISRC, second);
+            let second_result = mb.cached_or(key, async { Ok(answer) }).await;
+            assert_eq!(second_result, own, "it got the other's result");
+
+            // Both survive a restart, each as its own.
+            mb.persist().await;
+            let mb = offline(&dir);
+            assert_eq!(mb.lookup_isrc(ISRC, "Song", "A", first).await, result);
+            assert_eq!(mb.lookup_isrc(ISRC, "Song", "A", second).await, own);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cache_file_from_before_local_songs_answers_online_ones_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = json!({ ISRC: "rec" }).to_string();
+        std::fs::write(dir.path().join("mbid_cache.json"), old).unwrap();
+        let mb = offline(&dir);
+        let online = mb.lookup_isrc(ISRC, "Song", "A", ONLINE).await;
+        assert_eq!(online, found(Some("rec"), &[]));
+        let local = mb.lookup_isrc(ISRC, "Song", "A", LOCAL_ID_BASE).await;
+        assert_eq!(local, found(None, &[]));
     }
 
     #[test]

@@ -16,16 +16,19 @@ import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useFavorites } from "../hooks/useFavorites";
 import { useNavigation } from "../hooks/useNavigation";
 import { usePlaylists } from "../hooks/usePlaylists";
+import { trackSource } from "../hooks/useSelectionActions";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { getTidalImageUrl, getTrackDisplayTitle, type Track } from "../types";
 import { getTrackShareUrl, getVideoShareUrl } from "../utils/itemHelpers";
 import { isTrackUnavailable } from "../lib/trackAvailability";
+import { isLocalTrack } from "../lib/localTracks";
 import { refForTrack } from "../lib/saveForLater";
 import { isContentBlocked } from "../lib/contentFilter";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
 import MenuPortal from "./MenuPortal";
 import SaveForLaterMenuItem from "./SaveForLaterMenuItem";
+import LocalSongMenu from "./local/LocalSongMenu";
 import { getTrack } from "../api/tidal";
 import {
   useIsRowSelected,
@@ -49,7 +52,12 @@ interface TrackContextMenuProps {
   rowKey?: string;
 }
 
-export default function TrackContextMenu({
+export default function TrackContextMenu(props: TrackContextMenuProps) {
+  const Menu = isLocalTrack(props.track) ? LocalSongMenu : OnlineTrackMenu;
+  return <Menu {...props} />;
+}
+
+function OnlineTrackMenu({
   track,
   index,
   anchorRef,
@@ -100,26 +108,17 @@ export default function TrackContextMenu({
   const trackLabel =
     trackTitle.length > 30 ? trackTitle.slice(0, 28) + "…" : trackTitle;
 
-  const trackSource = track.album
-    ? {
-        type: "album" as const,
-        id: track.album.id,
-        name: track.album.title,
-        image: track.album.cover,
-      }
-    : undefined;
-
   const handlePlayNext = useCallback(() => {
-    playNextInQueue(track, trackSource);
+    playNextInQueue(track, trackSource(track));
     showToast(t("willPlayNext", { title: trackLabel }));
     onClose();
-  }, [track, trackLabel, trackSource, playNextInQueue, showToast, onClose, t]);
+  }, [track, trackLabel, playNextInQueue, showToast, onClose, t]);
 
   const handleAddToQueue = useCallback(() => {
-    addToQueue(track, trackSource);
+    addToQueue(track, trackSource(track));
     showToast(t("common:addedToQueue", { title: trackLabel }));
     onClose();
-  }, [track, trackLabel, trackSource, addToQueue, showToast, onClose, t]);
+  }, [track, trackLabel, addToQueue, showToast, onClose, t]);
 
   const handleToggleFavorite = useCallback(async () => {
     try {

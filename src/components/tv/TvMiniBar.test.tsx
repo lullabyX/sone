@@ -1,9 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { favoriteTrackIdsAtom } from "../../atoms/favorites";
-import { isPlayingAtom } from "../../atoms/playback";
+import { currentTrackAtom, isPlayingAtom } from "../../atoms/playback";
 import { currentVideoAtom, videoPlayingAtom } from "../../atoms/video";
 import type { TidalVideo } from "../../types";
 import TvMiniBar from "./TvMiniBar";
@@ -13,6 +13,7 @@ import {
   renderTv,
   setupTvTest,
   signedIn,
+  stubLayout,
   withQueue,
 } from "./tvTestUtils";
 
@@ -83,4 +84,32 @@ it("loves the playing track and takes it out again", async () => {
   expect(remove.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(remove);
   expect(store.get(favoriteTrackIdsAtom).has(3)).toBe(false);
+});
+
+it("has no heart for a local song and moves its focus to Play", () => {
+  const restore = stubLayout();
+  try {
+    const store = withQueue([], mkTrack(1));
+    renderTv(<TvMiniBar />, { store });
+    const heart = () => screen.queryByRole("button", { name: /Loved Tracks/ });
+    act(() => heart()!.focus());
+    act(() => store.set(currentTrackAtom, mkTrack(2 ** 52)));
+    expect(heart()).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Play" }),
+    );
+    act(() => store.set(currentTrackAtom, mkTrack(2)));
+    expect(heart()).not.toBeNull();
+  } finally {
+    restore();
+  }
+});
+
+it("leaves focus elsewhere alone when a local song starts", () => {
+  const store = withQueue([], mkTrack(1));
+  renderTv(<TvMiniBar />, { store });
+  const next = screen.getByRole("button", { name: "Next" });
+  act(() => next.focus());
+  act(() => store.set(currentTrackAtom, mkTrack(2 ** 52)));
+  expect(document.activeElement).toBe(next);
 });

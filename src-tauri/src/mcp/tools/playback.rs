@@ -13,7 +13,7 @@ use crate::mcp::events::{
 };
 use crate::mcp::server::SoneMcpServer;
 
-use super::util::NoArgs;
+use super::util::{require_tidal, NoArgs};
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PlayTracksArgs {
@@ -90,6 +90,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<PlaySourceArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(args.id.parse().ok().as_slice())?;
         if !matches!(args.source_type.as_str(), "playlist" | "album" | "artist" | "mix") {
             return Err(ErrorData::invalid_params(
                 "source_type must be \"playlist\", \"album\", \"artist\", or \"mix\"",
@@ -111,6 +112,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<PlaySourceArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(args.id.parse().ok().as_slice())?;
         if !matches!(args.source_type.as_str(), "playlist" | "album" | "artist" | "mix") {
             return Err(ErrorData::invalid_params(
                 "source_type must be \"playlist\", \"album\", \"artist\", or \"mix\"",

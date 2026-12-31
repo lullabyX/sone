@@ -73,6 +73,7 @@ import {
   saveForLaterKey,
   type SaveForLaterRef,
 } from "../../lib/saveForLater";
+import { isLocalTrack } from "../../lib/localTracks";
 import { focusElement, focusFirstIn } from "../../lib/spatialNav";
 import type { Folder, MediaItemType, Playlist, Track } from "../../types";
 import { getTidalImageUrl } from "../../types";
@@ -662,17 +663,11 @@ const TvMenuHost = forwardRef<
   const trackMenu = useCallback(
     (track: Track, extra: TvMenuItem[] = []): TvMenuSpec => {
       const isVideo = track.itemType === "video";
+      const isLocal = isLocalTrack(track);
       const liked = store
         .get(isVideo ? favoriteVideoIdsAtom : favoriteTrackIdsAtom)
         .has(track.id);
-      const source = track.album
-        ? {
-            type: "album" as const,
-            id: track.album.id,
-            name: track.album.title,
-            image: track.album.cover,
-          }
-        : undefined;
+      const source = trackSource(track);
       const artists = (
         track.artists?.length ? track.artists : [track.artist]
       ).filter(
@@ -718,7 +713,7 @@ const TvMenuHost = forwardRef<
           },
         });
         items.push(saveForLaterItem(refForTrack(track), track.title));
-      } else {
+      } else if (!isLocal) {
         items.push(
           {
             label: i18n.t("common:addToPlaylist"),
@@ -837,15 +832,17 @@ const TvMenuHost = forwardRef<
           });
         }
       }
-      items.push({
-        label: i18n.t("common:share"),
-        icon: Share,
-        submenu: () =>
-          shareMenu(
-            isVideo ? getVideoShareUrl(track.id) : getTrackShareUrl(track.id),
-            track.title,
-          ),
-      });
+      if (!isLocal) {
+        items.push({
+          label: i18n.t("common:share"),
+          icon: Share,
+          submenu: () =>
+            shareMenu(
+              isVideo ? getVideoShareUrl(track.id) : getTrackShareUrl(track.id),
+              track.title,
+            ),
+        });
+      }
       return {
         title: track.title,
         subtitle: getTrackArtistDisplay(track),

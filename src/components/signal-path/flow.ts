@@ -14,10 +14,11 @@ import {
   signalHeadline,
   displayFormat,
   formatRate,
-  carriedFormat,
+  channelCount,
   formatsEquivalent,
   gainFactorToDb,
   isFloatForEq,
+  isFloatFormat,
 } from "./types";
 import { presetName } from "../equalizer/eqText";
 import { getAudioQualityBadge } from "../../utils/itemHelpers";
@@ -52,9 +53,6 @@ const changeLabel = (
   change: keyof typeof english.player.signalPath.change,
 ): string => formatUpperCase(i18n.t(`player:signalPath.change.${change}`));
 
-const channelCount = (channels: number): string =>
-  i18n.t("player:signalPath.node.channels", { channels });
-
 function shortRate(hz: number | null | undefined): string {
   return hz ? `${formatKhz(hz)}k` : "—";
 }
@@ -75,7 +73,7 @@ function shortConversion(
 }
 
 function osLayerReason(
-  reason: "osRepacked" | "osResampled" | "osReduced",
+  reason: "osRepacked" | "osResampled" | "osReduced" | "osFloatLost",
   server: string | undefined,
 ): string {
   return server === undefined
@@ -96,27 +94,31 @@ function eqDetail({ name, unnamed, quieterDb }: EqPath): string {
  *  changes made to the audio on it. Shared by the desktop diagram and the
  *  TV Signal path rail. */
 export function buildSignalFlow(
-  sp: SignalPath | null,
+  rawPath: SignalPath | null,
   streamInfo: StreamInfo | null,
   currentTrack: Track | null,
 ) {
   const {
+    path: sp,
     userVol,
     normFactor,
     userVolAltered,
     normAltered,
     isDirectAlsa,
     isPristine,
+    sourceConversion,
+    bitPerfect,
+    carriedBits,
     lossyFormatChange,
     losslessPromotion,
-  } = deriveAlterations(sp);
+  } = deriveAlterations(rawPath, streamInfo);
 
   const sourceCodec = streamInfo?.codec?.toUpperCase() ?? null;
   const sourceBits = streamInfo?.bitDepth ?? null;
   const sourceRate = streamInfo?.sampleRate ?? null;
-  const sourceQuality =
-    getAudioQualityBadge(streamInfo?.audioQuality || currentTrack?.audioQuality)
-      ?.label ?? null;
+  const audioQuality = streamInfo?.audioQuality || currentTrack?.audioQuality;
+  const isLocal = audioQuality === "LOCAL";
+  const sourceQuality = getAudioQualityBadge(audioQuality)?.label ?? null;
 
   const trackTitle = currentTrack?.title ?? null;
   // Prefer the full `artists` list when present (Tidal sets both, with `artist`
@@ -164,10 +166,15 @@ export function buildSignalFlow(
 
   const nodes: NodeSpec[] = [
     {
-      title: "TIDAL",
-      primary: i18n.t("player:signalPath.node.stream"),
+      title: isLocal
+        ? formatUpperCase(i18n.t("player:signalPath.node.localFile"))
+        : "TIDAL",
+      primary: isLocal
+        ? i18n.t("player:signalPath.node.file")
+        : i18n.t("player:signalPath.node.stream"),
       secondary: sourceQualityLine || "—",
-      tertiary: sourceQuality ?? null,
+      // The title already says "local".
+      tertiary: isLocal ? null : sourceQuality,
     },
     {
       title: formatUpperCase(i18n.t("player:signalPath.node.decode")),
@@ -202,13 +209,27 @@ export function buildSignalFlow(
     },
   ];
 
-  const cable0: CableSpec = {
-    state: "pristine",
-    caption: sourceCodec
-      ? `${sourceCodec} → PCM`
-      : i18n.t("player:signalPath.caption.decompression"),
-    alterations: [],
-  };
+  const cable0: CableSpec = sourceConversion
+    ? {
+        state: sourceConversion.state,
+        caption: i18n.t("player:signalPath.caption.converted"),
+        alterations: [
+          {
+            ...sourceConversion,
+            reason:
+              sourceConversion.state === "lossy"
+                ? i18n.t("player:signalPath.reason.convertedLossy")
+                : i18n.t("player:signalPath.reason.converted"),
+          },
+        ],
+      }
+    : {
+        state: "pristine",
+        caption: sourceCodec
+          ? `${sourceCodec} → PCM`
+          : i18n.t("player:signalPath.caption.decompression"),
+        alterations: [],
+      };
 
   const cable1Alterations: Alteration[] = [];
   if (sp?.resampledFrom && sp?.resampledTo) {
@@ -282,7 +303,7 @@ export function buildSignalFlow(
       sp!.osMixer!.sinkFormat,
       sp!.decodedRate,
       mixerRate,
-      carriedFormat(sp),
+      carriedBits,
     );
     const mixRateChanged =
       sp!.decodedRate !== null &&
@@ -497,13 +518,19 @@ export function buildSignalFlow(
     mixerRate !== null &&
     mixerRate === sp.decodedRate;
   if (dacDiverges) {
-    const dacState = conversionState(
-      upstreamFormat,
-      sp!.dac!.format,
-      upstreamRate,
-      sp!.dac!.rate,
-      samplesUntouched ? carriedFormat(sp) : null,
-    );
+    const floatLost =
+      streamInfo?.sampleType === "float" &&
+      isFloatFormat(upstreamFormat) &&
+      !isFloatFormat(sp!.dac!.format);
+    const dacState = floatLost
+      ? "lossy"
+      : conversionState(
+          upstreamFormat,
+          sp!.dac!.format,
+          upstreamRate,
+          sp!.dac!.rate,
+          samplesUntouched ? carriedBits : null,
+        );
     const dacRateChanged = sp!.dac!.rate !== upstreamRate;
     const route = {
       from: `${displayFormat(upstreamFormat)}/${formatRate(upstreamRate)}`,
@@ -526,7 +553,9 @@ export function buildSignalFlow(
           ? "osRepacked"
           : dacRateChanged
             ? "osResampled"
-            : "osReduced",
+            : floatLost
+              ? "osFloatLost"
+              : "osReduced",
         sp?.osMixer?.server,
       ),
     });
@@ -609,6 +638,7 @@ export function buildSignalFlow(
     lossyCount,
     alteredCount,
     isPristineVerdict,
+    bitPerfect,
     losslessPromotion,
     trackTitle,
     trackArtist,
@@ -627,7 +657,7 @@ export function signalSummary(
   currentTrack: Track | null,
 ) {
   const flow = buildSignalFlow(sp, streamInfo, currentTrack);
-  const { isPristine, lossyFormatChange } = deriveAlterations(sp);
+  const { isPristine, lossyFormatChange } = deriveAlterations(sp, streamInfo);
   const lossy = !isPristine && (flow.lossyCount > 0 || lossyFormatChange);
   const verdict: "pristine" | "lossy" | "modified" = isPristine
     ? "pristine"

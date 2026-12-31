@@ -122,6 +122,9 @@
     "removeFailed": "Impossibile rimuovere il brano",
     "deselect": "Deseleziona",
     "selectClick": "Ctrl+clic",
+    "goToAlbum": "Vai all’album",
+    "showInFileManager": "Mostra nel gestore file",
+    "showInFileManagerFailed": "Impossibile mostrare il brano nel gestore file",
     "goToRadio": "Vai alla radio del brano",
     "loadingRadio": "Caricamento della radio…",
     "radioUnavailable": "Radio del brano non disponibile"
@@ -129,6 +132,7 @@
   "trackList": {
     "title": "Titolo",
     "dateAdded": "Aggiunto",
+    "format": "Formato",
     "time": "Durata",
     "thisWeek": "Questa sett.",
     "lastWeek": "Sett. scorsa",

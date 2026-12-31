@@ -15,10 +15,16 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { parseTidalUrl } from "../lib/tidalUrl";
+import { isLocalTrack } from "../lib/localTracks";
+import { localLibraryAtom } from "../atoms/local";
 import { updateToastSeenAtom } from "../atoms/updates";
 import { shouldShowUpdateToast, type UpdateInfo } from "../lib/updateToast";
 import { recordUpdateCheck, showUpdateToast } from "../lib/appimageUpdate";
-import { isUserError, safeErrorMessage } from "../lib/errorUtils";
+import {
+  isUserError,
+  safeErrorMessage,
+  userErrorCode,
+} from "../lib/errorUtils";
 import { refreshApp } from "../lib/refreshApp";
 import i18n from "../i18n";
 
@@ -66,6 +72,7 @@ import {
   streamInfoAtom,
   signalPathAtom,
   useTrackGainAtom,
+  userPausedAtom,
   type SignalPath,
 } from "../atoms/playback";
 import {
@@ -97,6 +104,8 @@ import { eqGetState, type EqState } from "../api/equalizer";
 // Stable action callbacks (no atom subscriptions)
 import {
   cancelPendingResume,
+  isPlayStarting,
+  MAX_CONSECUTIVE_PLAY_FAILS,
   usePlaybackActions,
 } from "../hooks/usePlaybackActions";
 import {
@@ -111,6 +120,7 @@ import { useOverlayBridge } from "../hooks/useOverlayBridge";
 import { useMprisFullscreen } from "../hooks/useMprisFullscreen";
 import { useFullscreenEscape } from "../hooks/useFullscreenEscape";
 import { useIdleInhibit } from "../hooks/useIdleInhibit";
+import { useLocalLibrary } from "../hooks/useLocalLibrary";
 import { useToast } from "../contexts/ToastContext";
 import { nextPreviewNotice, showPreviewToast } from "../lib/previewNotice";
 import {
@@ -150,7 +160,15 @@ import {
   formatStreamQuality,
 } from "../utils/itemHelpers";
 import { formatExactKhz } from "../lib/localeFormat";
-import { ensureQid, advanceCounterPast } from "../lib/qid";
+import { ensureQid, advanceCounterPast, stampQids } from "../lib/qid";
+import {
+  buildPlaybackSnapshot,
+  followLocalLibrary,
+  MAX_HISTORY_TRACKS,
+  PLAYBACK_STATE_KEY,
+  rehydrateSnapshot,
+  type RuntimeTrackFields,
+} from "../lib/localPlayback";
 import {
   filterSnapshotTracks,
   isContentBlocked,
@@ -170,15 +188,13 @@ import {
   setResumePoint,
   clearResumePoint,
   noteAudioError,
+  isPlaybackLoading,
+  waitWhile,
 } from "../lib/playbackPosition";
+import { stopTrack } from "../lib/stopTrack";
 
-const PLAYBACK_STATE_KEY = "sone.playback-state.v1";
-const MAX_HISTORY_TRACKS = 500;
-
-type RuntimeTrackFields = {
-  _playingFrom?: unknown;
-  _contextFrom?: unknown;
-};
+/** Mirrors error_text in src-tauri/src/audio.rs: about the file itself, never the output. */
+const FILE_UNREADABLE = "audio.fileUnreadable";
 
 function isValidTrack(t: unknown): t is Track {
   return !!t && typeof (t as Track).id === "number";
@@ -189,20 +205,6 @@ function stripRuntimeTrackFields(track: Track): Track {
   delete runtimeTrack._playingFrom;
   delete runtimeTrack._contextFrom;
   return track;
-}
-
-function sanitizeTrackForPersistence(track: Track): Track {
-  const sanitized = { ...track } as Track & RuntimeTrackFields;
-  delete sanitized._playingFrom;
-  delete sanitized._contextFrom;
-  return sanitized;
-}
-
-function sanitizeTracksForPersistence(
-  tracks: Track[] | null | undefined,
-): Track[] {
-  if (!Array.isArray(tracks) || tracks.length === 0) return [];
-  return tracks.map(sanitizeTrackForPersistence);
 }
 
 export function AppInitializer() {
@@ -241,6 +243,7 @@ export function AppInitializer() {
     seekTo,
     predictNextTrack,
     advanceToTrack,
+    playNextLockRef,
     autoplayIdsRef,
   } = usePlaybackActions();
   const pendingNextRef = useRef<PendingNext | null>(null);
@@ -249,6 +252,7 @@ export function AppInitializer() {
     useFavorites();
   useMcpBridge();
   useOverlayBridge();
+  useLocalLibrary();
   const setDrawerOpen = useSetAtom(drawerOpenAtom);
   const setMaximized = useSetAtom(maximizedPlayerAtom);
   const setDecorations = useSetAtom(decorationsAtom);
@@ -266,6 +270,8 @@ export function AppInitializer() {
 
   // ---- Refs ----
   const volumeSyncedRef = useRef(false);
+  // Apart from consecutiveFailCountAtom, which every successful start zeroes.
+  const damagedInARowRef = useRef(0);
 
   // ================================================================
   //  WINDOW DECORATIONS — hydrate atom from backend on mount
@@ -721,6 +727,16 @@ export function AppInitializer() {
           }
         : null;
 
+      // Something started while the queue was loading, by a link for one: it
+      // keeps playing, as if it had been started after the restore.
+      if (store.get(currentTrackAtom)) {
+        if (store.get(historyAtom).length === 0)
+          setHistory(stampQids(cappedHistory));
+        if (store.get(manualQueueAtom).length === 0)
+          setManualQueue(stampQids(restoredManualQueue));
+        return;
+      }
+
       if (restoredCurrentTrack) setCurrentTrack(restoredCurrentTrack);
       if (Array.isArray(parsed.queue)) setQueue(restoredQueue);
       if (Array.isArray(parsed.history)) setHistory(cappedHistory);
@@ -753,7 +769,7 @@ export function AppInitializer() {
       try {
         const backendRaw = await loadPlaybackQueue();
         if (backendRaw) {
-          restoreSnapshot(backendRaw);
+          restoreSnapshot(await rehydrateSnapshot(backendRaw));
           return;
         }
       } catch {
@@ -762,7 +778,7 @@ export function AppInitializer() {
 
       try {
         const raw = localStorage.getItem(PLAYBACK_STATE_KEY);
-        if (raw) restoreSnapshot(raw);
+        if (raw) restoreSnapshot(await rehydrateSnapshot(raw));
       } catch (err) {
         console.error("Failed to restore playback state:", err);
       }
@@ -777,40 +793,7 @@ export function AppInitializer() {
         if (!dirty) return;
         dirty = false;
 
-        const currentTrack = store.get(currentTrackAtom);
-        const history = store.get(historyAtom);
-        const cappedHistory =
-          history.length > MAX_HISTORY_TRACKS
-            ? history.slice(history.length - MAX_HISTORY_TRACKS)
-            : history;
-        const originalQueue = store.get(originalQueueAtom);
-        const playbackSource = store.get(playbackSourceAtom);
-        const contextSource = store.get(contextSourceAtom);
-
-        const snapshot: PlaybackSnapshot = {
-          currentTrack: currentTrack
-            ? sanitizeTrackForPersistence(currentTrack)
-            : null,
-          queue: sanitizeTracksForPersistence(store.get(queueAtom)),
-          history: sanitizeTracksForPersistence(cappedHistory),
-          manualQueue: sanitizeTracksForPersistence(store.get(manualQueueAtom)),
-          originalQueue: originalQueue
-            ? sanitizeTracksForPersistence(originalQueue)
-            : null,
-          playbackSource: playbackSource
-            ? {
-                ...playbackSource,
-                tracks: sanitizeTracksForPersistence(playbackSource.tracks),
-              }
-            : null,
-          contextSource: contextSource
-            ? {
-                ...contextSource,
-                tracks: sanitizeTracksForPersistence(contextSource.tracks),
-              }
-            : null,
-        };
-        const json = JSON.stringify(snapshot);
+        const json = buildPlaybackSnapshot(store);
         latestJson = json;
 
         // Immediate localStorage write
@@ -851,6 +834,9 @@ export function AppInitializer() {
     restore().finally(() => {
       if (cancelled) return;
       setupPersistence();
+      // Read while the restore was still looking its songs up.
+      const library = store.get(localLibraryAtom);
+      if (library) void followLocalLibrary(store, library);
       // After a reload the backend may still be playing the restored track.
       invoke<boolean>("is_audio_playing")
         .then((playing) => {
@@ -985,6 +971,7 @@ export function AppInitializer() {
       "track-advanced",
       (e) => {
         const { trackId, qid } = e.payload;
+        damagedInARowRef.current = 0;
         const pending = pendingNextRef.current;
         pendingNextRef.current = null;
 
@@ -1080,10 +1067,22 @@ export function AppInitializer() {
   //  the pipeline's end of stream (errors emit "audio-error" instead).
   // ================================================================
   useEffect(() => {
+    // The song before it ended, and moving on would cancel the one starting.
+    // But the end of a very short song can beat the reply to its own play.
+    const moveOnIfEnded = async () => {
+      await waitWhile(isPlayStarting);
+      if (!store.get(isPlayingAtom)) return;
+      const ended = await invoke<boolean>("is_track_finished").catch(
+        () => false,
+      );
+      if (ended && !isPlayStarting()) await playNext();
+    };
     const unlisten = listen("track-finished", () => {
+      damagedInARowRef.current = 0;
       clearResumePoint();
       store.set(streamInfoAtom, null);
-      playNext();
+      if (isPlayStarting()) void moveOnIfEnded();
+      else playNext();
     });
     return () => {
       unlisten.then((fn) => fn());
@@ -1145,6 +1144,32 @@ export function AppInitializer() {
   //  Async GStreamer bus errors (device busy, pipeline failures, etc.)
   // ================================================================
   useEffect(() => {
+    const skipDamaged = async (track: Track) => {
+      const isCurrent = () => store.get(currentTrackAtom)?._qid === track._qid;
+      // The error can beat the reply to the play that started this song.
+      await waitWhile(
+        () => isCurrent() && (playNextLockRef.current || isPlaybackLoading()),
+      );
+      if (!isCurrent()) return;
+      if (store.get(userPausedAtom)) {
+        store.set(isPlayingAtom, false);
+        return;
+      }
+      if (++damagedInARowRef.current >= MAX_CONSECUTIVE_PLAY_FAILS) {
+        damagedInARowRef.current = 0;
+        store.set(isPlayingAtom, false);
+        showToast(i18n.t("menus:playback.stoppedAfterFailures"), "error");
+        return;
+      }
+      showToast(
+        i18n.t("browse:toast.skippingDamaged", {
+          title: getTrackDisplayTitle(track),
+        }),
+        "error",
+      );
+      await playNext({ explicit: true });
+    };
+
     const unlisten = listen<{
       kind: string;
       message?: unknown;
@@ -1159,11 +1184,26 @@ export function AppInitializer() {
         store.set(streamInfoAtom, null);
       }
       const track = store.get(currentTrackAtom);
+      const isLocal = isLocalTrack(track);
+      const isDamaged =
+        isLocal && kind === "playback_error" && cause === "ended_early";
       if (typeof position === "number" && track) {
-        setResumePoint(track.id, position);
+        if (!isDamaged) setResumePoint(track.id, position);
         invoke("notify_track_paused").catch(() => {});
       }
-      if (kind === "device_busy") {
+      if (track && isDamaged) {
+        clearResumePoint();
+        void skipDamaged(track);
+      } else if (
+        isLocal &&
+        kind === "playback_error" &&
+        (cause === "network" ||
+          (cause === "other" &&
+            (!message ||
+              userErrorCode(event.payload.message) === FILE_UNREADABLE)))
+      ) {
+        showToast(i18n.t("browse:toast.stoppedFile"), "error");
+      } else if (kind === "device_busy") {
         showToast(i18n.t("browse:toast.deviceBusy"), "error");
       } else if (
         kind === "playback_error" &&
@@ -1195,7 +1235,7 @@ export function AppInitializer() {
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, [store, showToast]);
+  }, [store, showToast, playNext, playNextLockRef]);
 
   // ================================================================
   //  RESAMPLING NOTIFICATION — toast when exclusive mode resamples
@@ -1226,13 +1266,22 @@ export function AppInitializer() {
       "audio-bit-depth-changed",
       (event) => {
         const { from, to } = event.payload;
-        showToast(i18n.t("browse:toast.formatChanged", { from, to }), "info");
+        // A local file can be float or surround, which does lose something.
+        showToast(
+          i18n.t(
+            isLocalTrack(store.get(currentTrackAtom))
+              ? "browse:toast.formatConverted"
+              : "browse:toast.formatChanged",
+            { from, to },
+          ),
+          "info",
+        );
       },
     );
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, [showToast]);
+  }, [showToast, store]);
 
   // ================================================================
   //  SCROBBLE AUTH ERROR — toast when a provider's session expires
@@ -1300,7 +1349,8 @@ export function AppInitializer() {
     const unlistenMprisStop = listen("mpris:stop", () => {
       cancelPendingResume();
       clearResumePoint();
-      invoke("stop_track").catch(() => {});
+      store.set(userPausedAtom, true);
+      void stopTrack();
       store.set(isPlayingAtom, false);
     });
     return () => {
@@ -1340,7 +1390,10 @@ export function AppInitializer() {
   useEffect(() => {
     const pushMetadata = () => {
       const track = store.get(currentTrackAtom);
-      if (!track) return;
+      if (!track) {
+        invoke("update_mpris_metadata", { metadata: null }).catch(() => {});
+        return;
+      }
       if (store.get(currentVideoAtom)) return; // video is current → don't overwrite MPRIS with audio metadata
       const streamInfo = store.get(streamInfoAtom);
       const favoriteIds = store.get(favoriteTrackIdsAtom);
@@ -1503,7 +1556,7 @@ export function AppInitializer() {
     },
     likeToggle: () => {
       const track = store.get(currentTrackAtom);
-      if (!track) return;
+      if (!track || isLocalTrack(track)) return;
       if (favoriteTrackIds.has(track.id)) {
         removeFavoriteTrack(track.id);
       } else {

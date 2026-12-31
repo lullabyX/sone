@@ -245,6 +245,8 @@
       "decode": "Decodifica",
       "mix": "Mixer",
       "stream": "flusso",
+      "localFile": "File locale",
+      "file": "file",
       "channels": "{{channels}} can.",
       "gainStage": "+stadio gain",
       "passThrough": "invariato",
@@ -263,6 +265,7 @@
       "fallback": "Il DAC rifiuta {{from}}: ripiego su {{to}}",
       "bitDepthReduced": "Profondità di bit ridotta: {{from}} → {{to}}",
       "eq": "Suono modellato dall’equalizzatore",
+      "converted": "Convertito: {{detail}}",
       "bitDepthReducedBy": "{{server}} riduce i bit: {{from}} → {{to}}",
       "volumeAndGain": "Campioni scalati da volume e ReplayGain",
       "gain": "ReplayGain applicato · {{gain}}",
@@ -273,6 +276,7 @@
       "muted": "Uscita silenziata in {{server}}"
     },
     "change": {
+      "converted": "Convertito",
       "resampled": "Ricampionato",
       "promoted": "Più bit",
       "containerRepack": "Byte riordinati",
@@ -297,9 +301,12 @@
       "virtualSinks_many": "{{count}} di sink virtuali",
       "virtualSinks_other": "{{count}} sink virtuali",
       "eq": "{{name}}, {{db}} dB in meno",
-      "eqOwn": "Le tue modifiche"
+      "eqOwn": "Le tue modifiche",
+      "bits": "{{bits}} bit"
     },
     "reason": {
+      "converted": "Il formato originale del file è stato convertito per l’uscita: non si perde nulla dell’audio",
+      "convertedLossy": "Il formato originale del file è stato convertito per l’uscita: una parte dell’originale va persa",
       "resampled": "Il DAC non accetta la frequenza originale nella modalità esclusiva scelta",
       "promoted": "Aggiunti solo zeri, senza perdita: i valori dei campioni restano identici",
       "containerRepack": "audioconvert ha cambiato il contenitore dei campioni: i bit audio restano identici, cambia la disposizione dei byte",
@@ -320,10 +327,13 @@
       "osResampledUnnamed": "Il mixer di sistema ha ricampionato il flusso prima di ALSA",
       "osReduced": "{{server}} ha ridotto la profondità di bit prima di ALSA",
       "osReducedUnnamed": "Il mixer di sistema ha ridotto la profondità di bit prima di ALSA",
+      "osFloatLost": "{{server}} ha trasformato i campioni in virgola mobile in interi prima di ALSA",
+      "osFloatLostUnnamed": "Il mixer di sistema ha trasformato i campioni in virgola mobile in interi prima di ALSA",
       "deviceResampled": "{{server}} ha ricampionato il flusso prima che arrivasse al dispositivo"
     },
     "caption": {
       "decompression": "decompr. senza perdita",
+      "converted": "convertito",
       "resample": "ricamp. {{from}}→{{to}}",
       "promote": "più bit {{from}}→{{to}}",
       "fallback": "ripiego {{from}}→{{to}}",

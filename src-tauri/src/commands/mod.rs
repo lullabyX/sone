@@ -3,6 +3,7 @@ pub mod auth;
 pub mod equalizer;
 pub mod feed;
 pub mod library;
+pub mod local;
 pub mod mcp;
 pub mod metadata;
 pub mod overlay;

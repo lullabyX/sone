@@ -117,4 +117,19 @@ describe("useOverlayBridge", () => {
       (args as { track: { coverUrl: string } }).track.coverUrl,
     ).toContain("cccc/dddd");
   });
+
+  it("sends no address for a local cover", async () => {
+    const store = mount(true);
+    act(() => {
+      store.set(currentTrackAtom, {
+        id: 2 ** 52,
+        title: "Mine",
+        duration: 100,
+        album: { id: 2 ** 52 + 1, title: "Album", cover: "local:ab" },
+      });
+    });
+    await waitFor(() => expect(publishCalls().length).toBeGreaterThan(0));
+    const [, args] = publishCalls().slice(-1)[0];
+    expect(args).toMatchObject({ track: { title: "Mine", coverUrl: "" } });
+  });
 });

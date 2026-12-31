@@ -37,7 +37,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Straight to your DAC** — exclusive and bit-perfect modes skip the system mixer. Bit-perfect sends the audio untouched, and MQA passes through to MQA-capable DACs.
 - **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
 - **Feels familiar** — a layout that works like the streaming apps you already use.
-- **Private** — no telemetry, and your login is encrypted on disk, as are many settings and the cached content ([details](#privacy)). Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
+- **Private** — no telemetry, and your login is encrypted on disk, as are many settings and the cached content ([details](#privacy)). What you play from TIDAL is reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**. Plays of local files are never reported to TIDAL.
 
 ## Features
 
@@ -53,13 +53,14 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Gapless playback** — on by default, in every output mode.
 - **Volume normalization** — ReplayGain, album or track gain by context.
 - **Equalizer** — choose your headphones by name for a ready-made correction, and drag five dots to taste. Works in normal and exclusive output and remembers the sound for each output.
-- **Autoplay** — plays similar tracks when the queue ends.
+- **Autoplay** — plays similar tracks when the queue ends on a TIDAL track.
 
 See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Library and playback
 
 - **Your TIDAL library** — playlists and folders, albums, artists, mixes, Loved Tracks, search and Explore.
+- **Local files** — play MP3, FLAC, M4A, OGG, Opus and WAV from your own folders, next to your TIDAL music.
 - **Feed** — new albums and singles, grouped by time period.
 - **Multi-select tracks** — Ctrl-click, Shift-click or Ctrl+A, then play next, add to queue or playlist, favorite or unfavorite, or remove from a playlist (with undo).
 - **Edit your playlists** — drag tracks into place, **Move to top** / **Move to bottom**, or Alt+↑ / Alt+↓, with undo; change or remove a playlist's cover.
@@ -91,20 +92,20 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 ### Integrations
 
 - **Scrobbling** — Last.fm, ListenBrainz (or your own ListenBrainz-compatible server) and Libre.fm, with ISRC and MusicBrainz IDs where available.
-- **TIDAL play reporting** — keeps Recently Played in sync with what you play in SONE. On by default.
+- **TIDAL play reporting** — keeps Recently Played in sync with what you play from TIDAL in SONE. On by default.
 - **[Private session](#private-session)** — pauses scrobbling and play reporting until SONE closes.
-- **Discord Rich Presence** — the current track with cover art and a "Listen on TIDAL" link.
+- **Discord Rich Presence** — the current track with cover art and a "Listen on TIDAL" link. Local files show the SONE logo and no link.
 - **Proxy support** — HTTP or SOCKS5 for everything, audio included, with optional login. If the proxy is unreachable, SONE stops rather than going around it.
 - **OBS overlay** — a now-playing widget for streaming software. Off by default.
 
   <details>
   <summary>OBS overlay setup</summary>
 
-  Enable it in **Settings → OBS Overlay**, then add `http://127.0.0.1:5578/overlay` as a Browser Source at **400×120**. It shows cover art, title, artist, quality badge and progress bar, and follows your SONE theme. Host and port are configurable; binding to `0.0.0.0` exposes the overlay on your local network.
+  Enable it in **Settings → OBS Overlay**, then add `http://127.0.0.1:5578/overlay` as a Browser Source at **400×120**. It shows cover art (a placeholder for local files), title, artist, quality badge and progress bar, and follows your SONE theme. Host and port are configurable; binding to `0.0.0.0` exposes the overlay on your local network.
 
   </details>
 
-- **MCP server** — lets AI agents (Claude Code and other [Model Context Protocol](https://modelcontextprotocol.io) clients) search your library, control playback and manage playlists and favorites. Off by default.
+- **MCP server** — lets AI agents (Claude Code and other [Model Context Protocol](https://modelcontextprotocol.io) clients) search your TIDAL library, control playback and manage playlists and favorites. Local files show up in the queue but can't be searched. Off by default.
 
   <details>
   <summary>MCP setup and sample client configuration</summary>
@@ -129,7 +130,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 ### Privacy
 
 - **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**. Searching for headphones in the equalizer, or opening a preset's other versions, downloads the preset lists from GitHub (AutoEq) and Roon Labs (OPRA, with GitHub as the backup), or renews them if they are more than a week old. The search itself stays on your computer; picking an AutoEq preset fetches that one from GitHub.
-- **Encrypted at rest** — login, audio output, scrobbling and proxy settings, and the cached content, with AES-256-GCM. Not encrypted, among others: what the interface remembers (play queue, search history, volume and similar options), the theme, the equalizer's settings and preset lists, whether a proxy is on and its type, and the labels of cache entries.
+- **Encrypted at rest** — login, audio output, scrobbling and proxy settings, and the cached content, with AES-256-GCM. Not encrypted, among others: what the interface remembers (play queue, search history, volume and similar options), the theme, the equalizer's settings and preset lists, the folder list, index and covers of your local files, whether a proxy is on and its type, and the labels of cache entries.
 - **Native and open source** — Rust, GStreamer and WebKitGTK; no Electron or bundled Chromium. GPL-3.0.
 
 ## Installation
@@ -486,7 +487,7 @@ A sandboxed SONE cannot read `~/.config/sone/`, so tools that write the theme ne
 <details>
 <summary>Is SONE free and open source?</summary>
 
-Yes. GPL-3.0, with no telemetry or tracking. Your plays are reported to TIDAL so Recently Played works; disable that in **Settings → Scrobbling**.
+Yes. GPL-3.0, with no telemetry or tracking. What you play from TIDAL is reported to TIDAL so Recently Played works; disable that in **Settings → Scrobbling**.
 
 </details>
 
@@ -507,7 +508,7 @@ Linux only (no Windows or macOS builds), on Wayland or X11 and any modern distri
 <details>
 <summary>Does SONE support offline downloads?</summary>
 
-No. SONE is a streaming client only — it streams directly from TIDAL and does not download tracks for offline playback.
+No. SONE doesn't download tracks from TIDAL. You can add folders with music you already have under **Local**, which is available once you're signed in to TIDAL.
 
 </details>
 
@@ -547,6 +548,8 @@ Both bypass the sound server (PipeWire/PulseAudio) and write directly to the ALS
 **Exclusive mode** plays at the source's sample rate in a sample format the DAC supports, and resamples only when the DAC can't play that rate. You keep software volume and normalization (ReplayGain).
 
 **Bit-perfect mode** adds no resampling, dithering, volume control or normalization; the volume slider is locked at 100%. If the DAC doesn't accept the source's sample format, SONE widens it to a larger container without changing the audio bits. If the DAC can't play the source's sample rate, only takes 16-bit and the track is 24-bit, or has no 32-bit and the audio is really 32-bit, playback fails with a message instead of changing the audio.
+
+A local file that isn't 16- or 24-bit stereo, or has more bits than your DAC accepts, may be converted, even in bit-perfect mode. The signal path panel shows it.
 
 </details>
 
@@ -731,7 +734,7 @@ The equalizer's headphone presets come from [AutoEq](https://github.com/jaakkopa
 
 ## Disclaimer
 
-SONE is an independent, community-driven project. It is **not affiliated with, endorsed by, or connected to TIDAL** in any way. All content is streamed directly from TIDAL's service and requires a valid paid subscription. SONE is a streaming client only — it does not support offline downloads, and does not redistribute or circumvent protection of any content. As with any third-party client, please be aware of TIDAL's terms of use.
+SONE is an independent, community-driven project. It is **not affiliated with, endorsed by, or connected to TIDAL** in any way. All TIDAL content is streamed directly from TIDAL's service and requires a valid paid subscription. SONE does not support offline downloads: it does not download or cache TIDAL music for offline use. Local files are ones you already have. SONE does not redistribute or circumvent protection of any content. As with any third-party client, please be aware of TIDAL's terms of use.
 
 SONE is developed with AI assistance; every change is reviewed and tested before release.
 

@@ -14,6 +14,7 @@ mod eq;
 mod error;
 mod idle_inhibit;
 mod language;
+mod local;
 pub mod logging;
 #[cfg(target_os = "linux")]
 mod mpris;
@@ -272,6 +273,7 @@ pub struct AppState {
     settings_store: Arc<SettingsStore>,
     pub cache_dir: PathBuf,
     pub disk_cache: DiskCache,
+    pub local: Arc<local::library::LocalLibrary>,
     pub crypto: Arc<Crypto>,
     pub minimize_to_tray: AtomicBool,
     pub decorations: AtomicBool,
@@ -288,6 +290,8 @@ pub struct AppState {
     /// Current track's selected peak amplitude (linear) stored as f64 bits. NAN = no data.
     /// Album or track peak depending on playback context.
     pub last_peak_amplitude: AtomicU64,
+    /// Counts starts and stops, so that a slow start can tell it has been overtaken.
+    pub newest_start: std::sync::Mutex<u64>,
     #[cfg(target_os = "linux")]
     pub mpris: mpris::MprisHandle,
     pub scrobble_manager: scrobble::ScrobbleManager,
@@ -561,6 +565,7 @@ impl AppState {
             settings_store,
             cache_dir,
             disk_cache,
+            local: local::library::LocalLibrary::open(config_dir.join("local")),
             crypto,
             minimize_to_tray: AtomicBool::new(minimize_to_tray),
             decorations: AtomicBool::new(decorations),
@@ -573,6 +578,7 @@ impl AppState {
             cached_audio_devices: std::sync::Mutex::new(None),
             last_replay_gain: AtomicU64::new(f64::NAN.to_bits()),
             last_peak_amplitude: AtomicU64::new(f64::NAN.to_bits()),
+            newest_start: std::sync::Mutex::new(0),
             #[cfg(target_os = "linux")]
             mpris: mpris::MprisHandle::new(app_handle),
             scrobble_manager,
@@ -1220,6 +1226,14 @@ pub fn run() {
             commands::library::delete_playlist_folder,
             commands::library::move_playlist_to_folder,
             commands::library::get_playlist_recommendations,
+            // local
+            commands::local::get_local_library,
+            commands::local::get_local_tracks,
+            commands::local::pick_local_folder,
+            commands::local::remove_local_folder,
+            commands::local::scan_local_library,
+            commands::local::show_local_song,
+            commands::local::delete_local_data,
             // pages
             commands::pages::get_album_detail,
             commands::pages::get_album_page,

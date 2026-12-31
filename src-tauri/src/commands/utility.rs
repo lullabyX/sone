@@ -4,6 +4,7 @@ use tauri::{Manager, State};
 use super::playback::compute_norm_gain;
 use crate::audio::AudioDevice;
 use crate::cache::{CacheResult, CacheTier};
+use crate::local::is_local_cover;
 use crate::AppState;
 use crate::SignalPath;
 use crate::SoneError;
@@ -93,6 +94,11 @@ pub async fn get_image_bytes(
     state: State<'_, AppState>,
     url: String,
 ) -> Result<tauri::ipc::Response, SoneError> {
+    if is_local_cover(&url) {
+        let bytes = super::local::cover(state.local.clone(), url).await?;
+        return Ok(tauri::ipc::Response::new(bytes));
+    }
+
     log::debug!("[get_image_bytes]: url={}", url);
 
     match state.disk_cache.get(&url, CacheTier::Image).await {

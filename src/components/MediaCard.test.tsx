@@ -35,4 +35,16 @@ describe("MediaCard hover buttons", () => {
     fireEvent.mouseEnter(container.firstChild as Element);
     expect(container.querySelectorAll(".backdrop-blur-sm").length).toBe(0);
   });
+  it("has a heart unless told otherwise, and then no empty bar", () => {
+    const heart = (ui: React.ReactElement) => {
+      const { container } = render(ui);
+      fireEvent.mouseEnter(container.firstChild as Element);
+      const found = [container.querySelector(".lucide-heart"), container.querySelector(".animate-fadeIn")];
+      cleanup();
+      return found.map((el) => el !== null);
+    };
+    expect(heart(<MediaCard item={item} onClick={() => {}} />)).toEqual([true, true]);
+    expect(heart(<MediaCard item={item} onClick={() => {}} showFavorite={false} />)).toEqual([false, false]);
+    expect(heart(<MediaCard item={item} onClick={() => {}} showFavorite={false} onMoreClick={() => {}} />)).toEqual([false, true]);
+  });
 });

@@ -121,6 +121,13 @@ describe("getAudioQualityBadge", () => {
       tier: "high",
     });
   });
+
+  it("names a local file instead of calling it HIGH", () => {
+    expect(getAudioQualityBadge("LOCAL")).toEqual({
+      label: "LOCAL",
+      tier: "high",
+    });
+  });
 });
 
 describe("formatTotalDuration", () => {

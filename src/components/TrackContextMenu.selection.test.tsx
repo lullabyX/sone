@@ -17,6 +17,7 @@ import {
 import { manualQueueAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom } from "../atoms/favorites";
 import type { PlaylistReorder } from "../hooks/usePlaylistReorder";
+import { LOCAL, localSong } from "../lib/localLibrary.fixture";
 import type { Track } from "../types";
 import { deferred, mkTrack, signedIn } from "./tv/tvTestUtils";
 
@@ -245,6 +246,35 @@ describe("TrackContextMenu selection", () => {
     act(() => esc());
     expect(selected()).toEqual([]);
   });
+});
+
+it("queues a local song from its local album", () => {
+  const album = { id: 2 ** 52 + 1, title: "Mine" };
+  const { store, row } = setup([mkTrack(2 ** 52, { album })]);
+  for (const action of ["Play next", "Add to play queue"]) {
+    fireEvent.contextMenu(row(`entry-${2 ** 52}`));
+    fireEvent.click(item(action)!);
+  }
+  const source = { type: "local-album", id: album.id, name: "Mine" };
+  expect(store.get(manualQueueAtom)).toMatchObject([
+    { _source: source },
+    { _source: source },
+  ]);
+});
+
+it("the bulk menu of local songs only queues them", () => {
+  const { store, row, pick } = setup([localSong(1), localSong(2)]);
+  pick(`t${LOCAL + 1}`, `t${LOCAL + 2}`);
+  fireEvent.contextMenu(row(`t${LOCAL + 1}`));
+  const menu = screen.getByText("2 songs").parentElement!;
+  expect(
+    [...menu.querySelectorAll("button")].map((b) => b.textContent),
+  ).toEqual(["Play next", "Add to play queue"]);
+  fireEvent.click(item("Play next")!);
+  expect(store.get(manualQueueAtom).map((t) => t.id)).toEqual([
+    LOCAL + 1,
+    LOCAL + 2,
+  ]);
 });
 
 describe("TrackContextMenu move", () => {

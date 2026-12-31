@@ -153,8 +153,11 @@
     "stoppedStream": "Odtwarzanie zatrzymane – strumień został przerwany",
     "stoppedProxy": "Odtwarzanie zatrzymane – sprawdź ustawienia serwera proxy",
     "stoppedTrack": "Odtwarzanie zatrzymane – nie udało się odtworzyć tego utworu",
+    "stoppedFile": "Odtwarzanie zatrzymane – nie udało się odczytać tego pliku",
+    "skippingDamaged": "Plik „{{title}}” wygląda na uszkodzony – pomijanie",
     "resampling": "DAC nie obsługuje {{from}} – resampling do {{to}}",
     "formatChanged": "DAC nie obsługuje {{from}} – odtwarzanie jako {{to}} (bezstratnie)",
+    "formatConverted": "DAC nie obsługuje {{from}} – odtwarzanie jako {{to}}",
     "scrobbleExpired": "Sesja {{service}} wygasła – połącz się ponownie w Ustawieniach, w zakładce Scrobbling"
   }
 }

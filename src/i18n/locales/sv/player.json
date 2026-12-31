@@ -241,6 +241,8 @@
       "decode": "Avkodning",
       "mix": "Mixer",
       "stream": "ström",
+      "localFile": "Lokal fil",
+      "file": "fil",
       "channels": "{{channels}} kan.",
       "gainStage": "+nivåändring",
       "passThrough": "oförändrat",
@@ -259,6 +261,7 @@
       "fallback": "DAC:en nekade {{from}} – {{to}} används i stället",
       "bitDepthReduced": "Sänkt bitdjup {{from}} → {{to}}",
       "eq": "Equalizern formar ljudet",
+      "converted": "Konverterad {{detail}}",
       "bitDepthReducedBy": "Sänkt bitdjup {{from}} → {{to}} av {{server}}",
       "volumeAndGain": "Volymreglaget och ReplayGain ändrar nivån",
       "gain": "ReplayGain används · {{gain}}",
@@ -269,6 +272,7 @@
       "muted": "{{server}} har stängt av ljudet på utgången"
     },
     "change": {
+      "converted": "Konverterad",
       "resampled": "Omsamplad",
       "promoted": "Utökat bitdjup",
       "containerRepack": "Ompackat format",
@@ -292,9 +296,12 @@
       "virtualSinks_one": "{{count}} virtuell utgång",
       "virtualSinks_other": "{{count}} virtuella utgångar",
       "eq": "{{name}}, {{db}} dB tystare",
-      "eqOwn": "Dina egna ändringar"
+      "eqOwn": "Dina egna ändringar",
+      "bits": "{{bits}}-bit"
     },
     "reason": {
+      "converted": "Filens eget format konverterades för utgången – inget ljud går förlorat",
+      "convertedLossy": "Filens eget format konverterades för utgången – en del av originalet går förlorat",
       "resampled": "DAC:en accepterar inte källans samplingsfrekvens i det valda exklusiva läget",
       "promoted": "Förlustfri utfyllnad med nollor – samplingsvärdena är bevarade",
       "containerRepack": "audioconvert har packat om samplingarna – ljudbitarna är bevarade men ligger i en annan byteordning",
@@ -315,10 +322,13 @@
       "osResampledUnnamed": "Systemets mixer samplade om strömmen innan den nådde ALSA",
       "osReduced": "{{server}} sänkte bitdjupet innan strömmen nådde ALSA",
       "osReducedUnnamed": "Systemets mixer sänkte bitdjupet innan strömmen nådde ALSA",
+      "osFloatLost": "{{server}} gjorde om flyttalssamplingar till heltal innan de nådde ALSA",
+      "osFloatLostUnnamed": "Systemets mixer gjorde om flyttalssamplingar till heltal innan de nådde ALSA",
       "deviceResampled": "{{server}} samplade om strömmen innan den nådde enheten"
     },
     "caption": {
       "decompression": "förlustfri avkodning",
+      "converted": "konverterat",
       "resample": "omsampla {{from}}→{{to}}",
       "promote": "utöka {{from}}→{{to}}",
       "fallback": "reserv {{from}}→{{to}}",

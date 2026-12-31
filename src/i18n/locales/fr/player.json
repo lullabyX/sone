@@ -245,6 +245,8 @@
       "decode": "Décodage",
       "mix": "Mixeur",
       "stream": "flux",
+      "localFile": "Fichier local",
+      "file": "fichier",
       "channels": "{{channels}} can.",
       "gainStage": "+étage de gain",
       "passThrough": "inchangé",
@@ -263,6 +265,7 @@
       "fallback": "{{from}} refusé par le DAC, remplacé par {{to}}",
       "bitDepthReduced": "Profondeur de bits réduite : {{from}} → {{to}}",
       "eq": "Son façonné par l’égaliseur",
+      "converted": "Converti : {{detail}}",
       "bitDepthReducedBy": "Bits réduits par {{server}} : {{from}} → {{to}}",
       "volumeAndGain": "Signal modifié par le volume et ReplayGain",
       "gain": "ReplayGain appliqué · {{gain}}",
@@ -273,6 +276,7 @@
       "muted": "{{server}} a coupé le son de la sortie"
     },
     "change": {
+      "converted": "Converti",
       "resampled": "Rééchantillonné",
       "promoted": "Bits étendus",
       "containerRepack": "Conteneur réorganisé",
@@ -297,9 +301,12 @@
       "virtualSinks_many": "{{count}} de sorties virtuelles",
       "virtualSinks_other": "{{count}} sorties virtuelles",
       "eq": "{{name}}, {{db}} dB de moins",
-      "eqOwn": "Vos propres changements"
+      "eqOwn": "Vos propres changements",
+      "bits": "{{bits}} bits"
     },
     "reason": {
+      "converted": "Le format d’origine du fichier a été converti pour la sortie : rien n’est perdu du son",
+      "convertedLossy": "Le format d’origine du fichier a été converti pour la sortie : une partie de l’original est perdue",
       "resampled": "Le DAC n’accepte pas la fréquence de la source dans le mode exclusif choisi",
       "promoted": "Des zéros ont été ajoutés, sans perte : la valeur des échantillons est conservée",
       "containerRepack": "audioconvert a réorganisé le conteneur des échantillons : les bits audio sont conservés, seule la disposition des octets change",
@@ -320,10 +327,13 @@
       "osResampledUnnamed": "Le mixeur du système a rééchantillonné le flux avant son arrivée à ALSA",
       "osReduced": "{{server}} a réduit la profondeur de bits avant l’arrivée du flux à ALSA",
       "osReducedUnnamed": "Le mixeur du système a réduit la profondeur de bits avant l’arrivée du flux à ALSA",
+      "osFloatLost": "{{server}} a converti les échantillons à virgule flottante en entiers avant leur arrivée à ALSA",
+      "osFloatLostUnnamed": "Le mixeur du système a converti les échantillons à virgule flottante en entiers avant leur arrivée à ALSA",
       "deviceResampled": "{{server}} a rééchantillonné le flux avant son arrivée au périphérique"
     },
     "caption": {
       "decompression": "décodage sans perte",
+      "converted": "converti",
       "resample": "rééch. {{from}}→{{to}}",
       "promote": "étendu {{from}}→{{to}}",
       "fallback": "repli {{from}}→{{to}}",

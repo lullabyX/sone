@@ -58,6 +58,16 @@ export function compactCount(n: number): { count: number; formatted: string } {
   };
 }
 
+/** Whole minutes with short units: "26 min", "1 hr 5 min". */
+export function formatMinutes(minutes: number): string {
+  const short = (n: number, unit: "hour" | "minute") =>
+    n.toLocaleString(locale, { style: "unit", unit, unitDisplay: "short" });
+  const hours = Math.floor(minutes / 60);
+  return hours > 0
+    ? `${short(hours, "hour")} ${short(minutes % 60, "minute")}`
+    : short(minutes, "minute");
+}
+
 /** Without any fields in `opts`, shows the full date and time. */
 export const formatDate = (d: Date, opts: Intl.DateTimeFormatOptions): string =>
   d.toLocaleString(locale, opts);

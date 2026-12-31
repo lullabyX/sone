@@ -18,6 +18,8 @@ import ExploreSubPage from "./components/ExploreSubPage";
 import FeedPage from "./components/FeedPage";
 import LibraryViewAll from "./components/LibraryViewAll";
 import SaveForLaterPage from "./components/SaveForLaterPage";
+import LocalPage from "./components/local/LocalPage";
+import LocalAlbumPage from "./components/local/LocalAlbumPage";
 import Login from "./components/Login";
 import TvApp from "./components/tv/TvApp";
 import { AppInitializer } from "./components/AppInitializer";
@@ -222,6 +224,16 @@ function AppContent() {
         );
       case "saveForLater":
         return <SaveForLaterPage />;
+      case "local":
+        // A new entry can ask for another tab, which is read on mount.
+        return <LocalPage key={currentView.__navId} />;
+      case "localAlbum":
+        return (
+          <LocalAlbumPage
+            key={currentView.albumId}
+            albumId={currentView.albumId}
+          />
+        );
       case "home":
       default:
         return <Home />;

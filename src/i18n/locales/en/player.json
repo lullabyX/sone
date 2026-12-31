@@ -241,6 +241,8 @@
       "decode": "Decode",
       "mix": "Mix",
       "stream": "stream",
+      "localFile": "Local file",
+      "file": "file",
       "channels": "{{channels}}ch",
       "gainStage": "+gain stage",
       "passThrough": "pass-thru",
@@ -259,6 +261,7 @@
       "fallback": "DAC refused {{from}} — fell back to {{to}}",
       "bitDepthReduced": "Bit-depth reduced {{from}} → {{to}}",
       "eq": "Sound shaped by the equalizer",
+      "converted": "Converted {{detail}}",
       "bitDepthReducedBy": "Bit depth reduced {{from}} → {{to}} by {{server}}",
       "volumeAndGain": "Samples scaled by volume slider and ReplayGain",
       "gain": "ReplayGain applied · {{gain}}",
@@ -269,6 +272,7 @@
       "muted": "{{server}} has the output muted"
     },
     "change": {
+      "converted": "Converted",
       "resampled": "Resampled",
       "promoted": "Promoted",
       "containerRepack": "Container repack",
@@ -292,9 +296,12 @@
       "virtualSinks_one": "{{count}} virtual sink",
       "virtualSinks_other": "{{count}} virtual sinks",
       "eq": "{{name}}, {{db}} dB quieter",
-      "eqOwn": "Your own changes"
+      "eqOwn": "Your own changes",
+      "bits": "{{bits}}-bit"
     },
     "reason": {
+      "converted": "The file's own format was converted for the output — no audio is lost",
+      "convertedLossy": "The file's own format was converted for the output — part of the original is lost",
       "resampled": "DAC does not accept the source rate at the chosen exclusive mode",
       "promoted": "Lossless zero-pad — sample values preserved",
       "containerRepack": "audioconvert repacked the sample container — audio bits preserved, byte layout differs",
@@ -315,10 +322,13 @@
       "osResampledUnnamed": "OS mixer resampled the stream before it reached ALSA",
       "osReduced": "{{server}} reduced bit depth before it reached ALSA",
       "osReducedUnnamed": "OS mixer reduced bit depth before it reached ALSA",
+      "osFloatLost": "{{server}} turned float samples into integers before they reached ALSA",
+      "osFloatLostUnnamed": "OS mixer turned float samples into integers before they reached ALSA",
       "deviceResampled": "{{server}} resampled the stream before it reached the device"
     },
     "caption": {
       "decompression": "lossless decompression",
+      "converted": "converted",
       "resample": "resample {{from}}→{{to}}",
       "promote": "promote {{from}}→{{to}}",
       "fallback": "fallback {{from}}→{{to}}",

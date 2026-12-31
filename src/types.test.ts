@@ -1,5 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { getTidalVideoUrl, type AppView } from "./types";
+import { getTidalImageUrl, getTidalVideoUrl, type AppView } from "./types";
+
+describe("getTidalImageUrl", () => {
+  it("keeps a local cover local, in one of its two sizes", () => {
+    const cover = "local:0123456789abcdef";
+    expect(getTidalImageUrl(cover, 160)).toBe(`${cover}/320`);
+    expect(getTidalImageUrl(cover)).toBe(`${cover}/320`);
+    expect(getTidalImageUrl(cover, 640)).toBe(`${cover}/1280`);
+    expect(getTidalImageUrl(cover, 1280)).toBe(`${cover}/1280`);
+  });
+
+  it("builds an online address for any other cover", () => {
+    expect(getTidalImageUrl("11-22-33", 640)).toBe(
+      "https://resources.tidal.com/images/11/22/33/640x640.jpg",
+    );
+  });
+});
 
 describe("getTidalVideoUrl", () => {
   it("returns empty string for undefined input", () => {

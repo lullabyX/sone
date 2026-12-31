@@ -134,7 +134,22 @@
     "systemInfoCopyFailed": "Impossibile copiare negli appunti",
     "refreshApp": "Ricarica app",
     "refreshAppHint": "Svuota la cache e ricarica l’applicazione",
-    "refreshAppButton": "Ricarica"
+    "refreshAppButton": "Ricarica",
+    "localData": "Dati della musica locale",
+    "localDataHint": "Dimentica tutte le cartelle e le copertine. I tuoi file musicali vengono conservati.",
+    "localDataDelete": "Elimina…"
+  },
+  "deleteLocalData": {
+    "title": "Eliminare tutti i dati della musica locale?",
+    "forgetsFolders_one": "SONE dimenticherà {{count, number}} cartella. L’operazione non può essere annullata.",
+    "forgetsFolders_many": "SONE dimenticherà {{count, number}} di cartelle. L’operazione non può essere annullata.",
+    "forgetsFolders_other": "SONE dimenticherà {{count, number}} cartelle. L’operazione non può essere annullata.",
+    "forgetsEverything": "SONE dimenticherà tutto quello che sa della tua musica locale. L’operazione non può essere annullata.",
+    "filesStay": "I tuoi file musicali restano sul disco.",
+    "typeToConfirm": "Scrivi <word>{{word}}</word> per confermare",
+    "confirmWord": "elimina",
+    "deleted": "Dati della musica locale eliminati",
+    "failed": "Impossibile eliminare tutti i dati della musica locale"
   },
   "quality": {
     "title": "Qualità audio",

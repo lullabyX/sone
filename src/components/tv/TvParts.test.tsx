@@ -86,6 +86,14 @@ it("puts a heart on each row: Loved Tracks for a track, the collection for a vid
   ).toBeTruthy();
 });
 
+it("has no heart on a local song's row", () => {
+  renderTv(
+    <TvTrackRow track={mkTrack(2 ** 52)} index={0} onSelect={() => {}} />,
+  );
+  expect(screen.queryByRole("button", { name: /Loved Tracks/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "More options" })).toBeTruthy();
+});
+
 it("keeps the menu on a blocked row unless asked to drop it", () => {
   const store = createStore();
   store.set(allowExplicitAtom, false);

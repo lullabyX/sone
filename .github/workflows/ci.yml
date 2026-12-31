@@ -70,7 +70,8 @@ jobs:
             libsecret-1-dev \
             libasound2-dev \
             gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav
 
       - name: Set up Rust
         # This action publishes no version tags; `stable` is a moving branch,

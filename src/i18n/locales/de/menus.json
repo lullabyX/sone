@@ -117,6 +117,9 @@
     "removeFailed": "Titel konnte nicht entfernt werden",
     "deselect": "Abwählen",
     "selectClick": "Strg+Klick",
+    "goToAlbum": "Zum Album",
+    "showInFileManager": "Im Dateimanager anzeigen",
+    "showInFileManagerFailed": "Titel konnte nicht im Dateimanager angezeigt werden",
     "goToRadio": "Zum Titelradio",
     "loadingRadio": "Radio wird geladen …",
     "radioUnavailable": "Titelradio nicht verfügbar"
@@ -124,6 +127,7 @@
   "trackList": {
     "title": "Titel",
     "dateAdded": "Hinzugefügt",
+    "format": "Format",
     "time": "Dauer",
     "thisWeek": "Diese Woche",
     "lastWeek": "Letzte Woche",

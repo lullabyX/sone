@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { pickGaplessNext, sourcesAfterAdvance } from "./gaplessPredict";
+import { localSong } from "./localLibrary.fixture";
 import type { PlaybackSource, Track, QueuedTrack } from "../types";
 
 const track = (over: Partial<QueuedTrack> = {}): Track =>
@@ -88,6 +89,31 @@ describe("pickGaplessNext", () => {
         isBlocked: (t) => !!t.ai,
       }),
     ).toBeNull();
+  });
+
+  it("never joins a local and an online song", () => {
+    const next = (currentTrack: Track, contextHead: Track) =>
+      pickGaplessNext({
+        repeat: 0,
+        manualHead: null,
+        contextHead,
+        currentTrack,
+      });
+    expect(next(localSong(1), track())).toBeNull();
+    expect(next(track(), localSong(1))).toBeNull();
+    expect(next(track(), track({ id: 2 }))?.id).toBe(2);
+  });
+
+  it("joins two songs of one local album", () => {
+    const head = localSong(2);
+    expect(
+      pickGaplessNext({
+        repeat: 0,
+        manualHead: null,
+        contextHead: head,
+        currentTrack: localSong(1),
+      }),
+    ).toBe(head);
   });
 });
 

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::local::is_local_id;
 use crate::scrobble::listenbrainz::ListenBrainzProvider;
 use crate::scrobble::{ProviderStatus, ScrobbleProvider, ScrobbleTrack};
 use crate::{AppState, LastfmCredentials, ListenBrainzCredentials, SoneError};
@@ -35,11 +36,57 @@ pub struct TrackStartedPayload {
     pub source_type: Option<String>,
     #[serde(default)]
     pub source_id: Option<String>,
+    /// From a local song's own tags.
+    #[serde(default)]
+    pub recording_mbid: Option<String>,
+    /// False for a local song without title and artist tags. Absent = true.
+    #[serde(default)]
+    pub scrobble: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
+
+/// "No track" for a local song: the reporter then closes the previous song's
+/// session and opens none.
+fn reportable_id(id: Option<u64>) -> Option<u64> {
+    id.filter(|&id| !is_local_id(id))
+}
+
+/// An online song queued among a local album's songs was not played from
+/// anything TIDAL knows.
+fn reportable_source(kind: Option<String>, id: Option<String>) -> Option<(String, String)> {
+    kind.zip(id)
+        .filter(|(_, id)| !id.parse().is_ok_and(is_local_id))
+}
+
+/// `None` for a song that must not be scrobbled.
+fn scrobble_track(payload: &TrackStartedPayload) -> Option<ScrobbleTrack> {
+    if payload.scrobble == Some(false) {
+        return None;
+    }
+    Some(ScrobbleTrack {
+        artist: payload.artist.clone(),
+        track: payload.title.clone(),
+        album: payload.album.clone(),
+        album_artist: payload.album_artist.clone(),
+        duration_secs: payload.duration_secs,
+        track_number: payload.track_number,
+        timestamp: crate::now_secs() as i64,
+        chosen_by_user: payload.chosen_by_user,
+        isrc: payload.isrc.clone(),
+        track_id: payload.track_id,
+        // A tag can hold anything.
+        recording_mbid: payload
+            .recording_mbid
+            .as_deref()
+            .and_then(|id| uuid::Uuid::parse_str(id).ok())
+            .map(|id| id.to_string()),
+        artist_primary: payload.artist_primary.clone(),
+        artist_mbids: Vec::new(),
+    })
+}
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn notify_track_started(
@@ -52,30 +99,19 @@ pub async fn notify_track_started(
     {
         return Ok(());
     }
-    let source = match (payload.source_type, payload.source_id) {
-        (Some(t), Some(id)) => Some((t, id)),
-        _ => None,
-    };
-    let track = ScrobbleTrack {
-        artist: payload.artist,
-        track: payload.title,
-        album: payload.album,
-        album_artist: payload.album_artist,
-        duration_secs: payload.duration_secs,
-        track_number: payload.track_number,
-        timestamp: crate::now_secs() as i64,
-        chosen_by_user: payload.chosen_by_user,
-        isrc: payload.isrc,
-        track_id: payload.track_id,
-        recording_mbid: None,
-        artist_primary: payload.artist_primary,
-        artist_mbids: Vec::new(),
-    };
+    let track = scrobble_track(&payload);
     state
         .tidal_reporter
-        .on_track_started(payload.track_id, payload.duration_secs, source)
+        .on_track_started(
+            reportable_id(payload.track_id),
+            payload.duration_secs,
+            reportable_source(payload.source_type, payload.source_id),
+        )
         .await;
-    state.scrobble_manager.on_track_started(track).await;
+    match track {
+        Some(track) => state.scrobble_manager.on_track_started(track).await,
+        None => state.scrobble_manager.on_track_stopped().await,
+    }
     Ok(())
 }
 
@@ -312,4 +348,102 @@ pub async fn complete_audioscrobbler_auth(
         .await;
 
     Ok(username)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local::LOCAL_ID_BASE;
+
+    fn payload(extra: serde_json::Value) -> TrackStartedPayload {
+        let mut payload = serde_json::json!({
+            "artist": "A, B",
+            "artistPrimary": "A",
+            "title": "Song",
+            "album": "Album",
+            "albumArtist": null,
+            "durationSecs": 200,
+            "trackNumber": 3,
+            "chosenByUser": true,
+            "isrc": "USRC17607839",
+            "trackId": 123,
+            "sourceType": "album",
+            "sourceId": "456",
+        });
+        let fields = extra.as_object().unwrap().clone();
+        payload.as_object_mut().unwrap().extend(fields);
+        serde_json::from_value(payload).unwrap()
+    }
+
+    #[test]
+    fn an_online_song_is_scrobbled_as_before() {
+        let track = scrobble_track(&payload(serde_json::json!({}))).unwrap();
+        assert_eq!(
+            (track.artist.as_str(), track.track.as_str()),
+            ("A, B", "Song")
+        );
+        assert_eq!(track.artist_primary, "A");
+        assert_eq!(track.album.as_deref(), Some("Album"));
+        assert_eq!(track.isrc.as_deref(), Some("USRC17607839"));
+        assert_eq!((track.track_id, track.track_number), (Some(123), Some(3)));
+        assert_eq!((track.album_artist, track.recording_mbid), (None, None));
+    }
+
+    #[test]
+    fn a_tagged_local_song_is_scrobbled_with_its_tags() {
+        let mbid = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
+        let track = scrobble_track(&payload(serde_json::json!({
+            "trackId": LOCAL_ID_BASE,
+            "albumArtist": "Various Artists",
+            "recordingMbid": mbid,
+            "scrobble": true,
+        })))
+        .unwrap();
+        assert_eq!(track.track_id, Some(LOCAL_ID_BASE));
+        assert_eq!(track.album_artist.as_deref(), Some("Various Artists"));
+        assert_eq!(track.recording_mbid.as_deref(), Some(mbid));
+
+        // Written as MusicBrainz does, to compare it with a lookup's.
+        let extra = serde_json::json!({ "recordingMbid": mbid.to_uppercase() });
+        let track = scrobble_track(&payload(extra)).unwrap();
+        assert_eq!(track.recording_mbid.as_deref(), Some(mbid));
+    }
+
+    #[test]
+    fn a_tag_that_is_no_recording_id_is_left_out() {
+        for tag in ["unknown", "", "b1a9c0e9-d987-4042-ae91-78d6a3267d69/2"] {
+            let extra = serde_json::json!({ "recordingMbid": tag });
+            assert_eq!(
+                scrobble_track(&payload(extra)).unwrap().recording_mbid,
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn an_untagged_local_song_is_not_scrobbled() {
+        let extra = serde_json::json!({ "trackId": LOCAL_ID_BASE, "scrobble": false });
+        assert!(scrobble_track(&payload(extra)).is_none());
+    }
+
+    #[test]
+    fn a_local_song_has_no_reportable_id() {
+        assert_eq!(reportable_id(Some(LOCAL_ID_BASE)), None);
+        assert_eq!(reportable_id(Some(123)), Some(123));
+        assert_eq!(reportable_id(None), None);
+    }
+
+    #[test]
+    fn a_local_source_is_not_reported() {
+        let source = |t: &str, id: &str| reportable_source(Some(t.into()), Some(id.into()));
+        assert_eq!(source("album", &LOCAL_ID_BASE.to_string()), None);
+        for (t, id) in [
+            ("album", "123"),
+            ("playlist", "abb75ff9-951f"),
+            ("search", "x"),
+        ] {
+            assert_eq!(source(t, id), Some((t.into(), id.into())));
+        }
+        assert_eq!(reportable_source(Some("album".into()), None), None);
+    }
 }

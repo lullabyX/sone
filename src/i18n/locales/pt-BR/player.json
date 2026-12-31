@@ -245,6 +245,8 @@
       "decode": "Decodificar",
       "mix": "Mixer",
       "stream": "fluxo",
+      "localFile": "Arquivo local",
+      "file": "arquivo",
       "channels": "{{channels}} ch",
       "gainStage": "+ganho",
       "passThrough": "intacto",
@@ -263,6 +265,7 @@
       "fallback": "O DAC recusou {{from}} — usando {{to}}",
       "bitDepthReduced": "Profundidade de bits reduzida: {{from}} → {{to}}",
       "eq": "O equalizador molda o som",
+      "converted": "Convertido: {{detail}}",
       "bitDepthReducedBy": "Bits reduzidos por {{server}}: {{from}} → {{to}}",
       "volumeAndGain": "Volume e ReplayGain alteram as amostras",
       "gain": "ReplayGain aplicado · {{gain}}",
@@ -273,6 +276,7 @@
       "muted": "{{server}} silenciou a saída"
     },
     "change": {
+      "converted": "Convertido",
       "resampled": "Reamostrado",
       "promoted": "Mais bits",
       "containerRepack": "Bytes reorganizados",
@@ -297,9 +301,12 @@
       "virtualSinks_many": "{{count}} de saídas virtuais",
       "virtualSinks_other": "{{count}} saídas virtuais",
       "eq": "{{name}}, {{db}} dB mais baixo",
-      "eqOwn": "Suas próprias alterações"
+      "eqOwn": "Suas próprias alterações",
+      "bits": "{{bits}} bits"
     },
     "reason": {
+      "converted": "O formato do próprio arquivo foi convertido para a saída — nada do áudio se perde",
+      "convertedLossy": "O formato do próprio arquivo foi convertido para a saída — parte do original se perde",
       "resampled": "O DAC não aceita a taxa de amostragem da fonte no modo exclusivo escolhido",
       "promoted": "Só foram acrescentados zeros, sem perdas — os valores das amostras são os mesmos",
       "containerRepack": "O audioconvert reorganizou o contêiner das amostras — os bits do áudio são os mesmos, só muda a disposição dos bytes",
@@ -320,10 +327,13 @@
       "osResampledUnnamed": "O mixer do sistema reamostrou o fluxo antes de ele chegar ao ALSA",
       "osReduced": "{{server}} reduziu a profundidade de bits antes de o fluxo chegar ao ALSA",
       "osReducedUnnamed": "O mixer do sistema reduziu a profundidade de bits antes de o fluxo chegar ao ALSA",
+      "osFloatLost": "{{server}} transformou amostras de ponto flutuante em inteiros antes de elas chegarem ao ALSA",
+      "osFloatLostUnnamed": "O mixer do sistema transformou amostras de ponto flutuante em inteiros antes de elas chegarem ao ALSA",
       "deviceResampled": "{{server}} reamostrou o fluxo antes de ele chegar ao dispositivo"
     },
     "caption": {
       "decompression": "descompr. sem perdas",
+      "converted": "convertido",
       "resample": "reamost. {{from}}→{{to}}",
       "promote": "+ bits {{from}}→{{to}}",
       "fallback": "troca {{from}}→{{to}}",

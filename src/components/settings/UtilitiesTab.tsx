@@ -3,11 +3,61 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useAtomValue } from "jotai";
 import { Check, Copy, Folder } from "lucide-react";
+import { localDeletionAtom, localLibraryAtom } from "../../atoms/local";
 import { tvModeAtom } from "../../atoms/tv";
 import { useToast } from "../../contexts/ToastContext";
 import { refreshApp } from "../../lib/refreshApp";
 import Toggle from "../Toggle";
+import DeleteLocalDataDialog from "./DeleteLocalDataDialog";
 import SettingRow from "./SettingRow";
+
+function LocalMusicData() {
+  const { t } = useTranslation("settings");
+  const library = useAtomValue(localLibraryAtom);
+  const deletion = useAtomValue(localDeletionAtom);
+  const [asking, setAsking] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const hasData =
+    !!library && (library.folders.length > 0 || library.songs.length > 0);
+  const disabled =
+    deletion === "running" || (!hasData && deletion !== "failed");
+
+  const cancel = () => {
+    setAsking(false);
+    buttonRef.current?.focus();
+  };
+  const deleted = () => {
+    setAsking(false);
+    // Not the button, which is disabled once the empty library has loaded.
+    rowRef.current?.focus();
+  };
+
+  return (
+    <div className="border-t border-th-border-subtle">
+      <div ref={rowRef} tabIndex={-1} className="outline-none">
+        <SettingRow
+          title={t("utilities.localData")}
+          subtitle={t("utilities.localDataHint")}
+          disabled={disabled}
+        >
+          <button
+            ref={buttonRef}
+            disabled={disabled}
+            onClick={() => setAsking(true)}
+            className="px-3 py-1 text-[12px] border border-th-border-subtle rounded-md text-th-error enabled:hover:border-th-error/50 transition-colors shrink-0"
+          >
+            {t("utilities.localDataDelete")}
+          </button>
+        </SettingRow>
+      </div>
+      {asking && (
+        <DeleteLocalDataDialog onCancel={cancel} onDeleted={deleted} />
+      )}
+    </div>
+  );
+}
 
 export default function UtilitiesTab() {
   const { t } = useTranslation("settings");
@@ -143,6 +193,8 @@ export default function UtilitiesTab() {
           </button>
         </SettingRow>
       </div>
+
+      {!tvMode && <LocalMusicData />}
     </div>
   );
 }

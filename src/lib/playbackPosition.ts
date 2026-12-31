@@ -202,6 +202,15 @@ export function subscribePlaybackLoading(listener: () => void) {
   return () => void loadingListeners.delete(listener);
 }
 
+export async function waitWhile(
+  isBusy: () => boolean,
+  maxMs = Infinity,
+): Promise<void> {
+  const end = performance.now() + maxMs;
+  while (isBusy() && performance.now() < end)
+    await new Promise((r) => setTimeout(r, 50));
+}
+
 /**
  * Initialise the interpolator. Called once from AppInitializer.
  * Subscribes to isPlayingAtom and currentTrackAtom via Jotai store.sub().

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { currentTrackAtom, streamInfoAtom } from "../atoms/playback";
 import { formatKhz } from "../lib/localeFormat";
+import { isLocalTrack } from "../lib/localTracks";
 import { getAudioQualityBadge } from "../utils/itemHelpers";
 
 interface QualityBadgeProps {
@@ -14,7 +15,13 @@ const QualityBadge = memo(function QualityBadge({
 }: QualityBadgeProps) {
   const { t } = useTranslation("browse");
   const currentTrack = useAtomValue(currentTrackAtom);
-  const streamInfo = useAtomValue(streamInfoAtom);
+  const lastStream = useAtomValue(streamInfoAtom);
+  // A video leaves the stream of the song before it in place, and so does a
+  // song that is still starting.
+  const streamInfo =
+    (lastStream?.audioQuality === "LOCAL") !== isLocalTrack(currentTrack)
+      ? null
+      : lastStream;
 
   const badge = getAudioQualityBadge(
     streamInfo?.audioQuality || currentTrack?.audioQuality,
