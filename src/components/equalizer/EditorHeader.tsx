@@ -52,6 +52,7 @@ export default function EditorHeader({
           <HoldButton
             output={output.key}
             delayMs={state.delayMs}
+            isOn={output.on}
             disabled={hasMoved || !state.canHold}
             isShortGap={!hasMoved && output.on && state.quieterDb > 0}
             onHeard={onHeard}

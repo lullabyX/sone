@@ -63,6 +63,7 @@
       "air": "Air"
     },
     "shapeHint": "Drag the dots to shape the sound",
+    "dotReset": "Double-click to reset",
     "correction": "Headphone correction",
     "yourChanges": "Your changes",
     "ownPreset": "Your own preset",
@@ -89,6 +90,11 @@
     "resetDone": "Changes reset",
     "undoGone": "This can't be undone any more",
     "hold": "Hold for original",
+    "holdWhy": {
+      "off": "Turn the equalizer on to compare",
+      "paused": "Play a song to compare",
+      "same": "Nothing to compare: the sound isn't changed right now"
+    },
     "editCorrection": "Edit correction",
     "advancedEditor": "Advanced editor",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Presets by <maker>{{maker}}</maker>",
       "measured": "Measured by {{person}}",
       "source": "Source of this preset",
+      "sheet": "Preset sheet (PDF)",
       "incomplete": "Part of the headphone list couldn't be loaded, so there may be more versions.",
       "recommended": "Recommended",
       "reduced": "Less accurate",

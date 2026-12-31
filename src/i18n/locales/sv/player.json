@@ -63,6 +63,7 @@
       "air": "Diskant"
     },
     "shapeHint": "Dra i punkterna för att forma ljudet",
+    "dotReset": "Dubbelklicka för att återställa",
     "correction": "Hörlurskorrigering",
     "yourChanges": "Dina ändringar",
     "ownPreset": "Din egen förinställning",
@@ -89,6 +90,11 @@
     "resetDone": "Ändringarna är borttagna",
     "undoGone": "Det går inte att ångra längre",
     "hold": "Håll in för original",
+    "holdWhy": {
+      "off": "Slå på equalizern för att jämföra",
+      "paused": "Spela en låt för att jämföra",
+      "same": "Inget att jämföra: ljudet ändras inte just nu"
+    },
     "editCorrection": "Redigera korrigering",
     "advancedEditor": "Avancerad redigerare",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Förinställningar av <maker>{{maker}}</maker>",
       "measured": "Uppmätt av {{person}}",
       "source": "Förinställningens källa",
+      "sheet": "Förinställningsblad (PDF)",
       "incomplete": "En del av listan med hörlurar kunde inte laddas. Det kan finnas fler versioner.",
       "recommended": "Rekommenderas",
       "reduced": "Mindre exakta",

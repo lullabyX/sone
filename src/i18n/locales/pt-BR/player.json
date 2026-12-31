@@ -63,6 +63,7 @@
       "air": "Agudos"
     },
     "shapeHint": "Arraste os pontos para moldar o som",
+    "dotReset": "Clique duas vezes para redefinir",
     "correction": "Correção dos fones",
     "yourChanges": "Suas alterações",
     "ownPreset": "Sua própria predefinição",
@@ -89,6 +90,11 @@
     "resetDone": "Alterações removidas",
     "undoGone": "Não é mais possível desfazer",
     "hold": "Segurar para ouvir o original",
+    "holdWhy": {
+      "off": "Ative o equalizador para comparar",
+      "paused": "Toque uma música para comparar",
+      "same": "Nada para comparar: o som não está sendo alterado agora"
+    },
     "editCorrection": "Editar correção",
     "advancedEditor": "Editor avançado",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Predefinições de <maker>{{maker}}</maker>",
       "measured": "Medida por {{person}}",
       "source": "Fonte desta predefinição",
+      "sheet": "Ficha da predefinição (PDF)",
       "incomplete": "Não foi possível carregar parte da lista de fones de ouvido. Talvez haja mais versões.",
       "recommended": "Recomendada",
       "reduced": "Menos precisas",

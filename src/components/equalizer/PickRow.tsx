@@ -15,6 +15,8 @@ interface PickRowProps {
   name?: ReactNode;
   /** A short remark at the end. */
   tag?: string;
+  /** As `tag`, but about the thing, and no part of what it is called. */
+  note?: string;
   isInUse: boolean;
   isWaiting?: boolean;
   /** Why it couldn't be used. */
@@ -37,6 +39,7 @@ export default function PickRow({
   detail,
   name,
   tag,
+  note,
   isInUse,
   isWaiting = false,
   problem,
@@ -75,6 +78,7 @@ export default function PickRow({
         aria-labelledby={ids(name ? "name" : "title", tag && "tag")}
         aria-describedby={ids(
           !!detail && !name && "detail",
+          note && "note",
           problem && "problem",
         )}
         aria-busy={isWaiting}
@@ -118,12 +122,12 @@ export default function PickRow({
       {children && (
         <div className="relative shrink-0 flex items-center">{children}</div>
       )}
-      {tag && (
+      {(tag ?? note) && (
         <span
-          id={`${id}-tag`}
+          id={`${id}-${tag ? "tag" : "note"}`}
           className="relative shrink-0 text-[11px] text-th-text-muted pointer-events-none"
         >
-          {tag}
+          {tag ?? note}
         </span>
       )}
       <span className="relative shrink-0 w-4 pointer-events-none">
@@ -154,7 +158,8 @@ function walk(e: KeyboardEvent<HTMLElement>) {
   rows[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
 }
 
-/** Has the same height whatever is in it, and gives way in a short window. */
+/** Has the same height whatever is in it, gives way in a short window, and
+ *  takes what a taller panel leaves. */
 export function RowArea({
   children,
   isWalkable,
@@ -166,7 +171,7 @@ export function RowArea({
     <div
       onKeyDown={isWalkable ? walk : undefined}
       className="-mx-2 min-h-[120px] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col"
-      style={{ flex: "0 1 300px" }}
+      style={{ flex: "1 1 300px" }}
     >
       {children}
     </div>

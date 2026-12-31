@@ -64,5 +64,5 @@ it("leaves out a version that only repeats the credit or names a measuring devic
   expect(version("crinacle/GRAS 43AG-7/Sundara (2020)")).toBe(
     "GRAS 43AG-7/Sundara (2020)",
   );
-  expect(version("Harman Target • 2020")).toBe("Harman Target • 2020");
+  expect(version("Harman Target • 2020")).toBe("Harman Target · 2020");
 });

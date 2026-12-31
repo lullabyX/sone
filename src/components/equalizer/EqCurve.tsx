@@ -220,6 +220,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
         if (how === "commit") follow();
         dragRef.current = null;
         boxRef.current?.removeAttribute("data-dragging");
+        dotRefs.current[dot]?.removeAttribute("data-held");
         const { onCommit, onCancel } = latest.current;
         if (drag.taste === before) return;
         stillRef.current = 0;
@@ -231,6 +232,8 @@ export default memo(function EqCurve(props: EqCurveProps) {
     dragRef.current = drag;
     stillRef.current++;
     boxRef.current?.setAttribute("data-dragging", "");
+    // Its value stays while the pointer is beyond the dot's reach.
+    dotRefs.current[dot]?.setAttribute("data-held", "");
     // Without a ring until a key is pressed.
     const options = { preventScroll: true, focusVisible: false };
     dotRefs.current[dot]?.focus(options);
@@ -286,22 +289,13 @@ export default memo(function EqCurve(props: EqCurveProps) {
       className="group/curve relative w-full touch-none data-dragging:cursor-grabbing"
       style={{ height: heightPx }}
     >
-      <div
-        aria-hidden="true"
-        data-scale
-        className="text-[11px] leading-4 text-th-text-muted"
-      >
+      <div aria-hidden="true" data-scale>
         {SCALE_DB.map((db) => (
           <div
             key={db}
             className="absolute inset-x-0 h-px bg-th-border-subtle"
             style={{ top: dbToY(db, plotPx, RANGE_DB) }}
-          >
-            {/* Right of the first dot, which would cover it at the edge. */}
-            <span className="absolute bottom-0 left-[11%] whitespace-nowrap">
-              {`${db > 0 ? "+" : ""}${db} dB`}
-            </span>
-          </div>
+          />
         ))}
       </div>
       <div
@@ -329,6 +323,23 @@ export default memo(function EqCurve(props: EqCurveProps) {
           style={{ strokeWidth: "var(--icon-stroke-3)" }}
         />
       </svg>
+      {/* Over the curves, with an edge that keeps them readable there. */}
+      <div
+        aria-hidden="true"
+        data-scale-names
+        className="pointer-events-none text-[11px] leading-4 text-th-text-muted [text-shadow:0_0_2px_var(--th-bg-surface),0_0_2px_var(--th-bg-surface),0_0_3px_var(--th-bg-surface)]"
+      >
+        {SCALE_DB.map((db) => (
+          <span
+            key={db}
+            // Right of the first dot, which would cover it at the edge.
+            className="absolute left-[11%] -translate-y-full whitespace-nowrap"
+            style={{ top: dbToY(db, plotPx, RANGE_DB) }}
+          >
+            {`${db > 0 ? "+" : ""}${db} dB`}
+          </span>
+        ))}
+      </div>
       {DOTS.map(({ name, drawAt }, i) => (
         <div
           key={name}
@@ -346,6 +357,14 @@ export default memo(function EqCurve(props: EqCurveProps) {
             aria-valuemin={-MAX_DB}
             aria-valuemax={MAX_DB}
             aria-disabled={disabled}
+            // With the value, which the tip covers.
+            title={
+              !disabled && props.taste[i] !== 0
+                ? [formatGain(props.taste[i]), t("equalizer.dotReset")].join(
+                    " · ",
+                  )
+                : undefined
+            }
             onKeyDown={(e) => onDotKey(e, i)}
             className={`group absolute -left-[9px] -mt-[9px] w-[18px] h-[18px] rounded-full bg-th-text-primary border-2 border-th-surface outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-th-accent before:absolute before:-inset-3 ${
               disabled
@@ -358,7 +377,7 @@ export default memo(function EqCurve(props: EqCurveProps) {
                 valueRefs.current[i] = el;
               }}
               aria-hidden="true"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1 rounded bg-th-surface text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap text-th-text-primary pointer-events-none opacity-0 group-focus:opacity-100"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1 rounded bg-th-surface text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap text-th-text-primary pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-data-held:opacity-100"
             />
           </div>
           <span

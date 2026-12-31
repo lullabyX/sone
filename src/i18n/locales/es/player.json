@@ -63,6 +63,7 @@
       "air": "Agudos"
     },
     "shapeHint": "Arrastrar los puntos para dar forma al sonido",
+    "dotReset": "Doble clic para restablecer",
     "correction": "Corrección de auriculares",
     "yourChanges": "Tus cambios",
     "ownPreset": "Preajuste propio",
@@ -89,6 +90,11 @@
     "resetDone": "Se quitaron los cambios",
     "undoGone": "Ya no se puede deshacer",
     "hold": "Mantener para oír el original",
+    "holdWhy": {
+      "off": "Activar el ecualizador para comparar",
+      "paused": "Reproducir una canción para comparar",
+      "same": "Nada que comparar: el sonido no se modifica ahora"
+    },
     "editCorrection": "Editar corrección",
     "advancedEditor": "Editor avanzado",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Preajustes de <maker>{{maker}}</maker>",
       "measured": "Medido por {{person}}",
       "source": "Fuente de este preajuste",
+      "sheet": "Hoja del preajuste (PDF)",
       "incomplete": "No se pudo cargar una parte de la lista de auriculares. Puede que haya más versiones.",
       "recommended": "Recomendada",
       "reduced": "Menos precisas",

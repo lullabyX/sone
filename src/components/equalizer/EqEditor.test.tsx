@@ -1421,3 +1421,30 @@ describe("the same states as the panel", () => {
     expect(sentBy("eq_hold")).toEqual([{ output: "usb:dac", on: true }]);
   });
 });
+
+describe("the list of adjustments", () => {
+  const fade = () =>
+    screen.getByRole("dialog").querySelector<HTMLElement>("[data-more]")!;
+
+  it("fades out at the bottom while more follow, so no row looks cut off", async () => {
+    // Taller than the 300px it has.
+    const height = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockReturnValue(520);
+    await openEditor();
+    expect(fade().dataset.more).toBe("true");
+    const list = fade().previousElementSibling!;
+    vi.spyOn(list, "scrollTop", "get").mockReturnValue(220);
+    fireEvent.scroll(list);
+    expect(fade().dataset.more).toBe("false");
+    // Only then it is invisible.
+    expect(fade().className).toContain("data-[more=false]:opacity-0");
+    height.mockRestore();
+  });
+
+  it("doesn't when all of it shows", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
+    await openEditor();
+    expect(fade().dataset.more).toBe("false");
+  });
+});

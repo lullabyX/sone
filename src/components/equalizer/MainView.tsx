@@ -123,6 +123,7 @@ export default function MainView({ state, opener }: MainViewProps) {
         <HoldButton
           output={key}
           delayMs={state.delayMs}
+          isOn={on}
           disabled={!state.canHold}
           isShortGap={on && state.quieterDb > 0}
           onHeard={setIsOriginal}

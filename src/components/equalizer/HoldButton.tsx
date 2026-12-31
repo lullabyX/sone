@@ -8,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useAtomValue } from "jotai";
+import { isPlayingAtom } from "../../atoms/playback";
 import { useEqActions } from "../../hooks/useEqualizer";
 import { useAcrossSongs } from "./useAcrossSongs";
 
@@ -15,6 +17,8 @@ interface HoldButtonProps {
   output: string;
   /** How long until a change is heard. */
   delayMs: number;
+  /** The equalizer is on. Says why there is nothing to compare. */
+  isOn: boolean;
   /** There is nothing to compare. */
   disabled: boolean;
   /** `disabled` only because nothing plays for a moment, as between songs. */
@@ -29,6 +33,7 @@ const isHoldKey = (key: string) => key === " " || key === "Enter";
 export default memo(function HoldButton({
   output,
   delayMs,
+  isOn,
   disabled,
   isShortGap,
   onHeard,
@@ -100,9 +105,12 @@ export default memo(function HoldButton({
 
   const wasAvailable = useAcrossSongs(!disabled);
   const isAvailable = !disabled || (isShortGap && wasAvailable);
+  const isPlaying = useAtomValue(isPlayingAtom);
+  const why = !isOn ? "off" : isPlaying ? "same" : "paused";
   return (
     <button
       type="button"
+      title={isAvailable ? undefined : t(`equalizer.holdWhy.${why}`)}
       aria-disabled={!isAvailable}
       aria-pressed={isHeld}
       onPointerDown={onPointerDown}

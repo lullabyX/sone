@@ -63,6 +63,7 @@
       "air": "Acuti"
     },
     "shapeHint": "Trascina i punti per modellare il suono",
+    "dotReset": "Doppio clic per ripristinare",
     "correction": "Correzione cuffie",
     "yourChanges": "Le tue modifiche",
     "ownPreset": "Il tuo preset",
@@ -89,6 +90,11 @@
     "resetDone": "Modifiche rimosse",
     "undoGone": "Non si può più annullare",
     "hold": "Tieni premuto per l’originale",
+    "holdWhy": {
+      "off": "Attiva l’equalizzatore per confrontare",
+      "paused": "Riproduci un brano per confrontare",
+      "same": "Niente da confrontare: ora il suono non viene modificato"
+    },
     "editCorrection": "Modifica correzione",
     "advancedEditor": "Editor avanzato",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Preset di <maker>{{maker}}</maker>",
       "measured": "Misurato da {{person}}",
       "source": "Fonte di questo preset",
+      "sheet": "Scheda del preset (PDF)",
       "incomplete": "Impossibile caricare una parte dell’elenco delle cuffie. Forse ci sono altre versioni.",
       "recommended": "Consigliata",
       "reduced": "Meno precise",

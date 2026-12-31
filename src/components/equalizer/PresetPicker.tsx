@@ -274,10 +274,11 @@ export default function PresetPicker({
           </ListMessage>
         ) : (
           <div id={listId} role="listbox" aria-label={t("equalizer.title")}>
-            {hits?.map(({ id, name }, i) => (
+            {hits?.map(({ id, name, makers }, i) => (
               <PickRow
                 key={id}
                 title={name}
+                note={makers.join(" · ")}
                 isInUse={inUse?.kind === "headphones" && inUse.name === name}
                 isWaiting={picking.waitingFor === id}
                 problem={picking.problemOf(id)}

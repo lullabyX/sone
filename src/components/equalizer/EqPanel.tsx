@@ -104,8 +104,12 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
   /** The view left last, until something other than its button is focused. */
   const leftRef = useRef<EqView | "editor" | null>(isBack ? "editor" : null);
   const stepRef = useRef(0);
-  const open = (next: Omit<Opened, "step">) =>
+  /** How tall the first view was. The ones opened from it keep that. */
+  const [mainPx, setMainPx] = useState(0);
+  const open = (next: Omit<Opened, "step">) => {
+    if (!opened) setMainPx(panelRef.current?.offsetHeight ?? 0);
     setOpened({ ...next, step: ++stepRef.current });
+  };
   const search = useHeadphoneSearch();
   // A download can end when its click is long past, and someone is looking for
   // something else.
@@ -248,6 +252,7 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
             preset={preset}
             hold={{
               delayMs,
+              isOn: current.on,
               disabled: hasMoved || !canHold,
               isShortGap: !hasMoved && current.on && quieterDb > 0,
             }}
@@ -278,6 +283,7 @@ function OpenPanel({ buttonRef, isBack, onClose }: OpenPanelProps) {
           leftRef.current = null;
       }}
       onBlur={keptFocus.onBlur}
+      style={opened && !isBitPerfect && mainPx ? { height: mainPx } : undefined}
       // The 40px keep the window's own buttons free.
       className="fixed right-4 bottom-[98px] w-[400px] max-w-[calc(100%-32px)] max-h-[calc(100%-98px-40px)] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col gap-3 p-4 bg-th-surface rounded-xl border border-th-border-popover shadow-2xl shadow-black/60 outline-none cursor-default animate-fadeIn"
     >

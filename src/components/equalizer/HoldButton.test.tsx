@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+import { isPlayingAtom } from "../../atoms/playback";
 import { ToastProvider } from "../../contexts/ToastContext";
 import { markPlaybackLoading } from "../../lib/playbackPosition";
 import HoldButton from "./HoldButton";
@@ -33,12 +34,18 @@ afterEach(() => {
 function setup() {
   const onHeard = vi.fn<(dim: boolean) => void>();
   const store = createStore();
-  const ui = (output: string, disabled: boolean, isShortGap = true) => (
+  const ui = (
+    output: string,
+    disabled: boolean,
+    isShortGap = true,
+    isOn = true,
+  ) => (
     <Provider store={store}>
       <ToastProvider>
         <HoldButton
           output={output}
           delayMs={500}
+          isOn={isOn}
           disabled={disabled}
           isShortGap={isShortGap}
           onHeard={onHeard}
@@ -49,9 +56,15 @@ function setup() {
   const view = render(ui("dac", false));
   return {
     onHeard,
+    store,
     unmount: view.unmount,
-    becomes: ({ output = "dac", disabled = false, isShortGap = true }) =>
-      act(async () => view.rerender(ui(output, disabled, isShortGap))),
+    becomes: ({
+      output = "dac",
+      disabled = false,
+      isShortGap = true,
+      isOn = true,
+    }) =>
+      act(async () => view.rerender(ui(output, disabled, isShortGap, isOn))),
   };
 }
 const button = () => screen.getByRole("button", { name: "Hold for original" });
@@ -296,5 +309,31 @@ describe("looks available", () => {
     act(() => markPlaybackLoading(false));
     await wait(1000);
     expect(isDisabled()).toBe(true);
+  });
+});
+
+describe("says why there is nothing to compare", () => {
+  const off = { disabled: true, isShortGap: false };
+
+  it("while nothing plays", async () => {
+    const { becomes } = setup();
+    expect(button().title).toBe("");
+    await becomes(off);
+    expect(button().title).toBe("Play a song to compare");
+  });
+
+  it("while the equalizer is off", async () => {
+    const { becomes } = setup();
+    await becomes({ ...off, isOn: false });
+    expect(button().title).toBe("Turn the equalizer on to compare");
+  });
+
+  it("while a song plays that it doesn't change", async () => {
+    const { becomes, store } = setup();
+    act(() => store.set(isPlayingAtom, true));
+    await becomes(off);
+    expect(button().title).toBe(
+      "Nothing to compare: the sound isn't changed right now",
+    );
   });
 });

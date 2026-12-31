@@ -6,11 +6,12 @@ import { useEqActions } from "../../hooks/useEqualizer";
 import { versionDetail } from "./eqText";
 import { isFocusByKeyboard } from "./focus";
 import HoldButton from "./HoldButton";
-import { isGeneralPage, makerPage, openPage } from "./links";
+import { isGeneralPage, isSheet, makerPage, openPage } from "./links";
 import ListProblem from "./ListProblem";
 import OutLink from "./OutLink";
 import PickRow, { ListMessage, RowArea, rowButtonClass } from "./PickRow";
 import { CreditLine, ViaOpra } from "./PresetCredit";
+import { OpraCredit } from "./SearchCredit";
 import { usePicking, usePickRows } from "./usePicking";
 import { useVersions } from "./useVersions";
 
@@ -59,7 +60,12 @@ interface VersionsViewProps {
   /** The one in use when the view was opened. */
   preset: Preset;
   /** What "Hold for original" needs. */
-  hold: { delayMs: number; disabled: boolean; isShortGap: boolean };
+  hold: {
+    delayMs: number;
+    isOn: boolean;
+    disabled: boolean;
+    isShortGap: boolean;
+  };
   onTried: (versionId: string) => void;
 }
 
@@ -113,7 +119,10 @@ export default function VersionsView({
       : measuredBy
         ? [t("equalizer.versions.measured", { person: measuredBy }), detail]
         : [label, null];
-    const source = t("equalizer.versions.source");
+    const source =
+      link && isSheet(link)
+        ? t("equalizer.versions.sheet")
+        : t("equalizer.versions.source");
     const name = (
       <>
         <CreditLine credit={credit} isPlain />
@@ -156,6 +165,9 @@ export default function VersionsView({
     recommended,
   );
   const isOnly = versions.length === 1 && versions[0].id === preset.id;
+  const isFromOpra = found
+    ? versions.some((v) => v.credit.viaOpra)
+    : !!preset.credit?.viaOpra;
 
   return (
     <>
@@ -232,6 +244,11 @@ export default function VersionsView({
           </div>
         )}
       </RowArea>
+      {isFromOpra && (
+        <div className="shrink-0 pt-2.5 border-t border-th-border-subtle text-th-text-muted">
+          <OpraCredit />
+        </div>
+      )}
       <div className="shrink-0 flex">
         <HoldButton output={output.key} {...hold} onHeard={ignore} />
       </div>

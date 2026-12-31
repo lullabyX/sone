@@ -93,7 +93,7 @@ it("lists all versions of the headphones, with their makers", async () => {
     `${RECOMMENDED} Recommended`,
     "Preset by AutoEq, measured by oratory1990",
     CRINACLE,
-    "Preset by oratory1990 via OPRA Harman Target • 10 band graphic EQ",
+    "Preset by oratory1990 via OPRA Harman Target · 10 band graphic EQ",
   ]);
   const shown = text()!;
   expect(shown).toContain("Recommended");
@@ -121,7 +121,7 @@ it("groups them by maker, and says in each row what differs", async () => {
     ],
     [
       "Less accurate",
-      ["Preset by oratory1990 via OPRAHarman Target • 10 band graphic EQ"],
+      ["Preset by oratory1990 via OPRAHarman Target · 10 band graphic EQ"],
     ],
   ]);
 });
@@ -160,10 +160,9 @@ it("links to the makers, OPRA and each preset without choosing it", async () => 
   expect(opra).toHaveLength(2);
   await click(opra[0]);
   await click(button(`Source of this preset: ${CRINACLE}`));
+  // oratory1990 has a PDF for each preset.
   await click(
-    button(
-      "Source of this preset: Preset by oratory1990 via OPRA Harman Target",
-    ),
+    button("Preset sheet (PDF): Preset by oratory1990 via OPRA Harman Target"),
   );
   expect(opened()).toEqual([
     "https://github.com/jaakkopasanen/AutoEq",
@@ -172,6 +171,26 @@ it("links to the makers, OPRA and each preset without choosing it", async () => 
     "https://example.org/hd650.pdf",
   ]);
   expect(sentBy("eq_pick")).toEqual([]);
+});
+
+it("says what OPRA is where its presets are listed, with its logo and a link", async () => {
+  await openVersions();
+  expect(inPanel().getByRole("img", { name: "OPRA" })).toBeTruthy();
+  expect(text()).toContain(
+    "OPRA is an open, community-run collection of headphone presets.",
+  );
+  await click(inPanel().getByRole("link", { name: "Learn more" }));
+  expect(opened()).toEqual([OPRA]);
+});
+
+it("leaves OPRA out where no preset comes from there", async () => {
+  answers.eq_model_of = foundModel("Sennheiser HD 650", [
+    byAutoEq("crinacle", "crinacle • 711", "crinacle"),
+    byAutoEq("oratory", "oratory1990", "oratory1990"),
+  ]);
+  await openVersions();
+  expect(rows()).toHaveLength(2);
+  expect(inPanel().queryByRole("img", { name: "OPRA" })).toBeNull();
 });
 
 it("says whose preset it is where it links to its source", async () => {
@@ -183,7 +202,7 @@ it("says whose preset it is where it links to its source", async () => {
   expect(opened()).toEqual(["https://example.org/oratory"]);
 });
 
-it("links to OPRA for presets without a page of their own", async () => {
+it("has no link to the source of a preset without a page of its own", async () => {
   answers.eq_model_of = foundModel("Sennheiser HD 650", [
     withoutPage("hd650", "Harman Target"),
     withoutPage("small", "Harman Target • 6 Band EQ", true),
@@ -193,9 +212,15 @@ it("links to OPRA for presets without a page of their own", async () => {
   await click(within(main).getByRole("link", { name: "OPRA" }));
   await click(within(reduced).getByRole("link", { name: "oratory1990" }));
   await click(within(reduced).getByRole("link", { name: "OPRA" }));
-  expect(opened()).toEqual([OPRA, OPRA, OPRA]);
+  expect(opened()).toEqual([
+    OPRA,
+    "https://www.reddit.com/r/oratory1990/",
+    OPRA,
+  ]);
   // The heading has that link already.
-  expect(inPanel().queryByRole("button", { name: /^Source/ })).toBeNull();
+  expect(
+    inPanel().queryByRole("button", { name: /^(Source|Preset sheet)/ }),
+  ).toBeNull();
 });
 
 it("tries a version on click and marks the one in use", async () => {
@@ -361,7 +386,9 @@ it("says so if there is only one, and doesn't offer it again", async () => {
 });
 
 it("needs no search for headphones chosen just before", async () => {
-  answers.eq_search = [{ id: HD650.model.id, name: HD650.model.name }];
+  answers.eq_search = [
+    { id: HD650.model.id, name: HD650.model.name, makers: ["oratory1990"] },
+  ];
   answers.eq_model = HD650;
   const { becomes } = await openPanel();
   await click(button(/^Choose/));
@@ -458,7 +485,9 @@ describe("while part of the list is missing", () => {
   });
 
   it("also looks again after choosing headphones", async () => {
-    answers.eq_search = [{ id: HD650.model.id, name: HD650.model.name }];
+    answers.eq_search = [
+      { id: HD650.model.id, name: HD650.model.name, makers: ["oratory1990"] },
+    ];
     answers.eq_model = PARTIAL;
     answers.eq_model_of = HD650;
     const { becomes } = await openPanel();
