@@ -63,6 +63,7 @@
       "air": "Góra"
     },
     "shapeHint": "Przeciągnij punkty, aby kształtować brzmienie",
+    "dotReset": "Kliknij dwukrotnie, aby zresetować",
     "correction": "Korekcja słuchawek",
     "yourChanges": "Twoje zmiany",
     "ownPreset": "Twój własny preset",
@@ -89,6 +90,11 @@
     "resetDone": "Zmiany zresetowane",
     "undoGone": "Tego nie można już cofnąć",
     "hold": "Przytrzymaj, by usłyszeć oryginał",
+    "holdWhy": {
+      "off": "Włącz korektor, by porównać",
+      "paused": "Odtwórz utwór, by porównać",
+      "same": "Nie ma czego porównać: dźwięk nie jest teraz zmieniany"
+    },
     "editCorrection": "Edytuj korekcję",
     "advancedEditor": "Edytor zaawansowany",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Autor presetów: <maker>{{maker}}</maker>",
       "measured": "Pomiary: {{person}}",
       "source": "Źródło tego presetu",
+      "sheet": "Karta presetu (PDF)",
       "incomplete": "Nie udało się wczytać części listy słuchawek. Wersji może być więcej.",
       "recommended": "Zalecana",
       "reduced": "Mniej dokładne",

@@ -1,7 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import type { Credit, Preset } from "../../api/equalizer";
 import { isEdited } from "./eqText";
-import { OPRA } from "./links";
+import { makerPage, OPRA } from "./links";
 import OutLink from "./OutLink";
 
 /** OPRA asks for the link. */
@@ -27,7 +27,8 @@ interface CreditLineProps {
 /** Who made it, and who measured the headphones. */
 export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
   const { t } = useTranslation("player");
-  const { maker, measuredBy, link, viaOpra } = credit;
+  const { maker, measuredBy, viaOpra } = credit;
+  const page = makerPage(maker);
   const sentence = basedOn
     ? measuredBy
       ? "equalizer.credit.basedOnMeasured"
@@ -44,8 +45,8 @@ export function CreditLine({ credit, basedOn, isPlain }: CreditLineProps) {
         values={{ maker, person: measuredBy, name: basedOn }}
         components={{
           maker:
-            link && !isPlain ? (
-              <OutLink href={link} />
+            page && !isPlain ? (
+              <OutLink href={page} />
             ) : (
               <span className={isPlain ? "" : "text-th-text-secondary"} />
             ),

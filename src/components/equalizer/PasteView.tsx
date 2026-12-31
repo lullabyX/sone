@@ -54,7 +54,7 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
   };
 
   return (
-    <form onSubmit={use} className="min-h-0 flex flex-col gap-3">
+    <form onSubmit={use} className="flex-1 min-h-0 flex flex-col gap-3">
       <label className="shrink-0 flex items-center gap-3 text-[12px] text-th-text-muted">
         <span className="shrink-0">{t("equalizer.presetName")}</span>
         <input
@@ -78,7 +78,7 @@ export default function PasteView({ output, onUse, onDone }: PasteViewProps) {
         spellCheck={false}
         onChange={(e) => change({ text: e.target.value })}
         className={`min-h-[84px] py-2 resize-none font-mono text-[11px] leading-4 custom-scrollbar ${fieldClass}`}
-        style={{ flex: "0 1 190px" }}
+        style={{ flex: "1 1 190px" }}
       />
       {error !== null && (
         <p

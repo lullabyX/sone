@@ -412,13 +412,64 @@ it("draws both lines, and the taste line during a drag", () => {
 
 it("marks 6 dB up and down, the same distance from the middle", () => {
   const { container } = setup();
-  const marks = [
-    ...container.querySelectorAll<HTMLElement>("[data-scale] > div"),
+  const all = (query: string) => [
+    ...container.querySelectorAll<HTMLElement>(query),
   ];
-  expect(marks.map((m) => m.textContent)).toEqual(["+6 dB", "-6 dB"]);
-  const [up, down] = marks.map((m) => parseFloat(m.style.top));
-  expect(up).toBeCloseTo(70);
-  expect(down).toBeCloseTo(190);
+  const names = all("[data-scale-names] > span");
+  expect(names.map((m) => m.textContent)).toEqual(["+6 dB", "-6 dB"]);
+  for (const marks of [all("[data-scale] > div"), names]) {
+    const [up, down] = marks.map((m) => parseFloat(m.style.top));
+    expect(up).toBeCloseTo(70);
+    expect(down).toBeCloseTo(190);
+  }
+});
+
+it("writes the scale over the curves, and the dots over the scale", () => {
+  const { container } = setup();
+  const names = container.querySelector("[data-scale-names]")!;
+  const after = (el: Element) =>
+    names.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(after(container.querySelector("svg")!)).toBeFalsy();
+  expect(after(dot("Deep"))).toBeTruthy();
+});
+
+describe("a dot's value", () => {
+  const shown = async (name: string) => {
+    const label = dot(name).querySelector("span")!;
+    const { build } = await compile("@tailwind utilities;");
+    return [label.textContent, build(label.className.split(" "))] as const;
+  };
+
+  it("shows while the dot is pointed at or has the keyboard", async () => {
+    setup([0, 3.5, 0, 0, 0]);
+    const [text, css] = await shown("Bass");
+    expect(text).toBe("+3.5 dB");
+    expect(css).toMatch(/opacity: 0/);
+    expect(css).toMatch(/:hover[^{]*\{[^}]*opacity: 100%/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*opacity: 100%/);
+    expect(css).not.toMatch(/:focus\)/);
+  });
+
+  it("stays during a drag, wherever the pointer is", async () => {
+    setup();
+    const [, css] = await shown("Bass");
+    expect(css).toMatch(/\[data-held\][^{]*\{[^}]*opacity: 100%/);
+    press(dot("Bass"));
+    expect(dot("Bass").hasAttribute("data-held")).toBe(true);
+    expect(dot("Deep").hasAttribute("data-held")).toBe(false);
+    move(40);
+    nextFrame();
+    release(40);
+    expect(dot("Bass").hasAttribute("data-held")).toBe(false);
+  });
+});
+
+it("says on a moved dot how it gets back", () => {
+  const { become } = setup([0, 3.5, 0, 0, 0]);
+  expect(dot("Bass").title).toBe("+3.5 dB · Double-click to reset");
+  expect(dot("Deep").title).toBe("");
+  become({ disabled: true });
+  expect(dot("Bass").title).toBe("");
 });
 
 it("draws the correction again only when it changed", () => {

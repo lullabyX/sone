@@ -33,8 +33,9 @@ const shown = (preset: Preset) =>
 
 it("credits oratory1990 with a link, and OPRA beside it", () => {
   expect(shown(headphones())).toBe("Preset by oratory1990 via OPRA");
+  // To the maker, wherever the name is. The preset's own page isn't his.
   fireEvent.click(screen.getByRole("link", { name: "oratory1990" }));
-  expect(openUrl).toHaveBeenCalledWith("https://example.org/hd650.pdf");
+  expect(openUrl).toHaveBeenCalledWith("https://www.reddit.com/r/oratory1990/");
 });
 
 it.each(AVAILABLE_LANGUAGES)("links to OPRA in %s", async (lng) => {
@@ -63,8 +64,8 @@ it("says who measured it", () => {
   expect(screen.getAllByRole("link")).toHaveLength(1);
 });
 
-it("has no link without an address", () => {
-  shown(headphones({ credit: { ...AUTOEQ, link: null } }));
+it("has no link for a maker without a page", () => {
+  shown(headphones({ credit: { ...AUTOEQ, maker: "Someone" } }));
   expect(screen.queryByRole("link")).toBeNull();
 });
 

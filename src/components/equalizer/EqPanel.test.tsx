@@ -823,3 +823,26 @@ describe("Hold for original", () => {
     ]);
   });
 });
+
+describe("the views opened from the first one", () => {
+  it("keep its height, so the panel doesn't jump", async () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(505);
+    await setup({
+      current: outputView({ preset: "opra:hd650" }),
+      presets: [headphones()],
+    });
+    expect(panel()!.style.height).toBe("");
+    await click(button("Change")!);
+    expect(panel()!.style.height).toBe("505px");
+    // As tall as the first view was, not as this one is.
+    height.mockReturnValue(300);
+    await click(button("Paste a preset")!);
+    expect(panel()!.style.height).toBe("505px");
+    await key("Escape");
+    await key("Escape");
+    expect(panel()!.textContent).toContain("Headphone correction");
+    expect(panel()!.style.height).toBe("");
+  });
+});

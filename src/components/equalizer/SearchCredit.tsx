@@ -9,8 +9,31 @@ interface SearchCreditProps {
   onPaste: () => void;
 }
 
-/** Where the presets come from. OPRA asks for its logo, what it is, and a link
- *  wherever its data can be browsed. */
+/** OPRA asks for its logo, what it is, and a link wherever its data can be
+ *  browsed. */
+export function OpraCredit() {
+  const { t } = useTranslation("player");
+  return (
+    <div className="flex items-center gap-2.5">
+      {/* The logo has one dark colour, so it takes the text's instead. */}
+      <span
+        role="img"
+        aria-label="OPRA"
+        className="shrink-0 w-[46px] h-[18px] bg-th-text-secondary"
+        style={{ mask: `url("${logo}") center / contain no-repeat` }}
+      />
+      <p className="text-[11px] leading-[15px]">
+        <Trans
+          t={t}
+          i18nKey="equalizer.choose.opra"
+          components={{ more: <OutLink href={OPRA} /> }}
+        />
+      </p>
+    </div>
+  );
+}
+
+/** Where the presets come from. */
 export default function SearchCredit({ hasPaste, onPaste }: SearchCreditProps) {
   const { t } = useTranslation("player");
   return (
@@ -36,21 +59,8 @@ export default function SearchCredit({ hasPaste, onPaste }: SearchCreditProps) {
           {t("equalizer.paste.title")}
         </button>
       </div>
-      <div className="mt-1.5 flex items-center gap-2.5">
-        {/* The logo has one dark colour, so it takes the text's instead. */}
-        <span
-          role="img"
-          aria-label="OPRA"
-          className="shrink-0 w-[46px] h-[18px] bg-th-text-secondary"
-          style={{ mask: `url("${logo}") center / contain no-repeat` }}
-        />
-        <p className="text-[11px] leading-[15px]">
-          <Trans
-            t={t}
-            i18nKey="equalizer.choose.opra"
-            components={{ more: <OutLink href={OPRA} /> }}
-          />
-        </p>
+      <div className="mt-1.5">
+        <OpraCredit />
       </div>
     </div>
   );

@@ -63,6 +63,7 @@
       "air": "Höhen"
     },
     "shapeHint": "Ziehe an den Punkten, um den Klang zu formen",
+    "dotReset": "Doppelklick setzt zurück",
     "correction": "Kopfhörerkorrektur",
     "yourChanges": "Deine Änderungen",
     "ownPreset": "Dein eigenes Preset",
@@ -89,6 +90,11 @@
     "resetDone": "Änderungen zurückgesetzt",
     "undoGone": "Das lässt sich nicht mehr rückgängig machen",
     "hold": "Für Original gedrückt halten",
+    "holdWhy": {
+      "off": "Schalte den Equalizer ein, um zu vergleichen",
+      "paused": "Spiel einen Titel ab, um zu vergleichen",
+      "same": "Nichts zu vergleichen: Der Klang wird gerade nicht verändert"
+    },
     "editCorrection": "Korrektur bearbeiten",
     "advancedEditor": "Erweiterter Editor",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Presets von <maker>{{maker}}</maker>",
       "measured": "Gemessen von {{person}}",
       "source": "Quelle dieses Presets",
+      "sheet": "Preset-Blatt (PDF)",
       "incomplete": "Ein Teil der Kopfhörerliste konnte nicht geladen werden, vielleicht gibt es mehr Versionen.",
       "recommended": "Empfohlen",
       "reduced": "Weniger genau",

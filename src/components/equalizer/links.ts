@@ -13,5 +13,8 @@ export const makerPage = (maker: string): string | undefined =>
 export const isGeneralPage = (link: string) =>
   [ORATORY, AUTOEQ, OPRA].includes(link);
 
+/** It leads to a PDF, as the links of oratory1990's presets do. */
+export const isSheet = (link: string) => /\.pdf($|[?#])/i.test(link);
+
 /** In the browser. */
 export const openPage = (url: string) => void openUrl(url).catch(() => {});

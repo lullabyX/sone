@@ -72,7 +72,11 @@ const SUNDARA = foundModel(
     },
   },
 );
-const hit = ({ model: { id, name } }: typeof HD650): ModelHit => ({ id, name });
+const hit = ({ model: { id, name, versions } }: typeof HD650): ModelHit => ({
+  id,
+  name,
+  makers: [...new Set(versions.map((v) => v.credit.maker))],
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -169,6 +173,25 @@ describe("with an empty search", () => {
     expect(text()).toContain("Preset by oratory1990");
     expect(text()).toContain("Edited by you");
     expect(text()).toContain("711 · Preset by AutoEq, measured by crinacle");
+  });
+
+  it("gives the credit a line of its own, and one kind of dot between the parts", async () => {
+    await openChange({
+      presets: [
+        headphones({ bands: [], version: "Harman Target • velour earpads" }),
+      ],
+    });
+    const lines = [
+      ...inPanel()
+        .getByText(/^Edited by you/)
+        .parentElement!.querySelectorAll(":scope > span"),
+    ];
+    expect(lines.map((l) => [l.className, l.textContent])).toEqual([
+      ["block", "Edited by you · Harman Target · velour earpads"],
+      ["block", " · Preset by oratory1990 via OPRA"],
+    ]);
+    // Seen: the dot before the credit is only read out.
+    expect(lines[1].firstElementChild!.className).toBe("sr-only");
   });
 });
 
@@ -475,6 +498,18 @@ describe("many presets", () => {
 });
 
 describe("the list of headphones", () => {
+  it("says who made the presets of each, apart from its name", async () => {
+    answers.eq_search = [hit(HD650), { ...hit(SUNDARA), makers: ["AutoEq"] }];
+    await openChange();
+    await type(searchBox(), "s");
+    const said = (name: string) =>
+      document.getElementById(option(name).getAttribute("aria-describedby")!)!
+        .textContent;
+    expect(options()).toEqual(["Sennheiser HD 650", "HIFIMAN Sundara"]);
+    expect(said("Sennheiser HD 650")).toBe("oratory1990 · AutoEq");
+    expect(said("HIFIMAN Sundara")).toBe("AutoEq");
+  });
+
   it("is loaded once, with the first letter", async () => {
     await openChange();
     await type(searchBox(), " ");
@@ -591,7 +626,9 @@ describe("nothing found", () => {
 
 describe("part of the list missing", () => {
   const TITLE = "Part of the headphone list couldn't be loaded";
-  const hits = [{ id: "hd650", name: "Sennheiser HD 650" }];
+  const hits = [
+    { id: "hd650", name: "Sennheiser HD 650", makers: ["oratory1990"] },
+  ];
   beforeEach(() => {
     answers.eq_load_lists = { incomplete: true };
     answers.eq_search = [];
@@ -705,8 +742,10 @@ describe("a model", () => {
       expect(failedRows()).toEqual(["Sennheiser HD 650"]);
       expect(toasts()).toBeNull();
       const row = option("Sennheiser HD 650");
-      const described = row.getAttribute("aria-describedby")!;
-      expect(document.getElementById(described)!.textContent).toBe(FAILED);
+      const described = row.getAttribute("aria-describedby")!.split(" ");
+      expect(
+        described.map((id) => document.getElementById(id)!.textContent),
+      ).toEqual(["oratory1990 · AutoEq", FAILED]);
     });
 
     it.each<[string, () => Promise<unknown>]>([

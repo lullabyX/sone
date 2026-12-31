@@ -17,17 +17,24 @@ function Detail({ preset }: { preset: Preset }) {
     return basedOn
       ? t("equalizer.credit.basedOn", { name: basedOn })
       : t("equalizer.ownPreset");
-  const detail = kind === "own" ? null : versionDetail(version, credit);
+  const about = [
+    isEdited(preset) && t("equalizer.credit.edited"),
+    kind === "headphones" && versionDetail(version, credit),
+  ].filter(Boolean);
+  // The credit has its own line, or it would break in the middle.
   return (
     <>
-      {isEdited(preset) && `${t("equalizer.credit.edited")} · `}
-      {detail && `${detail} · `}
+      {about.length > 0 && <span className="block">{about.join(" · ")}</span>}
       {credit && (
-        <CreditLine
-          credit={credit}
-          basedOn={kind === "own" ? basedOn : null}
-          isPlain
-        />
+        <span className="block">
+          {/* Read out, and for where only the text counts. */}
+          {about.length > 0 && <span className="sr-only"> · </span>}
+          <CreditLine
+            credit={credit}
+            basedOn={kind === "own" ? basedOn : null}
+            isPlain
+          />
+        </span>
       )}
     </>
   );

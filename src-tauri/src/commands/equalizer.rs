@@ -1458,7 +1458,11 @@ mod tests {
         let hits = rig.headphones.search("hd 650");
         assert_eq!(
             json(&hits[0]),
-            json!({"id": "sennheiserhd650", "name": "Sennheiser HD 650"})
+            json!({
+                "id": "sennheiserhd650",
+                "name": "Sennheiser HD 650",
+                "makers": ["oratory1990", "AutoEq"],
+            })
         );
         let found = json(rig.headphones.model("sennheiserhd650").unwrap());
         assert_eq!(found["model"]["id"], "sennheiserhd650");

@@ -101,10 +101,12 @@ export type Choice =
 export interface ModelHit {
   id: string;
   name: string;
+  /** Who made its presets, the best one's maker first. */
+  makers: string[];
 }
 
 export interface FoundModel {
-  model: ModelHit & { versions: Version[] };
+  model: { id: string; name: string; versions: Version[] };
   choice: Choice;
   /** There may be more versions, as a list is missing. */
   incomplete: boolean;

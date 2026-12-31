@@ -31,11 +31,13 @@ pub struct Model {
     pub versions: Vec<Version>,
 }
 
+/// `makers` are those of its versions, the best version's first.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelHit {
     pub id: String,
     pub name: String,
+    pub makers: Vec<String>,
 }
 
 /// The strings are ids of versions.
@@ -360,9 +362,18 @@ impl Catalog {
             found = self.find(&words);
         }
         let hits = found.into_iter().take(limit);
-        hits.map(|entry| ModelHit {
-            id: entry.model.id.clone(),
-            name: entry.model.name.clone(),
+        hits.map(|entry| {
+            let mut makers: Vec<String> = Vec::new();
+            for version in &entry.model.versions {
+                if !makers.contains(&version.credit.maker) {
+                    makers.push(version.credit.maker.clone());
+                }
+            }
+            ModelHit {
+                id: entry.model.id.clone(),
+                name: entry.model.name.clone(),
+                makers,
+            }
         })
         .collect()
     }
@@ -1093,6 +1104,12 @@ mod tests {
             ["écoute Audio TH1 (ANC off, Harman curve)"]
         );
         assert_eq!(names(&all, "undara").len(), 7);
+        let makers = |query: &str| all.search(query, 1)[0].makers.clone();
+        assert_eq!(makers("hd 650 (2020)"), ["AutoEq"]);
+        let mut both = makers("sennheiser hd 650");
+        assert_eq!(both[0], versions(&all, "sennheiser hd 650")[0].credit.maker);
+        both.sort();
+        assert_eq!(both, ["AutoEq", "oratory1990"]);
         for nothing in ["", "  ", "-", "\u{200b}", "no such headphones", "hd 650 x"] {
             assert_eq!(all.search(nothing, 30), [], "{nothing:?}");
         }

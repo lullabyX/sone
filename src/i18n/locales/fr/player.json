@@ -63,6 +63,7 @@
       "air": "Aigus"
     },
     "shapeHint": "Déplacez les points pour façonner le son",
+    "dotReset": "Double-cliquez pour réinitialiser",
     "correction": "Correction du casque",
     "yourChanges": "Vos modifications",
     "ownPreset": "Votre préréglage",
@@ -89,6 +90,11 @@
     "resetDone": "Réglages réinitialisés",
     "undoGone": "Il est trop tard pour annuler",
     "hold": "Maintenir pour l’original",
+    "holdWhy": {
+      "off": "Activez l’égaliseur pour comparer",
+      "paused": "Lancez un titre pour comparer",
+      "same": "Rien à comparer : le son n’est pas modifié pour l’instant"
+    },
     "editCorrection": "Modifier la correction",
     "advancedEditor": "Éditeur avancé",
     "bitPerfect": {
@@ -154,6 +160,7 @@
       "by": "Préréglages d’<maker>{{maker}}</maker>",
       "measured": "Mesures de {{person}}",
       "source": "Source de ce préréglage",
+      "sheet": "Fiche du préréglage (PDF)",
       "incomplete": "Une partie de la liste des casques n’a pas pu être chargée. Il existe peut-être d’autres versions.",
       "recommended": "Recommandée",
       "reduced": "Moins précises",

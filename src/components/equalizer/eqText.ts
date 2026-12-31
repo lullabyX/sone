@@ -29,7 +29,8 @@ export const outputName = ({ key, name }: Pick<OutputView, "key" | "name">) =>
 export const formatGain = (db: number) =>
   `${db > 0 ? "+" : ""}${formatFixed(db, 1)} dB`;
 
-/** A version's label without what its credit says already. */
+/** A version's label without what its credit says already, with the dot that
+ *  the texts around it have between their parts. */
 export function versionDetail(
   label: string | null,
   credit: Credit | null,
@@ -38,7 +39,7 @@ export function versionDetail(
   if (!label || label === maker || label === measuredBy) return null;
   const said = [`${measuredBy} • `, `${measuredBy}/`];
   const prefix = said.find((p) => label.startsWith(p)) ?? "";
-  return label.slice(prefix.length);
+  return label.slice(prefix.length).replace(/ • /g, " · ");
 }
 
 /** What the card of the preset in use says under its name. The device it was
