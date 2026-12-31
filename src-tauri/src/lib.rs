@@ -30,6 +30,7 @@ mod tidal_api;
 mod save_for_later;
 mod settings_store;
 mod tidal_report;
+mod title_bar;
 pub mod mcp;
 pub mod overlay;
 mod http_util;
@@ -994,11 +995,7 @@ pub fn run() {
                 // tauri.conf.json sets decorations: false, so the window is
                 // born without GTK CSD. Only re-enable native chrome if the
                 // user has explicitly opted in via the escape-hatch toggle.
-                let decorations = state.decorations.load(Ordering::Relaxed);
-
-                if decorations {
-                    window.set_decorations(true).ok();
-                }
+                title_bar::init(&window, state.decorations.load(Ordering::Relaxed));
 
                 #[cfg(target_os = "linux")]
                 window_state::watch(&window);

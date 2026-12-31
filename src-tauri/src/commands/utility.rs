@@ -194,12 +194,12 @@ pub fn get_decorations(state: State<'_, AppState>) -> bool {
 
 #[tauri::command]
 pub fn set_decorations(
-    window: tauri::Window,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     enabled: bool,
 ) -> Result<(), SoneError> {
     state.decorations.store(enabled, Ordering::Relaxed);
-    window.set_decorations(enabled).map_err(SoneError::from)?;
+    crate::title_bar::set(&window, enabled)?;
     state.update_settings(|s| s.decorations = enabled)?;
     Ok(())
 }
