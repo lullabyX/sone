@@ -390,7 +390,7 @@ fn single_stream_card(card: i32) -> bool {
 }
 
 /// Card index behind `<plugin>:<card>[,<dev>]` or `<plugin>:CARD=<id>[,…]`.
-fn card_index(device: &str) -> Option<i32> {
+pub(crate) fn card_index(device: &str) -> Option<i32> {
     let spec = card_spec(device)?;
     if let Ok(index) = spec.parse() {
         return Some(index);

@@ -866,9 +866,11 @@ pub fn run() {
                 std::thread::spawn(move || {
                     let probed = crate::audio::list_alsa_devices();
                     let state = handle.state::<AppState>();
+                    let in_use = commands::utility::exclusive_device_in_use(&state);
                     let _ = commands::utility::settle_devices(
                         &mut state.cached_audio_devices.lock().unwrap(),
                         probed,
+                        in_use.as_deref(),
                     );
                 });
             }

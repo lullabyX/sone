@@ -368,19 +368,59 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
     Ok(())
 }
 
+/// The device SONE plays on in exclusive mode.
+pub(crate) fn exclusive_device_in_use(state: &AppState) -> Option<String> {
+    if !state.exclusive_mode.load(Ordering::Relaxed) {
+        return None;
+    }
+    state.exclusive_device.lock().unwrap().clone()
+}
+
+fn alsa_card_present(id: &str) -> bool {
+    card_present_in(std::path::Path::new("/proc/asound"), id)
+}
+
+fn card_present_in(asound: &std::path::Path, id: &str) -> bool {
+    crate::device_reserve::card_index(id)
+        .is_some_and(|card| asound.join(format!("card{card}")).exists())
+}
+
 /// What a look for output devices leaves behind: the list it found, each
 /// device once (two GStreamer providers can report the same one), or the
 /// last list when the look failed.
+///
+/// The look only sees what the sound server offers, and the server hands a
+/// DAC over while SONE plays on it in exclusive mode. So the device `in_use`
+/// stays listed while its card is present, even when the look misses it.
 pub(crate) fn settle_devices(
     cache: &mut Option<Vec<AudioDevice>>,
     probed: Result<Vec<AudioDevice>, String>,
+    in_use: Option<&str>,
+) -> Result<Vec<AudioDevice>, String> {
+    settle_devices_with(cache, probed, in_use, alsa_card_present)
+}
+
+fn settle_devices_with(
+    cache: &mut Option<Vec<AudioDevice>>,
+    probed: Result<Vec<AudioDevice>, String>,
+    in_use: Option<&str>,
+    card_present: impl Fn(&str) -> bool,
 ) -> Result<Vec<AudioDevice>, String> {
     match probed {
         Ok(mut found) => {
             let mut seen = std::collections::HashSet::new();
             found.retain(|d| seen.insert(d.id.clone()));
-            *cache = Some(found.clone());
-            Ok(found)
+            let mut listed = Vec::with_capacity(found.len() + 1);
+            for known in cache.iter().flatten() {
+                if let Some(at) = found.iter().position(|d| d.id == known.id) {
+                    listed.push(found.remove(at));
+                } else if in_use == Some(known.id.as_str()) && card_present(&known.id) {
+                    listed.push(known.clone());
+                }
+            }
+            listed.append(&mut found);
+            *cache = Some(listed.clone());
+            Ok(listed)
         }
         Err(e) => cache.clone().ok_or(e),
     }
@@ -399,11 +439,18 @@ pub async fn list_audio_devices(
         }
     }
 
+    // Read before the look: switching exclusive mode off during it must not
+    // drop the DAC the look could not see.
+    let in_use = exclusive_device_in_use(&state);
     let probed = tauri::async_runtime::spawn_blocking(crate::audio::list_alsa_devices)
         .await
         .unwrap_or_else(|e| Err(format!("device probe task failed: {e}")));
-    settle_devices(&mut state.cached_audio_devices.lock().unwrap(), probed)
-        .map_err(SoneError::Audio)
+    settle_devices(
+        &mut state.cached_audio_devices.lock().unwrap(),
+        probed,
+        in_use.as_deref(),
+    )
+    .map_err(SoneError::Audio)
 }
 
 /// Snap confinement blocks the Discord socket unless the user runs a relay.
@@ -892,6 +939,7 @@ mod tests {
         let found = settle_devices(
             &mut cache,
             Ok(vec![device("front:4", "DAC"), device("front:3", "Onboard")]),
+            None,
         )
         .unwrap();
         assert_eq!(ids(&found), ["front:4", "front:3"]);
@@ -908,21 +956,91 @@ mod tests {
                 device("hdmi:0", "HDMI"),
                 device("front:4", "DAC"),
             ]),
+            None,
         )
         .unwrap();
         assert_eq!(ids(&found), ["front:4", "hdmi:0"]);
     }
 
     #[test]
+    fn only_the_device_in_use_stays_listed_when_the_look_misses_it() {
+        let known = vec![
+            device("front:3", "Mic"),
+            device("front:4", "DAC"),
+            device("hdmi:0", "HDMI"),
+        ];
+        let seen = || Ok(vec![device("front:3", "Mic")]);
+
+        let mut cache = Some(known.clone());
+        let found = settle_devices_with(&mut cache, seen(), Some("front:4"), |_| true).unwrap();
+        assert_eq!(ids(&found), ["front:3", "front:4"]);
+        assert_eq!(ids(cache.as_deref().unwrap()), ["front:3", "front:4"]);
+
+        // Unplugged: in use, but its card is gone.
+        let mut cache = Some(known.clone());
+        let found = settle_devices_with(&mut cache, seen(), Some("front:4"), |_| false).unwrap();
+        assert_eq!(ids(&found), ["front:3"]);
+
+        let mut cache = Some(known);
+        let found = settle_devices_with(&mut cache, seen(), None, |_| true).unwrap();
+        assert_eq!(ids(&found), ["front:3"]);
+    }
+
+    #[test]
+    fn a_device_the_look_misses_leaves_the_list_unless_sone_plays_on_it() {
+        let mut cache = Some(vec![device("front:4", "DAC")]);
+        let found = settle_devices(&mut cache, Ok(vec![device("front:3", "Onboard")]), None);
+        assert_eq!(ids(&found.unwrap()), ["front:3"]);
+
+        // In use, but its card is gone: unplugged.
+        let mut cache = Some(vec![device("front:99999", "DAC")]);
+        let found = settle_devices(
+            &mut cache,
+            Ok(vec![device("front:3", "Onboard")]),
+            Some("front:99999"),
+        );
+        assert_eq!(ids(&found.unwrap()), ["front:3"]);
+    }
+
+    #[test]
+    fn a_new_device_comes_after_the_known_ones_and_names_are_renewed() {
+        let mut cache = Some(vec![device("front:4", "DAC")]);
+        let found = settle_devices(
+            &mut cache,
+            Ok(vec![
+                device("front:3", "Onboard"),
+                device("front:4", "DAC 2"),
+            ]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(ids(&found), ["front:4", "front:3"]);
+        assert_eq!(found[0].name, "DAC 2");
+    }
+
+    #[test]
+    fn a_card_is_present_when_the_system_lists_it() {
+        let asound = tempfile::tempdir().unwrap();
+        std::fs::create_dir(asound.path().join("card4")).unwrap();
+        assert!(card_present_in(asound.path(), "front:4"));
+        assert!(card_present_in(asound.path(), "hw:4,0"));
+        assert!(!card_present_in(asound.path(), "front:3"));
+        assert!(!card_present_in(asound.path(), "default"));
+
+        assert!(!alsa_card_present("front:99999"));
+        assert!(!alsa_card_present("hw:CARD=NoSuchSoneTestCard,DEV=0"));
+    }
+
+    #[test]
     fn a_failed_look_keeps_the_remembered_devices() {
         let mut cache = Some(vec![device("front:4", "DAC")]);
-        let found = settle_devices(&mut cache, Err("no monitor".into())).unwrap();
+        let found = settle_devices(&mut cache, Err("no monitor".into()), None).unwrap();
         assert_eq!(ids(&found), ["front:4"]);
         assert_eq!(ids(cache.as_deref().unwrap()), ["front:4"]);
 
         let mut nothing = None;
         assert_eq!(
-            settle_devices(&mut nothing, Err("no monitor".into())).unwrap_err(),
+            settle_devices(&mut nothing, Err("no monitor".into()), None).unwrap_err(),
             "no monitor"
         );
     }
