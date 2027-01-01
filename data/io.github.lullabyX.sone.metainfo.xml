@@ -111,6 +111,42 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.26.0" date="2027-01-02">
+      <description>
+        <p>Equalizer</p>
+        <ul>
+          <li>Pick your headphones from about 6,000 models for a correction made for them, by oratory1990 or AutoEq</li>
+          <li>Drag five dots to shape the sound to your taste, and save it as your own preset</li>
+          <li>Hold a button to hear the original at about the same loudness</li>
+          <li>Edit every adjustment in the advanced editor, or paste a preset from AutoEq, Equalizer APO or Room EQ Wizard</li>
+          <li>Works in normal and exclusive modes and remembers the sound for each output; bit-perfect mode stays untouched</li>
+          <li>Alt+E turns the equalizer on or off, and TV mode's settings have a switch and your presets</li>
+        </ul>
+        <p>Gapless Playback</p>
+        <ul>
+          <li>Tracks play straight into each other in exclusive and bit-perfect modes when the DAC can stay as it is</li>
+          <li>The Gapless playback setting now applies to every output mode</li>
+          <li>A queued track from another album or playlist now joins gaplessly too</li>
+        </ul>
+        <p>UX &amp; Playback</p>
+        <ul>
+          <li>On Wayland, the bouncing bars on the playing track use far less CPU: 10–12% of a core instead of 76–161% in testing</li>
+          <li>On Wayland with KDE Plasma, the System title bar is now drawn by the desktop and matches other windows</li>
+          <li>The Snap now has a tray icon, and Close to tray works in it</li>
+          <li>Buttons show a pointer cursor, and disabled buttons a not-allowed cursor</li>
+        </ul>
+        <p>Fixes</p>
+        <ul>
+          <li>Exclusive modes no longer cut off the last moment of a track when the next one starts</li>
+          <li>In exclusive modes, a track started while another is playing no longer loses its start or fails to move on at its end</li>
+          <li>Bit-perfect mode no longer cuts down real 32-bit tracks on a DAC without 32-bit; a message says why the track won't play</li>
+          <li>Pausing in the last moment of a track in exclusive modes now works</li>
+          <li>On DACs that can't pause by themselves, a quick pause and resume no longer skips a bit of music</li>
+          <li>An output plugged in after SONE started now appears in the output device list without a restart</li>
+          <li>Messages now show in the fullscreen player</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.25.1" date="2026-12-24">
       <description>
         <p>Languages</p>
