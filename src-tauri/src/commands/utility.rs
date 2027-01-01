@@ -368,18 +368,42 @@ pub fn set_exclusive_device(state: State<'_, AppState>, device: String) -> Resul
     Ok(())
 }
 
+/// What a look for output devices leaves behind: the list it found, each
+/// device once (two GStreamer providers can report the same one), or the
+/// last list when the look failed.
+pub(crate) fn settle_devices(
+    cache: &mut Option<Vec<AudioDevice>>,
+    probed: Result<Vec<AudioDevice>, String>,
+) -> Result<Vec<AudioDevice>, String> {
+    match probed {
+        Ok(mut found) => {
+            let mut seen = std::collections::HashSet::new();
+            found.retain(|d| seen.insert(d.id.clone()));
+            *cache = Some(found.clone());
+            Ok(found)
+        }
+        Err(e) => cache.clone().ok_or(e),
+    }
+}
+
+/// The probe is slow, so this answers from the last look unless `refresh`
+/// asks for a new one: outputs can appear after SONE has started.
 #[tauri::command]
-pub fn list_audio_devices(state: State<'_, AppState>) -> Result<Vec<AudioDevice>, SoneError> {
-    // Return cached devices if available (avoids slow GStreamer DeviceMonitor probe)
-    let cached = state.cached_audio_devices.lock().unwrap().clone();
-    if let Some(devices) = cached {
-        return Ok(devices);
+pub async fn list_audio_devices(
+    state: State<'_, AppState>,
+    refresh: Option<bool>,
+) -> Result<Vec<AudioDevice>, SoneError> {
+    if !refresh.unwrap_or(false) {
+        if let Some(devices) = state.cached_audio_devices.lock().unwrap().clone() {
+            return Ok(devices);
+        }
     }
 
-    // First call: probe directly (not via audio thread) and cache
-    let devices = crate::audio::list_alsa_devices().map_err(SoneError::Audio)?;
-    *state.cached_audio_devices.lock().unwrap() = Some(devices.clone());
-    Ok(devices)
+    let probed = tauri::async_runtime::spawn_blocking(crate::audio::list_alsa_devices)
+        .await
+        .unwrap_or_else(|e| Err(format!("device probe task failed: {e}")));
+    settle_devices(&mut state.cached_audio_devices.lock().unwrap(), probed)
+        .map_err(SoneError::Audio)
 }
 
 /// Snap confinement blocks the Discord socket unless the user runs a relay.
@@ -850,6 +874,58 @@ pub fn set_enable_logging(enabled: bool) -> Result<(), SoneError> {
 mod tests {
     use super::*;
     use crate::{ProxySettings, ProxyType};
+
+    fn device(id: &str, name: &str) -> AudioDevice {
+        AudioDevice {
+            id: id.into(),
+            name: name.into(),
+        }
+    }
+
+    fn ids(devices: &[AudioDevice]) -> Vec<&str> {
+        devices.iter().map(|d| d.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_fresh_look_replaces_the_remembered_devices() {
+        let mut cache = Some(vec![device("front:4", "DAC")]);
+        let found = settle_devices(
+            &mut cache,
+            Ok(vec![device("front:4", "DAC"), device("front:3", "Onboard")]),
+        )
+        .unwrap();
+        assert_eq!(ids(&found), ["front:4", "front:3"]);
+        assert_eq!(ids(cache.as_deref().unwrap()), ["front:4", "front:3"]);
+    }
+
+    #[test]
+    fn a_device_two_providers_report_is_listed_once() {
+        let mut cache = None;
+        let found = settle_devices(
+            &mut cache,
+            Ok(vec![
+                device("front:4", "DAC"),
+                device("hdmi:0", "HDMI"),
+                device("front:4", "DAC"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(ids(&found), ["front:4", "hdmi:0"]);
+    }
+
+    #[test]
+    fn a_failed_look_keeps_the_remembered_devices() {
+        let mut cache = Some(vec![device("front:4", "DAC")]);
+        let found = settle_devices(&mut cache, Err("no monitor".into())).unwrap();
+        assert_eq!(ids(&found), ["front:4"]);
+        assert_eq!(ids(cache.as_deref().unwrap()), ["front:4"]);
+
+        let mut nothing = None;
+        assert_eq!(
+            settle_devices(&mut nothing, Err("no monitor".into())).unwrap_err(),
+            "no monitor"
+        );
+    }
 
     #[test]
     fn log_folder_shows_where_each_package_keeps_it() {

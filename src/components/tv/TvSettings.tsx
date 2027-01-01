@@ -103,20 +103,29 @@ export default function TvSettings() {
   }, []);
 
   // Same as the desktop user menu: list devices while exclusive output is
-  // on, and pick the first one when none is chosen yet.
+  // on, and pick the first one when none is chosen yet. The list SONE
+  // already has shows first, then a fresh look: an output can appear after
+  // SONE has started. The look-again goes straight to the fresh look.
   useEffect(() => {
     if (!exclusive) return;
-    invoke<{ id: string; name: string }[]>("list_audio_devices")
-      .then((list) => {
-        setDevices(list);
-        if (!store.get(exclusiveDeviceAtom) && list.length > 0) {
-          setDevice(list[0].id);
-          invoke("set_exclusive_device", { device: list[0].id }).catch(
-            () => {},
-          );
-        }
-      })
-      .catch(() => setDevices([]));
+    let stale = false;
+    const show = (list: { id: string; name: string }[]) => {
+      if (stale) return;
+      setDevices(list);
+      if (!store.get(exclusiveDeviceAtom) && list.length > 0) {
+        setDevice(list[0].id);
+        invoke("set_exclusive_device", { device: list[0].id }).catch(() => {});
+      }
+    };
+    const list = (args?: { refresh: true }) =>
+      invoke<{ id: string; name: string }[]>("list_audio_devices", args);
+    const fresh = () => list({ refresh: true }).then(show);
+    (reload > 0 ? fresh() : list().then(show).then(fresh)).catch(() => {
+      if (!stale) setDevices((known) => known ?? []);
+    });
+    return () => {
+      stale = true;
+    };
   }, [exclusive, store, setDevice, reload]);
 
   // "No output devices found" goes away when a look-again finds one: focus

@@ -862,10 +862,12 @@ pub fn run() {
             {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    if let Ok(devices) = crate::audio::list_alsa_devices() {
-                        let state = handle.state::<AppState>();
-                        *state.cached_audio_devices.lock().unwrap() = Some(devices);
-                    }
+                    let probed = crate::audio::list_alsa_devices();
+                    let state = handle.state::<AppState>();
+                    let _ = commands::utility::settle_devices(
+                        &mut state.cached_audio_devices.lock().unwrap(),
+                        probed,
+                    );
                 });
             }
 
