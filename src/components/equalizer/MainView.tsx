@@ -92,9 +92,10 @@ export default function MainView({ state, opener }: MainViewProps) {
         }
       />
       <Legend isCorrecting={hasCorrection(preset)} className={dimmed} />
+      {/* No fade: while one runs, WebKitGTK draws the curve a pixel off. */}
       <div
         ref={slotRef}
-        className={`min-h-[104px] transition-opacity duration-150 ${isOriginal ? "opacity-25" : dimmed}`}
+        className={`min-h-[104px] ${isOriginal ? "opacity-25" : dimmed}`}
         style={{ flex: `0 1 ${CURVE_PX}px` }}
       >
         <EqCurve
