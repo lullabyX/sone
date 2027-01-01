@@ -24,6 +24,10 @@ struct QueueEntry {
     last_attempt: Option<i64>,
     #[serde(default)]
     queued_at: i64,
+    /// Being sent right now. It stays in the file until the answer is in, so
+    /// quitting meanwhile does not lose it.
+    #[serde(skip)]
+    sending: bool,
 }
 
 pub struct ScrobbleQueue {
@@ -98,6 +102,7 @@ impl ScrobbleQueue {
             attempts: 0,
             last_attempt: None,
             queued_at: crate::now_secs() as i64,
+            sending: false,
         });
 
         // Cap at MAX_ENTRIES, drop oldest
@@ -167,32 +172,23 @@ impl ScrobbleQueue {
         }
     }
 
-    /// Remove and return all entries for a given provider (with attempt counts).
+    /// All entries for a given provider (with attempt counts), to be sent.
+    /// They stay queued until `requeue` says which of them failed.
     pub async fn take_for_provider(&self, provider: &str) -> Vec<(ScrobbleTrack, u32)> {
         let mut entries = self.entries.lock().await;
-        let mut taken = Vec::new();
-        let mut remaining = Vec::new();
-        for entry in entries.drain(..) {
-            if entry.provider == provider {
-                taken.push((entry.track, entry.attempts));
-            } else {
-                remaining.push(entry);
-            }
-        }
-        *entries = remaining;
-
-        if !taken.is_empty() {
-            drop(entries);
-            if let Err(e) = self.persist().await {
-                log::warn!("Failed to persist scrobble queue after take: {e}");
-            }
-        }
-
-        taken
+        entries
+            .iter_mut()
+            .filter(|e| e.provider == provider && !e.sending)
+            .map(|e| {
+                e.sending = true;
+                (e.track.clone(), e.attempts)
+            })
+            .collect()
     }
 
-    /// Re-add failed tracks. `attempted` is false when the provider could not
-    /// be reached at all, which does not count against them.
+    /// Ends what `take_for_provider` started: drops the entries it returned and
+    /// re-adds the `tracks` that failed. `attempted` is false when the provider
+    /// could not be reached at all, which does not count against them.
     pub async fn requeue(
         &self,
         provider: &str,
@@ -200,11 +196,9 @@ impl ScrobbleQueue {
         tracks: Vec<(ScrobbleTrack, u32)>,
         attempted: bool,
     ) {
-        if tracks.is_empty() {
-            return;
-        }
         let now = crate::now_secs() as i64;
         let mut entries = self.entries.lock().await;
+        entries.retain(|e| e.provider != provider || !e.sending);
         for (track, prev_attempts) in tracks {
             entries.push(QueueEntry {
                 provider: provider.to_string(),
@@ -213,6 +207,7 @@ impl ScrobbleQueue {
                 attempts: prev_attempts + u32::from(attempted),
                 last_attempt: Some(now),
                 queued_at: now,
+                sending: false,
             });
         }
 
@@ -323,5 +318,28 @@ mod tests {
         }
         queue.cleanup(&["listenbrainz".to_string()]).await;
         assert_eq!(queue.len().await, 0);
+    }
+
+    #[tokio::test]
+    async fn scrobbles_being_sent_stay_in_the_file_until_the_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let crypto = Arc::new(Crypto::for_tests());
+        let queue = queue(&dir, &crypto);
+        queue.push("lastfm", "me@", track("a")).await;
+        queue.push("lastfm", "me@", track("b")).await;
+
+        let mut pending = queue.take_for_provider("lastfm").await;
+        assert_eq!(pending.len(), 2);
+        assert!(queue.take_for_provider("lastfm").await.is_empty());
+        // A song that ends during the retry writes the file too.
+        queue.push("lastfm", "me@", track("c")).await;
+        assert_eq!(self::queue(&dir, &crypto).len().await, 3);
+
+        queue
+            .requeue("lastfm", Some("me@"), vec![pending.remove(1)], true)
+            .await;
+        let left = ["c", "b"].map(|t| ("lastfm".to_string(), t.to_string()));
+        assert_eq!(names(&queue).await, left);
+        assert_eq!(names(&self::queue(&dir, &crypto)).await, left);
     }
 }

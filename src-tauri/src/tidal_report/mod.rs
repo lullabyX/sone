@@ -410,6 +410,7 @@ impl TidalReporter {
             }
             let took = batch.len();
             self.post_events(batch).await;
+            self.queue.finish_batch().await;
             remaining = remaining.saturating_sub(took);
         }
     }

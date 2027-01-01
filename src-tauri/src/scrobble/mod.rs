@@ -471,6 +471,8 @@ impl ScrobbleManager {
             ScrobbleResult::AuthError(msg) => {
                 log::warn!("Scrobble auth error for {name}: {msg}");
                 let _ = self.app_handle.emit("scrobble-auth-error", name);
+                // Kept for the retry at the next start, like any other failure.
+                self.queue.push(name, &account, track.clone()).await;
             }
             ScrobbleResult::Retryable(msg) | ScrobbleResult::Unreachable(msg) => {
                 log::warn!("Scrobble failed for {name} (will retry): {msg}");
@@ -606,10 +608,10 @@ impl ScrobbleManager {
                     "Re-queuing {} failed scrobbles for {provider_name}",
                     failed.len()
                 );
-                self.queue
-                    .requeue(provider_name, account.as_deref(), failed, attempted)
-                    .await;
             }
+            self.queue
+                .requeue(provider_name, account.as_deref(), failed, attempted)
+                .await;
         }
     }
 

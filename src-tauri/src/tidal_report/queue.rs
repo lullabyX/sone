@@ -20,6 +20,10 @@ struct QueueEntry {
     body: String,
     attempts: u32,
     queued_at: i64,
+    /// Being sent right now. It stays in the file until `finish_batch`, so
+    /// quitting meanwhile does not lose it.
+    #[serde(skip)]
+    sending: bool,
 }
 
 pub struct ReportQueue {
@@ -67,22 +71,29 @@ impl ReportQueue {
         self.entries.lock().await.len()
     }
 
-    /// Remove and return up to `max` non-expired entries (with attempt counts),
-    /// dropping any that exceeded the age/attempt caps.
+    /// Up to `max` non-expired entries (with attempt counts), to be sent,
+    /// dropping any that exceeded the age/attempt caps. They stay queued until
+    /// `finish_batch`.
     pub async fn take_batch(&self, max: usize) -> Vec<(String, u32)> {
         let now = crate::now_secs() as i64;
         let mut entries = self.entries.lock().await;
         entries.retain(|e| e.attempts < MAX_ATTEMPTS && now - e.queued_at <= MAX_AGE_SECS);
-        let take = max.min(entries.len());
-        let taken: Vec<_> = entries
-            .drain(..take)
-            .map(|e| (e.body, e.attempts))
-            .collect();
-        drop(entries);
-        if !taken.is_empty() {
-            self.persist().await;
-        }
-        taken
+        entries
+            .iter_mut()
+            .filter(|e| !e.sending)
+            .take(max)
+            .map(|e| {
+                e.sending = true;
+                (e.body.clone(), e.attempts)
+            })
+            .collect()
+    }
+
+    /// Drops the batch `take_batch` returned, once it was accepted or its
+    /// failures were queued again.
+    pub async fn finish_batch(&self) {
+        self.entries.lock().await.retain(|e| !e.sending);
+        self.persist().await;
     }
 
     /// Re-add failed entries with incremented attempt counts.
@@ -101,6 +112,7 @@ impl ReportQueue {
                     body,
                     attempts: attempts + 1,
                     queued_at: now,
+                    sending: false,
                 });
             }
             if entries.len() > MAX_ENTRIES {
@@ -118,5 +130,31 @@ impl ReportQueue {
 
     pub async fn flush(&self) {
         self.persist().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_batch_being_sent_stays_in_the_file_until_it_is_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("queue.bin");
+        let crypto = Arc::new(Crypto::for_tests());
+        let queue = ReportQueue::new(&path, crypto.clone());
+        queue
+            .requeue(vec![("a".into(), 0), ("b".into(), 0)])
+            .await;
+
+        let batch = queue.take_batch(1).await;
+        assert_eq!(batch, [("a".to_string(), 1)]);
+        // Another play that failed meanwhile writes the file too.
+        queue.requeue(vec![("c".into(), 0)]).await;
+        assert_eq!(ReportQueue::new(&path, crypto.clone()).len().await, 3);
+
+        queue.finish_batch().await;
+        assert_eq!(ReportQueue::new(&path, crypto).len().await, 2);
+        assert_eq!(queue.take_batch(5).await.len(), 2);
     }
 }
