@@ -11,7 +11,7 @@
   </developer>
 
   <description>
-    <p>SONE is a native Linux desktop client for TIDAL, built for full-quality playback. It streams lossless FLAC and Hi-Res audio up to 24-bit/192 kHz at each track's original sample rate, with exclusive bit-perfect output straight to your USB DAC. It also does what the web player doesn't: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.</p>
+    <p>SONE is a native Linux desktop client for TIDAL, built for full-quality playback. It streams lossless FLAC and Hi-Res audio up to 24-bit/192 kHz at each track's original sample rate, with exclusive bit-perfect output straight to your USB DAC. It also does what the web player doesn't: TV mode, a miniplayer, an equalizer with headphone correction, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.</p>
     <ul>
       <li>Exclusive ALSA output that bypasses PipeWire and PulseAudio, bit-perfect mode with no resampling, dithering or volume change, and MQA passthrough to MQA-capable DACs</li>
       <li>Signal path panel that shows every step from decoder to DAC and flags any resample, format or volume change</li>

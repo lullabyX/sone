@@ -35,7 +35,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 
 - **Full TIDAL audio quality** — Chrome-based browsers and Electron apps [play everything at one fixed rate](https://chromium.googlesource.com/chromium/src/+/7d9688b0c09663a748da2d66891b5e735570ea4b/media/audio/pulse/audio_manager_pulse.cc#250), usually 48 kHz. SONE plays each track at its own rate, up to 192 kHz.
 - **Straight to your DAC** — exclusive and bit-perfect modes skip the system mixer. Bit-perfect sends the audio untouched, and MQA passes through to MQA-capable DACs.
-- **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
+- **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, an equalizer with headphone correction, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
 - **Feels familiar** — a layout that works like the streaming apps you already use.
 - **Private** — no telemetry, and your login is encrypted on disk, as are many settings and the cached content ([details](#privacy)). Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
 
