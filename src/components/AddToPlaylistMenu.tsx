@@ -74,7 +74,7 @@ export function CreatePlaylistModal({
     titleRef.current?.focus();
   }, []);
 
-  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu);
+  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu + 1);
 
   const handleSave = useCallback(async () => {
     if (!title.trim() || saving) return;
@@ -283,7 +283,7 @@ export function EditPlaylistModal({
   useEscapeDismiss(
     true,
     cropSrc ? cancelCrop : onClose,
-    DISMISS_PRIORITY.contextMenu,
+    DISMISS_PRIORITY.contextMenu + 1,
   );
 
   const handleFile = (file: File) => {

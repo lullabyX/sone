@@ -1,4 +1,5 @@
-import { configure, getConfig } from "@testing-library/react";
+import { cleanup, configure, getConfig } from "@testing-library/react";
+import { afterEach } from "vitest";
 import { loadLanguage } from "./src/i18n";
 
 /**
@@ -49,5 +50,9 @@ configure({
       return result;
     }),
 });
+
+// Without globals the library doesn't do this by itself. What a test leaves
+// behind could otherwise still run once the window is gone.
+afterEach(cleanup);
 
 await loadLanguage("en");
