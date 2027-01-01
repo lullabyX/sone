@@ -40,6 +40,7 @@ const state: MiniplayerState = {
   position: 0,
   duration: 10,
   isFavorite: false,
+  isLocal: false,
   shuffle: false,
   repeat: 0,
   volume: 1,

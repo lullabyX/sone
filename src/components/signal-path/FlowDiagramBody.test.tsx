@@ -341,6 +341,36 @@ describe("FlowDiagramBody mixer stage (issue #244)", () => {
   });
 });
 
+it("drops the bit-perfect label when a local file had to be converted", () => {
+  const sp = normalSp({
+    backend: "DirectAlsa",
+    exclusiveMode: true,
+    bitPerfect: true,
+    dac: { ...naos, format: "S16_LE" },
+    osMixer: null,
+  });
+  const text = (channels: number) =>
+    render(
+      <FlowDiagramBody
+        sp={sp}
+        streamInfo={{
+          url: "",
+          codec: "FLAC",
+          bitDepth: 16,
+          sampleRate: 44100,
+          channels,
+          sampleType: "int",
+          audioQuality: "LOCAL",
+        }}
+        currentTrack={null}
+      />,
+    ).container.textContent;
+  expect(text(2)).toContain("Bit-perfect");
+  expect(text(2)).toContain("PRISTINE — NO ALTERATIONS DETECTED");
+  expect(text(6)).not.toContain("Bit-perfect");
+  expect(text(6)).toContain("NOT PRISTINE — 1 LOSSY STAGE");
+});
+
 describe("FlowDiagramBody with the equalizer", () => {
   it("breaks a long preset name instead of widening the diagram", () => {
     const name = "W".repeat(100);

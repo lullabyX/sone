@@ -153,8 +153,11 @@
     "stoppedStream": "Uppspelningen stoppades – streamingen avbröts",
     "stoppedProxy": "Uppspelningen stoppades – kontrollera proxyinställningarna",
     "stoppedTrack": "Uppspelningen stoppades – låten gick inte att spela",
+    "stoppedFile": "Uppspelningen stoppades – filen gick inte att läsa",
+    "skippingDamaged": "”{{title}}” verkar vara skadad – hoppar över den",
     "resampling": "DAC:en stöder inte {{from}} – ljudet samplas om till {{to}}",
     "formatChanged": "DAC:en stöder inte {{from}} – spelas som {{to}} (förlustfritt)",
+    "formatConverted": "DAC:en stöder inte {{from}} – spelas som {{to}}",
     "scrobbleExpired": "Sessionen hos {{service}} har gått ut – anslut igen under Scrobbling i Inställningar"
   }
 }

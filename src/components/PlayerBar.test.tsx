@@ -84,6 +84,18 @@ describe("PlayingFromLabel", () => {
     expect(store.get(currentViewAtom)).toMatchObject({ type: "saveForLater" });
   });
 
+  it.each([
+    [{ type: "local", id: "local", name: "Local" }, { type: "local" }],
+    [
+      { type: "local-album", id: 2 ** 52 + 7, name: "Mine" },
+      { type: "localAlbum", albumId: 2 ** 52 + 7 },
+    ],
+  ])("opens the page of the source %j", (over, view) => {
+    const { store } = renderWithSource(source(over));
+    fireEvent.click(screen.getByRole("button", { name: over.name }));
+    expect(store.get(currentViewAtom)).toMatchObject(view);
+  });
+
   it("renders an unknown source type as plain non-clickable text", () => {
     renderWithSource(source({ type: "mystery", name: "Mystery" }));
     expect(screen.queryByRole("button")).toBeNull();

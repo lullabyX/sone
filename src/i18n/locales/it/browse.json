@@ -153,8 +153,11 @@
     "stoppedStream": "Riproduzione interrotta: lo streaming si è bloccato",
     "stoppedProxy": "Riproduzione interrotta: controlla le impostazioni del proxy",
     "stoppedTrack": "Riproduzione interrotta: impossibile riprodurre questo brano",
+    "stoppedFile": "Riproduzione interrotta: impossibile leggere questo file",
+    "skippingDamaged": "Il file di “{{title}}” sembra danneggiato: si passa al successivo",
     "resampling": "Il DAC non supporta {{from}}: ricampionamento a {{to}}",
     "formatChanged": "Il DAC non supporta {{from}}: riproduzione in {{to}} (senza perdita)",
+    "formatConverted": "Il DAC non supporta {{from}}: riproduzione in {{to}}",
     "scrobbleExpired": "Sessione di {{service}} scaduta: ricollega l’account nelle impostazioni di Scrobbling"
   }
 }

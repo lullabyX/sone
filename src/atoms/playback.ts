@@ -2,6 +2,7 @@ import { atom, type createStore } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import type { Track, StreamInfo, PlaybackSource } from "../types";
 import type { Preset } from "../api/equalizer";
+import { isLocalTrack } from "../lib/localTracks";
 import { currentVideoAtom } from "./video";
 
 type Store = ReturnType<typeof createStore>;
@@ -81,6 +82,9 @@ export const signalPathAtom = atom<SignalPath | null>(null);
 
 export const isPlayingAtom = atom(false);
 export const currentTrackAtom = atom<Track | null>(null);
+export const currentTrackIsLocalAtom = atom((get) =>
+  isLocalTrack(get(currentTrackAtom)),
+);
 export const volumeAtom = atomWithStorage("sone.volume.v1", 1.0, undefined, {
   getOnInit: true,
 });

@@ -14,7 +14,7 @@ use crate::mcp::sanitizer::{SanitizedAlbum, SanitizedArtist, backfill_and_saniti
 use crate::mcp::server::SoneMcpServer;
 use crate::mcp::track_search::{PAGE, has_words, next_offset, search};
 
-use super::util::require_user_id;
+use super::util::{require_tidal, require_user_id};
 
 /// The most favorite tracks one call returns.
 const MAX_TRACKS: u32 = 2000;
@@ -213,6 +213,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<TrackIdArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[args.track_id])?;
         let state = self.app_handle.state::<AppState>();
         let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
@@ -234,6 +235,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<FavoriteArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[args.id])?;
         if args.action != "add" && args.action != "remove" {
             return Err(ErrorData::invalid_params(
                 "action must be \"add\" or \"remove\"",
@@ -281,6 +283,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<FavoriteArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[args.id])?;
         if args.action != "add" && args.action != "remove" {
             return Err(ErrorData::invalid_params(
                 "action must be \"add\" or \"remove\"",

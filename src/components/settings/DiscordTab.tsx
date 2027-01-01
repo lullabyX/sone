@@ -8,6 +8,7 @@ import SettingRow from "./SettingRow";
 import { currentTrackAtom, streamInfoAtom } from "../../atoms/playback";
 import { userNameAtom } from "../../atoms/auth";
 import { getTrackDisplayTitle, getTidalImageUrl } from "../../types";
+import { isLocalTrack } from "../../lib/localTracks";
 import {
   getTrackArtistDiscordDisplay,
   formatStreamQuality,
@@ -88,10 +89,14 @@ export default function DiscordTab() {
     : "The Division Bell";
   // Show the real stream format (e.g. "24-BIT 192KHZ FLAC"); fall back to the
   // Hi-Res default when the stream reports no bit/rate/codec info.
-  const quality = formatStreamQuality(streamInfo) || "24-BIT 192KHZ FLAC";
-  const coverUrl = currentTrack
-    ? getTidalImageUrl(currentTrack.album?.cover, 320)
-    : "";
+  // Discord can't load a local cover: the SONE logo and its text stand in.
+  const isLocal = isLocalTrack(currentTrack);
+  const quality = isLocal
+    ? "SONE"
+    : formatStreamQuality(streamInfo) || "24-BIT 192KHZ FLAC";
+  const coverUrl = isLocal
+    ? "/sone-icon.png"
+    : getTidalImageUrl(currentTrack?.album?.cover, 320);
 
   const rendered =
     (discordStatusText || "")
@@ -281,12 +286,14 @@ export default function DiscordTab() {
                 </div>
               </div>
             </div>
-            <div
-              className="mt-3 w-full py-2 border border-th-border-subtle rounded-lg text-center text-th-text-secondary text-[12px] font-semibold select-none"
-              aria-hidden="true"
-            >
-              Listen on TIDAL
-            </div>
+            {!isLocal && (
+              <div
+                className="mt-3 w-full py-2 border border-th-border-subtle rounded-lg text-center text-th-text-secondary text-[12px] font-semibold select-none"
+                aria-hidden="true"
+              >
+                Listen on TIDAL
+              </div>
+            )}
           </div>
         </div>
       )}

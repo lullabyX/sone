@@ -45,6 +45,7 @@ export default function SelectionContextMenu({
     remove,
     canRemove,
     playlistTrackIds,
+    hasLocal,
   } = useSelectionActions(options);
 
   const [addIds, setAddIds] = useState<number[] | null>(null);
@@ -83,30 +84,34 @@ export default function SelectionContextMenu({
           <span>{t("addToPlayQueue")}</span>
         </button>
 
-        <div className="my-1 border-t border-th-inset" />
+        {!hasLocal && (
+          <>
+            <div className="my-1 border-t border-th-inset" />
 
-        <button
-          ref={playlistBtnRef}
-          className={`${menuItemClass} ${addIds ? "bg-th-hl-faint" : ""}`}
-          onClick={() => setAddIds(playlistTrackIds())}
-        >
-          <ListMusic size={18} className="shrink-0 text-th-text-muted" />
-          <span>{t("common:addToPlaylist")}</span>
-          <ChevronRight
-            size={16}
-            className="ml-auto shrink-0 text-th-text-muted"
-          />
-        </button>
-        <button className={menuItemClass} onClick={run(() => void love())}>
-          <Heart
-            size={18}
-            className={`shrink-0 ${unloveAll ? "text-th-accent" : "text-th-text-muted"}`}
-            fill={unloveAll ? "currentColor" : "none"}
-          />
-          <span>
-            {unloveAll ? t("selection.unloveAll") : t("selection.loveAll")}
-          </span>
-        </button>
+            <button
+              ref={playlistBtnRef}
+              className={`${menuItemClass} ${addIds ? "bg-th-hl-faint" : ""}`}
+              onClick={() => setAddIds(playlistTrackIds())}
+            >
+              <ListMusic size={18} className="shrink-0 text-th-text-muted" />
+              <span>{t("common:addToPlaylist")}</span>
+              <ChevronRight
+                size={16}
+                className="ml-auto shrink-0 text-th-text-muted"
+              />
+            </button>
+            <button className={menuItemClass} onClick={run(() => void love())}>
+              <Heart
+                size={18}
+                className={`shrink-0 ${unloveAll ? "text-th-accent" : "text-th-text-muted"}`}
+                fill={unloveAll ? "currentColor" : "none"}
+              />
+              <span>
+                {unloveAll ? t("selection.unloveAll") : t("selection.loveAll")}
+              </span>
+            </button>
+          </>
+        )}
 
         {(reorder || canRemove) && (
           <div className="my-1 border-t border-th-inset" />

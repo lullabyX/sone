@@ -1,9 +1,12 @@
+import { useLayoutEffect, useRef } from "react";
 import { useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import { Heart, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import TidalImage from "../TidalImage";
 import { currentTrackAtom, isPlayingAtom } from "../../atoms/playback";
 import { currentVideoAtom, videoPlayingAtom } from "../../atoms/video";
+import { isLocalTrack } from "../../lib/localTracks";
+import { focusElement } from "../../lib/spatialNav";
 import { getTidalImageUrl, type Track } from "../../types";
 import { getTrackArtistDisplay, trackCoverId } from "../../utils/itemHelpers";
 import { useTvNav } from "./TvNavContext";
@@ -16,8 +19,20 @@ const icon = "w-[1.1rem] h-[1.1rem]";
 
 function MiniLike({ track }: { track: Track }) {
   const { liked, label, toggle } = useTvLike(track);
+  const ref = useRef<HTMLButtonElement>(null);
+  // A local song takes the heart away: the remote's focus moves to Play.
+  useLayoutEffect(() => {
+    const heart = ref.current;
+    return () => {
+      if (!heart || document.activeElement !== heart) return;
+      const play =
+        heart.parentElement?.querySelector<HTMLElement>("[data-tv-default]");
+      if (play) focusElement(play);
+    };
+  }, []);
   return (
     <button
+      ref={ref}
       data-tv-focusable
       aria-label={label}
       title={label}
@@ -72,7 +87,7 @@ export default function TvMiniBar() {
           </div>
         </div>
       </button>
-      <MiniLike track={track} />
+      {!isLocalTrack(track) && <MiniLike track={track} />}
       <button
         data-tv-focusable
         aria-label={t("common:previousTrack")}

@@ -66,6 +66,7 @@ import { sidebarCollapsedAtom, feedUnseenCountAtom } from "../atoms/ui";
 import { currentViewAtom } from "../atoms/navigation";
 import AiBadge from "./AiBadge";
 import SaveForLaterNavButton from "./SaveForLaterNavButton";
+import LocalNavButton from "./local/LocalNavButton";
 
 const FILTER_KEYS = {
   playlists: "common:media.playlists",
@@ -486,6 +487,7 @@ export default function Sidebar() {
           )}
         </button>
         <SaveForLaterNavButton isCollapsed={isCollapsed} />
+        <LocalNavButton isCollapsed={isCollapsed} />
       </nav>
 
       {/* Library Header */}

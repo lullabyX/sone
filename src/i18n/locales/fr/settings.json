@@ -134,7 +134,22 @@
     "systemInfoCopyFailed": "Impossible de copier dans le presse-papiers",
     "refreshApp": "Recharger l’application",
     "refreshAppHint": "Vide le cache et recharge l’application",
-    "refreshAppButton": "Recharger"
+    "refreshAppButton": "Recharger",
+    "localData": "Données de la musique locale",
+    "localDataHint": "Oublie tous les dossiers et toutes les pochettes. Vos fichiers audio sont conservés.",
+    "localDataDelete": "Supprimer…"
+  },
+  "deleteLocalData": {
+    "title": "Supprimer toutes les données de la musique locale ?",
+    "forgetsFolders_one": "SONE oubliera {{count, number}} dossier. Cette action est irréversible.",
+    "forgetsFolders_many": "SONE oubliera {{count, number}} de dossiers. Cette action est irréversible.",
+    "forgetsFolders_other": "SONE oubliera {{count, number}} dossiers. Cette action est irréversible.",
+    "forgetsEverything": "SONE oubliera tout ce qu’il sait de votre musique locale. Cette action est irréversible.",
+    "filesStay": "Vos fichiers audio restent sur le disque.",
+    "typeToConfirm": "Saisissez <word>{{word}}</word> pour confirmer",
+    "confirmWord": "supprimer",
+    "deleted": "Données de la musique locale supprimées",
+    "failed": "Impossible de supprimer toutes les données de la musique locale"
   },
   "quality": {
     "title": "Qualité audio",

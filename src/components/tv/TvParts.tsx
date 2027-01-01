@@ -12,6 +12,7 @@ import {
 import TidalImage from "../TidalImage";
 import { currentTrackAtom, isPlayingAtom } from "../../atoms/playback";
 import { formatTime } from "../../lib/format";
+import { isLocalTrack } from "../../lib/localTracks";
 import { isTrackUnavailable } from "../../lib/trackAvailability";
 import { isContentBlocked } from "../../lib/contentFilter";
 import { useContentPrefs } from "../../hooks/useContentPrefs";
@@ -556,7 +557,11 @@ export function TvTrackRow({
           {track.duration ? formatTime(track.duration) : ""}
         </span>
       </button>
-      <RowLike track={track} />
+      {isLocalTrack(track) ? (
+        <span aria-hidden className="shrink-0 w-[2.4rem]" />
+      ) : (
+        <RowLike track={track} />
+      )}
       {hasMenu ? (
         <button
           data-tv-focusable

@@ -153,8 +153,11 @@
     "stoppedStream": "Wiedergabe gestoppt – der Stream wurde unterbrochen",
     "stoppedProxy": "Wiedergabe gestoppt – prüfe deine Proxy-Einstellungen",
     "stoppedTrack": "Wiedergabe gestoppt – dieser Titel konnte nicht abgespielt werden",
+    "stoppedFile": "Wiedergabe gestoppt – diese Datei konnte nicht gelesen werden",
+    "skippingDamaged": "„{{title}}“ scheint beschädigt zu sein – wird übersprungen",
     "resampling": "DAC unterstützt {{from}} nicht – wird auf {{to}} umgerechnet",
     "formatChanged": "DAC unterstützt {{from}} nicht – Wiedergabe mit {{to}} (verlustfrei)",
+    "formatConverted": "DAC unterstützt {{from}} nicht – Wiedergabe mit {{to}}",
     "scrobbleExpired": "Sitzung bei {{service}} abgelaufen – verbinde dich in den Einstellungen unter „Scrobbling“ neu"
   }
 }

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SignalPath } from "../atoms/playback";
 import i18n from "../i18n";
+import { isLocalId } from "../lib/localTracks";
+import { withoutUnknownArtist } from "./local";
 import type { RawSaveForLaterPage, SaveForLaterRef } from "../lib/saveForLater";
 import type {
   AlbumDetail,
@@ -922,7 +924,8 @@ export async function getPlaylistDetails(
 }
 
 export async function getTrack(trackId: number): Promise<Track> {
-  return invoke<Track>("get_track", { trackId });
+  const track = await invoke<Track>("get_track", { trackId });
+  return isLocalId(trackId) ? withoutUnknownArtist([track])[0] : track;
 }
 
 // ==================== Favorites (parameterised by userId) ====================

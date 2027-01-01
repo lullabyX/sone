@@ -11,6 +11,7 @@ const label = (
 beforeAll(async () => {
   i18n.addResourceBundle("de", "common", {
     lovedTracks: "Lieblingstitel",
+    local: "Lokal",
     lovedVideos: "Lieblingsvideos",
     media: { playlist: "Playliste", artist: "Künstler", mix: "Mixtape" },
     saveForLater: { page: "Für später" },
@@ -43,6 +44,8 @@ describe("sourceLabel", () => {
       "Lieblingsvideos",
     );
     expect(label("save-for-later", "Save for Later")).toBe("Für später");
+    expect(label("local", "Local", { id: "local" })).toBe("Lokal");
+    expect(label("local-album", "Local")).toBe("Local");
     expect(label("search", "Search: x", { id: "x" })).toBe("Suche: x");
     expect(label("playlist-recs", "Mine: Recommended")).toBe("Mine: Empfohlen");
   });

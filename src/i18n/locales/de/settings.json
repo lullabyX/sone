@@ -134,7 +134,21 @@
     "systemInfoCopyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
     "refreshApp": "App neu laden",
     "refreshAppHint": "Cache leeren und die App neu laden",
-    "refreshAppButton": "Neu laden"
+    "refreshAppButton": "Neu laden",
+    "localData": "Lokale Musikdaten",
+    "localDataHint": "Alle Ordner und Cover vergessen. Deine Musikdateien bleiben erhalten.",
+    "localDataDelete": "Löschen …"
+  },
+  "deleteLocalData": {
+    "title": "Alle lokalen Musikdaten löschen?",
+    "forgetsFolders_one": "SONE vergisst {{count, number}} Ordner. Das lässt sich nicht rückgängig machen.",
+    "forgetsFolders_other": "SONE vergisst {{count, number}} Ordner. Das lässt sich nicht rückgängig machen.",
+    "forgetsEverything": "SONE vergisst alles, was es über deine lokale Musik weiß. Das lässt sich nicht rückgängig machen.",
+    "filesStay": "Deine Musikdateien bleiben auf dem Datenträger erhalten.",
+    "typeToConfirm": "Gib zur Bestätigung <word>{{word}}</word> ein",
+    "confirmWord": "löschen",
+    "deleted": "Lokale Musikdaten gelöscht",
+    "failed": "Nicht alle lokalen Musikdaten konnten gelöscht werden"
   },
   "quality": {
     "title": "Audioqualität",

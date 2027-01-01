@@ -20,6 +20,7 @@ pub enum MprisCommand {
         content_created: Option<String>,
         user_rating: Option<f64>,
     },
+    ClearMetadata,
     SetPlaybackStatus {
         is_playing: bool,
     },
@@ -277,6 +278,10 @@ impl MprisHandle {
                                 metadata.set_user_rating(Some(r));
                             }
                             player.set_metadata(metadata).await.ok();
+                            player.set_position(Time::ZERO);
+                        }
+                        MprisCommand::ClearMetadata => {
+                            player.set_metadata(Metadata::new()).await.ok();
                             player.set_position(Time::ZERO);
                         }
                         MprisCommand::SetPlaybackStatus { is_playing } => {

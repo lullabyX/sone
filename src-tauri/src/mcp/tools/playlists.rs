@@ -15,7 +15,7 @@ use crate::mcp::sanitizer::{SanitizedPlaylist, backfill_and_sanitize_tracks};
 use crate::mcp::server::SoneMcpServer;
 use crate::tidal_api::{OnDupes, TidalClient};
 
-use super::util::{require_user_id, NoArgs};
+use super::util::{require_tidal, require_user_id, NoArgs};
 
 #[derive(Deserialize, JsonSchema)]
 pub struct CreatePlaylistArgs {
@@ -173,6 +173,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<CreatePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(args.track_ids.as_deref().unwrap_or_default())?;
         let name = args.name.trim().to_string();
         if name.is_empty() {
             return Err(ErrorData::invalid_params("Playlist name required", None));
@@ -320,6 +321,7 @@ impl SoneMcpServer {
         &self,
         Parameters(args): Parameters<AddToPlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&args.track_ids)?;
         if args.track_ids.is_empty() {
             return Err(ErrorData::invalid_params("track_ids must not be empty", None));
         }

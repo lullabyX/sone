@@ -35,7 +35,7 @@ import {
   playbackSourceAtom,
   queueAtom,
 } from "../../atoms/playback";
-import { tvNowPlayingTabAtom } from "../../atoms/tv";
+import { tvLyricsAtom, tvNowPlayingTabAtom } from "../../atoms/tv";
 import type { Credit, Lyrics, Track } from "../../types";
 import TvNowPlaying from "./TvNowPlaying";
 import TvMenuHost, { type TvMenuHostHandle } from "./TvMenuHost";
@@ -709,4 +709,109 @@ describe("TvNowPlaying emptied queue", () => {
       restore();
     }
   });
+});
+
+describe("TvNowPlaying with a local song", () => {
+  const local = (over: Partial<Track> = {}) =>
+    mkTrack(2 ** 52, {
+      artists: [{ id: 0, name: "Me" }],
+      artist: { id: 0, name: "Me" },
+      album: { id: 0, title: "" },
+      ...over,
+    });
+  const button = (name: string | RegExp) =>
+    screen.queryByRole("button", { name });
+  const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
+  const selected = () => screen.getByRole("tab", { selected: true });
+  const withLayout = async (run: () => Promise<void>) => {
+    const restore = stubLayout();
+    try {
+      await run();
+    } finally {
+      restore();
+    }
+  };
+  const settle = () =>
+    act(() => new Promise<void>((r) => window.setTimeout(r, 40)));
+
+  beforeEach(() => {
+    api.getTrackLyrics.mockResolvedValue({
+      lyrics: "words",
+      isRightToLeft: false,
+    } as Lyrics);
+    api.getTrackCredits.mockResolvedValue([]);
+    api.getMixItems.mockResolvedValue({ tracks: [] as Track[] });
+  });
+
+  it("hides what needs TIDAL and restores it on the next track", async () => {
+    const { store, container } = renderTv(<TvNowPlaying />, {
+      store: playing(local()),
+    });
+    store.set(tvLyricsAtom, true);
+    await settle();
+    for (const name of [/Loved/, /lyrics|cover/i, "Artist", "Album"])
+      expect(button(name)).toBeNull();
+    expect(button("More options")).not.toBeNull();
+    expect(tabs()).toEqual(["Up next", "History"]);
+    // The 0 of a missing album.
+    expect(container.textContent).not.toMatch(/(^|[a-z])0([A-Z]|$)/);
+    for (const request of Object.values(api))
+      expect(request).not.toHaveBeenCalled();
+
+    act(() => store.set(currentTrackAtom, mkTrack(1)));
+    await settle();
+    for (const name of [/Loved/, "Show cover", "Artist", "Album"])
+      expect(button(name)).not.toBeNull();
+    expect(tabs()).toEqual(["Up next", "Suggested", "History", "Credits"]);
+  });
+
+  it("has no Album button for a local album", () => {
+    renderTv(<TvNowPlaying />, {
+      store: playing(local({ album: { id: 2 ** 52 + 1, title: "Tape" } })),
+    });
+    expect(screen.getByText("Tape")).toBeTruthy();
+    expect(button("Album")).toBeNull();
+  });
+
+  it("moves focus from a hidden button to Play", () =>
+    withLayout(async () => {
+      const { store } = renderTv(<TvNowPlaying />, { store: playing() });
+      await settle();
+      act(() => button("Album")!.focus());
+      act(() => store.set(currentTrackAtom, local()));
+      await settle();
+      expect(document.activeElement).toBe(button("Play"));
+    }));
+
+  it("shows Up next in place of an open Credits tab, then Credits again", () =>
+    withLayout(async () => {
+      const { store } = renderTv(<TvNowPlaying />, { store: playing() });
+      await settle();
+      act(() => screen.getByRole("tab", { name: "Credits" }).focus());
+      await settle();
+      act(() => store.set(currentTrackAtom, local()));
+      await settle();
+      expect(selected().textContent).toBe("Up next");
+      expect(document.activeElement).toBe(selected());
+      expect(store.get(tvNowPlayingTabAtom)).toBe("credits");
+      expect(api.getTrackCredits).toHaveBeenCalledTimes(1);
+
+      act(() => store.set(currentTrackAtom, mkTrack(2)));
+      await settle();
+      expect(selected().textContent).toBe("Credits");
+      expect(document.activeElement).toBe(selected());
+    }));
+
+  it("keeps a tab picked during a local song", () =>
+    withLayout(async () => {
+      const store = playing(local());
+      store.set(tvNowPlayingTabAtom, "suggested");
+      renderTv(<TvNowPlaying />, { store });
+      await settle();
+      act(() => screen.getByRole("tab", { name: "History" }).focus());
+      act(() => screen.getByRole("tab", { name: "Up next" }).focus());
+      act(() => store.set(currentTrackAtom, mkTrack(2)));
+      await settle();
+      expect(selected().textContent).toBe("Up next");
+    }));
 });

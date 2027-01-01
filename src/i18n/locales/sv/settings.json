@@ -134,7 +134,21 @@
     "systemInfoCopyFailed": "Det gick inte att kopiera till urklipp",
     "refreshApp": "Ladda om appen",
     "refreshAppHint": "Rensa cacheminnet och ladda om appen",
-    "refreshAppButton": "Ladda om"
+    "refreshAppButton": "Ladda om",
+    "localData": "Data för lokal musik",
+    "localDataHint": "Glöm alla mappar och omslag. Dina musikfiler finns kvar.",
+    "localDataDelete": "Radera…"
+  },
+  "deleteLocalData": {
+    "title": "Radera all data för lokal musik?",
+    "forgetsFolders_one": "SONE glömmer {{count, number}} mapp. Det går inte att ångra.",
+    "forgetsFolders_other": "SONE glömmer {{count, number}} mappar. Det går inte att ångra.",
+    "forgetsEverything": "SONE glömmer allt om din lokala musik. Det går inte att ångra.",
+    "filesStay": "Dina musikfiler finns kvar på disken.",
+    "typeToConfirm": "Skriv <word>{{word}}</word> för att bekräfta",
+    "confirmWord": "radera",
+    "deleted": "Data för lokal musik har raderats",
+    "failed": "Kunde inte radera all data för lokal musik"
   },
   "quality": {
     "title": "Ljudkvalitet",

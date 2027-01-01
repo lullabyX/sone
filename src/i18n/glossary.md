@@ -34,6 +34,8 @@ Key names are the ones printed on that language's keyboards, the same in the sho
 
 The selection bar has shorter texts of its own (`menus:selection`): German "Als Nächstes", Spanish "A continuación" and "A la fila".
 
+The Local page's name is not declined: inside a sentence it stands in quotes, like Save for Later (German „Lokal“, French « Local »).
+
 | English                  | de                                  | es                            | pt-BR                     | pl                            | fr                                 | it                            | sv                      |
 | ------------------------ | ----------------------------------- | ----------------------------- | ------------------------- | ----------------------------- | ---------------------------------- | ----------------------------- | ----------------------- |
 | track, song              | Titel (m)                           | canción (f)                   | música (f)                | utwór (m)                     | titre (m)                          | brano (m)                     | låt (en)                |
@@ -131,3 +133,12 @@ The selection bar has shorter texts of its own (`menus:selection`): German "Als 
 | Saved (state)            | Gespeichert                         | Guardado, -a                  | Salvo, -a                 | Zapisano                      | Enregistré, -e                     | Salvato, -a                   | Sparad, album: Sparat   |
 | Following (state)        | Folge ich                           | Siguiendo                     | Seguindo                  | Obserwujesz                   | Suivi                              | Segui già                     | Följer                  |
 | unavailable              | nicht verfügbar                     | no disponible                 | indisponível              | niedostępny                   | indisponible                       | non disponibile               | inte tillgänglig        |
+| local (page, source)     | Lokal                               | Local                         | Local                     | Lokalne                       | Local                              | Locale                        | Lokalt                  |
+| local (badge)            | Lokal                               | Local                         | Local                     | Lokalny                       | Local                              | Locale                        | Lokal                   |
+| local file               | lokale Datei (f)                    | archivo local (m)             | arquivo local (m)         | plik lokalny (m)              | fichier local (m)                  | file locale (m)               | lokal fil (en)          |
+| scan (folders)           | scannen, Scan (m)                   | escanear, escaneo (m)         | escanear, escaneamento    | skanować, skanowanie          | analyser, analyse (f)              | scansionare, scansione (f)    | skanna, skanning (en)   |
+| rescan                   | Neu scannen                         | Volver a escanear             | Escanear de novo          | Skanuj ponownie               | Analyser à nouveau                 | Scansiona di nuovo            | Skanna igen             |
+| drive (holds a folder)   | Laufwerk (n)                        | disco (m)                     | unidade (f)               | dysk (m)                      | disque (m)                         | unità (f)                     | disk (en)               |
+| file manager             | Dateimanager (m)                    | administrador de archivos     | gerenciador de arquivos   | menedżer plików               | gestionnaire de fichiers           | gestore file                  | filhanterare (en)       |
+| various artists          | Verschiedene Künstler               | Varios artistas               | Vários artistas           | Różni wykonawcy               | Artistes divers                    | Artisti vari                  | Blandade artister       |
+| converted (a local file) | Umgewandelt                         | Conversión                    | Convertido                | Konwersja                     | Converti                           | Convertito                    | Konverterad             |

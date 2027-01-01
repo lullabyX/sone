@@ -77,6 +77,7 @@ function Pill() {
     remove,
     canRemove,
     playlistTrackIds,
+    hasLocal,
   } = useSelectionActions(options);
   const { reorder } = options;
   useAtomValue(selection.listsAtom);
@@ -137,29 +138,33 @@ function Pill() {
       label: t("selection.addToQueue"),
       icon: <ListPlus size={16} />,
       onClick: addToQueue,
-    },
-    {
-      id: "addToPlaylist",
-      label: t("common:addToPlaylist"),
-      icon: <ListMusic size={16} />,
-      onClick: () => setAddIds((ids) => (ids ? null : playlistTrackIds())),
-      buttonRef: playlistBtnRef,
-      inCompact: true,
-    },
-    {
-      id: "love",
-      label: unloveAll ? t("selection.unlove") : t("selection.love"),
-      icon: (
-        <Heart
-          size={16}
-          className={unloveAll ? "text-th-accent" : undefined}
-          fill={unloveAll ? "currentColor" : "none"}
-        />
-      ),
-      onClick: () => void love(),
-      inCompact: true,
+      inCompact: hasLocal,
     },
   ];
+  if (!hasLocal)
+    buttons.push(
+      {
+        id: "addToPlaylist",
+        label: t("common:addToPlaylist"),
+        icon: <ListMusic size={16} />,
+        onClick: () => setAddIds((ids) => (ids ? null : playlistTrackIds())),
+        buttonRef: playlistBtnRef,
+        inCompact: true,
+      },
+      {
+        id: "love",
+        label: unloveAll ? t("selection.unlove") : t("selection.love"),
+        icon: (
+          <Heart
+            size={16}
+            className={unloveAll ? "text-th-accent" : undefined}
+            fill={unloveAll ? "currentColor" : "none"}
+          />
+        ),
+        onClick: () => void love(),
+        inCompact: true,
+      },
+    );
   if (reorder)
     buttons.push({
       id: "move",
@@ -270,7 +275,7 @@ function Pill() {
               <PillButton {...button} labels={labels} />
             </Fragment>
           ))}
-        {compact && (
+        {compact && !hasLocal && (
           <PillButton
             label={t("selection.moreActions")}
             icon={<MoreHorizontal size={16} />}

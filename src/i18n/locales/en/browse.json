@@ -153,8 +153,11 @@
     "stoppedStream": "Playback stopped — the stream was interrupted",
     "stoppedProxy": "Playback stopped — check your proxy settings",
     "stoppedTrack": "Playback stopped — this track couldn't be played",
+    "stoppedFile": "Playback stopped — this file couldn't be read",
+    "skippingDamaged": "\"{{title}}\" looks damaged — skipping",
     "resampling": "DAC doesn't support {{from}} — resampling to {{to}}",
     "formatChanged": "DAC doesn't support {{from}} — playing as {{to}} (lossless)",
+    "formatConverted": "DAC doesn't support {{from}} — playing as {{to}}",
     "scrobbleExpired": "{{service}} session expired — reconnect in Scrobbling settings"
   }
 }

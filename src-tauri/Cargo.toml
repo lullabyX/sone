@@ -31,7 +31,7 @@ gstreamer = "0.23"
 gstreamer-app = "0.23"
 crossbeam-channel = "0.5"
 walkdir = "2"
-id3 = "1"
+lofty = "0.26.0"
 reqwest = { version = "0.11", features = ["json", "socks"] }
 tokio = { version = "1", features = ["full"] }
 base64 = "0.21"

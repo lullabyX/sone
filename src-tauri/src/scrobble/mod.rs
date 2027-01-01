@@ -70,6 +70,15 @@ impl ScrobbleTrack {
             &self.artist_primary
         }
     }
+
+    /// A recording id from the file's tags stays: it names the exact recording,
+    /// and the lookup may have found another one, by other artists.
+    fn apply_lookup(&mut self, lookup: musicbrainz::MbidLookup) {
+        if self.recording_mbid.is_none() || self.recording_mbid == lookup.recording_mbid {
+            self.recording_mbid = lookup.recording_mbid;
+            self.artist_mbids = lookup.artist_mbids;
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -192,6 +201,12 @@ impl TrackPlayback {
     }
 }
 
+/// Ends the current play. The track comes back if it still has to be scrobbled.
+fn finish(current: &mut Option<TrackPlayback>) -> Option<ScrobbleTrack> {
+    let ended = current.take()?;
+    (!ended.scrobbled && ended.meets_threshold()).then_some(ended.track)
+}
+
 // ---------------------------------------------------------------------------
 // ScrobbleManager
 // ---------------------------------------------------------------------------
@@ -276,13 +291,7 @@ impl ScrobbleManager {
         // 1. Single lock: extract previous, set new immediately
         let prev_track = {
             let mut current = self.current_track.lock().await;
-            let prev = current.take().and_then(|p| {
-                if !p.scrobbled && p.meets_threshold() {
-                    Some(p.track)
-                } else {
-                    None
-                }
-            });
+            let prev = finish(&mut current);
             *current = Some(TrackPlayback::new(track.clone()));
             prev
         };
@@ -309,13 +318,14 @@ impl ScrobbleManager {
             let mb = Arc::clone(&self.mb_lookup);
             let ct = Arc::clone(&self.current_track);
             tokio::spawn(async move {
-                let lookup = mb.lookup_isrc(&isrc, &track_name, &artist_match).await;
+                let lookup = mb
+                    .lookup_isrc(&isrc, &track_name, &artist_match, expected_id)
+                    .await;
                 if lookup.recording_mbid.is_some() || !lookup.artist_mbids.is_empty() {
                     let mut current = ct.lock().await;
                     if let Some(ref mut playback) = *current {
                         if playback.track.track_id == Some(expected_id) {
-                            playback.track.recording_mbid = lookup.recording_mbid;
-                            playback.track.artist_mbids = lookup.artist_mbids;
+                            playback.track.apply_lookup(lookup);
                         }
                     }
                 }
@@ -370,17 +380,7 @@ impl ScrobbleManager {
     /// Called on explicit stop (user action). Scrobbles if threshold is met
     /// and unconditionally clears the current track.
     pub async fn on_track_stopped(&self) {
-        let track_to_scrobble = {
-            let mut current = self.current_track.lock().await;
-            current.take().and_then(|mut p| {
-                if !p.scrobbled && p.meets_threshold() {
-                    p.scrobbled = true;
-                    Some(p.track)
-                } else {
-                    None
-                }
-            })
-        };
+        let track_to_scrobble = finish(&mut *self.current_track.lock().await);
         if let Some(track) = track_to_scrobble {
             self.dispatch_scrobble(track).await;
         }
@@ -653,5 +653,70 @@ impl ScrobbleManager {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(recording_mbid: Option<&str>) -> ScrobbleTrack {
+        ScrobbleTrack {
+            artist: "Artist".into(),
+            track: "Song".into(),
+            album: None,
+            album_artist: None,
+            duration_secs: 200,
+            track_number: None,
+            timestamp: 0,
+            chosen_by_user: true,
+            isrc: None,
+            track_id: Some(1),
+            recording_mbid: recording_mbid.map(Into::into),
+            artist_primary: "Artist".into(),
+            artist_mbids: Vec::new(),
+        }
+    }
+
+    /// What happens to the previous song when one that isn't scrobbled starts.
+    #[test]
+    fn a_finished_play_is_scrobbled_once_if_it_qualified() {
+        let play = |listened: f64, scrobbled: bool| {
+            Some(TrackPlayback {
+                accumulated_secs: listened,
+                last_resumed_at: None,
+                scrobbled,
+                ..TrackPlayback::new(track(None))
+            })
+        };
+        for (listened, scrobbled, expected) in [
+            (120.0, false, true),
+            (20.0, false, false),
+            (120.0, true, false),
+        ] {
+            let mut current = play(listened, scrobbled);
+            assert_eq!(finish(&mut current).is_some(), expected);
+            assert!(current.is_none(), "nothing is playing for the scrobblers");
+        }
+        assert!(finish(&mut None).is_none());
+    }
+
+    #[test]
+    fn a_tagged_recording_id_wins_over_the_lookup() {
+        let after = |tagged, found: Option<&str>| {
+            let mut track = track(tagged);
+            track.apply_lookup(musicbrainz::MbidLookup {
+                recording_mbid: found.map(Into::into),
+                artist_mbids: vec!["artist".into()],
+            });
+            (track.recording_mbid, track.artist_mbids)
+        };
+        let known = |id: &str| (Some(id.to_string()), vec!["artist".to_string()]);
+        // Another recording's artists may not be this one's.
+        let tag_only = (Some("tag".to_string()), vec![]);
+        assert_eq!(after(Some("tag"), Some("found")), tag_only);
+        assert_eq!(after(Some("tag"), None), tag_only);
+        assert_eq!(after(Some("tag"), Some("tag")), known("tag"));
+        assert_eq!(after(None, Some("found")), known("found"));
     }
 }

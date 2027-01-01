@@ -4,6 +4,7 @@ import { Provider, createStore } from "jotai";
 import { useEffect, type ReactNode } from "react";
 import App from "./App";
 import { isAuthCheckingAtom, isAuthenticatedAtom } from "./atoms/auth";
+import { currentViewAtom } from "./atoms/navigation";
 import { currentVideoAtom } from "./atoms/video";
 import { tvModeAtom } from "./atoms/tv";
 import type { TidalVideo } from "./types";
@@ -14,6 +15,12 @@ const counts = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }));
 
 vi.mock("./components/TooltipLayer", () => ({ default: () => null }));
 vi.mock("./components/Home", () => ({ default: () => null }));
+vi.mock("./components/local/LocalPage", () => ({
+  default: () => <p>local page</p>,
+}));
+vi.mock("./components/local/LocalAlbumPage", () => ({
+  default: (p: { albumId: number }) => <p>local album {p.albumId}</p>,
+}));
 vi.mock("./components/tv/TvApp", () => ({ default: () => null }));
 vi.mock("./components/tv/TvLogin", () => ({ default: () => null }));
 vi.mock("./components/ProxyNoticeBanner", () => ({ default: () => null }));
@@ -87,4 +94,12 @@ it("keeps one VideoPlayer mounted across TV mode on/off", () => {
 it("neither layout renders its own player", () => {
   expect(layoutSrc).not.toMatch(/<VideoPlayer\b/);
   expect(tvAppSrc).not.toMatch(/<VideoPlayer\b/);
+});
+
+it("opens the local pages", () => {
+  const store = setup();
+  act(() => store.set(currentViewAtom, { type: "local" }));
+  expect(document.body.textContent).toContain("local page");
+  act(() => store.set(currentViewAtom, { type: "localAlbum", albumId: 7 }));
+  expect(document.body.textContent).toContain("local album 7");
 });

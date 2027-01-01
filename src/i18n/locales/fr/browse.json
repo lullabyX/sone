@@ -153,8 +153,11 @@
     "stoppedStream": "Lecture arrêtée : le flux a été interrompu",
     "stoppedProxy": "Lecture arrêtée : vérifiez les paramètres du proxy",
     "stoppedTrack": "Lecture arrêtée : ce titre n’a pas pu être lu",
+    "stoppedFile": "Lecture arrêtée : ce fichier n’a pas pu être lu",
+    "skippingDamaged": "« {{title}} » semble endommagé, passage au suivant",
     "resampling": "Le DAC ne prend pas en charge {{from}} : rééchantillonnage en {{to}}",
     "formatChanged": "Le DAC ne prend pas en charge {{from}} : lecture en {{to}} (sans perte)",
+    "formatConverted": "Le DAC ne prend pas en charge {{from}} : lecture en {{to}}",
     "scrobbleExpired": "Session {{service}} expirée : reconnectez-vous dans les paramètres Scrobbling"
   }
 }

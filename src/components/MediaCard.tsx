@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Play, User, Music, Heart, MoreHorizontal, X } from "lucide-react";
 import { getTidalImageUrl } from "../types";
 import {
@@ -18,6 +19,7 @@ interface MediaCardProps {
   onMoreClick?: (e: React.MouseEvent) => void;
   isFavorited?: boolean;
   onFavoriteToggle?: (e: React.MouseEvent) => void;
+  showFavorite?: boolean;
   isArtist?: boolean;
   /** Thumbnail aspect — "square" (default), "video" (16:9), or "promo" (a bit taller, for Featured cards). */
   aspect?: "square" | "video" | "promo";
@@ -51,6 +53,7 @@ export default function MediaCard({
   onMoreClick,
   isFavorited,
   onFavoriteToggle,
+  showFavorite = true,
   isArtist = false,
   aspect = "square",
   showPlayButton = true,
@@ -64,6 +67,7 @@ export default function MediaCard({
   onRemove,
   removeLabel,
 }: MediaCardProps) {
+  const { t } = useTranslation("browse");
   const isVideo = aspect === "video";
   const aspectClass =
     aspect === "video"
@@ -161,6 +165,7 @@ export default function MediaCard({
                     if (onPlay) onPlay(e);
                     else onClick();
                   }}
+                  aria-label={t("playItem", { title })}
                   className="absolute bottom-2 left-2 w-10 h-10 bg-th-accent rounded-full flex items-center justify-center shadow-xl opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 ease-out hover:brightness-110 hover:scale-110 hover:shadow-2xl"
                 >
                   <Play
@@ -172,7 +177,7 @@ export default function MediaCard({
               </>
             )}
             {/* Right side icons — non-artist only */}
-            {!isArtist && hot && (
+            {!isArtist && hot && (showFavorite || onMoreClick) && (
               <div className="absolute bottom-2 right-2 flex items-center gap-1 animate-fadeIn [animation-duration:300ms]!">
                 {onMoreClick && (
                   <button
@@ -185,20 +190,22 @@ export default function MediaCard({
                     <MoreHorizontal size={16} className="text-white" />
                   </button>
                 )}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onFavoriteToggle) onFavoriteToggle(e);
-                  }}
-                  className="w-8 h-8 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center hover:bg-black/70 transition-colors"
-                >
-                  <Heart
-                    size={16}
-                    className={isFavorited ? "text-th-accent" : "text-white"}
-                    fill={isFavorited ? "currentColor" : "none"}
-                    strokeWidth={isFavorited ? 0 : 2}
-                  />
-                </button>
+                {showFavorite && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (onFavoriteToggle) onFavoriteToggle(e);
+                    }}
+                    className="w-8 h-8 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center hover:bg-black/70 transition-colors"
+                  >
+                    <Heart
+                      size={16}
+                      className={isFavorited ? "text-th-accent" : "text-white"}
+                      fill={isFavorited ? "currentColor" : "none"}
+                      strokeWidth={isFavorited ? 0 : 2}
+                    />
+                  </button>
+                )}
               </div>
             )}
           </>

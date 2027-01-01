@@ -111,7 +111,10 @@ function TidalImageComponent({
   const [isLoading, setIsLoading] = useState(blobUrl === undefined);
 
   useEffect(() => {
-    if (!src) return;
+    if (!src) {
+      setBlobUrl(undefined);
+      return;
+    }
 
     // Sync cache hit — skip loading shimmer
     const cached = blobCache.get(src);

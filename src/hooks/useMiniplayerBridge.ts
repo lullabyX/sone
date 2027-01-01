@@ -7,6 +7,7 @@ import type { MiniplayerState } from "./useMiniplayerEmitter";
 export function useMiniplayerBridge() {
   const [state, setState] = useState<MiniplayerState>({
     track: null,
+    isLocal: false,
     isPlaying: false,
     position: 0,
     duration: 0,

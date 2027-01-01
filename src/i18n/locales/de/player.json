@@ -248,6 +248,8 @@
       "decode": "Dekodierung",
       "mix": "Mixer",
       "stream": "Stream",
+      "localFile": "Lokale Datei",
+      "file": "Datei",
       "channels": "{{channels}} Kan.",
       "gainStage": "+ Gain-Stufe",
       "passThrough": "unverändert",
@@ -266,6 +268,7 @@
       "fallback": "DAC lehnt {{from}} ab – Ausgabe mit {{to}}",
       "bitDepthReduced": "Bittiefe reduziert: {{from}} → {{to}}",
       "eq": "Klang vom Equalizer geformt",
+      "converted": "Umgewandelt: {{detail}}",
       "bitDepthReducedBy": "{{server}} reduziert die Bittiefe: {{from}} → {{to}}",
       "volumeAndGain": "Samples durch Lautstärke und ReplayGain skaliert",
       "gain": "ReplayGain angewendet · {{gain}}",
@@ -276,6 +279,7 @@
       "muted": "{{server}} hat die Ausgabe stummgeschaltet"
     },
     "change": {
+      "converted": "Umgewandelt",
       "resampled": "Umgerechnet",
       "promoted": "Erweitert",
       "containerRepack": "Container umgepackt",
@@ -299,9 +303,12 @@
       "virtualSinks_one": "{{count}} virtueller Sink",
       "virtualSinks_other": "{{count}} virtuelle Sinks",
       "eq": "{{name}}, {{db}} dB leiser",
-      "eqOwn": "Deine eigenen Änderungen"
+      "eqOwn": "Deine eigenen Änderungen",
+      "bits": "{{bits}}-bit"
     },
     "reason": {
+      "converted": "Das Format der Datei wurde für die Ausgabe umgewandelt – dabei geht nichts vom Audio verloren",
+      "convertedLossy": "Das Format der Datei wurde für die Ausgabe umgewandelt – ein Teil des Originals geht verloren",
       "resampled": "Der DAC akzeptiert die Abtastrate der Quelle im gewählten Exklusivmodus nicht",
       "promoted": "Verlustfrei mit Nullen aufgefüllt – die Samplewerte bleiben erhalten",
       "containerRepack": "audioconvert hat den Sample-Container umgepackt – die Audiobits bleiben erhalten, nur die Anordnung der Bytes ist anders",
@@ -322,10 +329,13 @@
       "osResampledUnnamed": "Der Systemmixer hat den Stream umgerechnet, bevor er ALSA erreicht hat",
       "osReduced": "{{server}} hat die Bittiefe reduziert, bevor der Stream ALSA erreicht hat",
       "osReducedUnnamed": "Der Systemmixer hat die Bittiefe reduziert, bevor der Stream ALSA erreicht hat",
+      "osFloatLost": "{{server}} hat Gleitkomma-Samples in Ganzzahlen umgewandelt, bevor sie ALSA erreicht haben",
+      "osFloatLostUnnamed": "Der Systemmixer hat Gleitkomma-Samples in Ganzzahlen umgewandelt, bevor sie ALSA erreicht haben",
       "deviceResampled": "{{server}} hat den Stream umgerechnet, bevor er das Gerät erreicht hat"
     },
     "caption": {
       "decompression": "verlustfrei entpackt",
+      "converted": "umgewandelt",
       "resample": "Rate {{from}}→{{to}}",
       "promote": "erw. {{from}}→{{to}}",
       "fallback": "Ersatz {{from}}→{{to}}",

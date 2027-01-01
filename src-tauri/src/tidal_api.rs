@@ -1,5 +1,6 @@
 use crate::browse::{BrowseSession, BrowseSlot};
-use crate::save_for_later::{self, SaveForLaterPage, SaveForLaterRef};
+use crate::local::is_local_id;
+use crate::save_for_later::{self, form_decode, SaveForLaterPage, SaveForLaterRef};
 use crate::SoneError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,6 +59,66 @@ const TIDAL_API_URL: &str = "https://api.tidal.com/v1";
 const TIDAL_API_V2_URL: &str = "https://api.tidal.com/v2";
 const TIDAL_OPENAPI_URL: &str = "https://openapi.tidal.com/v2";
 const TIDAL_CLIENT_VERSION: &str = "2026.9.15";
+
+/// Fields that hold what the user typed or a cursor the server gave us. A
+/// search for a long number, or a link to a profile with one, is no local id.
+const NEVER_IDS: [&str; 8] = [
+    "query",
+    "name",
+    "description",
+    "text",
+    "handle",
+    "href",
+    "cursor",
+    "page[cursor]",
+];
+
+/// Whether a request names a song or album from the user's own files.
+fn mentions_local_id(req: &reqwest::Request) -> bool {
+    let url = req.url();
+    // Logins carry random values and no ids. A `client_unique_key` would look
+    // like a local id about once in 4,100 logins.
+    if url.as_str().starts_with(TIDAL_AUTH_URL) {
+        return false;
+    }
+    // An image upload isn't UTF-8.
+    let body = req
+        .body()
+        .and_then(|body| body.as_bytes())
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .unwrap_or_default();
+    text_has_local_id(&form_decode(url.path()))
+        || form_has_local_id(url.query().unwrap_or_default())
+        || match serde_json::from_str(body) {
+            Ok(json) => json_has_local_id(&json),
+            Err(_) => form_has_local_id(body),
+        }
+}
+
+fn text_has_local_id(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|token| token.parse().is_ok_and(is_local_id))
+}
+
+fn form_has_local_id(form: &str) -> bool {
+    form.split('&').any(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or(("", pair));
+        !NEVER_IDS.contains(&form_decode(key).as_str()) && text_has_local_id(&form_decode(value))
+    })
+}
+
+fn json_has_local_id(json: &Value) -> bool {
+    match json {
+        Value::Number(number) => number.as_u64().is_some_and(is_local_id),
+        Value::String(text) => text_has_local_id(text),
+        Value::Array(items) => items.iter().any(json_has_local_id),
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(key, value)| !NEVER_IDS.contains(&key.as_str()) && json_has_local_id(value)),
+        Value::Null | Value::Bool(_) => false,
+    }
+}
+
 fn save_for_later_url() -> String {
     format!(
         "{}/userCollectionSaveForLaters/me/relationships/items",
@@ -1168,7 +1229,7 @@ pub struct TidalCredit {
     pub contributors: Vec<TidalContributor>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamInfo {
     pub url: String,
@@ -1208,6 +1269,11 @@ pub struct StreamInfo {
     pub track_replay_gain: Option<f64>,
     #[serde(default)]
     pub track_peak_amplitude: Option<f64>,
+    #[serde(default)]
+    pub channels: Option<u32>,
+    /// "int" | "float"
+    #[serde(default)]
+    pub sample_type: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -2059,21 +2125,29 @@ impl TidalClient {
 
     /// The one place a request this client makes is actually sent.
     ///
-    /// Every `.send()` in this file goes through here, including the auth
+    /// Every request in this file goes through here, including the auth
     /// endpoints that bypass the rate gate, because the state it records is
     /// most needed exactly where the gate is not involved: a login that cannot
     /// reach the proxy is the failure a user has no way to diagnose and no
     /// screen to fix.
     ///
-    /// It only watches. `observe` hands the outcome straight back, so a request
-    /// that failed through the proxy stays failed and is never retried without
-    /// it — there is no unproxied second attempt to be had here or anywhere.
+    /// A request that names a local song or album is refused here, unsent.
+    ///
+    /// Otherwise it only watches. `observe` hands the outcome straight back, so
+    /// a request that failed through the proxy stays failed and is never retried
+    /// without it — there is no unproxied second attempt to be had here or anywhere.
     async fn dispatch(
         &self,
         generation: crate::proxy_http::Generation,
         req: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, SoneError> {
-        Ok(self.http.observe_at(generation, req.send().await)?)
+        let (client, req) = req.build_split();
+        let req = req?;
+        if mentions_local_id(&req) {
+            return Err(SoneError::LocalTrack);
+        }
+        let sent = self.http.observe_at(generation, client.execute(req).await);
+        Ok(sent?)
     }
 
     /// Single egress point for API traffic. Consults the cooldown before
@@ -4676,6 +4750,8 @@ impl TidalClient {
                 album_peak_amplitude: data.album_peak_amplitude,
                 track_replay_gain: data.track_replay_gain,
                 track_peak_amplitude: data.track_peak_amplitude,
+                channels: None,
+                sample_type: None,
             });
         }
         // JSON fallback
@@ -4721,6 +4797,8 @@ impl TidalClient {
             album_peak_amplitude: data.album_peak_amplitude,
             track_replay_gain: data.track_replay_gain,
             track_peak_amplitude: data.track_peak_amplitude,
+            channels: None,
+            sample_type: None,
         })
     }
 
@@ -9121,6 +9199,201 @@ mod search_fallback_tests {
         let e = tc.search("x", 5).await.unwrap_err();
         assert!(e.is_network(), "{e}");
         assert_eq!(dials.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[cfg(test)]
+mod local_id_guard_tests {
+    use super::*;
+    use crate::local::LOCAL_ID_BASE;
+    use crate::proxy::{plan, HostCaps, ProxyPlan};
+    use crate::proxy_http::ProxiedHttp;
+    use crate::{ProxySettings, ProxyType};
+    use std::net::SocketAddr;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn signed_in(plan: &ProxyPlan) -> TidalClient {
+        let caps = HostCaps::assume_all_present();
+        let mut tc = TidalClient::new(ProxiedHttp::from_plan(plan, &caps));
+        tc.client_id = "c".into();
+        tc.tokens = Some(AuthTokens {
+            access_token: "a".into(),
+            refresh_token: "r".into(),
+            expires_in: 3600,
+            token_type: "Bearer".into(),
+            user_id: None,
+        });
+        tc
+    }
+
+    /// The proxy is a local server, so a request that gets out reaches it.
+    fn signed_in_through(addr: SocketAddr) -> TidalClient {
+        let settings = ProxySettings {
+            enabled: true,
+            proxy_type: ProxyType::Http,
+            host: addr.ip().to_string(),
+            port: addr.port(),
+            username: None,
+            password: None,
+        };
+        signed_in(&plan(&settings, &HostCaps::assume_all_present()).unwrap())
+    }
+
+    fn mentions(build: impl FnOnce(reqwest::Client) -> reqwest::RequestBuilder) -> bool {
+        let (_, client) = signed_in(&ProxyPlan::Direct).client_at().unwrap();
+        mentions_local_id(&build(client).build().unwrap())
+    }
+
+    fn url(path: &str) -> String {
+        format!("{TIDAL_API_URL}{path}")
+    }
+
+    /// Answers every connection with an empty 200 and counts them.
+    async fn counting_server() -> (SocketAddr, Arc<AtomicUsize>) {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counted = hits.clone();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = l.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = sock.read(&mut [0; 4096]).await;
+                let _ = sock
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                    .await;
+            }
+        });
+        (addr, hits)
+    }
+
+    #[test]
+    fn a_local_id_is_found_wherever_a_request_can_carry_one() {
+        let id = LOCAL_ID_BASE.to_string();
+        let list = format!("1,{id}");
+
+        assert!(mentions(|c| c.get(url(&format!("/tracks/{id}/lyrics")))));
+        assert!(mentions(|c| c.get(url(&format!("/albums/1%2C{id}")))));
+        assert!(mentions(
+            |c| c.get(url(&format!("/pages/album?albumId={id}")))
+        ));
+        assert!(mentions(|c| c.get(url("/x")).query(&[("trackIds", &list)])));
+        assert!(mentions(|c| c
+            .put(url("/x"))
+            .query(&[("trns", format!("trn:track:{id}"))])));
+        assert!(mentions(|c| c.post(url("/x")).form(&[("trackIds", &list)])));
+        assert!(mentions(|c| c
+            .post(url("/x"))
+            .json(&serde_json::json!({ "data": [{ "id": id }] }))));
+        assert!(mentions(|c| c
+            .post(url("/x"))
+            .json(&serde_json::json!({ "id": LOCAL_ID_BASE }))));
+    }
+
+    #[test]
+    fn a_local_id_is_found_at_the_end_of_a_very_long_list() {
+        let mut ids: Vec<String> = (0..40_000).map(|n| (100_000_000 + n).to_string()).collect();
+        assert!(!mentions(|c| c
+            .post(url("/x"))
+            .form(&[("trackIds", ids.join(","))])));
+        ids.push(LOCAL_ID_BASE.to_string());
+        assert!(mentions(|c| c
+            .post(url("/x"))
+            .form(&[("trackIds", ids.join(","))])));
+    }
+
+    #[test]
+    fn ordinary_requests_pass() {
+        for path in [
+            "/tracks/123",
+            "/playlists/4503599627370496a/items",
+            "/playlists/abb75ff9-951f-4d14-b6f2-452736273704/items",
+            "/mixes/0011112222333344445555666677/items",
+            "/x?ts=1793530877736&us=1793530877736000&ns=1793530877736000000",
+        ] {
+            assert!(!mentions(|c| c.get(url(path))), "{path}");
+        }
+        assert!(!mentions(|c| c.post(url("/artworks")).json(
+            &serde_json::json!({ "md5Hash": "50000000000000005000000000000000", "size": 81234 })
+        )));
+        assert!(!mentions(|c| c
+            .put("https://uploads.invalid/a")
+            .body(b"\xff\xd8 4503599627370496 ".to_vec())));
+    }
+
+    #[test]
+    fn what_the_user_types_is_never_taken_for_an_id() {
+        let typed = LOCAL_ID_BASE.to_string();
+        assert!(!mentions(|c| c
+            .get(url("/search"))
+            .query(&[("query", &typed)])));
+        assert!(!mentions(|c| c.put(url("/x")).query(&[("name", &typed)])));
+        assert!(!mentions(|c| c.patch(url("/x")).json(
+            &serde_json::json!({ "data": { "id": "1", "attributes": {
+                "name": typed, "description": typed, "text": typed, "handle": typed,
+                "externalLinks": [{ "href": format!("https://example.com/?id={typed}") }]
+            }}})
+        )));
+        // An id beside such a text still counts.
+        assert!(mentions(|c| c
+            .put(url("/x"))
+            .query(&[("name", "n"), ("trns", &typed)])));
+    }
+
+    #[test]
+    fn server_cursors_and_logins_are_never_taken_for_an_id() {
+        let digits = LOCAL_ID_BASE.to_string();
+        for key in ["cursor", "page[cursor]"] {
+            assert!(!mentions(|c| c.get(url("/x")).query(&[(key, &digits)])));
+        }
+        assert!(!mentions(|c| c
+            .post(format!("{TIDAL_AUTH_URL}/token"))
+            .form(&[("client_unique_key", &digits)])));
+    }
+
+    #[tokio::test]
+    async fn dispatch_refuses_before_sending() {
+        let (addr, hits) = counting_server().await;
+        let tc = signed_in_through(addr);
+        let (generation, client) = tc.client_at().unwrap();
+
+        let local = client.get(format!("http://api.invalid/v1/tracks/{LOCAL_ID_BASE}"));
+        let refused = tc.dispatch(generation, local).await.unwrap_err();
+        assert!(matches!(refused, SoneError::LocalTrack), "{refused}");
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        let ordinary = client.get("http://api.invalid/v1/tracks/123");
+        assert!(tc.dispatch(generation, ordinary).await.is_ok());
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn api_calls_with_a_local_id_send_nothing_and_refresh_nothing() {
+        let (addr, hits) = counting_server().await;
+        let mut tc = signed_in_through(addr);
+        let id = LOCAL_ID_BASE;
+        let saved = SaveForLaterRef {
+            item_type: "tracks".into(),
+            id: id.to_string(),
+        };
+
+        for refused in [
+            tc.get_track_lyrics(id).await.err(),
+            tc.get_track_credits(id).await.err(),
+            tc.get_stream_url(id, "LOSSLESS").await.err(),
+            tc.get_album_tracks(id, 0, 50).await.err(),
+            tc.add_favorite_track(1, id).await.err(),
+            tc.remove_favorite_track(1, id).await.err(),
+            tc.add_favorite_album(1, id).await.err(),
+            tc.add_to_save_for_later(&[saved]).await.err(),
+        ] {
+            assert!(
+                matches!(refused, Some(SoneError::LocalTrack)),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        assert_eq!(tc.tokens.unwrap().access_token, "a");
     }
 }
 

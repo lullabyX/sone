@@ -73,6 +73,7 @@ import { useVideoPlayback } from "../../hooks/useVideoPlayback";
 import { useVolumeLocked } from "../../hooks/useVolumeLocked";
 import { formatTime } from "../../lib/format";
 import { formatKhz, formatPercent } from "../../lib/localeFormat";
+import { isLocalTrack } from "../../lib/localTracks";
 import { getInterpolatedPosition } from "../../lib/playbackPosition";
 import {
   getTidalImageUrl,
@@ -684,14 +685,20 @@ function PanelEmpty({ text }: { text: string }) {
 
 const SELECTED_TAB = '[role="tab"][aria-selected="true"]';
 
-/** Tabs about the track itself, not offered while a video plays. */
+/** Tabs about the track itself, not offered for a video or a local song. */
 const TRACK_ONLY_TABS: TvNowPlayingTab[] = ["suggested", "credits"];
 
 /** Up next / Suggested / History / Credits under the player. Focusing a
  *  tab selects it, so Left and Right switch panels without Enter; only the
  *  selected panel is mounted, and the last one used is kept for the
  *  session. */
-function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
+function NowPlayingTabs({
+  isVideo,
+  isLocal,
+}: {
+  isVideo: boolean;
+  isLocal: boolean;
+}) {
   const { t } = useTranslation(["tv", "common", "player"]);
   const queue = useAtomValue(queueAtom);
   const manualQueue = useAtomValue(manualQueueAtom);
@@ -709,7 +716,9 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
     { id: "suggested" as const, label: t("nowPlaying.tabs.suggested") },
     { id: "history" as const, label: t("player:queue.history") },
     { id: "credits" as const, label: t("common:credits") },
-  ].filter((tab) => !(isVideo && TRACK_ONLY_TABS.includes(tab.id)));
+  ].filter(
+    (tab) => !((isVideo || isLocal) && TRACK_ONLY_TABS.includes(tab.id)),
+  );
   const selected = tabs.some((tab) => tab.id === stored) ? stored : "queue";
   const tabId = (id: TvNowPlayingTab) => `${baseId}-tab-${id}`;
   const panelId = (id: TvNowPlayingTab) => `${baseId}-panel-${id}`;
@@ -717,6 +726,9 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
   return (
     <>
       <div
+        // New tabs on each switch: focus on the strip then follows the
+        // selected tab, also when the one a local song hid comes back.
+        key={isLocal ? "local" : "online"}
         role="tablist"
         aria-label={t("nowPlaying.tabs.label")}
         data-tv-remember
@@ -737,7 +749,10 @@ function NowPlayingTabs({ isVideo }: { isVideo: boolean }) {
               aria-controls={panelId(id)}
               data-tv-focusable
               data-tv-default={on || undefined}
-              onFocus={() => setTab(id)}
+              onFocus={() => {
+                // Up next standing in for a hidden tab is not a choice.
+                if (!(isLocal && on)) setTab(id);
+              }}
               className={`tv-button inline-flex items-center h-[2.4rem] px-[1.2rem] rounded-full font-semibold text-[0.8rem] ${
                 on ? "bg-th-button text-th-text-primary" : "text-th-text-muted"
               }`}
@@ -788,11 +803,13 @@ export default function TvNowPlaying() {
   const [lyricsOn, setLyricsOn] = useAtom(tvLyricsAtom);
   const volumeOnTv = useAtomValue(tvVolumeOnTvAtom);
   const signalPath = useAtomValue(signalPathAtom);
-  const tone = signalTone(signalPath);
+  const tone = signalTone(signalPath, streamInfo);
   const appStore = useStore();
   const videoCovers = useAtomValue(videoCoversAtom);
   const { lyrics, forId: lyricsFor } = useTvLyrics(
-    track && track.itemType !== "video" ? track.id : undefined,
+    track && track.itemType !== "video" && !isLocalTrack(track)
+      ? track.id
+      : undefined,
   );
   const {
     favoriteTrackIds,
@@ -850,6 +867,7 @@ export default function TvNowPlaying() {
   }
 
   const isVideo = track.itemType === "video";
+  const isLocal = isLocalTrack(track);
   const cover = getTidalImageUrl(trackCoverId(track), 1280);
   const animated =
     !isVideo && videoCovers && !!track.album?.videoCover && screen.active;
@@ -1079,35 +1097,37 @@ export default function TvNowPlaying() {
             {...withTrackMenu}
             className="mt-[1rem] flex flex-wrap items-center gap-[0.8rem]"
           >
-            <TvButton
-              title={
-                isVideo
-                  ? liked
-                    ? t("common:removeFromFavorites")
-                    : t("common:addToFavorites")
-                  : liked
-                    ? t("common:removeFromLovedTracks")
-                    : t("common:addToLovedTracks")
-              }
-              active={liked}
-              icon={
-                <Heart
-                  className={icon}
-                  fill={liked ? "currentColor" : "none"}
-                />
-              }
-              onClick={() =>
-                void (
+            {!isLocal && (
+              <TvButton
+                title={
                   isVideo
                     ? liked
-                      ? removeFavoriteVideo(track.id)
-                      : addFavoriteVideo(track.id)
+                      ? t("common:removeFromFavorites")
+                      : t("common:addToFavorites")
                     : liked
-                      ? removeFavoriteTrack(track.id)
-                      : addFavoriteTrack(track.id, track)
-                ).catch(() => {})
-              }
-            />
+                      ? t("common:removeFromLovedTracks")
+                      : t("common:addToLovedTracks")
+                }
+                active={liked}
+                icon={
+                  <Heart
+                    className={icon}
+                    fill={liked ? "currentColor" : "none"}
+                  />
+                }
+                onClick={() =>
+                  void (
+                    isVideo
+                      ? liked
+                        ? removeFavoriteVideo(track.id)
+                        : addFavoriteVideo(track.id)
+                      : liked
+                        ? removeFavoriteTrack(track.id)
+                        : addFavoriteTrack(track.id, track)
+                  ).catch(() => {})
+                }
+              />
+            )}
             {lyrics && (
               <TvButton
                 active={lyricsOn}
@@ -1139,7 +1159,7 @@ export default function TvNowPlaying() {
                 }}
               />
             )}
-            {!isVideo && artists.length > 0 && (
+            {!isVideo && !isLocal && artists.length > 0 && (
               <TvButton
                 label={
                   artists.length > 1
@@ -1159,7 +1179,7 @@ export default function TvNowPlaying() {
                 }
               />
             )}
-            {!isVideo && track.album?.id && (
+            {!isVideo && !isLocal && !!track.album?.id && (
               <TvButton
                 label={t("common:media.album")}
                 onClick={() =>
@@ -1196,7 +1216,7 @@ export default function TvNowPlaying() {
       </div>
 
       <section className="relative px-[3rem] pt-[1.5rem] pb-[3rem]">
-        <NowPlayingTabs isVideo={isVideo} />
+        <NowPlayingTabs isVideo={isVideo} isLocal={isLocal} />
       </section>
     </div>
   );

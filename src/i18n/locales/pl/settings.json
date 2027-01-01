@@ -134,7 +134,23 @@
     "systemInfoCopyFailed": "Nie udało się skopiować do schowka",
     "refreshApp": "Odśwież aplikację",
     "refreshAppHint": "Czyści pamięć podręczną i wczytuje aplikację od nowa",
-    "refreshAppButton": "Odśwież"
+    "refreshAppButton": "Odśwież",
+    "localData": "Dane lokalnej muzyki",
+    "localDataHint": "Usuwa z pamięci wszystkie foldery i okładki. Twoje pliki muzyczne zostają zachowane.",
+    "localDataDelete": "Usuń…"
+  },
+  "deleteLocalData": {
+    "title": "Usunąć wszystkie dane lokalnej muzyki?",
+    "forgetsFolders_one": "SONE zapomni {{count, number}} folder. Tego nie można cofnąć.",
+    "forgetsFolders_few": "SONE zapomni {{count, number}} foldery. Tego nie można cofnąć.",
+    "forgetsFolders_many": "SONE zapomni {{count, number}} folderów. Tego nie można cofnąć.",
+    "forgetsFolders_other": "SONE zapomni {{count, number}} folderu. Tego nie można cofnąć.",
+    "forgetsEverything": "SONE zapomni wszystko, co wie o Twojej lokalnej muzyce. Tego nie można cofnąć.",
+    "filesStay": "Twoje pliki muzyczne zostają na dysku.",
+    "typeToConfirm": "Wpisz <word>{{word}}</word>, aby potwierdzić",
+    "confirmWord": "usuń",
+    "deleted": "Usunięto dane lokalnej muzyki",
+    "failed": "Nie udało się usunąć wszystkich danych lokalnej muzyki"
   },
   "quality": {
     "title": "Jakość dźwięku",

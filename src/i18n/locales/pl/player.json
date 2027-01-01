@@ -256,6 +256,8 @@
       "decode": "Dekodowanie",
       "mix": "Mikser",
       "stream": "strumień",
+      "localFile": "Plik lokalny",
+      "file": "plik",
       "channels": "{{channels}} kan.",
       "gainStage": "+wzmocnienie",
       "passThrough": "bez zmian",
@@ -274,6 +276,7 @@
       "fallback": "DAC odrzucił {{from}} – użyto {{to}}",
       "bitDepthReduced": "Mniejsza głębia bitowa: {{from}} → {{to}}",
       "eq": "Korektor kształtuje brzmienie",
+      "converted": "Konwersja {{detail}}",
       "bitDepthReducedBy": "{{server}} zmniejsza głębię bitową: {{from}} → {{to}}",
       "volumeAndGain": "Suwak głośności i ReplayGain skalują próbki",
       "gain": "Zastosowano ReplayGain · {{gain}}",
@@ -284,6 +287,7 @@
       "muted": "Wyjście wyciszone przez {{server}}"
     },
     "change": {
+      "converted": "Konwersja",
       "resampled": "Resampling",
       "promoted": "Więcej bitów",
       "containerRepack": "Przepakowanie",
@@ -309,9 +313,12 @@
       "virtualSinks_many": "{{count}} wyjść wirtualnych",
       "virtualSinks_other": "{{count}} wyjścia wirtualnego",
       "eq": "{{name}}, ciszej o {{db}} dB",
-      "eqOwn": "Twoje własne zmiany"
+      "eqOwn": "Twoje własne zmiany",
+      "bits": "{{bits}}-bit"
     },
     "reason": {
+      "converted": "Własny format pliku jest konwertowany na potrzeby wyjścia – bez utraty dźwięku",
+      "convertedLossy": "Własny format pliku jest konwertowany na potrzeby wyjścia – część oryginału przepada",
       "resampled": "DAC nie przyjmuje częstotliwości próbkowania źródła w wybranym trybie exclusive",
       "promoted": "Bezstratne dopełnienie zerami – wartości próbek zachowane",
       "containerRepack": "audioconvert przepakował kontener próbek – bity dźwięku zachowane, inny układ bajtów",
@@ -332,10 +339,13 @@
       "osResampledUnnamed": "Mikser systemowy wykonuje resampling strumienia, zanim dotrze on do ALSA",
       "osReduced": "{{server}} zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
       "osReducedUnnamed": "Mikser systemowy zmniejsza głębię bitową, zanim dźwięk dotrze do ALSA",
+      "osFloatLost": "{{server}} zamienia próbki zmiennoprzecinkowe na całkowite, zanim dotrą one do ALSA",
+      "osFloatLostUnnamed": "Mikser systemowy zamienia próbki zmiennoprzecinkowe na całkowite, zanim dotrą one do ALSA",
       "deviceResampled": "{{server}} wykonuje resampling strumienia, zanim dotrze on do urządzenia"
     },
     "caption": {
       "decompression": "bezstratne dekod.",
+      "converted": "konwersja",
       "resample": "resampl. {{from}}→{{to}}",
       "promote": "rozsz. {{from}}→{{to}}",
       "fallback": "zamiana {{from}}→{{to}}",

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
+use crate::local::is_local_id;
 use crate::proxy_http::{is_transport_failure, ProxiedHttp};
 use crate::SoneError;
 
@@ -369,8 +370,12 @@ impl ListenBrainzProvider {
             "media_player_version": APP_VERSION,
             "submission_client": "SONE",
             "submission_client_version": APP_VERSION,
-            "music_service": "tidal.com",
         });
+
+        // By the id, so songs from the retry queue are covered too.
+        if !track.track_id.is_some_and(is_local_id) {
+            additional_info["music_service"] = json!("tidal.com");
+        }
 
         if track.duration_secs > 0 {
             additional_info["duration"] = json!(track.duration_secs);
@@ -387,7 +392,7 @@ impl ListenBrainzProvider {
         if !track.artist_mbids.is_empty() {
             additional_info["artist_mbids"] = json!(track.artist_mbids);
         }
-        if let Some(track_id) = track.track_id {
+        if let Some(track_id) = track.track_id.filter(|&id| !is_local_id(id)) {
             additional_info["origin_url"] =
                 json!(format!("https://listen.tidal.com/track/{track_id}"));
         }
@@ -583,6 +588,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+    use crate::local::LOCAL_ID_BASE;
     use crate::scrobble::ScrobbleTrack;
 
     fn track(mbids: Vec<String>) -> ScrobbleTrack {
@@ -601,6 +607,54 @@ mod tests {
             artist_primary: "A".to_string(),
             artist_mbids: mbids,
         }
+    }
+
+    fn info(track: &ScrobbleTrack) -> Value {
+        ListenBrainzProvider::build_track_metadata(track)["additional_info"].take()
+    }
+
+    #[test]
+    fn a_local_song_names_no_online_service() {
+        let local = ScrobbleTrack {
+            track_id: Some(LOCAL_ID_BASE),
+            isrc: Some("USRC17607839".into()),
+            recording_mbid: Some("mbid".into()),
+            ..track(vec![])
+        };
+        // The retry queue keeps tracks as JSON.
+        let queued = serde_json::to_string(&local).unwrap();
+        let queued: ScrobbleTrack = serde_json::from_str(&queued).unwrap();
+        for track in [local, queued] {
+            let info = info(&track);
+            assert_eq!(info.get("music_service"), None);
+            assert_eq!(info.get("origin_url"), None);
+            assert_eq!(info["isrc"], "USRC17607839");
+            assert_eq!(info["recording_mbid"], "mbid");
+            assert_eq!(info["media_player"], "SONE");
+        }
+    }
+
+    #[test]
+    fn an_online_song_names_its_service_and_page() {
+        let online = ScrobbleTrack {
+            track_id: Some(123),
+            ..track(vec![])
+        };
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(
+            info(&online),
+            json!({
+                "media_player": "SONE",
+                "media_player_version": version,
+                "submission_client": "SONE",
+                "submission_client_version": version,
+                "music_service": "tidal.com",
+                "origin_url": "https://listen.tidal.com/track/123",
+                "duration": 200,
+            })
+        );
+        // Queued before tracks carried their id.
+        assert_eq!(info(&track(vec![]))["music_service"], "tidal.com");
     }
 
     #[test]

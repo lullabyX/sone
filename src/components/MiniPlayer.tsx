@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useCallback,
+  type ReactNode,
   type RefObject,
 } from "react";
 import {
@@ -330,14 +331,43 @@ function AlbumArt({
   );
 }
 
+// ─── InfoText ───────────────────────────────────────────────────────────────
+
+/** A line of track info, plain text when it has nowhere to go. */
+function InfoText({
+  className,
+  color,
+  onClick,
+  children,
+}: {
+  className: string;
+  color: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`${className} truncate w-fit max-w-full ${
+        onClick ? "cursor-pointer hover:underline hover:!text-white" : ""
+      }`}
+      style={{ color }}
+      onClick={onClick}
+    >
+      {children}
+    </span>
+  );
+}
+
 // ─── ArtOverlayControls ─────────────────────────────────────────────────────
 
 function ArtOverlayControls({
   isPlaying,
+  isLocal,
   sendCommand,
   full,
 }: {
   isPlaying: boolean;
+  isLocal: boolean;
   sendCommand: (action: string, value?: number) => void;
   full?: {
     shuffle: boolean;
@@ -458,15 +488,17 @@ function ArtOverlayControls({
               </span>
             )}
           </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              sendCommand("share");
-            }}
-            className="w-9 h-9 flex items-center justify-center text-white/70 hover:text-white transition-colors"
-          >
-            <Share2 size={20} />
-          </button>
+          {!isLocal && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                sendCommand("share");
+              }}
+              className="w-9 h-9 flex items-center justify-center text-white/70 hover:text-white transition-colors"
+            >
+              <Share2 size={20} />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -721,6 +753,7 @@ function ProgressBar({
 
 function NarrowTier({
   track,
+  isLocal,
   isPlaying,
   isFavorite,
   shuffle,
@@ -734,6 +767,7 @@ function NarrowTier({
   containerWidth,
 }: {
   track: ReturnType<typeof useMiniplayerBridge>["state"]["track"];
+  isLocal: boolean;
   isPlaying: boolean;
   isFavorite: boolean;
   shuffle: boolean;
@@ -759,7 +793,7 @@ function NarrowTier({
   const showVolume = containerWidth >= 370;
   const showRepeat = containerWidth >= 420;
   const showShuffle = containerWidth >= 470;
-  const showShare = containerWidth >= 520;
+  const showShare = containerWidth >= 520 && !isLocal;
 
   return (
     <div
@@ -776,31 +810,39 @@ function NarrowTier({
       />
       <div className="flex flex-col justify-center min-w-0 flex-1">
         <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-          <span
-            className="text-[15px] font-bold truncate leading-tight cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-            style={{ color: colors.textPrimary }}
-            onClick={() => sendCommand("show-album")}
+          <InfoText
+            className="text-[15px] font-bold leading-tight"
+            color={colors.textPrimary}
+            onClick={
+              isLocal && !track?.album.id
+                ? undefined
+                : () => sendCommand("show-album")
+            }
           >
             {title}
-          </span>
+          </InfoText>
           {track?.ai && <AiBadge style={badgeStyle(colors)} />}
         </div>
-        <span
-          className="text-[13px] truncate mt-0.5 cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-          style={{ color: colors.textSecondary }}
-          onClick={() => sendCommand("show-artist")}
+        <InfoText
+          className="text-[13px] mt-0.5"
+          color={colors.textSecondary}
+          onClick={
+            track?.artist?.id ? () => sendCommand("show-artist") : undefined
+          }
         >
           {artistName}
-        </span>
+        </InfoText>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
-        <FavoriteButton
-          isFavorite={isFavorite}
-          onClick={() => sendCommand("toggle-favorite")}
-          colors={colors}
-          accentColor={accentColor}
-          size={18}
-        />
+        {!isLocal && (
+          <FavoriteButton
+            isFavorite={isFavorite}
+            onClick={() => sendCommand("toggle-favorite")}
+            colors={colors}
+            accentColor={accentColor}
+            size={18}
+          />
+        )}
         {showVolume && (
           <div className="relative flex-shrink-0">
             <button
@@ -895,6 +937,7 @@ function NarrowTier({
 
 function CompactTier({
   track,
+  isLocal,
   isPlaying,
   isFavorite,
   shuffle,
@@ -910,6 +953,7 @@ function CompactTier({
   containerWidth,
 }: {
   track: ReturnType<typeof useMiniplayerBridge>["state"]["track"];
+  isLocal: boolean;
   isPlaying: boolean;
   isFavorite: boolean;
   shuffle: boolean;
@@ -932,7 +976,7 @@ function CompactTier({
   const [showVolume, setShowVolume] = useState(false);
   const showPlayingFrom = containerHeight >= 130 && playbackSourceLabel;
   const showCompactVolume = containerWidth >= 300;
-  const showCompactShare = containerWidth >= 300;
+  const showCompactShare = containerWidth >= 300 && !isLocal;
 
   return (
     <div className="flex flex-col w-full h-full p-2 pb-3 gap-1.5">
@@ -951,22 +995,28 @@ function CompactTier({
         />
         <div className="flex flex-col justify-center min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-            <span
-              className="text-[16px] font-bold truncate leading-tight cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-              style={{ color: colors.textPrimary }}
-              onClick={() => sendCommand("show-album")}
+            <InfoText
+              className="text-[16px] font-bold leading-tight"
+              color={colors.textPrimary}
+              onClick={
+                isLocal && !track?.album.id
+                  ? undefined
+                  : () => sendCommand("show-album")
+              }
             >
               {title}
-            </span>
+            </InfoText>
             {track?.ai && <AiBadge style={badgeStyle(colors)} />}
           </div>
-          <span
-            className="text-[14px] truncate mt-0.5 cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-            style={{ color: colors.textSecondary }}
-            onClick={() => sendCommand("show-artist")}
+          <InfoText
+            className="text-[14px] mt-0.5"
+            color={colors.textSecondary}
+            onClick={
+              track?.artist?.id ? () => sendCommand("show-artist") : undefined
+            }
           >
             {artistName}
-          </span>
+          </InfoText>
           {showPlayingFrom &&
             (isNavigableSource(playbackSourceLabel.type) ? (
               <span
@@ -991,13 +1041,15 @@ function CompactTier({
               </span>
             ))}
         </div>
-        <FavoriteButton
-          isFavorite={isFavorite}
-          onClick={() => sendCommand("toggle-favorite")}
-          colors={colors}
-          accentColor={accentColor}
-          size={18}
-        />
+        {!isLocal && (
+          <FavoriteButton
+            isFavorite={isFavorite}
+            onClick={() => sendCommand("toggle-favorite")}
+            colors={colors}
+            accentColor={accentColor}
+            size={18}
+          />
+        )}
       </div>
 
       {/* Row 2: Controls */}
@@ -1096,6 +1148,7 @@ function CompactTier({
 
 function FullTier({
   track,
+  isLocal,
   isPlaying,
   isFavorite,
   shuffle,
@@ -1111,6 +1164,7 @@ function FullTier({
   accentColor,
 }: {
   track: ReturnType<typeof useMiniplayerBridge>["state"]["track"];
+  isLocal: boolean;
   isPlaying: boolean;
   isFavorite: boolean;
   shuffle: boolean;
@@ -1154,6 +1208,7 @@ function FullTier({
         </div>
         <ArtOverlayControls
           isPlaying={isPlaying}
+          isLocal={isLocal}
           sendCommand={sendCommand}
           full={{
             shuffle,
@@ -1181,22 +1236,28 @@ function FullTier({
       <div className="flex items-start gap-2 mt-1.5 min-w-0 flex-shrink-0">
         <div className="flex flex-col min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-            <span
-              className="text-[18px] font-bold truncate leading-tight cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-              style={{ color: colors.textPrimary }}
-              onClick={() => sendCommand("show-album")}
+            <InfoText
+              className="text-[18px] font-bold leading-tight"
+              color={colors.textPrimary}
+              onClick={
+                isLocal && !track?.album.id
+                  ? undefined
+                  : () => sendCommand("show-album")
+              }
             >
               {title}
-            </span>
+            </InfoText>
             {track?.ai && <AiBadge style={badgeStyle(colors)} />}
           </div>
-          <span
-            className="text-[14px] truncate mt-0.5 cursor-pointer hover:underline hover:!text-white w-fit max-w-full"
-            style={{ color: colors.textSecondary }}
-            onClick={() => sendCommand("show-artist")}
+          <InfoText
+            className="text-[14px] mt-0.5"
+            color={colors.textSecondary}
+            onClick={
+              track?.artist?.id ? () => sendCommand("show-artist") : undefined
+            }
           >
             {artistName}
-          </span>
+          </InfoText>
           {playbackSourceLabel &&
             (isNavigableSource(playbackSourceLabel.type) ? (
               <span
@@ -1221,13 +1282,15 @@ function FullTier({
               </span>
             ))}
         </div>
-        <FavoriteButton
-          isFavorite={isFavorite}
-          onClick={() => sendCommand("toggle-favorite")}
-          colors={colors}
-          accentColor={accentColor}
-          size={20}
-        />
+        {!isLocal && (
+          <FavoriteButton
+            isFavorite={isFavorite}
+            onClick={() => sendCommand("toggle-favorite")}
+            colors={colors}
+            accentColor={accentColor}
+            size={20}
+          />
+        )}
       </div>
     </div>
   );
@@ -1311,6 +1374,7 @@ export default function MiniPlayer() {
         return (
           <NarrowTier
             track={state.track}
+            isLocal={state.isLocal}
             isPlaying={isPlaying}
             isFavorite={state.isFavorite}
             shuffle={state.shuffle}
@@ -1328,6 +1392,7 @@ export default function MiniPlayer() {
         return (
           <CompactTier
             track={state.track}
+            isLocal={state.isLocal}
             isPlaying={isPlaying}
             isFavorite={state.isFavorite}
             shuffle={state.shuffle}
@@ -1347,6 +1412,7 @@ export default function MiniPlayer() {
         return (
           <FullTier
             track={state.track}
+            isLocal={state.isLocal}
             isPlaying={isPlaying}
             isFavorite={state.isFavorite}
             shuffle={state.shuffle}

@@ -2,6 +2,7 @@ import { useCallback, startTransition } from "react";
 import { useSetAtom } from "jotai";
 import { currentViewAtom } from "../atoms/navigation";
 import { drawerOpenAtom, maximizedPlayerAtom } from "../atoms/ui";
+import { isLocalId } from "../lib/localTracks";
 import { pushView } from "../lib/scrollMemory";
 import type { AppView, ProfilePlaylist, RadioOf } from "../types";
 
@@ -28,14 +29,29 @@ export function useNavigation() {
     [setCurrentView, setDrawerOpen, setMaximized],
   );
 
+  const navigateToLocal = useCallback(
+    (tab?: "songs" | "albums") => {
+      navigate({ type: "local", tab });
+    },
+    [navigate],
+  );
+
+  const navigateToLocalAlbum = useCallback(
+    (albumId: number) => {
+      navigate({ type: "localAlbum", albumId });
+    },
+    [navigate],
+  );
+
   const navigateToAlbum = useCallback(
     (
       albumId: number,
       albumInfo?: { title: string; cover?: string; artistName?: string },
     ) => {
-      navigate({ type: "album", albumId, albumInfo });
+      if (isLocalId(albumId)) navigateToLocalAlbum(albumId);
+      else navigate({ type: "album", albumId, albumInfo });
     },
-    [navigate],
+    [navigate, navigateToLocalAlbum],
   );
 
   const navigateToPlaylist = useCallback(
@@ -178,5 +194,7 @@ export function useNavigation() {
     navigateToSaveForLater,
     navigateToLibraryViewAll,
     navigateToPlaylistFolder,
+    navigateToLocal,
+    navigateToLocalAlbum,
   };
 }

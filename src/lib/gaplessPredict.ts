@@ -1,4 +1,5 @@
 import type { ManualTrackSource, PlaybackSource, Track } from "../types";
+import { isLocalTrack } from "./localTracks";
 import { isTrackUnavailable } from "./trackAvailability";
 
 /**
@@ -10,18 +11,23 @@ import { isTrackUnavailable } from "./trackAvailability";
  *   - repeat-one (repeat === 2) → null
  *   - head = manualHead ?? contextHead
  *   - null if no head, or the head is unavailable, content-blocked or a video.
+ *   - null between a local and an online song: the backend refuses to join them.
  */
 export function pickGaplessNext(args: {
   repeat: number;
   manualHead: Track | null;
   contextHead: Track | null;
+  currentTrack?: Track | null;
   isBlocked?: (t: Track) => boolean;
 }): Track | null {
   const { repeat, manualHead, contextHead, isBlocked } = args;
+  const { currentTrack } = args;
   if (repeat === 2) return null; // repeat-one → EOS→playNext path
   const head = manualHead ?? contextHead ?? null;
   if (!head || isTrackUnavailable(head) || isBlocked?.(head)) return null; // drained by playNext
   if (head.itemType === "video") return null; // video → EOS→playNext path, no gapless
+  if (currentTrack && isLocalTrack(currentTrack) !== isLocalTrack(head))
+    return null;
   return head;
 }
 

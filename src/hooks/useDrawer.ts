@@ -1,10 +1,20 @@
 import { useCallback } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
+import { currentTrackIsLocalAtom } from "../atoms/playback";
 import { drawerOpenAtom, drawerTabAtom } from "../atoms/ui";
 
 export function useDrawer() {
   const [drawerOpen, setDrawerOpen] = useAtom(drawerOpenAtom);
-  const [drawerTab, setDrawerTab] = useAtom(drawerTabAtom);
+  const [chosenTab, setChosenTab] = useAtom(drawerTabAtom);
+  // A local song has only the queue; the chosen tab returns after it.
+  const drawerTab = useAtomValue(currentTrackIsLocalAtom) ? "queue" : chosenTab;
+
+  const setDrawerTab = useCallback(
+    (tab: string) => {
+      if (tab !== drawerTab) setChosenTab(tab);
+    },
+    [drawerTab, setChosenTab],
+  );
 
   const toggleDrawer = useCallback(() => {
     setDrawerOpen((prev) => !prev);
@@ -12,10 +22,10 @@ export function useDrawer() {
 
   const openDrawerToTab = useCallback(
     (tab: string) => {
-      setDrawerTab(tab);
+      setChosenTab(tab);
       setDrawerOpen(true);
     },
-    [setDrawerTab, setDrawerOpen],
+    [setChosenTab, setDrawerOpen],
   );
 
   const toggleDrawerTab = useCallback(
@@ -23,11 +33,11 @@ export function useDrawer() {
       if (drawerOpen && drawerTab === tab) {
         setDrawerOpen(false);
       } else {
-        setDrawerTab(tab);
+        setChosenTab(tab);
         setDrawerOpen(true);
       }
     },
-    [drawerOpen, drawerTab, setDrawerOpen, setDrawerTab],
+    [drawerOpen, drawerTab, setDrawerOpen, setChosenTab],
   );
 
   return {

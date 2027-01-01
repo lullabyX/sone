@@ -1,6 +1,6 @@
 import type { ParseKeys } from "i18next";
 import i18n from "../i18n";
-import { formatDate } from "../lib/localeFormat";
+import { formatDate, formatUpperCase } from "../lib/localeFormat";
 import {
   getTidalImageUrl,
   getTidalArtistImageUrl,
@@ -606,6 +606,11 @@ export function getAudioQualityBadge(
       return { label: "LOSSLESS", tier: "hifi" };
     case "LOW":
       return { label: "LOW", tier: "high" };
+    case "LOCAL":
+      return {
+        label: formatUpperCase(i18n.t("common:localBadge")),
+        tier: "high",
+      };
     default:
       return { label: "HIGH", tier: "high" };
   }

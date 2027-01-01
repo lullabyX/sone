@@ -127,6 +127,9 @@
     "removeFailed": "Nie udało się usunąć utworu",
     "deselect": "Odznacz",
     "selectClick": "Ctrl+klik",
+    "goToAlbum": "Przejdź do albumu",
+    "showInFileManager": "Pokaż w menedżerze plików",
+    "showInFileManagerFailed": "Nie udało się pokazać utworu w menedżerze plików",
     "goToRadio": "Przejdź do radia utworu",
     "loadingRadio": "Wczytywanie radia…",
     "radioUnavailable": "Radio utworu niedostępne"
@@ -134,6 +137,7 @@
   "trackList": {
     "title": "Tytuł",
     "dateAdded": "Dodano",
+    "format": "Format",
     "time": "Czas",
     "thisWeek": "Ten tydzień",
     "lastWeek": "Zeszły tydzień",

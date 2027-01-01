@@ -134,7 +134,22 @@
     "systemInfoCopyFailed": "No se pudo copiar al portapapeles",
     "refreshApp": "Recargar la app",
     "refreshAppHint": "Borrar la caché y recargar la aplicación",
-    "refreshAppButton": "Recargar"
+    "refreshAppButton": "Recargar",
+    "localData": "Datos de música local",
+    "localDataHint": "Olvidar todas las carpetas y portadas. Tus archivos de música se conservan.",
+    "localDataDelete": "Eliminar…"
+  },
+  "deleteLocalData": {
+    "title": "¿Eliminar todos los datos de música local?",
+    "forgetsFolders_one": "SONE olvidará {{count, number}} carpeta. Esta acción no se puede deshacer.",
+    "forgetsFolders_many": "SONE olvidará {{count, number}} de carpetas. Esta acción no se puede deshacer.",
+    "forgetsFolders_other": "SONE olvidará {{count, number}} carpetas. Esta acción no se puede deshacer.",
+    "forgetsEverything": "SONE olvidará todo lo que sabe sobre tu música local. Esta acción no se puede deshacer.",
+    "filesStay": "Tus archivos de música quedan en el disco.",
+    "typeToConfirm": "Escribir <word>{{word}}</word> para confirmar",
+    "confirmWord": "eliminar",
+    "deleted": "Se eliminaron los datos de música local",
+    "failed": "No se pudieron eliminar todos los datos de música local"
   },
   "quality": {
     "title": "Calidad de audio",

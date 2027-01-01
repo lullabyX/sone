@@ -9,6 +9,8 @@ use crate::AppState;
 use crate::mcp::sanitizer::{SanitizedAlbum, SanitizedArtist, SanitizedPlaylist, backfill_and_sanitize_tracks};
 use crate::mcp::server::SoneMcpServer;
 
+use super::util::require_tidal;
+
 #[derive(Deserialize, JsonSchema)]
 pub struct SearchTracksArgs {
     /// Search query string.
@@ -84,6 +86,7 @@ impl SoneMcpServer {
         &self,
         Parameters(TrackRadioArgs { track_id, limit }): Parameters<TrackRadioArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[track_id])?;
         let limit = limit.unwrap_or(10).min(50) as usize;
         let state = self.app_handle.state::<AppState>();
         let mut client = state.tidal_client.lock().await;
@@ -155,6 +158,7 @@ impl SoneMcpServer {
         &self,
         Parameters(AlbumTracksArgs { album_id }): Parameters<AlbumTracksArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[album_id])?;
         let state = self.app_handle.state::<AppState>();
         // Request up to 200 tracks (full album); offset 0 is sufficient for standard albums.
         let paginated = state
@@ -180,6 +184,7 @@ impl SoneMcpServer {
         &self,
         Parameters(LyricsArgs { track_id }): Parameters<LyricsArgs>,
     ) -> Result<CallToolResult, ErrorData> {
+        require_tidal(&[track_id])?;
         let state = self.app_handle.state::<AppState>();
         let lyrics = state
             .tidal_client

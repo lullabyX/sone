@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 /// Structured error type for all Sone backend operations.
 /// Serialized as JSON to the frontend via Tauri IPC.
@@ -59,6 +59,23 @@ pub enum SoneError {
         code: &'static str,
         detail: Option<String>,
     },
+
+    /// The request named a song or album from the user's own files; nothing
+    /// was sent.
+    #[error("{NOT_FOR_LOCAL_FILES}")]
+    #[serde(serialize_with = "not_for_local_files")]
+    LocalTrack,
+
+    /// A newer start or a stop came before this song could play. Nobody needs to be told.
+    #[error("Superseded")]
+    Superseded,
+}
+
+const NOT_FOR_LOCAL_FILES: &str = "Not available for local files";
+
+/// A unit variant has no `message` on the wire, and the frontend shows that.
+fn not_for_local_files<S: Serializer>(serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(NOT_FOR_LOCAL_FILES)
 }
 
 /// English text of every `User` code, for logs. The app shows `backend` in
@@ -66,6 +83,7 @@ pub enum SoneError {
 const USER_TEXT: &[(&str, &str)] = &[
     ("audio.bitDepth32Unsupported", "This track is 32-bit, but your DAC doesn't support 32-bit — turn off bit-perfect mode to play it"),
     ("audio.bitDepthUnsupported", "This track is 24-bit, but your DAC only supports 16-bit — turn off bit-perfect mode to play it"),
+    ("audio.fileUnreadable", "This file couldn't be read"),
     ("audio.formatUnsupported", "Audio device does not support any compatible sample format"),
     ("audio.rateUnsupported", "DAC doesn't support {{detail}}kHz — turn off bit-perfect mode for compatibility"),
     ("auth.clientIdAndTokenRequired", "Client ID and refresh token are required"),
@@ -282,5 +300,25 @@ mod tests {
             SoneError::from(UpdateError::BadSignature),
             SoneError::Update(m) if m == "The release signature did not verify"
         ));
+    }
+
+    #[test]
+    fn an_overtaken_start_is_its_own_kind_of_error() {
+        let error = SoneError::Superseded;
+        assert!(!error.is_network() && !error.is_rate_limited() && !error.is_terminal_unplayable());
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({ "kind": "Superseded" })
+        );
+    }
+
+    #[test]
+    fn a_refused_local_song_is_its_own_kind_of_error_with_a_plain_message() {
+        let error = SoneError::LocalTrack;
+        assert!(!error.is_network() && !error.is_rate_limited() && !error.is_terminal_unplayable());
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({ "kind": "LocalTrack", "message": error.to_string() })
+        );
     }
 }

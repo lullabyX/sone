@@ -26,7 +26,7 @@ import {
   optimisticFollowedArtistsAtom,
 } from "../atoms/favorites";
 import { authTokensAtom } from "../atoms/auth";
-import { getTrackArtistDisplay, UNKNOWN_ARTIST } from "../utils/itemHelpers";
+import { playbackSnapshot } from "../lib/mcpSnapshot";
 import { usePlaybackActions } from "./usePlaybackActions";
 import { usePlaySource } from "./usePlaySource";
 import {
@@ -136,22 +136,6 @@ async function playableForSource(
   return null;
 }
 
-type NowPlayingSnapshot = {
-  trackId: number | null;
-  title: string;
-  artist: string;
-  album: string | null;
-  durationSeconds: number;
-  positionSeconds: number;
-  isPlaying: boolean;
-};
-
-type QueueTrackSnapshot = {
-  id: number;
-  title: string;
-  artist: string;
-};
-
 export function useMcpBridge() {
   const currentTrack = useAtomValue(currentTrackAtom);
   const isPlaying = useAtomValue(isPlayingAtom);
@@ -193,30 +177,13 @@ export function useMcpBridge() {
   }, []);
 
   useEffect(() => {
-    const nowPlaying: NowPlayingSnapshot | null = currentTrack
-      ? {
-          trackId: currentTrack.id ?? null,
-          title: currentTrack.title ?? "",
-          artist: getTrackArtistDisplay(currentTrack, UNKNOWN_ARTIST),
-          album: currentTrack.album?.title ?? null,
-          durationSeconds: currentTrack.duration ?? 0,
-          positionSeconds: positionRef.current,
-          isPlaying,
-        }
-      : null;
-
-    const merged: QueueTrackSnapshot[] = [...manualQueue, ...queue]
-      .slice(0, 50)
-      .map((t) => ({
-        id: t.id,
-        title: t.title ?? "",
-        artist: getTrackArtistDisplay(t, UNKNOWN_ARTIST),
-      }));
-
-    invoke("mcp_publish_state", {
-      nowPlaying,
-      queue: merged,
-    }).catch((e) => {
+    invoke(
+      "mcp_publish_state",
+      playbackSnapshot(currentTrack, isPlaying, positionRef.current, [
+        ...manualQueue,
+        ...queue,
+      ]),
+    ).catch((e) => {
       console.warn("mcp_publish_state failed:", e);
     });
   }, [currentTrack, isPlaying, queue, manualQueue]);

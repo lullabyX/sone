@@ -88,7 +88,7 @@ export default function SignalPathPanel({
 
   if (!open) return null;
 
-  const modeFacts = outputModeFacts(sp);
+  const modeFacts = outputModeFacts(sp, streamInfo);
 
   const sourceSummary = signalSourceSummary(streamInfo);
   const qualityLabel = getAudioQualityBadge(streamInfo?.audioQuality)?.label;

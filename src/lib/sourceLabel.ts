@@ -25,6 +25,8 @@ export function sourceLabel({
         : i18n.t("common:lovedTracks");
     case "save-for-later":
       return i18n.t("common:saveForLater.page");
+    case "local":
+      return i18n.t("common:local");
     case "search":
       return i18n.t("player:source.search", { query: id });
     case "playlist-recs":

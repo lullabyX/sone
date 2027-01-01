@@ -10,6 +10,7 @@ import {
 } from "../contexts/TrackSelectionContext";
 import i18n from "../i18n";
 import { isContentBlocked, readContentPrefs } from "../lib/contentFilter";
+import { isLocalId, isLocalTrack } from "../lib/localTracks";
 import { useFavorites } from "./useFavorites";
 import { usePlaybackActions } from "./usePlaybackActions";
 import {
@@ -21,14 +22,15 @@ import {
 const isVideo = (t: Track) => t.itemType === "video";
 
 export function trackSource(track: Track) {
-  return track.album
-    ? {
-        type: "album" as const,
-        id: track.album.id,
-        name: track.album.title,
-        image: track.album.cover,
-      }
-    : undefined;
+  const { album } = track;
+  // A local song with a cover but no album has album id 0.
+  if (!album || (isLocalTrack(track) && !album.id)) return undefined;
+  return {
+    type: isLocalId(album.id) ? "local-album" : "album",
+    id: album.id,
+    name: album.title,
+    image: album.cover,
+  };
 }
 
 /** Each item once (two copies of one song are one favorite / one add). */
@@ -87,7 +89,7 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
   const selection = useTrackSelection();
   const { selectedTracks, clear } = selection;
   const { showToast } = useToast();
-  const { playNextInQueue, addToQueue: queueTrack } = usePlaybackActions();
+  const { queueMany } = usePlaybackActions();
   const {
     addFavoriteTrack,
     removeFavoriteTrack,
@@ -110,6 +112,12 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     return items.length > 0 && items.every(isLoved);
   }, [selection.selection, isLoved]);
 
+  /** Local songs can be queued and nothing else. */
+  const hasLocal = useMemo(
+    () => [...selection.selection.byKey.values()].some(isLocalTrack),
+    [selection.selection],
+  );
+
   const { playlistId, isUserPlaylist, onRemoved, onRestored, reorder } = ctx;
   const canRemove = !!playlistId && !!isUserPlaylist;
   const playlistName =
@@ -117,22 +125,28 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
 
   const queueable = useCallback(() => {
     const prefs = readContentPrefs(store);
-    return selectedTracks().filter((t) => !isContentBlocked(t, prefs));
+    return selectedTracks()
+      .filter((t) => !isContentBlocked(t, prefs))
+      .map((track) => ({ track, source: trackSource(track) }));
   }, [store, selectedTracks]);
 
   const playNext = useCallback(() => {
-    const tracks = queueable();
-    if (tracks.length === 0) return;
-    for (const t of [...tracks].reverse()) playNextInQueue(t, trackSource(t));
-    showToast(i18n.t("menus:selection.willPlayNext", { count: tracks.length }));
-  }, [queueable, playNextInQueue, showToast]);
+    const entries = queueable();
+    if (entries.length === 0) return;
+    queueMany(entries, "next");
+    showToast(
+      i18n.t("menus:selection.willPlayNext", { count: entries.length }),
+    );
+  }, [queueable, queueMany, showToast]);
 
   const addToQueue = useCallback(() => {
-    const tracks = queueable();
-    if (tracks.length === 0) return;
-    for (const t of tracks) queueTrack(t, trackSource(t));
-    showToast(i18n.t("menus:selection.addedToQueue", { count: tracks.length }));
-  }, [queueable, queueTrack, showToast]);
+    const entries = queueable();
+    if (entries.length === 0) return;
+    queueMany(entries, "end");
+    showToast(
+      i18n.t("menus:selection.addedToQueue", { count: entries.length }),
+    );
+  }, [queueable, queueMany, showToast]);
 
   const love = useCallback(async () => {
     const items = uniqueItems(selectedTracks());
@@ -267,5 +281,6 @@ export function useSelectionActions(ctx: SelectionScopeOptions) {
     remove,
     canRemove,
     playlistTrackIds,
+    hasLocal,
   };
 }

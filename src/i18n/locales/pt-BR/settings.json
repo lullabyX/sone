@@ -134,7 +134,22 @@
     "systemInfoCopyFailed": "Não foi possível copiar para a área de transferência",
     "refreshApp": "Recarregar app",
     "refreshAppHint": "Limpar o cache e recarregar o aplicativo",
-    "refreshAppButton": "Recarregar"
+    "refreshAppButton": "Recarregar",
+    "localData": "Dados das músicas locais",
+    "localDataHint": "Esquecer todas as pastas e capas. Seus arquivos de música continuam guardados.",
+    "localDataDelete": "Excluir…"
+  },
+  "deleteLocalData": {
+    "title": "Excluir todos os dados das músicas locais?",
+    "forgetsFolders_one": "O SONE vai esquecer {{count, number}} pasta. Essa ação não pode ser desfeita.",
+    "forgetsFolders_many": "O SONE vai esquecer {{count, number}} de pastas. Essa ação não pode ser desfeita.",
+    "forgetsFolders_other": "O SONE vai esquecer {{count, number}} pastas. Essa ação não pode ser desfeita.",
+    "forgetsEverything": "O SONE vai esquecer tudo o que sabe sobre suas músicas locais. Essa ação não pode ser desfeita.",
+    "filesStay": "Seus arquivos de música continuam no disco.",
+    "typeToConfirm": "Digite <word>{{word}}</word> para confirmar",
+    "confirmWord": "excluir",
+    "deleted": "Dados das músicas locais excluídos",
+    "failed": "Não foi possível excluir todos os dados das músicas locais"
   },
   "quality": {
     "title": "Qualidade do áudio",

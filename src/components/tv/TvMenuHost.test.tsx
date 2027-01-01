@@ -320,6 +320,30 @@ it("shows credits as wrapping lines in a wide panel", async () => {
     multiline: true,
   });
 });
+it("offers only queue actions and the list's own for a local song", () => {
+  const { ref } = renderMenuHost();
+  const extra = [{ label: "Remove from queue" }];
+  const labels = (id: number) =>
+    ref.current!.trackMenu(mkTrack(id), extra).items.map((i) => i.label);
+  expect(labels(2 ** 52)).toEqual([
+    "Play next",
+    "Add to queue",
+    "Remove from queue",
+  ]);
+  expect(labels(1)).toEqual([
+    "Play next",
+    "Add to queue",
+    "Add to playlist",
+    "Add to Loved Tracks",
+    "Save for Later",
+    "Track radio",
+    "Credits",
+    "Go to album",
+    "Go to artist",
+    "Share",
+    "Remove from queue",
+  ]);
+});
 it("Track radio opens the mix with its seed artist", async () => {
   const { ref, onNavigate } = renderMenuHost();
   await act(async () => {
@@ -352,6 +376,17 @@ it("lists every artist of a multi-artist track", () => {
   expect(sub.items.map((i) => i.label)).toEqual(["A", "B"]);
   void sub.items[1].onSelect!();
   expect(onNavigate).toHaveBeenCalledWith({ type: "artist", id: 2, name: "B" });
+});
+it("queues a local song from its local album", () => {
+  const { ref, store } = renderMenuHost();
+  const album = { id: 2 ** 52 + 1, title: "Mine" };
+  const menu = ref.current!.trackMenu(mkTrack(2 ** 52, { album }));
+  act(
+    () => void menu.items.find((i) => i.label === "Add to queue")!.onSelect!(),
+  );
+  expect(store.get(manualQueueAtom)[0]).toMatchObject({
+    _source: { type: "local-album", id: album.id, name: "Mine" },
+  });
 });
 it("goes straight to a single artist", () => {
   const { ref, onNavigate } = renderMenuHost();

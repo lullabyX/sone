@@ -153,8 +153,11 @@
     "stoppedStream": "Reproducción detenida: se interrumpió la transmisión",
     "stoppedProxy": "Reproducción detenida: revisar la configuración del proxy",
     "stoppedTrack": "Reproducción detenida: no se pudo reproducir esta canción",
+    "stoppedFile": "Reproducción detenida: no se pudo leer este archivo",
+    "skippingDamaged": "El archivo de “{{title}}” parece dañado: pasando a la siguiente",
     "resampling": "El DAC no admite {{from}}: se remuestrea a {{to}}",
     "formatChanged": "El DAC no admite {{from}}: se reproduce en {{to}} (sin pérdida)",
+    "formatConverted": "El DAC no admite {{from}}: se reproduce en {{to}}",
     "scrobbleExpired": "La sesión de {{service}} venció: se puede reconectar en Configuración › Scrobbling"
   }
 }

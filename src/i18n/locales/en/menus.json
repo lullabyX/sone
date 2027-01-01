@@ -117,6 +117,9 @@
     "removeFailed": "Failed to remove track",
     "deselect": "Deselect",
     "selectClick": "Ctrl+Click",
+    "goToAlbum": "Go to album",
+    "showInFileManager": "Show in file manager",
+    "showInFileManagerFailed": "Couldn't show the song in the file manager",
     "goToRadio": "Go to track radio",
     "loadingRadio": "Loading radio…",
     "radioUnavailable": "Track radio unavailable"
@@ -124,6 +127,7 @@
   "trackList": {
     "title": "Title",
     "dateAdded": "Date Added",
+    "format": "Format",
     "time": "Time",
     "thisWeek": "This week",
     "lastWeek": "Last week",

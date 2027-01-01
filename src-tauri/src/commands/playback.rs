@@ -1,22 +1,59 @@
 use serde::Deserialize;
+use std::future::Future;
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 use tauri::State;
 
+use super::local::blocking;
+use crate::discord::DiscordCommand;
+use crate::local::{is_local_id, play};
+use crate::mpris::MprisCommand;
 use crate::tidal_api::{StreamInfo, TidalVideo, VideoStreamInfo};
 use crate::AppState;
 use crate::SoneError;
 
+/// GStreamer's `volume` element panics above this.
+const MAX_NORM_GAIN: f64 = 10.0;
+
 /// Tidal-correct normalization: 0.8 * min(10^((rg + 4) / 20), 1 / peak)
 pub fn compute_norm_gain(replay_gain: Option<f64>, peak_amplitude: Option<f64>) -> f64 {
-    match replay_gain {
+    match replay_gain.filter(|rg| rg.is_finite()) {
         Some(rg) => {
             let pre_amp = 4.0;
             let linear = 10.0_f64.powf((rg + pre_amp) / 20.0);
-            let peak = peak_amplitude.filter(|&p| p > 0.0).unwrap_or(1.0);
+            let peak = peak_amplitude
+                .filter(|&p| p > 0.0 && p.is_finite())
+                .unwrap_or(1.0);
             let sf = linear.min(1.0 / peak);
-            0.8 * sf
+            (0.8 * sf).min(MAX_NORM_GAIN)
         }
         None => 1.0,
+    }
+}
+
+/// Replay gain and peak for the playback context (album vs mixed queue).
+pub fn select_replay_gain(
+    stream_info: &StreamInfo,
+    use_track_gain: bool,
+) -> (Option<f64>, Option<f64>) {
+    if use_track_gain {
+        (
+            stream_info
+                .track_replay_gain
+                .or(stream_info.album_replay_gain),
+            stream_info
+                .track_peak_amplitude
+                .or(stream_info.album_peak_amplitude),
+        )
+    } else {
+        (
+            stream_info
+                .album_replay_gain
+                .or(stream_info.track_replay_gain),
+            stream_info
+                .album_peak_amplitude
+                .or(stream_info.track_peak_amplitude),
+        )
     }
 }
 
@@ -50,6 +87,13 @@ pub async fn resolve_play_uri(
     track_id: u64,
     use_track_gain: bool,
 ) -> Result<ResolvedStream, SoneError> {
+    if is_local_id(track_id) {
+        let library = state.local.clone();
+        let normalize = state.volume_normalization.load(Ordering::Relaxed);
+        return blocking(move || play::resolve(&library, track_id, use_track_gain, normalize))
+            .await?;
+    }
+
     // Try quality tiers from highest to lowest.
     // Without client_secret, skip Hi-Res (those credentials typically return
     // encrypted DASH streams that require Widevine). With a secret, the
@@ -135,26 +179,7 @@ pub async fn resolve_play_uri(
         crate::audio::note_partial_stream(&uri);
     }
 
-    // Select replay gain + peak based on playback context (album vs mixed queue)
-    let (selected_rg, selected_peak) = if use_track_gain {
-        (
-            stream_info
-                .track_replay_gain
-                .or(stream_info.album_replay_gain),
-            stream_info
-                .track_peak_amplitude
-                .or(stream_info.album_peak_amplitude),
-        )
-    } else {
-        (
-            stream_info
-                .album_replay_gain
-                .or(stream_info.track_replay_gain),
-            stream_info
-                .album_peak_amplitude
-                .or(stream_info.track_peak_amplitude),
-        )
-    };
+    let (selected_rg, selected_peak) = select_replay_gain(&stream_info, use_track_gain);
 
     let norm_gain = if state.volume_normalization.load(Ordering::Relaxed) {
         compute_norm_gain(selected_rg, selected_peak)
@@ -202,6 +227,32 @@ fn explain_block(
     Ok(())
 }
 
+/// Overtakes every start before it. A stop does this too.
+fn new_start(newest_start: &Mutex<u64>) -> u64 {
+    let mut newest = newest_start.lock().unwrap();
+    *newest += 1;
+    *newest
+}
+
+/// Queues what `resolve` found, unless something newer has overtaken it by then: resolving can
+/// take long, and the last start must win whatever the order they resolve in.
+/// `queue` must not block.
+async fn start_if_newest<R, Q>(
+    newest_start: &Mutex<u64>,
+    resolve: impl Future<Output = Result<R, SoneError>>,
+    queue: impl FnOnce(&R) -> Result<Q, SoneError>,
+) -> Result<(R, Q), SoneError> {
+    let start = new_start(newest_start);
+    let resolved = resolve.await?;
+    let newest = newest_start.lock().unwrap();
+    if *newest != start {
+        return Err(SoneError::Superseded);
+    }
+    let queued = queue(&resolved)?;
+    drop(newest);
+    Ok((resolved, queued))
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn play_tidal_track(
     state: State<'_, AppState>,
@@ -209,35 +260,49 @@ pub async fn play_tidal_track(
     use_track_gain: bool,
     start_secs: Option<f32>,
 ) -> Result<StreamInfo, SoneError> {
-    let (stream_info, uri, norm_gain, rg, peak, is_dash) =
-        resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
+    let resolve = async {
+        let resolved = resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
+        let (_, uri, .., is_dash) = &resolved;
 
-    // Advisory only, and deliberately fail-open: `load_settings()` returns
-    // `None` on a read, decrypt, UTF-8 or JSON failure, and the default has
-    // `enabled: false`, so a corrupt settings file passes this check silently.
-    // That is fine ONLY because the containment boundary is elsewhere — the
-    // audio thread reads the settings the worker actually holds and refuses at
-    // every pipeline build regardless of what happens here. Never treat this
-    // as authoritative, and never drop the audio thread's refusals because
-    // this exists.
-    let proxy_settings = state.load_settings().unwrap_or_default().proxy;
-    explain_block(&proxy_settings, &state.host_caps(), is_dash)?;
+        // Advisory only, and deliberately fail-open: `load_settings()` returns
+        // `None` on a read, decrypt, UTF-8 or JSON failure, and the default has
+        // `enabled: false`, so a corrupt settings file passes this check silently.
+        // That is fine ONLY because the containment boundary is elsewhere — the
+        // audio thread reads the settings the worker actually holds and refuses at
+        // every pipeline build regardless of what happens here. Never treat this
+        // as authoritative, and never drop the audio thread's refusals because
+        // this exists.
+        // A file touches no network, so no proxy setting can block it.
+        if !crate::audio::is_local_uri(uri) {
+            let proxy_settings = state.load_settings().unwrap_or_default().proxy;
+            explain_block(&proxy_settings, &state.host_caps(), *is_dash)?;
+        }
+        Ok(resolved)
+    };
 
-    // Store selected values for live toggle
-    state.last_replay_gain.store(rg.to_bits(), Ordering::Relaxed);
-    state
-        .last_peak_amplitude
-        .store(peak.to_bits(), Ordering::Relaxed);
+    let queue = |(_, uri, norm_gain, rg, peak, _): &ResolvedStream| {
+        // Store selected values for live toggle
+        state
+            .last_replay_gain
+            .store(rg.to_bits(), Ordering::Relaxed);
+        state
+            .last_peak_amplitude
+            .store(peak.to_bits(), Ordering::Relaxed);
 
-    // Apply normalization gain BEFORE play_url so the pipeline builds with
-    // the correct current_norm_gain — prevents volume spike on track start.
-    let player = state.audio_player.clone();
-    tokio::task::spawn_blocking(move || {
-        player.set_normalization_gain(norm_gain)?;
-        player.play_url(&uri, start_secs)
-    })
+        // Apply normalization gain BEFORE the song so the pipeline builds with
+        // the correct current_norm_gain — prevents volume spike on track start.
+        let player = &state.audio_player;
+        player
+            .set_normalization_gain(*norm_gain)
+            .and_then(|()| player.queue_url(uri, start_secs))
+            .map_err(SoneError::Audio)
+    };
+
+    let ((stream_info, ..), started) = start_if_newest(&state.newest_start, resolve, queue).await?;
+    tokio::task::spawn_blocking(move || started.recv())
         .await
         .map_err(|e| SoneError::Audio(e.to_string()))?
+        .unwrap_or_else(|_| Err("Audio thread dead".into()))
         .map_err(crate::audio::worker_error)?;
 
     // Save last played track
@@ -261,8 +326,11 @@ pub async fn set_next_track(
     // Advisory only, same fail-open caveat as `play_tidal_track`: a corrupt
     // settings file makes this pass silently. The audio thread is the
     // boundary; it refuses at pipeline build with the settings it holds.
-    let proxy_settings = state.load_settings().unwrap_or_default().proxy;
-    explain_block(&proxy_settings, &state.host_caps(), is_dash)?;
+    // A file touches no network, so no proxy setting can block it.
+    if !crate::audio::is_local_uri(&uri) {
+        let proxy_settings = state.load_settings().unwrap_or_default().proxy;
+        explain_block(&proxy_settings, &state.host_caps(), is_dash)?;
+    }
 
     state
         .audio_player
@@ -279,7 +347,7 @@ pub fn clear_next_track(state: State<'_, AppState>) -> Result<(), SoneError> {
 /// Pure resolver: returns `StreamInfo` WITHOUT arming the gapless slot or
 /// starting playback. Used by the frontend's rare track-advanced stash-miss
 /// recovery to adopt an already-playing track. Must NOT call
-/// `audio_player.set_next_track` / `play_url`.
+/// `audio_player.set_next_track` / `queue_url`.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_stream_info(
     state: State<'_, AppState>,
@@ -335,6 +403,8 @@ pub async fn resume_track(state: State<'_, AppState>) -> Result<(), SoneError> {
 /// now-playing surfaces, and notify the scrobble manager. Shared by the
 /// `stop_track` command and `logout`.
 pub(crate) async fn stop_playback(state: &AppState) -> Result<(), SoneError> {
+    // Before the stop, or a song still resolving would play after it.
+    new_start(&state.newest_start);
     let result = state.audio_player.stop().map_err(SoneError::Audio);
     #[cfg(target_os = "linux")]
     state.mpris.send(crate::mpris::MprisCommand::Stop);
@@ -457,42 +527,59 @@ pub struct MprisMetadata {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-#[allow(unused_variables)]
 pub fn update_mpris_metadata(
     state: State<'_, AppState>,
-    metadata: MprisMetadata,
+    metadata: Option<MprisMetadata>,
 ) -> Result<(), SoneError> {
-    #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::SetMetadata {
+    let Some(metadata) = metadata else {
+        state.mpris.send(MprisCommand::ClearMetadata);
+        return Ok(());
+    };
+    let (mpris, discord) = now_playing_commands(metadata, |id| state.local.cover_file_uri(id));
+    state.mpris.send(mpris);
+    state.discord.send(discord);
+    Ok(())
+}
+
+/// What the desktop's media controls and Discord are told about the current song.
+fn now_playing_commands(
+    mut metadata: MprisMetadata,
+    local_cover: impl FnOnce(u64) -> Option<String>,
+) -> (MprisCommand, DiscordCommand) {
+    let local = is_local_id(metadata.track_id);
+    let art_url = if local {
+        metadata.art_url.clear();
+        metadata.url.clear();
+        metadata.user_rating = None;
+        local_cover(metadata.track_id).unwrap_or_default()
+    } else {
+        metadata.art_url.clone()
+    };
+    let mpris = MprisCommand::SetMetadata {
         track_id: metadata.track_id,
         title: metadata.title.clone(),
         artist: metadata.artist.clone(),
         album: metadata.album.clone(),
-        art_url: metadata.art_url.clone(),
+        art_url,
         duration_secs: metadata.duration_secs,
-        url: if metadata.url.is_empty() {
-            None
-        } else {
-            Some(metadata.url.clone())
-        },
-        album_artist: metadata.album_artist.clone(),
+        url: Some(metadata.url.clone()).filter(|url| !url.is_empty()),
+        album_artist: metadata.album_artist,
         track_number: metadata.track_number,
         disc_number: metadata.disc_number,
-        content_created: metadata.content_created.clone(),
+        content_created: metadata.content_created,
         user_rating: metadata.user_rating,
-    });
-    state
-        .discord
-        .send(crate::discord::DiscordCommand::SetMetadata {
-            title: metadata.title,
-            artist: metadata.artist,
-            album: metadata.album,
-            art_url: metadata.art_url,
-            duration_secs: metadata.duration_secs,
-            url: metadata.url,
-            quality_text: metadata.quality_text,
-        });
-    Ok(())
+    };
+    let discord = DiscordCommand::SetMetadata {
+        title: metadata.title,
+        artist: metadata.artist,
+        album: metadata.album,
+        art_url: metadata.art_url,
+        duration_secs: metadata.duration_secs,
+        url: metadata.url,
+        quality_text: metadata.quality_text,
+        local,
+    };
+    (mpris, discord)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -556,8 +643,149 @@ pub fn update_mpris_loop_status(
 
 #[cfg(test)]
 mod tests {
-    use super::quality_tiers;
+    use super::{compute_norm_gain, now_playing_commands, quality_tiers, MprisMetadata};
+    use crate::discord::DiscordCommand;
+    use crate::local::LOCAL_ID_BASE;
+    use crate::mpris::MprisCommand;
     use crate::SoneError;
+    use gstreamer::prelude::ObjectExt;
+
+    /// As the frontend sends it, for any song.
+    fn metadata(track_id: u64) -> MprisMetadata {
+        serde_json::from_value(serde_json::json!({
+            "trackId": track_id,
+            "title": "Song",
+            "artist": "Artist",
+            "album": "Album",
+            "artUrl": "https://resources.tidal.com/images/cover/320x320.jpg",
+            "durationSecs": 200.0,
+            "url": format!("tidal://track/{track_id}"),
+            "qualityText": "16-BIT 44.1KHZ FLAC",
+            "albumArtist": "Artist",
+            "trackNumber": 3,
+            "discNumber": 1,
+            "contentCreated": "2001-03-12",
+            "userRating": 0.0,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_online_song_goes_out_with_its_cover_link_and_rating() {
+        let commands = now_playing_commands(metadata(123), |_| panic!("not a local song"));
+        let (
+            MprisCommand::SetMetadata {
+                track_id: 123,
+                art_url,
+                url,
+                user_rating,
+                ..
+            },
+            DiscordCommand::SetMetadata {
+                art_url: discord_art,
+                url: discord_url,
+                quality_text,
+                local: false,
+                ..
+            },
+        ) = commands
+        else {
+            panic!("wrong commands");
+        };
+        let cover = "https://resources.tidal.com/images/cover/320x320.jpg";
+        assert_eq!((art_url.as_str(), discord_art.as_str()), (cover, cover));
+        assert_eq!(url.as_deref(), Some("tidal://track/123"));
+        assert_eq!(discord_url, "tidal://track/123");
+        assert_eq!(user_rating, Some(0.0));
+        assert_eq!(quality_text, "16-BIT 44.1KHZ FLAC");
+    }
+
+    #[test]
+    fn a_local_song_goes_out_without_links() {
+        for cover in [Some("file:///covers/ab-320.jpg"), None] {
+            let commands = now_playing_commands(metadata(LOCAL_ID_BASE), |id| {
+                assert_eq!(id, LOCAL_ID_BASE);
+                cover.map(Into::into)
+            });
+            let (
+                MprisCommand::SetMetadata {
+                    title,
+                    art_url,
+                    url: None,
+                    user_rating: None,
+                    album_artist,
+                    track_number: Some(3),
+                    ..
+                },
+                DiscordCommand::SetMetadata {
+                    art_url: discord_art,
+                    url: discord_url,
+                    local: true,
+                    ..
+                },
+            ) = commands
+            else {
+                panic!("a link or a rating went out");
+            };
+            assert_eq!(title, "Song");
+            assert_eq!(album_artist.as_deref(), Some("Artist"));
+            assert_eq!(art_url, cover.unwrap_or_default());
+            assert_eq!((discord_art.as_str(), discord_url.as_str()), ("", ""));
+        }
+    }
+
+    #[test]
+    fn usual_gains_are_unchanged() {
+        let peaks = [None, Some(0.0), Some(0.25), Some(0.9886), Some(1.4)];
+        for tenths in -300..=100 {
+            let gain = f64::from(tenths) / 10.0;
+            for peak in peaks {
+                let limit = 1.0 / peak.filter(|p| *p > 0.0).unwrap_or(1.0);
+                let before = 0.8 * 10.0_f64.powf((gain + 4.0) / 20.0).min(limit);
+                assert_eq!(compute_norm_gain(Some(gain), peak), before);
+            }
+        }
+        assert_eq!(compute_norm_gain(None, Some(0.5)), 1.0);
+    }
+
+    #[test]
+    fn no_gain_is_more_than_the_volume_element_accepts() {
+        assert_eq!(compute_norm_gain(Some(20.0), Some(0.05)), 10.0);
+        assert_eq!(compute_norm_gain(Some(60.0), Some(0.0001)), 10.0);
+
+        let values = [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::MAX,
+            f64::MIN,
+            f64::MIN_POSITIVE,
+            -1.0,
+            0.0,
+            1e-9,
+            60.0,
+        ];
+        gstreamer::init().unwrap();
+        let volume = gstreamer::ElementFactory::make("volume").build().unwrap();
+        for gain in values {
+            for peak in values {
+                let result = compute_norm_gain(Some(gain), Some(peak));
+                assert!((0.0..=10.0).contains(&result), "{gain} {peak}: {result}");
+                volume.set_property("volume", result);
+            }
+        }
+    }
+
+    #[test]
+    fn a_gain_or_peak_that_is_no_number_counts_as_missing() {
+        for broken in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(compute_norm_gain(Some(broken), Some(0.5)), 1.0);
+            assert_eq!(
+                compute_norm_gain(Some(3.0), Some(broken)),
+                compute_norm_gain(Some(3.0), None)
+            );
+        }
+    }
 
     #[test]
     fn ceiling_max_with_secret_is_full_cascade() {
@@ -657,6 +885,106 @@ mod tests {
         };
         assert!(!server.is_rate_limited());
         assert!(!server.is_terminal_unplayable());
+    }
+}
+
+#[cfg(test)]
+mod newest_start_tests {
+    use super::*;
+    use tokio::sync::oneshot;
+
+    /// Stands in for the audio thread.
+    #[derive(Default)]
+    struct Player {
+        newest_start: Mutex<u64>,
+        gain_of: Mutex<&'static str>,
+        queued: Mutex<Vec<&'static str>>,
+    }
+
+    impl Player {
+        /// Starts a song that resolves once the sender is used. Runs until it waits for that.
+        fn start<'a>(
+            &'a self,
+            song: &'static str,
+        ) -> (
+            oneshot::Sender<Result<(), SoneError>>,
+            impl Future<Output = Result<(), SoneError>> + 'a,
+        ) {
+            let (resolve, resolved) = oneshot::channel::<Result<(), SoneError>>();
+            let mut playing = Box::pin(async move {
+                let resolved = async { resolved.await.unwrap().map(|()| song) };
+                start_if_newest(&self.newest_start, resolved, |song: &&'static str| {
+                    *self.gain_of.lock().unwrap() = song;
+                    self.queued.lock().unwrap().push(song);
+                    Ok(())
+                })
+                .await
+                .map(|_| ())
+            });
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(playing.as_mut().poll(&mut context).is_pending());
+            (resolve, playing)
+        }
+
+        fn queued(&self) -> Vec<&'static str> {
+            self.queued.lock().unwrap().clone()
+        }
+    }
+
+    fn assert_superseded(result: Result<(), SoneError>) {
+        assert!(matches!(result, Err(SoneError::Superseded)), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn the_last_start_wins_in_whatever_order_they_resolve() {
+        for (older, newer) in [("slow local", "online"), ("slow online", "local")] {
+            let player = Player::default();
+            let (resolve_older, older) = player.start(older);
+            let (resolve_newer, playing) = player.start(newer);
+            resolve_newer.send(Ok(())).unwrap();
+            playing.await.unwrap();
+            resolve_older.send(Ok(())).unwrap();
+            assert_superseded(older.await);
+            assert_eq!(player.queued(), [newer]);
+            assert_eq!(*player.gain_of.lock().unwrap(), newer);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_overtaken_start_that_resolves_first_is_not_queued_either() {
+        let player = Player::default();
+        let (resolve_older, older) = player.start("older");
+        let (resolve_newer, newer) = player.start("newer");
+        resolve_older.send(Ok(())).unwrap();
+        assert_superseded(older.await);
+        resolve_newer.send(Ok(())).unwrap();
+        newer.await.unwrap();
+        assert_eq!(player.queued(), ["newer"]);
+    }
+
+    #[tokio::test]
+    async fn a_stop_cancels_a_start_but_not_the_next_one() {
+        let player = Player::default();
+        let (resolve, starting) = player.start("starting");
+        new_start(&player.newest_start);
+        resolve.send(Ok(())).unwrap();
+        assert_superseded(starting.await);
+
+        let (resolve, next) = player.start("next");
+        resolve.send(Ok(())).unwrap();
+        next.await.unwrap();
+        assert_eq!(player.queued(), ["next"]);
+    }
+
+    #[tokio::test]
+    async fn a_song_that_cannot_be_resolved_keeps_its_own_error() {
+        let player = Player::default();
+        let (resolve, starting) = player.start("gone");
+        let gone = crate::commands::local::not_found("gone");
+        resolve.send(Err(gone)).unwrap();
+        let error = starting.await.unwrap_err();
+        assert!(error.is_terminal_unplayable(), "{error}");
+        assert!(player.queued().is_empty());
     }
 }
 

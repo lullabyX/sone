@@ -134,7 +134,21 @@
     "systemInfoCopyFailed": "Couldn't copy to the clipboard",
     "refreshApp": "Refresh App",
     "refreshAppHint": "Clear cache and reload the application",
-    "refreshAppButton": "Refresh"
+    "refreshAppButton": "Refresh",
+    "localData": "Local music data",
+    "localDataHint": "Forget all folders and covers. Your music files stay.",
+    "localDataDelete": "Delete…"
+  },
+  "deleteLocalData": {
+    "title": "Delete all local music data?",
+    "forgetsFolders_one": "SONE forgets {{count, number}} folder. This can't be undone.",
+    "forgetsFolders_other": "SONE forgets {{count, number}} folders. This can't be undone.",
+    "forgetsEverything": "SONE forgets everything it knows about your local music. This can't be undone.",
+    "filesStay": "Your music files stay on disk.",
+    "typeToConfirm": "Type <word>{{word}}</word> to confirm",
+    "confirmWord": "delete",
+    "deleted": "Local music data deleted",
+    "failed": "Couldn't delete all local music data"
   },
   "quality": {
     "title": "Audio quality",

@@ -1,6 +1,10 @@
 import type { SignalPath } from "../../atoms/playback";
 import i18n from "../../i18n";
-import { formatFixed, formatKhz } from "../../lib/localeFormat";
+import {
+  formatFixed,
+  formatKhz,
+  formatUpperCase,
+} from "../../lib/localeFormat";
 import type { StreamInfo, Track } from "../../types";
 
 export interface SignalPathViewProps {
@@ -158,45 +162,155 @@ export function conversionState(
   toFmt: string | null | undefined,
   fromRate: number | null | undefined,
   toRate: number | null | undefined,
-  sourceFmt?: string | null,
+  sourceBits?: number | null,
 ): "altered" | "lossy" {
   const rateChanged = fromRate != null && toRate != null && fromRate !== toRate;
   // Narrowing only discards bits the source actually had: 16-bit audio
   // widened to F32 by the OS mixer reaches an S16 device intact.
-  const sourceBits = audioBitDepth(sourceFmt);
-  const fromBits =
-    sourceBits > 0
-      ? Math.min(audioBitDepth(fromFmt), sourceBits)
-      : audioBitDepth(fromFmt);
+  const fromBits = sourceBits
+    ? Math.min(audioBitDepth(fromFmt), sourceBits)
+    : audioBitDepth(fromFmt);
   const narrowed = audioBitDepth(toFmt) < fromBits;
   return rateChanged || narrowed ? "lossy" : "altered";
 }
 
+/** The file's own sample format when it is one the decoder probe can miss or
+ *  that needs converting: float or 8-bit. */
+function unusualSourceFormat(streamInfo: StreamInfo): string | null {
+  const { bitDepth, codec, sampleType } = streamInfo;
+  if (sampleType === "float") return bitDepth === 64 ? "F64LE" : "F32LE";
+  if (bitDepth === 8) return codec?.toUpperCase() === "WAV" ? "U8" : "S8";
+  return null;
+}
+
+export function isFloatFormat(format: string | null | undefined): boolean {
+  return displayFormat(format).startsWith("F");
+}
+
+/** No output format is known yet. The probes can't read 8-bit or 64-bit float
+ *  samples, so for such a file that says nothing about whether it plays. */
+export function isStarting(
+  sp: SignalPath,
+  streamInfo: StreamInfo | null,
+): boolean {
+  if (sp.dac || sp.outputFormat) return false;
+  const format =
+    streamInfo?.audioQuality === "LOCAL" && unusualSourceFormat(streamInfo);
+  return sp.backend !== "Normal" || !format || format === "F32LE";
+}
+
 /** An integer source as float in our own pipeline, as the equalizer needs it.
- *  No bits are lost: SONE never gets more than 24. */
+ *  No bits are lost: a stream never has more than 24, and a local file that
+ *  has is named as converted. */
 export function isFloatForEq(sp: SignalPath | null): boolean {
   return (
     sp?.backend === "Normal" && formatsEquivalent(sp.outputFormat, "F32LE")
   );
 }
 
-/** The format in normal mode whose bits our pipeline fills when it hands the
- *  sound over. The equalizer's float is full of new ones, as it is once SONE's
- *  own level changes the samples; otherwise it holds the track's, which are
- *  never more than fit. */
-export function carriedFormat(sp: SignalPath | null): string | null {
-  const decoded = sp?.decodedFormat ?? null;
-  if (!sp || !isFloatForEq(sp)) return decoded;
-  const { userVolAltered, normAltered } = deriveAlterations(sp);
-  const isFull =
-    !!sp.eq ||
-    userVolAltered ||
-    normAltered ||
-    audioBitDepth(decoded) > audioBitDepth(sp.outputFormat);
-  return isFull ? sp.outputFormat : decoded;
+export const channelCount = (channels: number): string =>
+  i18n.t("player:signalPath.node.channels", { channels });
+
+/**
+ * What a local file lost or had changed because the output doesn't take its own
+ * channels or sample format, and the path as it continues from there: its
+ * decoded side is then the converted audio, so no later stage reports the same
+ * change again. Online streams pass through as they are.
+ */
+function convertSource(sp: SignalPath | null, streamInfo: StreamInfo | null) {
+  if (!sp || streamInfo?.audioQuality !== "LOCAL")
+    return { path: sp, sourceConversion: null };
+
+  const { bitDepth, sampleType } = streamInfo;
+  const isDirectAlsa = sp.backend === "DirectAlsa";
+  const mixer = isDirectAlsa ? null : sp.osMixer;
+
+  const channels = streamInfo.channels ?? sp.decodedChannels;
+  // Exclusive output is stereo; any further channels of the DAC stay silent.
+  const outputChannels = isDirectAlsa
+    ? Math.min(sp.outputChannels ?? 2, 2)
+    : mixer?.sinkChannels || sp.outputChannels;
+  // Stereo stays stereo on an output with more speakers.
+  const channelsChanged =
+    channels != null &&
+    !!outputChannels &&
+    (channels > outputChannels || (channels === 1 && outputChannels > 1));
+
+  const isFloatFile = sampleType === "float";
+  // Float samples handed over as they are can still become integers there.
+  const outputFormat =
+    isFloatFile &&
+    mixer?.sinkFormat &&
+    (!sp.outputFormat || isFloatFormat(sp.outputFormat))
+      ? mixer.sinkFormat
+      : sp.outputFormat;
+  const fileFormat = unusualSourceFormat(streamInfo);
+  const retyped =
+    !!fileFormat &&
+    !!outputFormat &&
+    !formatsEquivalent(fileFormat, outputFormat);
+  const bits =
+    (sampleType === "int" && bitDepth) || audioBitDepth(sp.decodedFormat);
+  const outputBits = audioBitDepth(outputFormat);
+  const narrowed = !isFloatFile && outputBits > 0 && outputBits < bits;
+  const formatChanged = retyped || narrowed;
+
+  if (!channelsChanged && !formatChanged)
+    return { path: sp, sourceConversion: null };
+
+  // Until the decoder is probed, its side repeats the output's format.
+  const isProbed =
+    !!sp.decodedFormat && !formatsEquivalent(sp.decodedFormat, outputFormat);
+  const from =
+    fileFormat ??
+    (isProbed
+      ? displayFormat(sp.decodedFormat)
+      : i18n.t("player:signalPath.detail.bits", { bits }));
+  const lossy =
+    (channelsChanged && channels > outputChannels) ||
+    narrowed ||
+    (retyped && isFloatFile);
+  const detail = [
+    channelsChanged
+      ? `${channelCount(channels)} → ${channelCount(outputChannels)}`
+      : null,
+    formatChanged ? `${from} → ${displayFormat(outputFormat)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const sourceConversion: {
+    state: "altered" | "lossy";
+    label: string;
+    detail: string;
+    headline: string;
+  } = {
+    state: lossy ? "lossy" : "altered",
+    label: formatUpperCase(i18n.t("player:signalPath.change.converted")),
+    detail,
+    headline: i18n.t("player:signalPath.headline.converted", { detail }),
+  };
+  const path: SignalPath = {
+    ...sp,
+    decodedChannels: channelsChanged ? outputChannels : channels,
+    ...(formatChanged && {
+      decodedFormat: outputFormat,
+      // The probe may have missed the file's own format, and with it the rate.
+      decodedRate: retyped
+        ? (streamInfo.sampleRate ?? sp.decodedRate)
+        : sp.decodedRate,
+      outputFormat,
+      promotedFrom: null,
+      promotedTo: null,
+    }),
+  };
+  return { path, sourceConversion };
 }
 
-export function deriveAlterations(sp: SignalPath | null) {
+export function deriveAlterations(
+  rawPath: SignalPath | null,
+  streamInfo: StreamInfo | null,
+) {
+  const { path: sp, sourceConversion } = convertSource(rawPath, streamInfo);
   const userVol = sp?.userVolume ?? 1.0;
   const normFactor = sp?.normGainFactor ?? 1.0;
   const userVolAltered = Math.abs(userVol - 1.0) > EPS;
@@ -243,10 +357,24 @@ export function deriveAlterations(sp: SignalPath | null) {
     !!sp?.decodedFormat &&
     !!sp?.outputFormat &&
     !formatsEquivalent(sp.decodedFormat, sp.outputFormat);
+  // ALAC decodes 24-bit audio to 32-bit samples: the file says what they hold.
+  const decodedBits = Math.min(
+    audioBitDepth(sp?.decodedFormat),
+    (streamInfo?.sampleType === "int" && streamInfo.bitDepth) || Infinity,
+  );
   const lossyFormatChange =
     formatChanged &&
     !isFloatForEq(sp) &&
-    audioBitDepth(sp!.outputFormat) < audioBitDepth(sp!.decodedFormat);
+    audioBitDepth(sp!.outputFormat) < decodedBits;
+  // The bits our pipeline fills when it hands the sound over. The equalizer's
+  // float is full of new ones, as it is once SONE's own level changes the
+  // samples; otherwise it holds the track's, as far as they fit.
+  const floatBits = audioBitDepth(sp?.outputFormat);
+  const carriedBits = !isFloatForEq(sp)
+    ? decodedBits
+    : sp!.eq || userVolAltered || normAltered
+      ? floatBits
+      : Math.min(decodedBits, floatBits);
 
   // A format change that preserved every audio bit (widening to a larger
   // container, or a same-depth byte-layout repack). Used to distinguish a
@@ -258,6 +386,7 @@ export function deriveAlterations(sp: SignalPath | null) {
     !!sp &&
     isDirectAlsa &&
     !!sp.exclusiveMode &&
+    sourceConversion === null &&
     sp.resampledFrom == null &&
     sp.formatFallbackFrom == null &&
     !sp.eq &&
@@ -267,12 +396,18 @@ export function deriveAlterations(sp: SignalPath | null) {
     dacMatchesPipeline;
 
   return {
+    path: sp,
     userVol,
     normFactor,
     userVolAltered,
     normAltered,
     isDirectAlsa,
     isPristine,
+    sourceConversion,
+    // The mode is on, and it got the file's own samples.
+    bitPerfect: !!sp?.bitPerfect && sourceConversion === null,
+    decodedBits,
+    carriedBits,
     lossyFormatChange,
     losslessPromotion,
   };
@@ -302,12 +437,13 @@ export function signalHeadline(
     normAltered,
     isDirectAlsa,
     isPristine,
+    sourceConversion,
     lossyFormatChange,
     losslessPromotion,
-  } = deriveAlterations(sp);
+  } = deriveAlterations(sp, streamInfo);
   const sourceSummary = signalSourceSummary(streamInfo);
   if (!sp || !sp.backend) return i18n.t("player:signalPath.headline.idle");
-  if (!sp.dac && !sp.outputFormat)
+  if (isStarting(sp, streamInfo))
     return i18n.t("player:signalPath.headline.starting");
   if (sp.dac?.state === "Closed")
     return i18n.t("player:signalPath.headline.dacInactive");
@@ -323,6 +459,7 @@ export function signalHeadline(
           })
         : i18n.t("player:signalPath.headline.untouchedUnknown");
   }
+  if (sourceConversion?.state === "lossy") return sourceConversion.headline;
   if (sp.resampledFrom && sp.resampledTo)
     return i18n.t("player:signalPath.headline.resampled", {
       from: formatRate(sp.resampledFrom),
@@ -339,6 +476,7 @@ export function signalHeadline(
       to: displayFormat(sp.outputFormat),
     });
   if (sp.eq) return i18n.t("player:signalPath.headline.eq");
+  if (sourceConversion) return sourceConversion.headline;
   if (normAltered && userVolAltered)
     return i18n.t("player:signalPath.headline.volumeAndGain");
   if (normAltered)
@@ -358,7 +496,10 @@ export function signalHeadline(
 }
 
 /** Output mode, bit-perfect and route, in the words the app's menus use. */
-export function outputModeFacts(sp: SignalPath | null | undefined): string[] {
+export function outputModeFacts(
+  sp: SignalPath | null | undefined,
+  streamInfo: StreamInfo | null,
+): string[] {
   if (!sp?.backend) return [];
   const isDirectAlsa = sp.backend === "DirectAlsa";
   const route = isDirectAlsa
@@ -368,7 +509,9 @@ export function outputModeFacts(sp: SignalPath | null | undefined): string[] {
     sp.exclusiveMode
       ? i18n.t("player:signalPath.mode.exclusive")
       : i18n.t("player:signalPath.mode.normal"),
-    sp.bitPerfect ? i18n.t("common:output.bitPerfect") : null,
+    deriveAlterations(sp, streamInfo).bitPerfect
+      ? i18n.t("common:output.bitPerfect")
+      : null,
     route ?? null,
   ].filter((f): f is string => !!f);
 }

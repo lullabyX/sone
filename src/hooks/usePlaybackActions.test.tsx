@@ -3,7 +3,10 @@ import { renderHook, act, screen, cleanup } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import type { PropsWithChildren } from "react";
-import { usePlaybackActions } from "./usePlaybackActions";
+import {
+  buildTrackStartedPayload,
+  usePlaybackActions,
+} from "./usePlaybackActions";
 import { GAPLESS_REARM_EVENT } from "./useGaplessPrefetch";
 import { ToastProvider } from "../contexts/ToastContext";
 import {
@@ -19,22 +22,36 @@ import {
   consecutiveFailCountAtom,
   allowExplicitAtom,
   allowAiAtom,
+  autoplayAtom,
   queueEpochAtom,
   bitPerfectAtom,
   exclusiveModeAtom,
   volumeAtom,
   isPlayingAtom,
+  streamInfoAtom,
+  userPausedAtom,
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getProxyBlockedReason } from "../lib/errorUtils";
 import {
-  isPlaybackLoading,
   setResumePoint,
   clearResumePoint,
+  isPlaybackLoading,
+  markPlaybackLoading,
   noteAudioError,
 } from "../lib/playbackPosition";
-import type { TidalVideo, Track } from "../types";
+import { deleteLocalMusic } from "../lib/deleteLocalMusic";
+import { localSong } from "../lib/localLibrary.fixture";
+import {
+  hasLocalInPlayback,
+  removeLocalFromPlayback,
+} from "../lib/localPlayback";
+import { resetPlaybackForContentChange } from "../lib/playbackReset";
+import { stopTrack } from "../lib/stopTrack";
+import { startVideoSession } from "../lib/videoSession";
+import { deferred } from "../components/tv/tvTestUtils";
+import type { QueuedTrack, StreamInfo, TidalVideo, Track } from "../types";
 
 // playNext drives the audio backend through invoke(); stub it so play_tidal_track
 // resolves and the repeat-all rebuild runs to completion. `playResult` lets a
@@ -464,6 +481,17 @@ describe("AI content filter", () => {
     });
     expect(store.get(manualQueueAtom)).toEqual([]);
   });
+  it("queueMany leaves out ai tracks when AI is off", () => {
+    const { result, store } = setup();
+    store.set(allowAiAtom, false);
+    act(() =>
+      result.current.queueMany(
+        [{ track: synth(9) }, { track: human(1) }],
+        "end",
+      ),
+    );
+    expect(ids(store.get(manualQueueAtom))).toEqual([1]);
+  });
   it("playTrack refuses an ai track without invoking playback", async () => {
     const { result, store } = setup();
     store.set(allowAiAtom, false);
@@ -883,6 +911,27 @@ describe("rate-limited click", () => {
     expect(store.get(currentTrackAtom)).toBeNull();
   });
 
+  it.each([
+    ["the history", { history: [track({ id: 20 })] }],
+    ["the source", { history: [] }],
+  ])("Previous from %s cancels the retry", async (_name, { history }) => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, c[1]);
+    await act(() => result.current.playTrack(c[2], { retryOnRateLimit: true }));
+    store.set(historyAtom, history);
+    store.set(playbackSourceAtom, {
+      type: "album",
+      id: "x",
+      name: "X",
+      tracks: c,
+    } as never);
+    await act(() => result.current.playPrevious());
+    const now = store.get(currentTrackAtom)?.id;
+    expect(now).toBe(history[0]?.id ?? 10);
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(store.get(currentTrackAtom)?.id).toBe(now);
+  });
+
   it("an automatic advance into a 429 leaves the old track playing", async () => {
     const { store, result } = setup();
     store.set(queueAtom, [track({ id: 10 }), track({ id: 11 })]);
@@ -1012,6 +1061,37 @@ describe("tracks greyed out by their metadata", () => {
     expect(played()).toEqual([]);
     expect(store.get(isPlayingAtom)).toBe(false);
   });
+
+  it.each([
+    ["online", track({ id: 1 })],
+    ["local", localSong(1)],
+  ])(
+    "repeat-all gives up on a single %s track that is slow to fail",
+    async (_kind, only) => {
+      vi.useFakeTimers();
+      playResult = () =>
+        new Promise((_, reject) => setTimeout(() => reject(notFound), 260));
+      const { store, result } = setup();
+      store.set(repeatAtom, 1);
+      store.set(currentTrackAtom, only);
+      store.set(playbackSourceAtom, {
+        type: "playlist",
+        id: "p",
+        name: "P",
+        tracks: [only],
+      } as never);
+      act(() => void result.current.playNext());
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(
+        screen.getByText("Multiple tracks failed to play — stopped"),
+      ).toBeTruthy();
+      expect(screen.queryByText("Track unavailable — skipping")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      vi.useRealTimers();
+      expect(played()).toHaveLength(3);
+      expect(store.get(isPlayingAtom)).toBe(false);
+    },
+  );
 
   it("real load failures still stop playback after three", async () => {
     playResult = () => Promise.reject(notFound);
@@ -1154,6 +1234,689 @@ describe("Play after a playback error", () => {
   });
 });
 
+describe("what the scrobblers are told about a song", () => {
+  const local = track({
+    id: 2 ** 52,
+    title: "Song",
+    artist: { id: 0, name: "Artist" },
+    album: { id: 2 ** 52 + 1, title: "Album", cover: "local:ab" },
+    isrc: "USRC17607839",
+    local: {
+      format: "FLAC 16/44.1",
+      tagged: true,
+      albumArtist: "Various Artists",
+      recordingMbid: "mbid",
+    },
+  });
+  const started = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "notify_track_started")
+      .map(([, args]) => (args as { payload: unknown }).payload);
+
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    clearResumePoint();
+    vi.mocked(invoke).mockClear();
+    playResult = () => Promise.resolve({});
+  });
+
+  it("sends the same payload as ever for an online song", () => {
+    const online = track({
+      id: 7,
+      title: "Song",
+      artist: { id: 1, name: "Artist" },
+      album: { id: 2, title: "Album" },
+      trackNumber: 3,
+      isrc: "USRC17607839",
+    });
+    const source = { type: "album", id: 2, name: "Album", tracks: [] };
+    expect(buildTrackStartedPayload(online, true, source)).toStrictEqual({
+      artist: "Artist",
+      artistPrimary: "Artist",
+      title: "Song",
+      album: "Album",
+      albumArtist: null,
+      durationSecs: 100,
+      trackNumber: 3,
+      chosenByUser: true,
+      isrc: "USRC17607839",
+      trackId: 7,
+      sourceType: "album",
+      sourceId: "2",
+    });
+  });
+
+  it("adds a local song's own tags", () => {
+    const payload = buildTrackStartedPayload(local, true, null);
+    expect(payload).toMatchObject({
+      trackId: 2 ** 52,
+      isrc: "USRC17607839",
+      albumArtist: "Various Artists",
+      recordingMbid: "mbid",
+      scrobble: true,
+    });
+    expect(JSON.stringify(payload)).not.toContain("local:");
+  });
+
+  it("names the first of several artists where only one is taken", () => {
+    const joined = { ...local, artist: { id: 0, name: "One, Two" } };
+    expect(buildTrackStartedPayload(joined, true, null)).toMatchObject({
+      artist: "One, Two",
+      artistPrimary: "One, Two",
+    });
+    const several = {
+      ...joined,
+      local: { ...local.local!, mainArtist: "One" },
+    };
+    expect(buildTrackStartedPayload(several, true, null)).toMatchObject({
+      artist: "One, Two",
+      artistPrimary: "One",
+    });
+  });
+
+  it("asks not to scrobble a local song without tags", () => {
+    const untagged = track({
+      id: 2 ** 52,
+      local: { format: "MP3 320", tagged: false },
+    });
+    expect(buildTrackStartedPayload(untagged, true, null)).toMatchObject({
+      albumArtist: null,
+      recordingMbid: null,
+      scrobble: false,
+    });
+  });
+
+  it("sends the tags after a gapless advance and a restart too", async () => {
+    const { store, result } = setup();
+    const tags = {
+      albumArtist: "Various Artists",
+      recordingMbid: "mbid",
+      scrobble: true,
+    };
+    act(() => result.current.advanceToTrack(local, {} as StreamInfo));
+    expect(started()).toEqual([expect.objectContaining(tags)]);
+
+    store.set(isPlayingAtom, false);
+    await act(() => result.current.resumeTrack());
+    expect(started()).toHaveLength(2);
+    expect(started()[1]).toMatchObject(tags);
+  });
+});
+
+describe("queueMany", () => {
+  const entries = (from: number, n: number) =>
+    tracks(n).map((t) => ({
+      track: { ...t, id: from + t.id },
+      source: { type: "album", id: 7, name: "A" },
+    }));
+
+  it.each(["next", "end"] as const)(
+    "puts 20,000 songs in the queue with one write, in order: %s",
+    (where) => {
+      const { store, result } = setup();
+      store.set(manualQueueAtom, [track({ id: 5 })]);
+      let writes = 0;
+      store.sub(manualQueueAtom, () => writes++);
+      act(() => result.current.queueMany(entries(100, 20_000), where));
+
+      expect(writes).toBe(1);
+      const queue = store.get(manualQueueAtom) as QueuedTrack[];
+      const added = where === "next" ? queue.slice(0, -1) : queue.slice(1);
+      expect(queue[where === "next" ? 20_000 : 0].id).toBe(5);
+      expect(ids(added)).toEqual(entries(100, 20_000).map((e) => e.track.id));
+      expect(new Set(added.map((t) => t._qid)).size).toBe(20_000);
+      expect(added[0]._source).toEqual({ type: "album", id: 7, name: "A" });
+    },
+  );
+
+  it("writes nothing for an empty list", () => {
+    const { store, result } = setup();
+    const before = store.get(manualQueueAtom);
+    act(() => result.current.queueMany([], "end"));
+    expect(store.get(manualQueueAtom)).toBe(before);
+  });
+});
+
+describe("the queue around local songs", () => {
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.mocked(invoke).mockClear();
+    playResult = () => Promise.resolve({});
+  });
+
+  it.each([
+    ["a local song", localSong(1)],
+    ["an online track without a radio mix", track({ id: 5 })],
+  ])("autoplay stops after %s", async (_name, last) => {
+    const { store, result } = setup();
+    store.set(autoplayAtom, true);
+    store.set(currentTrackAtom, last);
+    store.set(isPlayingAtom, true);
+    await act(() => result.current.playNext());
+    expect(store.get(isPlayingAtom)).toBe(false);
+    const commands = vi.mocked(invoke).mock.calls.map(([cmd]) => cmd);
+    expect(commands).not.toContain("get_mix_items");
+    expect(commands).not.toContain("play_tidal_track");
+  });
+
+  it("predicts no gapless next between a local and an online song", () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, localSong(1));
+    store.set(queueAtom, [track({ id: 5 })]);
+    expect(result.current.predictNextTrack()).toBeNull();
+    store.set(queueAtom, [localSong(2)]);
+    expect(result.current.predictNextTrack()?.id).toBe(localSong(2).id);
+  });
+
+  it("Previous after a pause plays, so the pause is over", async () => {
+    const { store, result } = setup();
+    store.set(historyAtom, [localSong(1)]);
+    store.set(currentTrackAtom, localSong(2));
+    await act(() => result.current.pauseTrack());
+    await act(() => result.current.playPrevious());
+    expect(store.get(isPlayingAtom)).toBe(true);
+    expect(store.get(userPausedAtom)).toBe(false);
+  });
+
+  it("content filters let local songs through", async () => {
+    const { store, result } = setup();
+    store.set(allowExplicitAtom, false);
+    store.set(allowAiAtom, false);
+    act(() => result.current.setQueueTracks([localSong(1), localSong(2)]));
+    act(() => result.current.addToQueue(localSong(3)));
+    expect(store.get(queueAtom)).toHaveLength(2);
+    await act(() => result.current.playNext());
+    expect(store.get(currentTrackAtom)?.id).toBe(localSong(3).id);
+  });
+});
+
+describe("a play overtaken while it was starting", () => {
+  type Store = ReturnType<typeof createStore>;
+  type Actions = ReturnType<typeof usePlaybackActions>;
+  const from = { type: "local", id: "local", name: "Local" };
+  const network = { kind: "Network", message: "down" };
+  const commands = () => vi.mocked(invoke).mock.calls.map(([cmd]) => cmd);
+  const count = (name: string) => commands().filter((c) => c === name).length;
+
+  let reply: ReturnType<typeof deferred<unknown>>;
+
+  beforeEach(() => {
+    cleanup();
+    localStorage.clear();
+    clearResumePoint();
+    markPlaybackLoading(false);
+    vi.mocked(invoke).mockClear();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    reply = deferred<unknown>();
+    playResult = () => reply.promise;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(console.error).mockRestore();
+    playResult = () => Promise.resolve({});
+  });
+
+  /** Starts something and returns once its play waits for the reply. */
+  const begin = async (start: () => Promise<unknown>) => {
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      done = start();
+      await vi.waitFor(() => expect(count("play_tidal_track")).toBe(1));
+    });
+    return (settle: () => void) =>
+      act(async () => {
+        settle();
+        await done;
+      });
+  };
+
+  const starts: [string, (s: Store, a: Actions) => Promise<unknown>][] = [
+    ["a click", (_s, a) => a.playSingle(localSong(1))],
+    [
+      "Next in the context queue",
+      (s, a) => {
+        s.set(queueAtom, [localSong(1), localSong(2)]);
+        s.set(originalQueueAtom, [localSong(1), localSong(2)]);
+        return a.playNext({ explicit: true });
+      },
+    ],
+    [
+      "Next in the manual queue",
+      (s, a) => {
+        s.set(manualQueueAtom, [
+          { ...localSong(1), _qid: "m1", _source: from } as QueuedTrack,
+        ]);
+        return a.playNext({ explicit: true });
+      },
+    ],
+    [
+      "Previous",
+      (s, a) => {
+        s.set(historyAtom, [localSong(1)]);
+        return a.playPrevious();
+      },
+    ],
+    [
+      "Previous within the source",
+      (s, a) => {
+        const all = [localSong(1), localSong(4)] as QueuedTrack[];
+        s.set(historyAtom, []);
+        s.set(playbackSourceAtom, { ...from, tracks: all });
+        return a.playPrevious();
+      },
+    ],
+    ["Play", (_s, a) => a.resumeTrack()],
+    [
+      "repeat-one",
+      (s, a) => {
+        s.set(repeatAtom, 2);
+        return a.playNext();
+      },
+    ],
+  ];
+  const cases = starts.flatMap(([name, start]) => [
+    { name, start, ok: true },
+    { name, start, ok: false },
+  ]);
+
+  it.each(cases)(
+    "leaves nothing of a deleted song: $name, started: $ok",
+    async ({ start, ok }) => {
+      const { store, result } = setup();
+      store.set(currentTrackAtom, localSong(4));
+      store.set(historyAtom, [localSong(5)]);
+      const settle = await begin(() => start(store, result.current));
+      await act(() => removeLocalFromPlayback(store));
+      const stops = count("stop_track");
+
+      await settle(() => (ok ? reply.resolve({}) : reply.reject(network)));
+
+      expect(store.get(currentTrackAtom)).toBeNull();
+      expect(store.get(isPlayingAtom)).toBe(false);
+      expect(store.get(streamInfoAtom)).toBeNull();
+      expect(hasLocalInPlayback(store)).toBe(false);
+      expect(isPlaybackLoading()).toBe(false);
+      expect(count("notify_track_started")).toBe(0);
+      expect(count("notify_track_resumed")).toBe(0);
+      expect(count("stop_track") - stops).toBe(ok ? 1 : 0);
+      expect(count("play_tidal_track")).toBe(1);
+    },
+  );
+
+  it.each([
+    [8_000, true],
+    [20_000, true],
+    [20_000, false],
+  ])(
+    "a start that answers %i ms after the delete began (started: %s)",
+    async (ms, ok) => {
+      vi.useFakeTimers();
+      const { store, result } = setup();
+      store.set(currentTrackAtom, localSong(2));
+      store.set(historyAtom, [localSong(3)]);
+      let playing: Promise<unknown> = Promise.resolve();
+      // Until it has reached the backend.
+      await act(async () => {
+        playing = result.current.playTrack(localSong(1));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(count("play_tidal_track")).toBe(1);
+      let deleting: Promise<unknown> = Promise.resolve();
+      act(() => {
+        deleting = deleteLocalMusic(store);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+      const stops = count("stop_track");
+      await act(async () => {
+        if (ok) reply.resolve({});
+        else reply.reject({ kind: "Api", message: { status: 404, body: "" } });
+        await playing;
+      });
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(await deleting).toBe(true);
+      expect(store.get(currentTrackAtom)).toBeNull();
+      expect(store.get(isPlayingAtom)).toBe(false);
+      expect(hasLocalInPlayback(store)).toBe(false);
+      expect(count("notify_track_started")).toBe(0);
+      expect(count("stop_track") - stops).toBe(ok ? 1 : 0);
+    },
+  );
+
+  it.each([
+    ["a click", (_s: Store, a: Actions) => a.playSingle(track({ id: 7 }))],
+    [
+      "Next",
+      (s: Store, a: Actions) => {
+        const online = { ...track({ id: 7 }), _qid: "x7" };
+        s.set(manualQueueAtom, []);
+        s.set(queueAtom, [online as QueuedTrack, localSong(1)]);
+        s.set(originalQueueAtom, [online as QueuedTrack, localSong(1)]);
+        return a.playNext({ explicit: true });
+      },
+    ],
+    [
+      "Previous",
+      (s: Store, a: Actions) => {
+        s.set(historyAtom, [localSong(5), track({ id: 7 })]);
+        return a.playPrevious();
+      },
+    ],
+  ])(
+    "an online song that fails after the delete brings no local one back: %s",
+    async (_name, start) => {
+      const { store, result } = setup();
+      store.set(currentTrackAtom, localSong(4));
+      store.set(historyAtom, [localSong(5)]);
+      store.set(playbackSourceAtom, {
+        ...from,
+        tracks: [localSong(4)] as QueuedTrack[],
+      });
+      const settle = await begin(() => start(store, result.current));
+      await act(() => removeLocalFromPlayback(store));
+      expect(store.get(currentTrackAtom)?.id).toBe(7);
+
+      const seen: boolean[] = [];
+      for (const a of [currentTrackAtom, queueAtom, historyAtom])
+        store.sub(a, () =>
+          queueMicrotask(() => seen.push(hasLocalInPlayback(store))),
+        );
+      await settle(() => reply.reject(network));
+      expect(hasLocalInPlayback(store)).toBe(false);
+      // The queue is saved a microtask after each change.
+      expect(seen).not.toContain(true);
+    },
+  );
+
+  it.each([true, false])(
+    "the content filter's reset stays, for online songs too (started: %s)",
+    async (ok) => {
+      const { store, result } = setup();
+      store.set(queueAtom, [track({ id: 7 }), track({ id: 8 })]);
+      const settle = await begin(() =>
+        result.current.playNext({ explicit: true }),
+      );
+      act(() => resetPlaybackForContentChange(store));
+      const stops = count("stop_track");
+      await settle(() => (ok ? reply.resolve({}) : reply.reject(network)));
+      expect(store.get(currentTrackAtom)).toBeNull();
+      expect(store.get(queueAtom)).toEqual([]);
+      expect(store.get(isPlayingAtom)).toBe(false);
+      expect(count("notify_track_started")).toBe(0);
+      expect(count("stop_track") - stops).toBe(ok ? 1 : 0);
+    },
+  );
+
+  const twoComponents = () => {
+    const store = createStore();
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <Provider store={store}>
+        <ToastProvider>{children}</ToastProvider>
+      </Provider>
+    );
+    const mount = () =>
+      renderHook(() => usePlaybackActions(), { wrapper }).result.current;
+    return { store, list: mount(), bar: mount() };
+  };
+
+  it.each([true, false])(
+    "a newer play from another component is left alone (older started: %s)",
+    async (ok) => {
+      const { store, list, bar } = twoComponents();
+      store.set(queueAtom, [track({ id: 7 })]);
+      const settle = await begin(() => bar.playNext({ explicit: true }));
+      playResult = () => Promise.resolve({ codec: "NEW" });
+      await act(() => list.playFromSource(c[0], c, src("album", c)));
+      const before = commands().length;
+
+      await settle(() =>
+        ok ? reply.resolve({ codec: "OLD" }) : reply.reject(network),
+      );
+      expect(store.get(currentTrackAtom)?.id).toBe(10);
+      expect(store.get(isPlayingAtom)).toBe(true);
+      expect(store.get(streamInfoAtom)?.codec).toBe("NEW");
+      expect(ids(store.get(queueAtom))).toEqual([11, 12]);
+      expect(store.get(playbackSourceAtom)?.type).toBe("album");
+      expect(commands().slice(before)).toEqual([]);
+    },
+  );
+
+  it("Previous pressed meanwhile is left alone", async () => {
+    const { store, list, bar } = twoComponents();
+    store.set(currentTrackAtom, track({ id: 6 }));
+    const settle = await begin(() => list.playTrack(track({ id: 7 })));
+    playResult = () => Promise.resolve({ codec: "NEW" });
+    await act(() => bar.playPrevious());
+    const before = commands().length;
+    await settle(() => reply.resolve({ codec: "OLD" }));
+    expect(store.get(currentTrackAtom)?.id).toBe(6);
+    expect(store.get(streamInfoAtom)?.codec).toBe("NEW");
+    expect(commands().slice(before)).toEqual([]);
+  });
+
+  it("a newer play that failed gives the starting song back, which then plays", async () => {
+    const { store, list, bar } = twoComponents();
+    const settle = await begin(() => bar.playTrack(track({ id: 7 })));
+    playResult = () => Promise.reject(network);
+    await act(() => list.playTrack(track({ id: 8 })));
+    expect(store.get(currentTrackAtom)?.id).toBe(7);
+    await settle(() => reply.resolve({}));
+    expect(store.get(isPlayingAtom)).toBe(true);
+    expect(count("stop_track")).toBe(0);
+    expect(count("notify_track_started")).toBe(1);
+  });
+
+  it("a gapless advance meanwhile doesn't stop the clicked song", async () => {
+    const { store, list, bar } = twoComponents();
+    store.set(currentTrackAtom, track({ id: 5 }));
+    const settle = await begin(() => list.playTrack(track({ id: 7 })));
+    act(() => bar.advanceToTrack(track({ id: 6 }), {} as StreamInfo));
+    await settle(() => reply.resolve({}));
+    expect(count("stop_track")).toBe(0);
+    expect(store.get(isPlayingAtom)).toBe(true);
+    const started = vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "notify_track_started")
+      .map(([, a]) => (a as { payload: { trackId: number } }).payload.trackId);
+    expect(started).toEqual([6, 7]);
+  });
+
+  describe("refused by the backend", () => {
+    const superseded = { kind: "Superseded" };
+    const busy = { kind: "Audio", message: "device_busy" };
+    const toasts = () => screen.queryAllByText(/./).map((e) => e.textContent);
+
+    it.each(starts)("cancelled by a stop: %s", async (_name, start) => {
+      const errors = vi.fn();
+      window.addEventListener("playback-error", errors);
+      const { store, result } = setup();
+      store.set(currentTrackAtom, localSong(4));
+      store.set(historyAtom, [localSong(5)]);
+      store.set(isPlayingAtom, true);
+      const settle = await begin(() => start(store, result.current));
+      const [current, history, before] = [
+        store.get(currentTrackAtom),
+        store.get(historyAtom),
+        commands().length,
+      ];
+      expect(isPlaybackLoading()).toBe(true);
+      await settle(() => reply.reject(superseded));
+      window.removeEventListener("playback-error", errors);
+
+      expect(isPlaybackLoading()).toBe(false);
+      expect(store.get(isPlayingAtom)).toBe(false);
+      expect(store.get(currentTrackAtom)).toBe(current);
+      expect(store.get(historyAtom)).toBe(history);
+      expect(store.get(consecutiveFailCountAtom)).toBe(0);
+      expect(commands().slice(before)).toEqual([]);
+      expect(errors).not.toHaveBeenCalled();
+      expect(toasts()).toEqual([]);
+    });
+
+    it("overtaken: nothing of the newer play changes", async () => {
+      const { store, list, bar } = twoComponents();
+      const settle = await begin(() => bar.playTrack(track({ id: 7 })));
+      const newer = deferred<unknown>();
+      playResult = () => newer.promise;
+      let playing: Promise<unknown> = Promise.resolve();
+      act(() => {
+        playing = list.playTrack(track({ id: 8 }));
+      });
+      store.set(isPlayingAtom, true);
+      await settle(() => reply.reject(superseded));
+      expect(isPlaybackLoading()).toBe(true);
+      expect(store.get(isPlayingAtom)).toBe(true);
+      expect(store.get(currentTrackAtom)?.id).toBe(8);
+      await act(async () => {
+        newer.resolve({});
+        await playing;
+      });
+      expect(isPlaybackLoading()).toBe(false);
+      expect(ids(store.get(historyAtom))).toEqual([7]);
+    });
+
+    it("pressing Play while a song starts leaves the second try in charge", async () => {
+      const { store, result } = setup();
+      const settle = await begin(() =>
+        result.current.playTrack(track({ id: 7 })),
+      );
+      playResult = () => Promise.resolve({});
+      await act(() => result.current.resumeTrack());
+      expect(store.get(isPlayingAtom)).toBe(true);
+      await settle(() => reply.reject(superseded));
+      expect(store.get(isPlayingAtom)).toBe(true);
+      expect(count("stop_track")).toBe(0);
+    });
+
+    it.each([
+      ["before", true],
+      ["after", false],
+    ])(
+      "the song given back by a failed newer play is silent if refused %s that",
+      async (_when, first) => {
+        const { store, list, bar } = twoComponents();
+        store.set(currentTrackAtom, track({ id: 6 }));
+        const settle = await begin(() => bar.playTrack(track({ id: 7 })));
+        const newer = deferred<unknown>();
+        playResult = () => newer.promise;
+        let playing: Promise<unknown> = Promise.resolve();
+        act(() => {
+          playing = list.playTrack(track({ id: 8 }));
+        });
+        const fail = () =>
+          act(async () => {
+            newer.reject(network);
+            await playing;
+          });
+        if (!first) await fail();
+        await settle(() => reply.reject(superseded));
+        if (first) await fail();
+        // Song 6 would sound on while 7 is shown.
+        expect(count("stop_track")).toBe(1);
+        expect(store.get(currentTrackAtom)?.id).toBe(7);
+        expect(store.get(isPlayingAtom)).toBe(false);
+        expect(isPlaybackLoading()).toBe(false);
+      },
+    );
+
+    describe("waiting for a busy device", () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+        playResult = (args) =>
+          args?.trackId === 7
+            ? Promise.reject(busy)
+            : Promise.resolve({ codec: "NEW" });
+      });
+      const plays = () =>
+        vi
+          .mocked(invoke)
+          .mock.calls.filter(([cmd]) => cmd === "play_tidal_track")
+          .map(([, a]) => (a as { trackId: number }).trackId);
+
+      it("keeps trying while nothing else happens", async () => {
+        const { store, result } = setup();
+        act(() => void result.current.playTrack(track({ id: 7 })));
+        await act(() => vi.advanceTimersByTimeAsync(1100));
+        expect(plays()).toEqual([7, 7, 7]);
+        playResult = () => Promise.resolve({});
+        await act(() => vi.advanceTimersByTimeAsync(500));
+        expect(store.get(isPlayingAtom)).toBe(true);
+      });
+
+      it("a newer play ends it", async () => {
+        const { store, list, bar } = twoComponents();
+        act(() => void bar.playTrack(track({ id: 7 })));
+        await act(() => vi.advanceTimersByTimeAsync(600));
+        await act(() => list.playTrack(track({ id: 8 })));
+        await act(() => vi.advanceTimersByTimeAsync(6000));
+        expect(plays()).toEqual([7, 7, 8]);
+        expect(store.get(currentTrackAtom)?.id).toBe(8);
+        expect(store.get(isPlayingAtom)).toBe(true);
+        expect(store.get(streamInfoAtom)?.codec).toBe("NEW");
+      });
+
+      it("an overtaken play that finds the device busy says nothing", async () => {
+        const { store, list, bar } = twoComponents();
+        playResult = (args) =>
+          args?.trackId === 7 ? reply.promise : Promise.resolve({});
+        act(() => void bar.playTrack(track({ id: 7 })));
+        await act(() => list.playTrack(track({ id: 8 })));
+        await act(async () => reply.reject(busy));
+        await act(() => vi.advanceTimersByTimeAsync(6000));
+        expect(plays()).toEqual([7, 8]);
+        expect(store.get(isPlayingAtom)).toBe(true);
+        expect(toasts()).toEqual([]);
+      });
+
+      it.each<[string, (s: Store, a: Actions) => unknown]>([
+        ["a stop", () => stopTrack()],
+        ["the content filter's reset", (s) => resetPlaybackForContentChange(s)],
+        ["signing out", (s) => s.set(currentTrackAtom, null)],
+        ["Next at the end of the queue", (_s, a) => a.playNext()],
+        [
+          "a video",
+          (s) => startVideoSession(s, { id: 9 }).catch(() => undefined),
+        ],
+      ])("%s ends it", async (_name, stop) => {
+        const { store, list, bar } = twoComponents();
+        store.set(autoplayAtom, false);
+        act(() => void bar.playTrack(track({ id: 7 })));
+        await act(() => vi.advanceTimersByTimeAsync(600));
+        await act(async () => void (await stop(store, list)));
+        await act(() => vi.advanceTimersByTimeAsync(6000));
+        expect(plays()).toEqual([7, 7]);
+        expect(isPlaybackLoading()).toBe(false);
+        expect(store.get(isPlayingAtom)).toBe(false);
+      });
+    });
+  });
+
+  it("a queued video ends the loading of the song it replaces", async () => {
+    const { list, bar } = twoComponents();
+    const settle = await begin(() => bar.playTrack(track({ id: 7 })));
+    expect(isPlaybackLoading()).toBe(true);
+    await act(() =>
+      list.playTrack(track({ id: 9, itemType: "video" } as Partial<Track>)),
+    );
+    expect(isPlaybackLoading()).toBe(false);
+    await settle(() => reply.resolve({}));
+  });
+
+  it("a new object for the same song changes nothing", async () => {
+    const { store, result } = setup();
+    const settle = await begin(() =>
+      result.current.playTrack(track({ id: 7 })),
+    );
+    act(() => store.set(currentTrackAtom, (t) => t && { ...t, title: "New" }));
+    await settle(() => reply.resolve({}));
+    expect(store.get(isPlayingAtom)).toBe(true);
+    expect(count("stop_track")).toBe(0);
+    expect(count("notify_track_started")).toBe(1);
+  });
+});
+
 describe("a play that waited for a busy device", () => {
   const onRearm = vi.fn();
 
@@ -1292,6 +2055,79 @@ describe("a click while the next track is armed", () => {
     expect(store.get(currentTrackAtom)?.id).toBe(3);
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("notify_track_started", {
       payload: expect.objectContaining({ trackId: 3 }),
+    });
+  });
+
+  it("a local song in normal mode: disarms it before the play, re-arms after", async () => {
+    const { result } = setup();
+    await act(() => result.current.playTrack(localSong(3)));
+    expect(slotCommands()).toEqual(["clear_next_track", "play_tidal_track"]);
+    expect(events).toEqual(["played", "rearm"]);
+  });
+
+  it("a local song that fails in normal mode: re-arms, the old one back", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1 }));
+    playResult = async () => {
+      events.push("failed");
+      throw { kind: "Api", message: { status: 404, body: "" } };
+    };
+    let currentAtRearm: number | undefined;
+    const readCurrent = () => {
+      currentAtRearm = store.get(currentTrackAtom)?.id;
+    };
+    window.addEventListener(GAPLESS_REARM_EVENT, readCurrent);
+    await act(() => result.current.playTrack(localSong(3)));
+    window.removeEventListener(GAPLESS_REARM_EVENT, readCurrent);
+    expect(slotCommands()).toEqual(["clear_next_track", "play_tidal_track"]);
+    expect(events).toEqual(["failed", "rearm"]);
+    expect(currentAtRearm).toBe(1);
+  });
+
+  it("arms nothing while a local song starts, and its next one after", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 1 }));
+    store.set(queueAtom, [localSong(4)]);
+    const reply = deferred<unknown>();
+    playResult = () => reply.promise;
+    let nextAtRearm: number | undefined;
+    const readNext = () => {
+      nextAtRearm = result.current.predictNextTrack()?.id;
+    };
+    window.addEventListener(GAPLESS_REARM_EVENT, readNext);
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      done = result.current.playTrack(localSong(3));
+      await vi.waitFor(() =>
+        expect(slotCommands()).toContain("play_tidal_track"),
+      );
+    });
+    expect(store.get(currentTrackAtom)?.id).toBe(localSong(3).id);
+    expect(result.current.predictNextTrack()).toBeNull();
+    await act(async () => {
+      reply.resolve({});
+      await done;
+    });
+    window.removeEventListener(GAPLESS_REARM_EVENT, readNext);
+    expect(nextAtRearm).toBe(localSong(4).id);
+  });
+
+  it("an online song still arms its next one while it starts", async () => {
+    const { store, result } = setup();
+    store.set(queueAtom, [track({ id: 4 })]);
+    const reply = deferred<unknown>();
+    playResult = () => reply.promise;
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      done = result.current.playTrack(track({ id: 3 }));
+      await vi.waitFor(() =>
+        expect(slotCommands()).toContain("play_tidal_track"),
+      );
+    });
+    expect(result.current.predictNextTrack()?.id).toBe(4);
+    await act(async () => {
+      reply.resolve({});
+      await done;
     });
   });
 

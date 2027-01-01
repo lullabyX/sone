@@ -46,30 +46,103 @@ function pristine(over: Partial<SignalPath> = {}): SignalPath {
 
 describe("signalTone", () => {
   it("is green when every bit reaches the DAC untouched", () => {
-    expect(signalTone(pristine())).toBe("ok");
+    expect(signalTone(pristine(), null)).toBe("ok");
   });
 
   it("is amber when the audio is changed without losing bits", () => {
     expect(
-      signalTone(pristine({ volumeNormalization: true, normGainFactor: 0.49 })),
+      signalTone(
+        pristine({ volumeNormalization: true, normGainFactor: 0.49 }),
+        null,
+      ),
     ).toBe("warn");
   });
 
   it("is red when audio bits are lost", () => {
     expect(
-      signalTone(pristine({ resampledFrom: 44100, resampledTo: 48000 })),
+      signalTone(pristine({ resampledFrom: 44100, resampledTo: 48000 }), null),
     ).toBe("lossy");
   });
 
   it("is grey while nothing plays, the output starts or the DAC is inactive", () => {
-    expect(signalTone(null)).toBe("neutral");
-    expect(signalTone(pristine({ backend: null }))).toBe("neutral");
-    expect(signalTone(pristine({ dac: null, outputFormat: null }))).toBe(
+    expect(signalTone(null, null)).toBe("neutral");
+    expect(signalTone(pristine({ backend: null }), null)).toBe("neutral");
+    expect(signalTone(pristine({ dac: null, outputFormat: null }), null)).toBe(
       "neutral",
     );
-    expect(signalTone(pristine({ dac: { ...dac, state: "Closed" } }))).toBe(
-      "neutral",
-    );
+    expect(
+      signalTone(pristine({ dac: { ...dac, state: "Closed" } }), null),
+    ).toBe("neutral");
+  });
+});
+
+describe("local files", () => {
+  const info = (channels: number) => ({
+    url: "",
+    codec: "FLAC",
+    bitDepth: 24,
+    sampleRate: 96000,
+    channels,
+    sampleType: "int",
+    audioQuality: "LOCAL",
+  });
+
+  it.each([
+    [6, "lossy", "LOSSY"],
+    [1, "warn", "MODIFIED"],
+    [2, "ok", "PRISTINE"],
+  ])(
+    "agrees on the dot and the word for %i channels",
+    (channels, tone, word) => {
+      const menu = signalPathMenu(pristine(), info(channels), null);
+      expect(signalTone(pristine(), info(channels))).toBe(tone);
+      expect(menu.verdict).toMatchObject({ tone, word });
+      expect(menu.verdict!.facts!.includes("Bit-perfect")).toBe(channels === 2);
+    },
+  );
+
+  it("shows a lost bit depth as one red change", () => {
+    const sp = pristine({
+      // Bit-perfect mode refuses to play this.
+      bitPerfect: false,
+      outputFormat: "S16LE",
+      promotedFrom: "S24_32LE",
+      promotedTo: "S16LE",
+      dac: { ...dac, format: "S16_LE" },
+    });
+    const { verdict, items } = signalPathMenu(sp, info(2), null);
+    expect(verdict).toMatchObject({ word: "LOSSY", count: "1 lossy" });
+    expect(verdict!.facts).not.toContain("Bit-perfect");
+    expect(
+      items.filter((i) => i.tone).map((i) => [i.label, i.detail, i.tone]),
+    ).toEqual([["CONVERTED", "S24_32LE → S16LE", "lossy"]]);
+  });
+
+  it("does not stay on STARTING for an 8-bit file nothing reports on", () => {
+    const sp = pristine({
+      backend: "Normal",
+      exclusiveMode: false,
+      bitPerfect: false,
+      decodedFormat: null,
+      outputFormat: null,
+      dac: null,
+    });
+    const eightBit = { ...info(2), codec: "WAV", bitDepth: 8 };
+    expect(signalPathMenu(sp, eightBit, null).verdict!.word).toBe("MODIFIED");
+    expect(signalPathMenu(sp, info(2), null).verdict!.word).toBe("STARTING");
+  });
+
+  it("puts the conversion right after the file", () => {
+    const { items } = signalPathMenu(pristine(), info(6), null);
+    expect(items[0]).toMatchObject({
+      label: "LOCAL FILE",
+      detail: "FLAC 24/96",
+    });
+    expect(items[1]).toMatchObject({
+      label: "CONVERTED",
+      detail: "6ch → 2ch",
+      tone: "lossy",
+    });
   });
 });
 
@@ -144,7 +217,7 @@ describe("signalPathMenu", () => {
       bitPerfect: false,
       eq: { name: null, unnamed: "customCorrection", quieterDb: 5 },
     });
-    expect(signalTone(sp)).toBe("warn");
+    expect(signalTone(sp, null)).toBe("warn");
     const spec = signalPathMenu(sp, null, null);
     expect(spec.verdict?.word).toBe("MODIFIED");
     const [change] = spec.items.filter((i) => i.path?.kind === "change");

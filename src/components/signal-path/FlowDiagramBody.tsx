@@ -26,6 +26,7 @@ export default function FlowDiagramBody({
     lossyCount,
     alteredCount,
     isPristineVerdict,
+    bitPerfect,
     losslessPromotion,
     trackTitle,
     trackArtist,
@@ -103,7 +104,7 @@ export default function FlowDiagramBody({
                   {t("signalPath.mode.exclusive")}
                 </span>
               )}
-              {sp?.bitPerfect && (
+              {bitPerfect && (
                 <span className="px-1.5 py-0.5 rounded bg-th-inset text-green-400 tracking-wider uppercase">
                   {t("common:output.bitPerfect")}
                 </span>

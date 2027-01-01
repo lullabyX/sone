@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue, useSetAtom, useAtom, useStore } from "jotai";
 import {
   currentTrackAtom,
+  currentTrackIsLocalAtom,
   isPlayingAtom,
   repeatAtom,
   shuffleAtom,
@@ -31,7 +32,7 @@ import { useProgressScrub } from "../hooks/useProgressScrub";
 import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
 import { useHideMiniplayer } from "../hooks/useMiniplayerWindow";
 import { DISMISS_PRIORITY } from "../lib/dismissStack";
-import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
+import { getTidalImageUrl, isLocalCover, getTrackDisplayTitle } from "../types";
 import ExplicitBadge from "./ExplicitBadge";
 import AiBadge from "./AiBadge";
 import TidalImage, { fetchCachedImageUrl } from "./TidalImage";
@@ -74,7 +75,11 @@ const BlurredBackground = memo(function BlurredBackground({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !coverUrl) return;
+    if (!canvas) return;
+    if (!coverUrl) {
+      canvas.width = 0;
+      return;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     // Modest bake resolution: upscaling already-blurred pixels stays smooth, and
@@ -121,7 +126,18 @@ const BlurredBackground = memo(function BlurredBackground({
       }
       ctx.drawImage(off, 0, 0);
     };
-    img.src = `${getTidalImageUrl(coverUrl, 320)}?blur=1`;
+    const url = getTidalImageUrl(coverUrl, 320);
+    if (isLocalCover(coverUrl)) {
+      fetchCachedImageUrl(url)
+        .then((blobUrl) => {
+          if (!cancelled) img.src = blobUrl;
+        })
+        .catch(() => {
+          if (!cancelled) canvas.width = 0;
+        });
+    } else {
+      img.src = `${url}?blur=1`;
+    }
     return () => {
       cancelled = true;
     };
@@ -228,6 +244,7 @@ const MaxTransportBar = memo(function MaxTransportBar({
 
   const isShuffle = useAtomValue(shuffleAtom);
   const [showLyrics, setShowLyrics] = useAtom(maximizedLyricsAtom);
+  const isLocal = useAtomValue(currentTrackIsLocalAtom);
   const [signalPathOpen, setSignalPathOpen] = useState(false);
   const { pauseTrack, resumeTrack, playNext, playPrevious, toggleShuffle } =
     usePlaybackActions();
@@ -338,20 +355,22 @@ const MaxTransportBar = memo(function MaxTransportBar({
             open={signalPathOpen}
             onClose={() => setSignalPathOpen(false)}
           />
-          <button
-            onClick={() => setShowLyrics((v) => !v)}
-            className={`relative transition-[color,transform] duration-150 active:scale-90 ${
-              showLyrics
-                ? "text-th-accent"
-                : "text-th-text-faint hover:text-th-text-primary"
-            }`}
-            title={t("common:lyrics")}
-          >
-            <Mic2 size={18} strokeWidth={2} />
-            {showLyrics && (
-              <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-th-accent" />
-            )}
-          </button>
+          {!isLocal && (
+            <button
+              onClick={() => setShowLyrics((v) => !v)}
+              className={`relative transition-[color,transform] duration-150 active:scale-90 ${
+                showLyrics
+                  ? "text-th-accent"
+                  : "text-th-text-faint hover:text-th-text-primary"
+              }`}
+              title={t("common:lyrics")}
+            >
+              <Mic2 size={18} strokeWidth={2} />
+              {showLyrics && (
+                <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-th-accent" />
+              )}
+            </button>
+          )}
           <VolumeSlider
             widthClass="w-[130px]"
             isDraggingRef={isDraggingRef}
@@ -671,6 +690,7 @@ const MaximizedLyrics = memo(function MaximizedLyrics({
 
 export default function MaximizedPlayer() {
   const currentTrack = useAtomValue(currentTrackAtom);
+  const isLocal = useAtomValue(currentTrackIsLocalAtom);
   const setMaximized = useSetAtom(maximizedPlayerAtom);
   const favoriteTrackIds = useAtomValue(favoriteTrackIdsAtom);
   const setFavoriteTrackIds = useSetAtom(favoriteTrackIdsAtom);
@@ -696,15 +716,18 @@ export default function MaximizedPlayer() {
       .then(() => {
         if (!cancelled) setHiResReady(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        // A local cover that can't be read shows the placeholder: no blur.
+        if (!cancelled && isLocal) setHiResReady(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [coverKey]);
+  }, [coverKey, isLocal]);
 
   // All hooks MUST be above the early return (Rules of Hooks).
   const isLiked = currentTrack ? favoriteTrackIds.has(currentTrack.id) : false;
-  const showLyrics = useAtomValue(maximizedLyricsAtom);
+  const showLyrics = useAtomValue(maximizedLyricsAtom) && !isLocal;
   const lyricsTier = useLyricsTier();
   const artTier = useLyricsTier(getArtTier);
 
@@ -860,7 +883,7 @@ export default function MaximizedPlayer() {
           {/* Large album art */}
           <div
             className={`aspect-square min-h-0 rounded-lg transition-[filter] duration-700 ease-out ${
-              hiResReady || animatedCover
+              hiResReady || animatedCover || !coverKey
                 ? "shadow-none"
                 : "blur-[12px] shadow-2xl shadow-black/60"
             }`}
@@ -922,20 +945,22 @@ export default function MaximizedPlayer() {
 
           {/* Favorite + context menu */}
           <div className="flex shrink-0 items-center gap-3">
-            <button
-              onClick={toggleLike}
-              className={`transition-[color,transform] duration-200 active:scale-90 ${
-                isLiked
-                  ? "text-th-accent"
-                  : `${isDark ? "text-th-text-faint" : "text-th-text-secondary"} hover:text-th-text-primary`
-              }`}
-            >
-              <Heart
-                size={TIER_CONFIG[artTier].iconSize}
-                fill={isLiked ? "currentColor" : "none"}
-                strokeWidth={isLiked ? 0 : 2}
-              />
-            </button>
+            {!isLocal && (
+              <button
+                onClick={toggleLike}
+                className={`transition-[color,transform] duration-200 active:scale-90 ${
+                  isLiked
+                    ? "text-th-accent"
+                    : `${isDark ? "text-th-text-faint" : "text-th-text-secondary"} hover:text-th-text-primary`
+                }`}
+              >
+                <Heart
+                  size={TIER_CONFIG[artTier].iconSize}
+                  fill={isLiked ? "currentColor" : "none"}
+                  strokeWidth={isLiked ? 0 : 2}
+                />
+              </button>
+            )}
             <button
               ref={contextMenuAnchorRef}
               onClick={() => setContextMenuTrack(currentTrack)}

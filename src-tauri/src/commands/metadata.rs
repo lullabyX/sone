@@ -1,7 +1,9 @@
 use futures_util::FutureExt;
 use tauri::State;
 
+use super::local::not_found;
 use crate::cache::{CacheResult, CacheTier};
+use crate::local::is_local_id;
 use crate::tidal_api::{StreamInfo, TidalCredit, TidalLyrics};
 use crate::AppState;
 use crate::SoneError;
@@ -42,6 +44,11 @@ pub async fn get_track(
     track_id: u64,
 ) -> Result<serde_json::Value, SoneError> {
     log::debug!("[get_track]: track_id={}", track_id);
+    if is_local_id(track_id) {
+        let track = state.local.tracks(&[track_id]).pop();
+        let track = track.ok_or_else(|| not_found("unknown local song"))?;
+        return Ok(serde_json::to_value(track)?);
+    }
     let mut client = state.tidal_client.lock().await;
     client.get_track(track_id).await
 }

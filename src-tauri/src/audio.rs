@@ -73,6 +73,17 @@ fn capability_of(is_dash: bool) -> crate::proxy::Capability {
     }
 }
 
+/// A song on this computer. It touches no network, so no proxy rule applies.
+pub(crate) fn is_local_uri(uri: &str) -> bool {
+    uri.starts_with("file://")
+}
+
+/// Whether `next` may join the pipeline playing `current`: a gapless branch
+/// uses the route its pipeline was built with, and a file's has none.
+fn same_side(current: Option<&str>, next: &str) -> bool {
+    current.is_none_or(|current| is_local_uri(current) == is_local_uri(next))
+}
+
 /// The audio thread's proxy decision, held as settings plus capabilities so a
 /// refusal stays a refusal.
 ///
@@ -150,6 +161,17 @@ impl AudioProxy {
 
         plan.route(c, &self.caps)
     }
+
+    fn route_for_uri(
+        &self,
+        uri: &str,
+        is_dash: bool,
+    ) -> Result<crate::proxy::Route, crate::proxy::BlockReason> {
+        if is_local_uri(uri) {
+            return Ok(crate::proxy::Route::NoProxy);
+        }
+        self.route_for(capability_of(is_dash))
+    }
 }
 
 /// Whether a settings change alters what the audio thread may do.
@@ -176,6 +198,21 @@ fn audio_route_differs(before: &AudioProxy, after: &AudioProxy) -> bool {
     ]
     .into_iter()
     .any(|c| before.route_for(c) != after.route_for(c))
+}
+
+/// What a settings save does to the playing pipeline.
+#[derive(Debug, PartialEq)]
+enum AfterProxySave {
+    Keep,
+    Rebuild,
+}
+
+fn after_proxy_save(route_changed: bool, current_uri: Option<&str>) -> AfterProxySave {
+    if route_changed && !current_uri.is_some_and(is_local_uri) {
+        AfterProxySave::Rebuild
+    } else {
+        AfterProxySave::Keep
+    }
 }
 
 /// The HTTP source elements this application can configure. Anything else the
@@ -424,6 +461,39 @@ impl ErrorCause {
             ErrorCause::Other
         }
     }
+}
+
+/// Message and debug text of a bus error. GStreamer's own text contains the
+/// file's path, so for a file only the error's domain and code are kept.
+fn error_text(err: &gst::message::Error, is_file: bool) -> (String, String) {
+    let error = err.error();
+    // Our own refusals name no path.
+    let own = matches!(
+        error.message(),
+        BIT_DEPTH_UNSUPPORTED | BIT_DEPTH_32_UNSUPPORTED
+    );
+    if !is_file || own {
+        let debug = err.debug().map(|s| s.to_string()).unwrap_or_default();
+        return (error.to_string(), debug);
+    }
+    let code = (error.kind::<gst::ResourceError>().map(|k| format!("{k:?}")))
+        .or_else(|| error.kind::<gst::StreamError>().map(|k| format!("{k:?}")))
+        .or_else(|| error.kind::<gst::CoreError>().map(|k| format!("{k:?}")))
+        .or_else(|| error.kind::<gst::LibraryError>().map(|k| format!("{k:?}")))
+        .unwrap_or_default();
+    // Lowercase, as the worker looks for "busy" to recognise a busy device.
+    let debug = format!("{} {}", error.domain().as_str(), code.to_lowercase());
+    (FILE_UNREADABLE.to_string(), debug)
+}
+
+/// `error_text` in normal mode, where the output's errors reach the same bus.
+/// `Shared` is everything behind the decoders, which never sees the path.
+fn normal_error_text(
+    err: &gst::message::Error,
+    origin: ErrorOrigin,
+    is_file: bool,
+) -> (String, String) {
+    error_text(err, is_file && origin != ErrorOrigin::Shared)
 }
 
 /// A stream that ends this far short of its own duration did not play out.
@@ -920,9 +990,42 @@ fn make_stream_decodebin(uri: &str, name: Option<&str>) -> Result<gst::Element, 
     if let Some(name) = name {
         builder = builder.name(name);
     }
-    builder
+    let udb = builder
         .build()
-        .map_err(|e| format!("Failed to create uridecodebin: {e}"))
+        .map_err(|e| format!("Failed to create uridecodebin: {e}"))?;
+    if is_local_uri(uri) {
+        refuse_network_elements(&udb)?;
+    }
+    Ok(udb)
+}
+
+/// Keeps a file off the network. Its pipeline skips the proxy check, but
+/// elements are picked by content: a playlist named `song.mp3` would otherwise
+/// have its segments downloaded. Skipping the element ends in an error, where
+/// `autoplug-continue` would expose an undecoded pad and hang.
+fn refuse_network_elements(udb: &gst::Element) -> Result<(), String> {
+    use gst::glib;
+    const SIGNAL: &str = "autoplug-select";
+    // The bindings don't have the signal's return type.
+    let answers = glib::subclass::SignalId::lookup(SIGNAL, udb.type_())
+        .and_then(|id| glib::EnumClass::with_type(id.query().return_type().into()))
+        .filter(|e| e.value_by_nick("skip").is_some() && e.value_by_nick("try").is_some())
+        .ok_or("uridecodebin has no usable autoplug-select")?;
+    udb.connect(SIGNAL, false, move |args| {
+        let factory = args
+            .get(3)
+            .and_then(|v| v.get::<gst::ElementFactory>().ok());
+        let offline = factory
+            .as_ref()
+            .and_then(|f| f.metadata("klass"))
+            .is_some_and(|klass| {
+                !klass
+                    .split('/')
+                    .any(|part| matches!(part, "Adaptive" | "Network" | "Source"))
+            });
+        answers.to_value_by_nick(if offline { "try" } else { "skip" })
+    });
+    Ok(())
 }
 
 /// 2b-A2: build + preroll the next-track branch on the executor thread.
@@ -1193,7 +1296,7 @@ fn run_attach_executor(job_rx: mpsc::Receiver<AttachJob>, shared: ExecutorShared
                 }
                 let route = {
                     let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
-                    ap.route_for(capability_of(is_dash))
+                    ap.route_for_uri(&uri, is_dash)
                 };
                 if let Err(blocked) = route {
                     // A branch we may not proxy is a branch we must not preroll.
@@ -1446,6 +1549,7 @@ const FORMAT_UNSUPPORTED: &str = "format_unsupported";
 const RATE_UNSUPPORTED: &str = "rate_unsupported:";
 const BIT_DEPTH_UNSUPPORTED: &str = "bit_depth_unsupported";
 const BIT_DEPTH_32_UNSUPPORTED: &str = "bit_depth_32_unsupported";
+const FILE_UNREADABLE: &str = "file_unreadable";
 
 fn rate_unsupported(hz: u32) -> String {
     format!("{RATE_UNSUPPORTED}{}", f64::from(hz) / 1000.0)
@@ -1460,6 +1564,8 @@ pub(crate) fn worker_error(e: String) -> SoneError {
         SoneError::user("audio.bitDepthUnsupported")
     } else if e == BIT_DEPTH_32_UNSUPPORTED {
         SoneError::user("audio.bitDepth32Unsupported")
+    } else if e == FILE_UNREADABLE {
+        SoneError::user("audio.fileUnreadable")
     } else if let Some(khz) = e.strip_prefix(RATE_UNSUPPORTED) {
         SoneError::user_with("audio.rateUnsupported", khz)
     } else {
@@ -1470,7 +1576,10 @@ pub(crate) fn worker_error(e: String) -> SoneError {
 /// A pipeline error as the frontend gets it: our own as a code to translate,
 /// GStreamer's as plain text.
 fn pipeline_error_message(message: &str) -> serde_json::Value {
-    if message == BIT_DEPTH_UNSUPPORTED || message == BIT_DEPTH_32_UNSUPPORTED {
+    if matches!(
+        message,
+        BIT_DEPTH_UNSUPPORTED | BIT_DEPTH_32_UNSUPPORTED | FILE_UNREADABLE
+    ) {
         serde_json::json!(worker_error(message.to_string()))
     } else {
         serde_json::json!(message)
@@ -2692,6 +2801,7 @@ fn watch_direct_bus(
     uri: &str,
 ) {
     let measured = !is_partial_stream(uri);
+    let is_file = is_local_uri(uri);
     let pipe_weak = pipe.downgrade();
     if let Some(bus) = pipe.bus() {
         std::thread::spawn(move || {
@@ -2761,11 +2871,7 @@ fn watch_direct_bus(
                         }
                     }
                     gst::MessageView::Error(err) => {
-                        let err_msg = err.error().to_string();
-                        let debug_str = err
-                            .debug()
-                            .map(|s| s.to_string())
-                            .unwrap_or_default();
+                        let (err_msg, debug_str) = error_text(err, is_file);
                         let cause = ErrorCause::of_error(
                             err.src(),
                             &err_msg,
@@ -3637,7 +3743,7 @@ impl AudioPlayer {
                             let is_dash = uri.starts_with("data:application/dash");
                             let route = {
                                 let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
-                                ap.route_for(capability_of(is_dash))
+                                ap.route_for_uri(&uri, is_dash)
                             };
                             let route = match route {
                                 Ok(r) => r,
@@ -3660,6 +3766,7 @@ impl AudioPlayer {
                             // Stamp the pipeline both arms below are about to
                             // build with the generation this route came from.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
+                            let is_file = is_local_uri(&uri);
 
                             if exclusive || bit_perfect {
                                 // ── DirectAlsa path ──
@@ -4093,11 +4200,8 @@ impl AudioPlayer {
                                             }
                                             gst::MessageView::Error(err) => {
                                                 let origin = error_origin(&pipeline, err.src());
-                                                let message = err.error().to_string();
-                                                let debug = err
-                                                    .debug()
-                                                    .map(|s| s.to_string())
-                                                    .unwrap_or_default();
+                                                let (message, debug) =
+                                                    normal_error_text(err, origin, is_file);
                                                 let cause =
                                                     ErrorCause::of_error(err.src(), &message, &debug);
                                                 log::error!(
@@ -4767,16 +4871,19 @@ impl AudioPlayer {
                             .unwrap_or_else(|poisoned| poisoned.into_inner());
                         let route_changed = audio_route_differs(&previous, &current);
                         drop(current);
-                        if !route_changed {
+                        let after = after_proxy_save(route_changed, current_uri.as_deref());
+                        if after == AfterProxySave::Keep {
                             // No rebuild is coming, and the hook on the live
                             // pipeline still carries what a fresh build would
                             // compute — so the bump above did not make it stale.
                             // Without this, a save that changes nothing would
                             // refuse every later preroll on the playing track.
+                            // A file's pipeline is never stale: it has no
+                            // route, and only files can follow it.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
                         }
                         let live = backend.as_ref().map(|b| b.pipeline().downgrade());
-                        if let (true, Some(live)) = (route_changed, live) {
+                        if let (AfterProxySave::Rebuild, Some(live)) = (after, live) {
                             if track_ended!() {
                                 let (stop_tx, _stop_rx) = mpsc::channel();
                                 let _ = cmd_tx_worker.send(AudioCommand::Stop {
@@ -4853,13 +4960,16 @@ impl AudioPlayer {
                             let writer_fits = writer_thread.as_ref().is_some_and(|h| !h.is_finished())
                                 && writer_device == device
                                 && writer_bit_perfect == Some(bit_perfect);
+                            // A file and a network song never join: a file's
+                            // pipeline is never rebuilt for a proxy change.
                             let route = {
                                 let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
-                                ap.route_for(capability_of(is_dash))
+                                ap.route_for_uri(&uri, is_dash)
                             };
                             let route = route.ok().filter(|route| {
-                                !matches!(route, crate::proxy::Route::Via { .. })
-                                    || http_source_is_configurable()
+                                same_side(current_uri.as_deref(), &uri)
+                                    && (!matches!(route, crate::proxy::Route::Via { .. })
+                                        || http_source_is_configurable())
                             });
                             let output = match (&writer_fmt, &writer_supported_fmts, &writer_supported_rates) {
                                 (Some(fmt), Some(formats), Some(rates)) => {
@@ -4924,8 +5034,12 @@ impl AudioPlayer {
 
                         // Effective gapless = setting on AND normal mode (C5: never
                         // attach a concat branch under exclusive/bit-perfect — the
-                        // DirectAlsa path has no concat).
-                        let effective_gapless = gapless_setting && !exclusive && !bit_perfect;
+                        // DirectAlsa path has no concat). A file and a network
+                        // song never share a pipeline.
+                        let effective_gapless = gapless_setting
+                            && !exclusive
+                            && !bit_perfect
+                            && same_side(current_uri.as_deref(), &uri);
 
                         // Normal-mode pipeline/concat clones for the executor. If the
                         // backend isn't Normal (or absent), we can't (and mustn't,
@@ -5381,13 +5495,22 @@ impl AudioPlayer {
         }
     }
 
-    pub fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String> {
-        self.send_cmd(|reply| AudioCommand::PlayUrl {
-            replaces: None,
-            uri: uri.to_string(),
-            start_secs,
-            reply,
-        })
+    /// Doesn't wait: how the start went arrives on the receiver.
+    pub fn queue_url(
+        &self,
+        uri: &str,
+        start_secs: Option<f32>,
+    ) -> Result<mpsc::Receiver<Result<(), String>>, String> {
+        let (reply, started) = mpsc::channel();
+        self.cmd_tx
+            .send(AudioCommand::PlayUrl {
+                replaces: None,
+                uri: uri.to_string(),
+                start_secs,
+                reply,
+            })
+            .map_err(|_| "Audio thread dead".to_string())?;
+        Ok(started)
     }
     pub fn pause(&self) -> Result<(), String> {
         self.send_cmd(|reply| AudioCommand::Pause { reply })
@@ -5549,7 +5672,7 @@ fn build_appsink_pipeline(
     let audioconvert = gst::ElementFactory::make("audioconvert")
         .build()
         .map_err(|e| format!("Failed to create audioconvert: {e}"))?;
-    // Fixed-channel DAC: the device opened at > 2ch but the source is stereo.
+    // Fixed-channel DAC: the device opened at > 2ch but it is fed stereo.
     // Install a stereo→Nch silence-pad mix-matrix at BUILD time (before caps
     // negotiate) so the first caps event resolves directly to the device count
     // — avoids a 2ch transient that would thrash the ALSA writer.
@@ -5594,6 +5717,7 @@ fn build_appsink_pipeline(
         );
         let mut caps_builder = gst::Caps::builder("audio/x-raw")
             .field("format", gst::List::new(&formats))
+            .field("layout", "interleaved")
             .field("channels", device_channels as i32);
         let rate_list: Vec<i32> = supported_rates.iter().map(|&r| r as i32).collect();
         if !bit_perfect && !rate_list.is_empty() {
@@ -5685,12 +5809,37 @@ fn build_appsink_pipeline(
     // wrong element in non-bit-perfect mode.
     let capsfilter_weak = capsfilter_weak_from_build;
 
-    // Pad probe on audioconvert.sink — captures the codec's raw output
-    // (pre-conversion). audioconvert.src would show the post-promotion
-    // format when the downstream capsfilter is locked, which is misleading.
+    // The mix-matrix only accepts two input channels, and a file may have any
+    // number. No layout here: interleaving before the matrix rounds planar
+    // stereo differently.
+    let first_convert = if device_channels > 2 {
+        let to_stereo = gst::ElementFactory::make("audioconvert")
+            .build()
+            .map_err(|e| format!("Failed to create stereo audioconvert: {e}"))?;
+        to_stereo.set_property_from_str("dithering", "none");
+        to_stereo.set_property_from_str("noise-shaping", "none");
+        let stereo_caps = gst::Caps::builder("audio/x-raw")
+            .field("channels", 2i32)
+            .build();
+        let stereo_filter = gst::ElementFactory::make("capsfilter")
+            .property("caps", &stereo_caps)
+            .build()
+            .map_err(|e| format!("Failed to create stereo capsfilter: {e}"))?;
+        pipe.add_many([&to_stereo, &stereo_filter])
+            .map_err(|e| format!("Failed to add stereo elements: {e}"))?;
+        gst::Element::link_many([&to_stereo, &stereo_filter, &audioconvert])
+            .map_err(|e| format!("Failed to link stereo elements: {e}"))?;
+        to_stereo
+    } else {
+        audioconvert
+    };
+
+    // Pad probe on the first converter's sink — captures the codec's raw output
+    // (pre-conversion). Its src would show the post-promotion format when the
+    // downstream capsfilter is locked, which is misleading.
     // Also where bit-perfect refuses a track the DAC can only play cut down:
     // nothing has been converted yet, and both stream types pass here.
-    if let Some(sink_pad) = audioconvert.static_pad("sink") {
+    if let Some(sink_pad) = first_convert.static_pad("sink") {
         let cell = Arc::clone(&decoded_cell);
         let dac_formats: Vec<String> = supported_gst_formats.iter().map(|s| s.to_string()).collect();
         sink_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |pad, info| {
@@ -5724,8 +5873,8 @@ fn build_appsink_pipeline(
         }
     }
 
-    // Connect uridecodebin's dynamic pad to audioconvert
-    let convert_weak = audioconvert.downgrade();
+    // Connect uridecodebin's dynamic pad to the first converter
+    let convert_weak = first_convert.downgrade();
     let supported_rates_for_closure: Vec<u32> = supported_rates.to_vec();
     let resample_tx = writer_tx.clone();
     let is_bit_perfect = bit_perfect;
@@ -5824,22 +5973,8 @@ fn build_appsink_pipeline(
         if !is_dash {
             if let Some(caps) = fixed_caps(src_pad) {
                 if let Some(s) = caps.structure(0) {
-                    if let (Ok(rate), Ok(channels), Ok(format)) = (
-                        s.get::<i32>("rate"),
-                        s.get::<i32>("channels"),
-                        s.get::<&str>("format"),
-                    ) {
-                        // The build-time mix-matrix assumes a stereo source (SONE
-                        // only ever streams stereo). Surface it loudly if a
-                        // non-stereo source ever reaches a multichannel-only DAC,
-                        // where the [device][2] matrix would fail to negotiate.
-                        if device_channels > 2 && channels != 2 {
-                            log::error!(
-                                "[audio] {channels}ch source on a {device_channels}ch-only DAC: \
-                                 stereo-pad mix-matrix cannot negotiate this layout"
-                            );
-                        }
-
+                    if let (Ok(rate), Ok(format)) = (s.get::<i32>("rate"), s.get::<&str>("format"))
+                    {
                         // Bit-perfect: announce source format so the writer
                         // can emit a truthful promotion toast once negotiation lands.
                         if is_bit_perfect {
@@ -5863,6 +5998,7 @@ fn build_appsink_pipeline(
                                     // Bit-perfect: single rate (no audioresample work).
                                     gst::Caps::builder("audio/x-raw")
                                         .field("format", chosen.as_str())
+                                        .field("layout", "interleaved")
                                         .field("rate", rate)
                                         .field("channels", device_channels as i32)
                                         .build()
@@ -5877,6 +6013,7 @@ fn build_appsink_pipeline(
                                         .collect();
                                     gst::Caps::builder("audio/x-raw")
                                         .field("format", chosen.as_str())
+                                        .field("layout", "interleaved")
                                         .field("channels", device_channels as i32)
                                         .field("rate", gst::List::new(rate_list))
                                         .build()
@@ -6448,6 +6585,7 @@ mod proxy_source_tests {
         concat: gst::Element,
         next_bin: Arc<Mutex<Option<NextBinState>>>,
         next_wanted: Arc<AtomicU64>,
+        errored_branches: Arc<Mutex<HashSet<u64>>>,
         jobs: Option<mpsc::Sender<AttachJob>>,
         executor: Option<JoinHandle<()>>,
         reports: mpsc::Receiver<AudioCommand>,
@@ -6463,11 +6601,12 @@ mod proxy_source_tests {
             pipeline.add(&concat).expect("pipeline accepts concat");
             let next_bin: Arc<Mutex<Option<NextBinState>>> = Arc::new(Mutex::new(None));
             let next_wanted = Arc::new(AtomicU64::new(0));
+            let errored_branches = Arc::default();
             let (worker, reports) = mpsc::channel();
             let shared = ExecutorShared {
                 next_bin: Arc::clone(&next_bin),
                 next_wanted: Arc::clone(&next_wanted),
-                errored_branches: Arc::new(Mutex::new(HashSet::new())),
+                errored_branches: Arc::clone(&errored_branches),
                 audio_proxy: Arc::new(Mutex::new(AudioProxy::new(
                     crate::ProxySettings::default(),
                     HostCaps::assume_all_present(),
@@ -6482,6 +6621,7 @@ mod proxy_source_tests {
                 concat,
                 next_bin,
                 next_wanted,
+                errored_branches,
                 jobs: Some(tx),
                 executor: Some(executor),
                 reports,
@@ -6735,6 +6875,393 @@ mod proxy_source_tests {
         let p = AudioProxy::new(off, HostCaps::assume_all_present()).with_launch_bypass(true);
         for c in [Capability::Lossy, Capability::Dash] {
             assert_eq!(p.route_for(c).expect("direct is unaffected"), Route::NoProxy);
+        }
+    }
+
+    #[test]
+    fn only_file_uris_are_local() {
+        assert!(is_local_uri("file:///m/a.flac"));
+        for uri in [
+            "FILE:///m/a.flac",
+            "https://x/file://",
+            "data:application/dash+xml;base64,PE1QRD4=",
+            "",
+        ] {
+            assert!(!is_local_uri(uri), "{uri}");
+        }
+    }
+
+    #[test]
+    fn a_file_plays_when_the_proxy_is_blocked() {
+        let mut bad = http_proxy();
+        bad.port = 0;
+        let p = AudioProxy::new(bad, HostCaps::assume_all_present());
+        assert_eq!(
+            p.route_for_uri("file:///a.flac", false)
+                .expect("a file needs no route"),
+            Route::NoProxy
+        );
+        assert!(p.route_for_uri("https://x/a.flac", false).is_err());
+        assert!(p
+            .route_for_uri("data:application/dash+xml,x", true)
+            .is_err());
+
+        let p = AudioProxy::new(http_proxy(), HostCaps::assume_all_present());
+        assert!(matches!(
+            p.route_for_uri("https://x/a.flac", false),
+            Ok(Route::Via { .. })
+        ));
+    }
+
+    #[test]
+    fn next_song_must_be_on_the_same_side() {
+        let (file, https, dash) = (
+            "file:///a.flac",
+            "https://x/a",
+            "data:application/dash+xml,x",
+        );
+        assert!(same_side(Some(file), "file:///b.mp3"));
+        assert!(same_side(Some(https), dash));
+        assert!(same_side(Some(dash), https));
+        assert!(!same_side(Some(file), https));
+        assert!(!same_side(Some(https), file));
+        assert!(same_side(None, file));
+        assert!(same_side(None, https));
+    }
+
+    #[test]
+    fn a_proxy_save_never_rebuilds_a_file() {
+        let (file, https) = (Some("file:///a.flac"), Some("https://x/a"));
+        assert_eq!(after_proxy_save(true, file), AfterProxySave::Keep);
+        assert_eq!(after_proxy_save(true, https), AfterProxySave::Rebuild);
+        for uri in [file, https, None] {
+            assert_eq!(after_proxy_save(false, uri), AfterProxySave::Keep);
+        }
+    }
+
+    #[test]
+    fn an_error_from_a_file_never_names_it() {
+        let _ = gst::init();
+        let pipeline = gst::Pipeline::new();
+        let udb =
+            make_stream_decodebin("file:///nonexistent/busy/Secret%20Song.flac", None).unwrap();
+        pipeline.add(&udb).unwrap();
+        let _ = pipeline.set_state(gst::State::Paused);
+        let msg = pipeline
+            .bus()
+            .unwrap()
+            .timed_pop_filtered(gst::ClockTime::from_seconds(10), &[gst::MessageType::Error])
+            .expect("a missing file is an error");
+        pipeline.set_state(gst::State::Null).ok();
+        let gst::MessageView::Error(err) = msg.view() else {
+            unreachable!()
+        };
+
+        let (message, debug) = error_text(err, false);
+        assert!(
+            format!("{message} {debug}").contains("Secret"),
+            "{message} {debug}"
+        );
+        let (message, debug) = error_text(err, true);
+        assert_eq!(message, FILE_UNREADABLE);
+        assert_eq!(debug, "gst-resource-error-quark notfound");
+    }
+
+    #[test]
+    fn a_busy_device_is_still_recognised_while_a_file_plays() {
+        let _ = gst::init();
+        let busy = gst::message::Error::new(gst::ResourceError::Busy, "in use");
+        let gst::MessageView::Error(busy) = busy.view() else {
+            unreachable!()
+        };
+        assert_eq!(error_text(busy, true).1, "gst-resource-error-quark busy");
+    }
+
+    #[test]
+    fn only_the_output_keeps_its_own_error_text_while_a_file_plays() {
+        let _ = gst::init();
+        // Origin, nesting depth below the pipeline, and what would be shown.
+        let first_error = |uri: &str, fail_output: bool| {
+            let pipeline = gst::Pipeline::new();
+            let udb = make_stream_decodebin(uri, Some(&branch_element_name(7, "udb"))).unwrap();
+            // Nested, as inside autoaudiosink.
+            let output = gst::Bin::new();
+            let sink = make("fakesink").unwrap();
+            output.add(&sink).unwrap();
+            pipeline
+                .add_many([&udb, output.upcast_ref::<gst::Element>()])
+                .unwrap();
+            let (tx, rx) = mpsc::channel();
+            let weak = pipeline.downgrade();
+            pipeline.bus().unwrap().set_sync_handler(move |_, msg| {
+                if let (gst::MessageView::Error(e), Some(pipeline)) = (msg.view(), weak.upgrade()) {
+                    let origin = error_origin(&pipeline, e.src());
+                    let depth = std::iter::successors(e.src().cloned(), |o| o.parent()).count() - 1;
+                    let _ = tx.send((origin, depth, normal_error_text(e, origin, true)));
+                }
+                gst::BusSyncReply::Drop
+            });
+            if fail_output {
+                gst::element_error!(
+                    sink,
+                    gst::ResourceError::OpenWrite,
+                    ("Could not open audio device for playback."),
+                    ["Connection refused"]
+                );
+            } else {
+                let _ = pipeline.set_state(gst::State::Paused);
+            }
+            let error = rx.recv_timeout(std::time::Duration::from_secs(10));
+            pipeline.set_state(gst::State::Null).ok();
+            error.expect("an error is posted")
+        };
+
+        // From the file source.
+        let missing = "file:///nonexistent/Secret%20Song.flac";
+        let (origin, _, (message, debug)) = first_error(missing, false);
+        assert_eq!(origin, ErrorOrigin::Branch(7));
+        assert_eq!(message, FILE_UNREADABLE);
+        assert_eq!(debug, "gst-resource-error-quark notfound");
+
+        // From the WAV parser: in a decodebin in the uridecodebin.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Secret.wav");
+        let no_format = [b"RIFF\0\x10\0\0WAVEdata".as_slice(), &[0; 4096]].concat();
+        std::fs::write(&path, no_format).unwrap();
+        let (origin, depth, (message, debug)) =
+            first_error(&format!("file://{}", path.display()), false);
+        assert_eq!(origin, ErrorOrigin::Branch(7));
+        assert!(depth >= 3, "posted only {depth} levels down");
+        assert_eq!(message, FILE_UNREADABLE);
+        assert!(!debug.contains("Secret"), "{debug}");
+
+        let (origin, _, (message, debug)) = first_error(missing, true);
+        assert_eq!(origin, ErrorOrigin::Shared);
+        assert_eq!(message, "Could not open audio device for playback.");
+        assert!(debug.contains("Connection refused"), "{debug}");
+    }
+
+    fn installed(elements: &[&str]) -> bool {
+        let _ = gst::init();
+        let all = elements
+            .iter()
+            .all(|e| gst::ElementFactory::find(e).is_some());
+        if !all {
+            eprintln!("skipped: {elements:?} not installed");
+        }
+        all
+    }
+
+    /// Plays `uri` the way the normal pipeline does, into a fakesink. `Err` is
+    /// the bus error, or that neither an error nor the end came.
+    fn play_to_end(uri: &str) -> Result<(), String> {
+        let pipeline = gst::Pipeline::new();
+        let udb = make_stream_decodebin(uri, None).unwrap();
+        let sink = gst::ElementFactory::make("fakesink")
+            .property("sync", false)
+            .build()
+            .unwrap();
+        pipeline.add_many([&udb, &sink]).unwrap();
+        let sink_pad = sink.static_pad("sink").unwrap();
+        udb.connect_pad_added(move |_, pad| {
+            if !sink_pad.is_linked() {
+                let _ = pad.link(&sink_pad);
+            }
+        });
+        let _ = pipeline.set_state(gst::State::Playing);
+        let end = end_of(&pipeline);
+        pipeline.set_state(gst::State::Null).ok();
+        end
+    }
+
+    fn end_of(pipeline: &gst::Pipeline) -> Result<(), String> {
+        let msg = pipeline.bus().unwrap().timed_pop_filtered(
+            gst::ClockTime::from_seconds(5),
+            &[gst::MessageType::Eos, gst::MessageType::Error],
+        );
+        match msg.as_ref().map(|m| m.view()) {
+            Some(gst::MessageView::Eos(_)) => Ok(()),
+            Some(gst::MessageView::Error(e)) => Err(error_text(e, true).1),
+            _ => Err("no message".into()),
+        }
+    }
+
+    /// Songs that are really playlists of segments on `port`.
+    fn playlist_songs(dir: &std::path::Path, port: u16) -> Vec<String> {
+        let hls = format!(
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n\
+             #EXTINF:10.0,\nhttp://127.0.0.1:{port}/a.ts\n#EXT-X-ENDLIST\n"
+        );
+        // An empty ID3 tag, which is stripped before the content is looked at.
+        let tagged = [
+            b"ID3\x03\0\0\0\0\0\x0a".as_slice(),
+            &[0; 10],
+            hls.as_bytes(),
+        ]
+        .concat();
+        let dash = format!(
+            "<?xml version=\"1.0\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" \
+             mediaPresentationDuration=\"PT10S\" minBufferTime=\"PT2S\" \
+             profiles=\"urn:mpeg:dash:profile:isoff-main:2011\"><Period><AdaptationSet \
+             mimeType=\"audio/mp4\"><Representation id=\"1\" bandwidth=\"128000\" \
+             codecs=\"mp4a.40.2\"><SegmentTemplate media=\"http://127.0.0.1:{port}/$Number$.m4s\" \
+             initialization=\"http://127.0.0.1:{port}/init.mp4\" duration=\"2\" startNumber=\"1\"/>\
+             </Representation></AdaptationSet></Period></MPD>"
+        );
+        [
+            ("hls.mp3", hls.into_bytes()),
+            ("tagged.mp3", tagged),
+            ("dash.flac", dash.into_bytes()),
+        ]
+        .into_iter()
+        .map(|(name, content)| {
+            let path = dir.join(name);
+            std::fs::write(&path, content).unwrap();
+            format!("file://{}", path.display())
+        })
+        .collect()
+    }
+
+    #[test]
+    fn a_playlist_posing_as_a_song_is_an_error_and_opens_no_connection() {
+        if !installed(&["hlsdemux", "dashdemux", "souphttpsrc", "id3demux"]) {
+            return;
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let songs = playlist_songs(dir.path(), listener.local_addr().unwrap().port());
+
+        let check = |pipeline: &str, uri: &str, end: Result<(), String>| {
+            assert!(
+                listener.accept().is_err(),
+                "{pipeline}: {uri} opened a connection"
+            );
+            // Which error it is depends on the GStreamer version.
+            assert!(
+                end.as_ref().is_err_and(|e| e.starts_with("gst-")),
+                "{pipeline}: {uri} ended with {end:?}"
+            );
+        };
+        for uri in &songs {
+            check("normal", uri, play_to_end(uri));
+
+            let (writer_tx, _writer_rx) = crossbeam_channel::bounded(64);
+            let format = PcmFormat {
+                sample_rate: 44_100,
+                channels: 2,
+                gst_format: "S16LE".into(),
+                bytes_per_sample: 2,
+            };
+            let (pipeline, ..) = build_appsink_pipeline(
+                uri,
+                false,
+                Route::NoProxy,
+                true,
+                true,
+                None,
+                writer_tx,
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                &format,
+                &["S16LE"],
+                &[44_100],
+                Arc::default(),
+                Arc::default(),
+                None,
+            )
+            .unwrap();
+            let _ = pipeline.set_state(gst::State::Playing);
+            let end = end_of(&pipeline);
+            pipeline.set_state(gst::State::Null).ok();
+            check("exclusive", uri, end);
+
+            // uridecodebin reports a finished preroll even so. What refuses the
+            // branch is its error, which the pipeline's bus handler records.
+            let mut h = ExecutorHarness::new(0);
+            let errored = Arc::clone(&h.errored_branches);
+            let weak = h.pipeline.downgrade();
+            h.pipeline.bus().unwrap().set_sync_handler(move |_, msg| {
+                if let (gst::MessageView::Error(e), Some(pipeline)) = (msg.view(), weak.upgrade()) {
+                    if let ErrorOrigin::Branch(id) = error_origin(&pipeline, e.src()) {
+                        errored.lock().unwrap().insert(id);
+                    }
+                }
+                gst::BusSyncReply::Drop
+            });
+            h.next_wanted.store(1, Ordering::Release);
+            h.attach(0, 1, uri);
+            assert!(h.finish().is_none(), "gapless: {uri} was armed");
+            assert!(
+                listener.accept().is_err(),
+                "gapless: {uri} opened a connection"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dash_stream_still_fetches_its_segments() {
+        use base64::Engine;
+        if !installed(&["dashdemux", "souphttpsrc"]) {
+            return;
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        playlist_songs(dir.path(), listener.local_addr().unwrap().port());
+        let manifest = std::fs::read(dir.path().join("dash.flac")).unwrap();
+        let uri = format!(
+            "data:application/dash+xml;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(manifest)
+        );
+
+        let pipeline = gst::Pipeline::new();
+        pipeline
+            .add(&make_stream_decodebin(&uri, None).unwrap())
+            .unwrap();
+        let _ = pipeline.set_state(gst::State::Paused);
+        let connected = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            listener.accept().is_ok()
+        });
+        pipeline.set_state(gst::State::Null).ok();
+        assert!(connected, "the first segment was never asked for");
+    }
+
+    #[test]
+    fn songs_of_every_supported_format_play_to_the_end() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, elements) in [
+            ("plain.mp3", &["lamemp3enc"][..]),
+            ("tagged.mp3", &["lamemp3enc", "id3v2mux"]),
+            ("a.flac", &["flacenc"]),
+            ("a.m4a", &["avenc_aac", "mp4mux"]),
+            ("a.ogg", &["vorbisenc", "oggmux"]),
+            ("a.opus", &["opusenc", "oggmux"]),
+            ("a.wav", &["wavenc"]),
+        ] {
+            if !installed(elements) {
+                continue;
+            }
+            let path = dir.path().join(name);
+            let encode = gst::parse::launch(&format!(
+                "audiotestsrc num-buffers=50 ! audioconvert ! audioresample ! \
+                 audio/x-raw,rate=48000,channels=2 ! {} ! filesink location={}",
+                elements.join(" ! "),
+                path.display()
+            ))
+            .unwrap()
+            .downcast::<gst::Pipeline>()
+            .unwrap();
+            encode.set_state(gst::State::Playing).unwrap();
+            let encoded = end_of(&encode);
+            encode.set_state(gst::State::Null).unwrap();
+            assert_eq!(encoded, Ok(()), "encoding {name}");
+
+            let uri = format!("file://{}", path.display());
+            assert_eq!(play_to_end(&uri), Ok(()), "{name}");
         }
     }
 
@@ -7101,6 +7628,534 @@ mod proxy_source_tests {
         assert_eq!(
             send_chunk(&tx, test_chunk(1), &closing, WRITER_SEND_POLL),
             Err(gst::FlowError::Error)
+        );
+    }
+
+    mod sample_layout {
+        use super::*;
+        use gst_app::prelude::*;
+
+        const RATE: u32 = 44_100;
+        const FORMATS: [&str; 5] = ["S32LE", "S24_32LE", "S24LE", "S16LE", "F32LE"];
+        const S16: &str = "audioconvert dithering=none ! audio/x-raw,format=S16LE";
+        const S24: &str = "audioconvert dithering=none ! audio/x-raw,format=S24LE";
+
+        /// Interleaved samples, left-aligned in 32 bits. Each channel has its
+        /// own tone, half as loud as the one before.
+        fn tones(seconds: u32, rate: u32, channels: u32, bits: u32) -> Vec<i32> {
+            let sample = |frame: u32, channel: u32| {
+                let turns = f64::from(frame * (300 + 200 * channel)) / f64::from(rate);
+                let level = 0.4 / f64::from(1 << channel);
+                let value = (turns * std::f64::consts::TAU).sin() * level;
+                (value * f64::from(i32::MAX)) as i32 >> (32 - bits) << (32 - bits)
+            };
+            (0..seconds * rate)
+                .flat_map(|frame| (0..channels).map(move |channel| sample(frame, channel)))
+                .collect()
+        }
+
+        /// Writes `samples` through `chain` into `path` and returns its URI.
+        fn encode(
+            path: &std::path::Path,
+            samples: &[i32],
+            rate: u32,
+            channels: u32,
+            chain: &str,
+        ) -> String {
+            let _ = gst::init();
+            let pipeline = gst::parse::launch(&format!(
+                "appsrc name=src format=time ! {chain} ! filesink location={}",
+                path.display()
+            ))
+            .unwrap()
+            .downcast::<gst::Pipeline>()
+            .unwrap();
+            let mut caps = gst::Caps::builder("audio/x-raw")
+                .field("format", "S32LE")
+                .field("layout", "interleaved")
+                .field("rate", rate as i32)
+                .field("channels", channels as i32);
+            if channels == 6 {
+                caps = caps.field("channel-mask", gst::Bitmask::new(0x3f));
+            }
+            let src = pipeline.by_name("src").unwrap();
+            let src = src.downcast::<gst_app::AppSrc>().unwrap();
+            src.set_caps(Some(&caps.build()));
+            pipeline.set_state(gst::State::Playing).unwrap();
+            let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+            let mut buffer = gst::Buffer::from_slice(bytes);
+            buffer.get_mut().unwrap().set_pts(gst::ClockTime::ZERO);
+            src.push_buffer(buffer).unwrap();
+            src.end_of_stream().unwrap();
+            let end = end_of(&pipeline);
+            pipeline.set_state(gst::State::Null).unwrap();
+            assert_eq!(end, Ok(()), "encoding {}", path.display());
+            format!("file://{}", path.display())
+        }
+
+        fn to_i32(format: &str, data: &[u8]) -> Vec<i32> {
+            let quad = |b: &[u8]| [b[0], b[1], b[2], b[3]];
+            match format {
+                "S16LE" => data
+                    .chunks_exact(2)
+                    .map(|b| i32::from_le_bytes([0, 0, b[0], b[1]]))
+                    .collect(),
+                "S24LE" => data
+                    .chunks_exact(3)
+                    .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]))
+                    .collect(),
+                "S24_32LE" => data
+                    .chunks_exact(4)
+                    .map(|b| i32::from_le_bytes(quad(b)) << 8)
+                    .collect(),
+                "S32LE" => data
+                    .chunks_exact(4)
+                    .map(|b| i32::from_le_bytes(quad(b)))
+                    .collect(),
+                "F32LE" => data
+                    .chunks_exact(4)
+                    .map(|b| (f32::from_le_bytes(quad(b)) * i32::MAX as f32) as i32)
+                    .collect(),
+                other => panic!("unexpected format {other}"),
+            }
+        }
+
+        fn channel(samples: &[i32], channels: u32, index: usize) -> Vec<i32> {
+            samples
+                .iter()
+                .copied()
+                .skip(index)
+                .step_by(channels as usize)
+                .collect()
+        }
+
+        fn loudness(samples: &[i32]) -> f64 {
+            let sum: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
+            (sum / samples.len() as f64).sqrt()
+        }
+
+        #[derive(Clone, Copy, Debug)]
+        struct Mode {
+            /// Takes the DASH chain, which a file can go through as well.
+            is_dash: bool,
+            bit_perfect: bool,
+        }
+
+        const EXCLUSIVE: Mode = Mode {
+            is_dash: false,
+            bit_perfect: false,
+        };
+        const BIT_PERFECT: Mode = Mode {
+            is_dash: false,
+            bit_perfect: true,
+        };
+        const EVERY_MODE: [Mode; 4] = [
+            EXCLUSIVE,
+            BIT_PERFECT,
+            Mode {
+                is_dash: true,
+                bit_perfect: false,
+            },
+            Mode {
+                is_dash: true,
+                bit_perfect: true,
+            },
+        ];
+
+        struct Played {
+            end: Result<(), String>,
+            /// What reached the writer.
+            format: PcmFormat,
+            samples: Vec<i32>,
+            decoded: crate::pipeline_probe::PadCaps,
+            position: Option<gst::ClockTime>,
+            duration: Option<gst::ClockTime>,
+        }
+
+        fn play(uri: &str, mode: Mode, device_channels: u32) -> Played {
+            play_on(uri, mode, device_channels, &FORMATS)
+        }
+
+        fn play_on(uri: &str, mode: Mode, device_channels: u32, formats: &[&str]) -> Played {
+            play_with(uri, mode, device_channels, formats, None)
+        }
+
+        /// `eq_format`: the equalizer's, as if it were on.
+        fn play_with(
+            uri: &str,
+            mode: Mode,
+            device_channels: u32,
+            formats: &[&str],
+            eq_format: Option<&str>,
+        ) -> Played {
+            let (writer_tx, writer_rx) = crossbeam_channel::unbounded();
+            let device = PcmFormat {
+                sample_rate: RATE,
+                channels: device_channels,
+                gst_format: "S16LE".into(),
+                bytes_per_sample: 2,
+            };
+            let decoded = Arc::default();
+            let (pipeline, ..) = build_appsink_pipeline(
+                uri,
+                mode.is_dash,
+                Route::NoProxy,
+                true,
+                mode.bit_perfect,
+                eq_format.map(str::to_string),
+                writer_tx,
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                &device,
+                formats,
+                &[44_100, 48_000],
+                Arc::clone(&decoded),
+                Arc::default(),
+                None,
+            )
+            .unwrap();
+            let _ = pipeline.set_state(gst::State::Playing);
+            let end = end_of(&pipeline);
+            let position = pipeline.query_position();
+            let duration = pipeline.query_duration();
+            pipeline.set_state(gst::State::Null).ok();
+
+            let chunks: Vec<AudioChunk> = writer_rx
+                .try_iter()
+                .filter_map(|cmd| match cmd {
+                    WriterCommand::Data(chunk) => Some(chunk),
+                    _ => None,
+                })
+                .collect();
+            let context = format!("{uri} {mode:?} on {device_channels} channels: {end:?}");
+            let format = chunks.first().expect(&context).format.clone();
+            assert!(chunks.iter().all(|c| c.format == format), "{context}");
+            let data: Vec<u8> = chunks.into_iter().flat_map(|c| c.data).collect();
+            let decoded = decoded.lock().unwrap().clone().expect(&context);
+            Played {
+                end,
+                samples: to_i32(&format.gst_format, &data),
+                format,
+                decoded,
+                position,
+                duration,
+            }
+        }
+
+        /// One-second stereo songs in every lossless format: name, URI, source.
+        fn lossless_songs(dir: &std::path::Path) -> Vec<(&'static str, String, Vec<i32>)> {
+            assert!(installed(&["flacenc", "wavenc"]));
+            let s32 = "audioconvert dithering=none ! audio/x-raw,format=S32LE";
+            [
+                ("16.flac", 16, format!("{S16} ! flacenc")),
+                ("24.flac", 24, format!("{S24} ! flacenc")),
+                ("16.wav", 16, format!("{S16} ! wavenc")),
+                ("24.wav", 24, format!("{S24} ! wavenc")),
+                ("16.m4a", 16, format!("{S16} ! avenc_alac ! mp4mux")),
+                ("24.m4a", 24, format!("{s32} ! avenc_alac ! mp4mux")),
+            ]
+            .into_iter()
+            .filter(|(name, ..)| !name.ends_with("m4a") || installed(&["avenc_alac", "mp4mux"]))
+            .map(|(name, bits, chain)| {
+                let source = tones(1, RATE, 2, bits);
+                let uri = encode(&dir.join(name), &source, RATE, 2, &chain);
+                (name, uri, source)
+            })
+            .collect()
+        }
+
+        #[test]
+        fn lossless_files_reach_the_writer_unchanged() {
+            let dir = tempfile::tempdir().unwrap();
+            for (name, uri, source) in lossless_songs(dir.path()) {
+                for mode in EVERY_MODE {
+                    let played = play(&uri, mode, 2);
+                    assert_eq!(played.end, Ok(()), "{name} {mode:?}");
+                    assert_eq!(played.format.sample_rate, RATE, "{name} {mode:?}");
+                    assert_eq!(played.format.channels, 2, "{name} {mode:?}");
+                    assert_eq!(played.format.gst_format, played.decoded.format);
+                    assert!(played.samples == source, "{name} {mode:?} was changed");
+                }
+            }
+        }
+
+        #[test]
+        fn mono_and_5_1_play_on_a_four_channel_device() {
+            assert!(installed(&["flacenc"]));
+            let dir = tempfile::tempdir().unwrap();
+            for channels in [1, 6] {
+                let source = tones(1, RATE, channels, 16);
+                let path = dir.path().join(format!("{channels}.flac"));
+                let uri = encode(&path, &source, RATE, channels, &format!("{S16} ! flacenc"));
+                for mode in EVERY_MODE {
+                    let context = format!("{channels} channels, {mode:?}");
+                    let played = play(&uri, mode, 4);
+                    assert_eq!(played.end, Ok(()), "{context}");
+                    assert_eq!(played.format.channels, 4, "{context}");
+                    assert_eq!(played.samples.len(), RATE as usize * 4, "{context}");
+                    assert_eq!(played.decoded.channels, channels, "{context}");
+                    assert_eq!(played.decoded.format, "S16LE", "{context}");
+                    let [left, right, third, fourth] =
+                        [0, 1, 2, 3].map(|i| channel(&played.samples, 4, i));
+                    if channels == 1 {
+                        assert!(left == source && right == source, "{context}");
+                    } else {
+                        assert!(loudness(&left) > 1e7, "{context}");
+                        assert!(loudness(&right) > 1e7, "{context}");
+                        assert!(left != right, "{context}");
+                    }
+                    assert!(third.iter().chain(&fourth).all(|&s| s == 0), "{context}");
+                }
+            }
+        }
+
+        #[test]
+        fn mono_and_5_1_reach_a_four_channel_device_in_the_equalizers_format() {
+            assert!(installed(&["flacenc"]));
+            let dir = tempfile::tempdir().unwrap();
+            for channels in [1, 6] {
+                let source = tones(1, RATE, channels, 16);
+                let path = dir.path().join(format!("{channels}.flac"));
+                let uri = encode(&path, &source, RATE, channels, &format!("{S16} ! flacenc"));
+                for is_dash in [false, true] {
+                    let mode = Mode { is_dash, ..EXCLUSIVE };
+                    let context = format!("{channels} channels, {mode:?}");
+                    let played = play_with(&uri, mode, 4, &["S32LE", "S16LE"], Some("S32LE"));
+                    assert_eq!(played.end, Ok(()), "{context}");
+                    assert_eq!(played.format.gst_format, "S32LE", "{context}");
+                    assert_eq!(played.format.channels, 4, "{context}");
+                    assert_eq!(played.samples.len(), RATE as usize * 4, "{context}");
+                    let [left, right, third, fourth] =
+                        [0, 1, 2, 3].map(|i| channel(&played.samples, 4, i));
+                    if channels == 1 {
+                        assert!(left == source && right == source, "{context}");
+                    } else {
+                        assert!(loudness(&left) > 1e7 && left != right, "{context}");
+                    }
+                    assert!(third.iter().chain(&fourth).all(|&s| s == 0), "{context}");
+                }
+            }
+        }
+
+        #[test]
+        fn stereo_on_a_four_channel_device_is_unchanged() {
+            let dir = tempfile::tempdir().unwrap();
+            for (name, uri, source) in lossless_songs(dir.path()) {
+                for mode in EVERY_MODE {
+                    let played = play(&uri, mode, 4);
+                    assert_eq!(played.end, Ok(()), "{name} {mode:?}");
+                    assert_eq!(played.format.channels, 4, "{name} {mode:?}");
+                    assert_eq!(played.decoded.channels, 2, "{name} {mode:?}");
+                    let expected: Vec<i32> = source
+                        .chunks_exact(2)
+                        .flat_map(|frame| [frame[0], frame[1], 0, 0])
+                        .collect();
+                    assert!(played.samples == expected, "{name} {mode:?} was changed");
+                }
+            }
+        }
+
+        /// AAC decodes to planar samples, which are rounded differently when
+        /// something interleaves them ahead of the matrix.
+        #[test]
+        fn stereo_aac_on_a_four_channel_device_goes_through_the_matrix_alone() {
+            if !installed(&["avenc_aac", "mp4mux"]) {
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let source = tones(3, RATE, 2, 16);
+            let chain = "audioconvert ! avenc_aac ! mp4mux";
+            let uri = encode(&dir.path().join("a.m4a"), &source, RATE, 2, chain);
+            for (mode, options) in [
+                (EXCLUSIVE, "! audioresample"),
+                (BIT_PERFECT, "dithering=none noise-shaping=none"),
+            ] {
+                for format in ["F32LE", "S24LE", "S16LE"] {
+                    let matrix_alone = gst::parse::launch(&format!(
+                        "uridecodebin uri={uri} ! audioconvert name=matrix {options} ! \
+                         audio/x-raw,format={format},layout=interleaved,channels=4 ! \
+                         appsink name=sink sync=false"
+                    ))
+                    .unwrap()
+                    .downcast::<gst::Pipeline>()
+                    .unwrap();
+                    let matrix = matrix_alone.by_name("matrix").unwrap();
+                    matrix.set_property("mix-matrix", stereo_pad_mix_matrix(4));
+                    let sink = matrix_alone.by_name("sink").unwrap();
+                    let sink = sink.downcast::<gst_app::AppSink>().unwrap();
+                    matrix_alone.set_state(gst::State::Playing).unwrap();
+                    let mut expected = Vec::new();
+                    let timeout = gst::ClockTime::from_seconds(5);
+                    while let Some(sample) = sink.try_pull_sample(timeout) {
+                        let data = sample.buffer().unwrap().map_readable().unwrap();
+                        expected.extend(to_i32(format, &data));
+                    }
+                    matrix_alone.set_state(gst::State::Null).unwrap();
+
+                    let played = play_on(&uri, mode, 4, &[format]);
+                    assert_eq!(played.end, Ok(()), "{format} {mode:?}");
+                    assert!(played.samples == expected, "{format} {mode:?} was changed");
+                }
+            }
+        }
+
+        #[test]
+        fn mono_on_a_stereo_device_fills_both_channels() {
+            assert!(installed(&["flacenc"]));
+            let dir = tempfile::tempdir().unwrap();
+            let source = tones(1, RATE, 1, 16);
+            let path = dir.path().join("mono.flac");
+            let uri = encode(&path, &source, RATE, 1, &format!("{S16} ! flacenc"));
+            let expected: Vec<i32> = source.iter().flat_map(|&s| [s, s]).collect();
+            for mode in EVERY_MODE {
+                let played = play(&uri, mode, 2);
+                assert_eq!(played.end, Ok(()), "{mode:?}");
+                assert_eq!(played.format.channels, 2, "{mode:?}");
+                assert_eq!(played.decoded.channels, 1, "{mode:?}");
+                assert!(played.samples == expected, "{mode:?}");
+            }
+        }
+
+        #[test]
+        fn lossy_files_keep_format_and_length() {
+            let dir = tempfile::tempdir().unwrap();
+            for (name, rate, elements) in [
+                ("a.mp3", RATE, &["lamemp3enc"][..]),
+                ("a.m4a", RATE, &["avenc_aac", "mp4mux"]),
+                ("a.ogg", RATE, &["vorbisenc", "oggmux"]),
+                ("a.opus", 48_000, &["opusenc", "oggmux"]),
+            ] {
+                if !installed(elements) {
+                    continue;
+                }
+                let source = tones(1, rate, 2, 16);
+                let chain = format!("audioconvert ! {}", elements.join(" ! "));
+                let uri = encode(&dir.path().join(name), &source, rate, 2, &chain);
+                for mode in EVERY_MODE {
+                    let played = play(&uri, mode, 2);
+                    assert_eq!(played.end, Ok(()), "{name} {mode:?}");
+                    assert_eq!(played.format.gst_format, played.decoded.format);
+                    assert_eq!(played.format.sample_rate, rate, "{name} {mode:?}");
+                    assert_eq!(played.format.channels, 2, "{name} {mode:?}");
+                    let seconds = played.samples.len() as f64 / 2.0 / f64::from(rate);
+                    assert!((seconds - 1.0).abs() < 0.1, "{name} {mode:?}: {seconds} s");
+                    let [left, right] = [0, 1].map(|i| loudness(&channel(&played.samples, 2, i)));
+                    let ratio = left / right;
+                    assert!((1.8..2.2).contains(&ratio), "{name} {mode:?}: {ratio}");
+                }
+            }
+        }
+
+        #[test]
+        fn half_cut_flac_ends_early() {
+            assert!(installed(&["flacenc"]));
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("cut.flac");
+            let source = tones(20, RATE, 2, 16);
+            let uri = encode(&path, &source, RATE, 2, &format!("{S16} ! flacenc"));
+            let whole = std::fs::read(&path).unwrap();
+            std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+            for mode in [EXCLUSIVE, BIT_PERFECT] {
+                let played = play(&uri, mode, 2);
+                assert_eq!(played.end, Ok(()), "{mode:?}");
+                let share = played.samples.len() as f64 / source.len() as f64;
+                assert!((0.4..0.6).contains(&share), "{mode:?}: {share}");
+                let position = played.position.expect("a position").nseconds() as f64 / 1e9;
+                assert_eq!(played.duration, Some(gst::ClockTime::from_seconds(20)));
+                assert!(
+                    ended_early(position, played.duration),
+                    "{mode:?}: {position} s"
+                );
+            }
+        }
+
+        #[test]
+        fn gapless_join_loses_no_samples() {
+            assert!(installed(&["flacenc"]));
+            let dir = tempfile::tempdir().unwrap();
+            let song = |name: &str, seconds| {
+                let source = tones(seconds, RATE, 2, 16);
+                let path = dir.path().join(name);
+                let uri = encode(&path, &source, RATE, 2, &format!("{S16} ! flacenc"));
+                (uri, source)
+            };
+            let (first_uri, first) = song("first.flac", 1);
+            let (second_uri, second) = song("second.flac", 2);
+
+            // The normal chain, with an appsink in place of the audio output.
+            let pipeline = gst::Pipeline::new();
+            let concat = make("concat").unwrap();
+            let sink = gst_app::AppSink::builder().sync(false).build();
+            let chain = [
+                concat.clone(),
+                make("audioconvert").unwrap(),
+                make("audioresample").unwrap(),
+                make("volume").unwrap(),
+                make("volume").unwrap(),
+                sink.clone().upcast(),
+            ];
+            pipeline.add_many(&chain).unwrap();
+            gst::Element::link_many(&chain).unwrap();
+            let heard: Arc<Mutex<Vec<i32>>> = Arc::default();
+            let collected = Arc::clone(&heard);
+            sink.set_callbacks(
+                gst_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                        let format = parse_pcm_format(sample.caps().unwrap()).unwrap();
+                        let data = sample.buffer().unwrap().map_readable().unwrap();
+                        let mut collected = collected.lock().unwrap();
+                        collected.extend(to_i32(&format.gst_format, &data));
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+
+            let (worker, reports) = mpsc::channel();
+            let _ = pipeline.set_state(gst::State::Paused);
+            for (id, uri) in [(1, &first_uri), (2, &second_uri)] {
+                attach_next_bin(&pipeline, &concat, id, uri, false, &worker).unwrap();
+            }
+            let _ = pipeline.set_state(gst::State::Playing);
+            let end = end_of(&pipeline);
+            pipeline.set_state(gst::State::Null).ok();
+
+            assert_eq!(end, Ok(()));
+            assert_eq!(reports.try_iter().count(), 0);
+            let heard = heard.lock().unwrap();
+            assert_eq!(heard.len(), first.len() + second.len());
+            assert!(
+                *heard == [first, second].concat(),
+                "the join changed samples"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_keeps_the_text_of_a_refusal_of_our_own() {
+        gst::init().unwrap();
+        let element = gst::ElementFactory::make("fakesink").build().unwrap();
+        let posted = |text: &str| {
+            let error = gst::glib::Error::new(gst::StreamError::Format, text);
+            gst::message::Error::builder_from_error(error)
+                .src(&element)
+                .build()
+        };
+        let text_of = |text: &str| {
+            let msg = posted(text);
+            let gst::MessageView::Error(err) = msg.view() else {
+                unreachable!()
+            };
+            error_text(err, true).0
+        };
+        assert_eq!(text_of(BIT_DEPTH_UNSUPPORTED), BIT_DEPTH_UNSUPPORTED);
+        assert_eq!(text_of(BIT_DEPTH_32_UNSUPPORTED), BIT_DEPTH_32_UNSUPPORTED);
+        assert_eq!(text_of("/music/Secret Song.flac is broken"), FILE_UNREADABLE);
+        assert_eq!(
+            pipeline_error_message(FILE_UNREADABLE)["message"]["code"],
+            "audio.fileUnreadable"
         );
     }
 

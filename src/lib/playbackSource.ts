@@ -8,6 +8,8 @@ export const NAVIGABLE_SOURCE_TYPES = new Set([
   "favorites",
   "radio",
   "save-for-later",
+  "local",
+  "local-album",
 ]);
 
 export const isNavigableSource = (type?: string): boolean =>

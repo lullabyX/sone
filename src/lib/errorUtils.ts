@@ -45,6 +45,14 @@ export function isUserError(err: unknown): boolean {
   return isSoneError(parsed) && parsed.kind === "User";
 }
 
+/** The code of a SoneError::User, or null for any other error. */
+export function userErrorCode(err: unknown): string | null {
+  const parsed = parseIfJson(err);
+  if (!isSoneError(parsed) || parsed.kind !== "User") return null;
+  const code = (parsed.message as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : null;
+}
+
 /** The text for a SoneError::User, `fallback` if its code is unknown, or null
  *  for any other error. */
 function userErrorMessage(err: unknown, fallback: string): string | null {
@@ -119,6 +127,11 @@ export function isNetworkError(error: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+/** Check if a play was refused because a newer one or a stop came before it could start. */
+export function isSupersededError(error: unknown): boolean {
+  return (error as { kind?: unknown } | null)?.kind === "Superseded";
 }
 
 export function getApiStatus(err: unknown): number | null {

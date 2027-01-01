@@ -26,9 +26,14 @@ import {
   memo,
   useMemo,
   useId,
+  useCallback,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+} from "@tanstack/react-virtual";
 import { useAtomValue, useStore, atom } from "jotai";
 import { currentTrackAtom, isPlayingAtom } from "../atoms/playback";
 import { favoriteTrackIdsAtom, favoriteVideoIdsAtom } from "../atoms/favorites";
@@ -44,6 +49,7 @@ import { isTrackUnavailable } from "../lib/trackAvailability";
 import { isContentBlocked } from "../lib/contentFilter";
 import i18n from "../i18n";
 import { formatDate } from "../lib/localeFormat";
+import { localFormatLabel } from "../lib/localTracks";
 import { useContentPrefs } from "../hooks/useContentPrefs";
 import { TrackArtists } from "./TrackArtists";
 import {
@@ -70,6 +76,9 @@ interface TrackListProps {
   tracks: Track[];
   onPlay: (track: Track, index: number) => void;
   showDateAdded?: boolean;
+  /** Songs from the user's own files: Format in place of Date added, no heart
+   *  or playlist button. */
+  local?: boolean;
   showAlbum?: boolean;
   showCover?: boolean;
   showArtist?: boolean;
@@ -205,6 +214,7 @@ interface TrackRowProps {
   showArtist: boolean;
   showAlbum: boolean;
   showDateAdded: boolean;
+  local: boolean;
   context: string;
   onPlay: (track: Track, index: number) => void;
   playlistId?: string;
@@ -215,6 +225,8 @@ interface TrackRowProps {
   selectable: boolean;
   /** True while the scope holds any selection. */
   selecting: boolean;
+  /** Called with the row's key while its menu is open, then with null. */
+  onMenuRow?: (key: string | null) => void;
   onDragPointerDown?: RowPointerDown;
 }
 
@@ -227,6 +239,7 @@ const TrackRow = memo(function TrackRow({
   showArtist,
   showAlbum,
   showDateAdded,
+  local,
   context,
   onPlay,
   playlistId,
@@ -236,6 +249,7 @@ const TrackRow = memo(function TrackRow({
   rowKey,
   selectable,
   selecting,
+  onMenuRow,
   onDragPointerDown,
 }: TrackRowProps) {
   const { t } = useTranslation(["menus", "common"]);
@@ -258,6 +272,11 @@ const TrackRow = memo(function TrackRow({
   const [contextMenuCursorPos, setContextMenuCursorPos] = useState<
     { x: number; y: number } | undefined
   >(undefined);
+  useEffect(() => {
+    if (!contextMenuOpen || !onMenuRow) return;
+    onMenuRow(rowKey);
+    return () => onMenuRow(null);
+  }, [contextMenuOpen, onMenuRow, rowKey]);
   const plusButtonRef = useRef<HTMLButtonElement>(null);
   const dotsButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -492,11 +511,15 @@ const TrackRow = memo(function TrackRow({
       {showArtist && (
         <div className="flex items-center min-w-0">
           <span className="text-[14px] text-th-text-muted truncate">
-            <TrackArtists
-              artists={track.artists}
-              artist={track.artist}
-              className="hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
-            />
+            {local ? (
+              (track.artist?.name ?? t("common:unknownArtist"))
+            ) : (
+              <TrackArtists
+                artists={track.artists}
+                artist={track.artist}
+                className="hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
+              />
+            )}
           </span>
         </div>
       )}
@@ -504,21 +527,35 @@ const TrackRow = memo(function TrackRow({
       {/* Album */}
       {showAlbum && (
         <div className="flex items-center min-w-0">
-          <span
-            data-row-link
-            className="text-[14px] text-th-text-muted truncate hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (track.album?.id) {
-                navigateToAlbum(track.album.id, {
-                  title: track.album.title,
-                  cover: track.album.cover,
-                  artistName: track.artist?.name,
-                });
-              }
-            }}
-          >
-            {track.album?.title || ""}
+          {local && !track.album?.id ? (
+            <span className="text-[14px] text-th-text-muted truncate">
+              {track.album?.title}
+            </span>
+          ) : (
+            <span
+              data-row-link
+              className="text-[14px] text-th-text-muted truncate hover:text-th-text-primary hover:underline transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (track.album?.id) {
+                  navigateToAlbum(track.album.id, {
+                    title: track.album.title,
+                    cover: track.album.cover,
+                    artistName: track.artist?.name,
+                  });
+                }
+              }}
+            >
+              {track.album?.title || ""}
+            </span>
+          )}
+        </div>
+      )}
+
+      {local && (
+        <div className="flex items-center min-w-0">
+          <span className="text-[13px] text-th-text-muted truncate">
+            {track.local && localFormatLabel(track.local.format)}
           </span>
         </div>
       )}
@@ -547,7 +584,9 @@ const TrackRow = memo(function TrackRow({
               ? "hidden"
               : contextMenuOpen
                 ? "text-th-text-primary opacity-100"
-                : "text-th-text-muted hover:text-th-text-primary opacity-0 group-hover:opacity-100"
+                : `text-th-text-muted hover:text-th-text-primary ${
+                    local ? "" : "opacity-0 group-hover:opacity-100"
+                  }`
           }`}
           title={t("common:moreOptions")}
           onClick={handleDotsClick}
@@ -575,7 +614,7 @@ const TrackRow = memo(function TrackRow({
             rowKey={sel ? rowKey : undefined}
           />
         )}
-        {onAddToCurrentPlaylist ? (
+        {local ? null : onAddToCurrentPlaylist ? (
           <button
             className="p-1.5 rounded-full transition-colors text-th-text-muted hover:text-th-accent"
             title={t("trackList.addToThisPlaylist")}
@@ -609,15 +648,19 @@ const TrackRow = memo(function TrackRow({
             )}
           </>
         )}
-        <button
-          className={`p-1.5 rounded-full transition-colors ${isFav ? "text-th-accent" : "text-th-text-muted hover:text-th-text-primary"}`}
-          title={
-            isFav ? t("common:removeFromFavorites") : t("common:addToFavorites")
-          }
-          onClick={toggleFavorite}
-        >
-          <Heart size={18} fill={isFav ? "currentColor" : "none"} />
-        </button>
+        {!local && (
+          <button
+            className={`p-1.5 rounded-full transition-colors ${isFav ? "text-th-accent" : "text-th-text-muted hover:text-th-text-primary"}`}
+            title={
+              isFav
+                ? t("common:removeFromFavorites")
+                : t("common:addToFavorites")
+            }
+            onClick={toggleFavorite}
+          >
+            <Heart size={18} fill={isFav ? "currentColor" : "none"} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -632,6 +675,7 @@ interface VirtualTrackRowsProps {
   showArtist: boolean;
   showAlbum: boolean;
   showDateAdded: boolean;
+  local: boolean;
   context: string;
   onPlay: (track: Track, index: number) => void;
   trackDisplayNumbers?: number[];
@@ -655,6 +699,7 @@ function VirtualTrackRows({
   showArtist,
   showAlbum,
   showDateAdded,
+  local,
   context,
   onPlay,
   trackDisplayNumbers,
@@ -710,6 +755,29 @@ function VirtualTrackRows({
   // derived; a real no-cover row is ~50px with showArtist, ~58px without.
   const rowHeight = showCover ? 60 : 48;
 
+  // Per entry, not per song: a playlist can hold the same song twice. Local
+  // songs are listed once, and a scan that adds songs above them must not
+  // remount their rows. A new function lays out every row again, so keep it.
+  const getItemKey = useCallback(
+    (i: number) => (local ? keys[i] : `${tracks[i]?.id}-${i}`),
+    [local, keys, tracks],
+  );
+
+  // Keeps a row whose menu is open, also when a scan moves it out of view.
+  const [menuRow, setMenuRow] = useState<string | null>(null);
+  const menuIndex = useMemo(
+    () => (menuRow === null ? -1 : keys.indexOf(menuRow)),
+    [menuRow, keys],
+  );
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const rows = defaultRangeExtractor(range);
+      if (menuIndex < 0 || rows.includes(menuIndex)) return rows;
+      return [...rows, menuIndex].sort((a, b) => a - b);
+    },
+    [menuIndex],
+  );
+
   const virtualizer = useVirtualizer({
     count: tracks.length,
     getScrollElement: () => scrollEl,
@@ -721,8 +789,8 @@ function VirtualTrackRows({
     // Resolved once and memoised on first read, so this relies on Layout's
     // element already being attached before any virtualized list first renders.
     initialOffset: () => scrollEl?.scrollTop ?? 0,
-    // Per entry, not per song: a playlist can hold the same song twice.
-    getItemKey: (i) => `${tracks[i]?.id}-${i}`,
+    getItemKey,
+    rangeExtractor,
   });
 
   const virtualItems = virtualizer.getVirtualItems();
@@ -788,6 +856,7 @@ function VirtualTrackRows({
                 showArtist={showArtist}
                 showAlbum={showAlbum}
                 showDateAdded={showDateAdded}
+                local={local}
                 context={context}
                 onPlay={onPlay}
                 playlistId={playlistId}
@@ -797,6 +866,7 @@ function VirtualTrackRows({
                 rowKey={keys[v.index]}
                 selectable={selectable}
                 selecting={selecting}
+                onMenuRow={local ? setMenuRow : undefined}
                 onDragPointerDown={onDragPointerDown}
               />
             </div>
@@ -985,6 +1055,7 @@ function TrackListBody({
   tracks,
   onPlay,
   showDateAdded = false,
+  local = false,
   showAlbum = true,
   showCover = true,
   showArtist = true,
@@ -1134,11 +1205,12 @@ function TrackListBody({
         showCover ? "minmax(200px, 4fr)" : "minmax(200px, 4fr)", // Title (with or without cover)
         ...(showArtist ? ["minmax(120px, 2fr)"] : []),
         ...(showAlbum ? ["minmax(120px, 2fr)"] : []),
+        ...(local ? ["minmax(100px, 1fr)"] : []), // Format
         ...(showDateAdded ? ["minmax(100px, 1fr)"] : []),
         "72px", // Time
-        "100px", // Actions (always present for + and heart)
+        local ? "36px" : "100px", // Actions (always present for + and heart)
       ].join(" "),
-    [showCover, showArtist, showAlbum, showDateAdded],
+    [showCover, showArtist, showAlbum, local, showDateAdded],
   );
 
   const handleHeaderClick = (column: string) => {
@@ -1213,6 +1285,23 @@ function TrackListBody({
               </span>
             ) : (
               t("common:media.album")
+            )}
+          </span>
+        )}
+        {local && (
+          <span>
+            {sortable ? (
+              <span
+                className="cursor-pointer select-none hover:text-th-accent whitespace-nowrap"
+                onClick={() => handleHeaderClick("FORMAT")}
+              >
+                {t("trackList.format")}
+                {sortColumn === "FORMAT" && sortDirection && (
+                  <SortIndicator direction={sortDirection} />
+                )}
+              </span>
+            ) : (
+              t("trackList.format")
             )}
           </span>
         )}
@@ -1328,6 +1417,7 @@ function TrackListBody({
             showArtist={showArtist}
             showAlbum={showAlbum}
             showDateAdded={showDateAdded}
+            local={local}
             context={context}
             onPlay={onPlay}
             trackDisplayNumbers={trackDisplayNumbers}
@@ -1346,7 +1436,7 @@ function TrackListBody({
         ) : (
           tracks.map((track, index) => (
             <TrackRow
-              key={`${track.id}-${index}`}
+              key={local ? keys[index] : `${track.id}-${index}`}
               track={track}
               index={index}
               displayNumber={trackDisplayNumbers?.[index]}
@@ -1355,6 +1445,7 @@ function TrackListBody({
               showArtist={showArtist}
               showAlbum={showAlbum}
               showDateAdded={showDateAdded}
+              local={local}
               context={context}
               onPlay={onPlay}
               playlistId={playlistId}
