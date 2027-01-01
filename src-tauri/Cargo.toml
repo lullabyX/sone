@@ -1,6 +1,6 @@
 [package]
 name = "sone"
-version = "0.25.1"
+version = "0.26.0"
 description = "Native Linux client for TIDAL — lossless and bit-perfect audio streaming"
 authors = ["lullabyX"]
 license = "GPL-3.0-only"
