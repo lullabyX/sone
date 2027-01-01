@@ -221,7 +221,7 @@ export default function FlowDiagramBody({
                 {a.label}
               </div>
               <div
-                className="font-mono text-th-text-primary w-[170px] shrink-0"
+                className="font-mono text-th-text-primary w-[170px] shrink-0 break-words"
                 style={{ fontFamily: "ui-monospace, monospace" }}
               >
                 {a.detail}

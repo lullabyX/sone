@@ -37,7 +37,7 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Straight to your DAC** — exclusive and bit-perfect modes skip the system mixer. Bit-perfect sends the audio untouched, and MQA passes through to MQA-capable DACs.
 - **More than the web player** — the TIDAL features you use every day, plus what the web player doesn't have: TV mode, a miniplayer, custom themes, ListenBrainz and Libre.fm scrobbling, Discord Rich Presence, an MCP server and an OBS overlay.
 - **Feels familiar** — a layout that works like the streaming apps you already use.
-- **Private** — no telemetry, and your login, settings and cache are encrypted on disk. Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
+- **Private** — no telemetry, and your login is encrypted on disk, as are many settings and the cached content ([details](#privacy)). Plays are reported to TIDAL for Recently Played; turn that off in **Settings → Scrobbling**.
 
 ## Features
 
@@ -47,11 +47,12 @@ SONE is a native, open-source alternative to the TIDAL web player and Electron a
 - **Exclusive output** — plays straight to the ALSA device, bypassing PipeWire and PulseAudio.
 - **Bit-perfect mode** — no resampling, dithering, normalization or volume change; a USB DAC gets the samples unaltered.
 - **MQA passthrough** — in bit-perfect mode, MQA streams reach an MQA-capable DAC unaltered (SONE does not decode MQA).
-- **DAC format matching** — opens your DAC in the track's own format and sample rate where the DAC supports it.
+- **DAC format matching** — opens your DAC in the track's own format and sample rate where the DAC supports it. While the equalizer changes the sound, exclusive output uses the DAC's best 32- or 24-bit format instead.
 - **Clean DAC hand-back** — turning exclusive output off, or quitting, frees the DAC for other apps right away.
 - **Signal path** — shows every step from decoder to DAC and flags any resample, format or volume change (PRISTINE / MODIFIED / LOSSY).
 - **Gapless playback** — on by default, in every output mode.
 - **Volume normalization** — ReplayGain, album or track gain by context.
+- **Equalizer** — choose your headphones by name for a ready-made correction, and drag five dots to taste. Works in normal and exclusive output and remembers the sound for each output.
 - **Autoplay** — plays similar tracks when the queue ends.
 
 See [how the three output modes compare](#exclusive-and-bit-perfect-output).
@@ -127,8 +128,8 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 
 ### Privacy
 
-- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**.
-- **Encrypted at rest** — login, settings and cache, with AES-256-GCM.
+- **No telemetry** — SONE sends nothing to its developers. The update check contacts GitHub; switch it off in **Settings → General**. Searching for headphones in the equalizer, or opening a preset's other versions, downloads the preset lists from GitHub (AutoEq) and Roon Labs (OPRA, with GitHub as the backup), or renews them if they are more than a week old. The search itself stays on your computer; picking an AutoEq preset fetches that one from GitHub.
+- **Encrypted at rest** — login, audio output, scrobbling and proxy settings, and the cached content, with AES-256-GCM. Not encrypted, among others: what the interface remembers (play queue, search history, volume and similar options), the theme, the equalizer's settings and preset lists, whether a proxy is on and its type, and the labels of cache entries.
 - **Native and open source** — Rust, GStreamer and WebKitGTK; no Electron or bundled Chromium. GPL-3.0.
 
 ## Installation
@@ -265,6 +266,8 @@ sone
 > sudo snap connect sone:alsa
 > ```
 >
+> The Snap has no `pactl`, so in normal mode all outputs share one equalizer setting.
+>
 > For gamepads in TV mode, connect `sudo snap connect sone:joystick`. Discord Rich Presence requires a `socat` relay (see the [FAQ](#faq)).
 
 ### Nix
@@ -311,6 +314,7 @@ In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfe
 | Other apps on the device | Yes | No | No |
 | Resampling | Up to the sound server | Only if the DAC can't play the rate | Never |
 | Volume and normalization | Yes | Yes | Fixed at 100%, off |
+| Equalizer | Yes | Yes | Never |
 | Gapless | Yes | Yes | Yes |
 
 In bit-perfect, tracks join when the DAC would get the same format and sample rate anyway. Exclusive also joins a track that goes out at the same sample rate and fits the format the DAC is open in without losing bits. Otherwise the DAC reopens between them.
@@ -665,7 +669,7 @@ nix develop github:lullabyX/sone   # then: pnpm tauri dev
 
 </details>
 
-`pactl` (from `pulseaudio-utils`, or `libpulse` on Arch) lets the signal path panel read OS mixer state (sink format/rate, volume, mute) in normal mode. SONE runs without it, but the panel shows less. Exclusive mode is unaffected.
+`pactl` (from `pulseaudio-utils`, or `libpulse` on Arch) lets the signal path panel read OS mixer state (sink format/rate, volume, mute) and the equalizer tell your outputs apart in normal mode. SONE runs without it, but the panel shows less and all outputs share one equalizer setting. Exclusive mode is unaffected.
 
 **Build and run:**
 
@@ -720,6 +724,10 @@ Issues and pull requests are welcome on [GitHub](https://github.com/lullabyX/son
 **Reporting a bug?** In **Settings → Utilities**, copy **System info** into the issue. If you can, turn on **Write logs to disk**, reproduce the problem and attach the log; the **Log folder** row shows where it is.
 
 If you find SONE useful, a star on the repository helps others find it.
+
+## Credits
+
+The equalizer's headphone presets come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) and from [oratory1990](https://www.reddit.com/r/oratory1990/) via [OPRA](https://github.com/opra-project/OPRA), an open, community-run collection of headphone presets licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Disclaimer
 

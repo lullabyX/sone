@@ -7,6 +7,7 @@ import {
   ACTION_BY_ID,
   ACTION_REGISTRY,
   comboEquals,
+  comboKey,
   formatCombo,
   type KeyCombo,
 } from "./shortcuts";
@@ -292,6 +293,26 @@ describe("fillMissingBindings", () => {
       .filter((c): c is KeyCombo => c !== null)
       .map((c) => `${c.code}|${c.mod}${c.shift}${c.alt}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("the equalizer's shortcut", () => {
+  const altE = combo("KeyE", { alt: true });
+
+  it("is Alt+E, and no two defaults are the same", () => {
+    expect(DEFAULT_BINDINGS.toggleEqualizer).toEqual(altE);
+    const keys = Object.values(DEFAULT_BINDINGS).map(comboKey);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("reaches people with saved shortcuts, unless they use Alt+E already", () => {
+    const { toggleEqualizer: _, ...older } = DEFAULT_BINDINGS;
+    const filled = (map: object) => fillMissingBindings(JSON.stringify(map))!;
+    expect(filled(older).toggleEqualizer).toEqual(altE);
+    const taken = filled({ ...older, likeToggle: altE });
+    expect(taken.toggleEqualizer).toBeNull();
+    expect(taken.likeToggle).toEqual(altE);
+    expect(migrateBindingsV1ToV2("{}")!.toggleEqualizer).toEqual(altE);
   });
 });
 

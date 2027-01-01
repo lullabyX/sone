@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React from "react";
 import { render, cleanup, fireEvent } from "@testing-library/react";
-import { registerDismissable, DISMISS_PRIORITY } from "./dismissStack";
+import {
+  registerDismissable,
+  onLayerOpen,
+  DISMISS_PRIORITY,
+} from "./dismissStack";
 
 function escape() {
   window.dispatchEvent(
@@ -159,5 +163,20 @@ describe("dismissStack", () => {
     ).toHaveLength(1);
 
     remove.mockRestore();
+  });
+});
+
+describe("onLayerOpen", () => {
+  it("tells the priority of each layer that opens, until stopped", () => {
+    const opened: number[] = [];
+    const stop = onLayerOpen((priority) => opened.push(priority));
+    registerDismissable(DISMISS_PRIORITY.modal, () => {})();
+    registerDismissable(DISMISS_PRIORITY.contextMenu, () => {})();
+    stop();
+    registerDismissable(DISMISS_PRIORITY.overlay, () => {})();
+    expect(opened).toEqual([
+      DISMISS_PRIORITY.modal,
+      DISMISS_PRIORITY.contextMenu,
+    ]);
   });
 });

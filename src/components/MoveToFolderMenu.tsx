@@ -66,7 +66,7 @@ function CreateFolderModal({
     nameRef.current?.focus();
   }, []);
 
-  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu);
+  useEscapeDismiss(true, onClose, DISMISS_PRIORITY.contextMenu + 1);
 
   const handleSave = useCallback(async () => {
     if (!name.trim() || saving) return;

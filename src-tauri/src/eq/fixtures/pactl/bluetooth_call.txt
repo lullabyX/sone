@@ -1,0 +1,67 @@
+Server Name: pulseaudio
+Default Sample Specification: s16le 2ch 44100Hz
+Default Sink: bluez_sink.AA_BB_CC_00_00_02.headset_head_unit
+
+Sink #13
+	State: IDLE
+	Name: bluez_sink.AA_BB_CC_00_00_02.headset_head_unit
+	Description: JBL Clip 3
+	Driver: module-bluez5-device.c
+	Sample Specification: s16le 1ch 8000Hz
+	Channel Map: mono
+	Owner Module: 29
+	Mute: no
+	Volume: mono: 43691 /  67%
+	        balance 0,00
+	Base Volume: 65536 / 100%
+	Monitor Source: bluez_sink.AA_BB_CC_00_00_02.headset_head_unit.monitor
+	Latency: 29926 usec, configured 28000 usec
+	Flags: HARDWARE HW_VOLUME_CTRL LATENCY
+	Properties:
+		bluetooth.protocol = "headset_head_unit"
+		device.intended_roles = "phone"
+		device.description = "JBL Clip 3"
+		device.string = "AA:BB:CC:00:00:02"
+		device.api = "bluez"
+		device.class = "sound"
+		device.bus = "bluetooth"
+		device.form_factor = "speaker"
+		bluez.path = "/org/bluez/hci0/dev_AA_BB_CC_00_00_02"
+		bluez.class = "0x200414"
+		bluez.alias = "JBL Clip 3"
+		device.icon_name = "audio-speakers-bluetooth"
+	Ports:
+		speaker-output: Speaker (priority: 0, available)
+	Active Port: speaker-output
+	Formats:
+		pcm
+
+Card #4
+	Name: bluez_card.AA_BB_CC_00_00_02
+	Driver: module-bluez5-device.c
+	Owner Module: 28
+	Properties:
+		device.description = "JBL Clip 3"
+		device.string = "AA:BB:CC:00:00:02"
+		device.api = "bluez"
+		device.class = "sound"
+		device.bus = "bluetooth"
+		device.form_factor = "speaker"
+		bluez.path = "/org/bluez/hci0/dev_AA_BB_CC_00_00_02"
+		bluez.class = "0x200414"
+		bluez.alias = "JBL Clip 3"
+		device.icon_name = "audio-speakers-bluetooth"
+	Profiles:
+		headset_head_unit: Headset Head Unit (HSP/HFP) (sinks: 1, sources: 1, priority: 30, available: yes)
+		a2dp_sink_sbc: High Fidelity Playback (A2DP Sink: SBC) (sinks: 1, sources: 0, priority: 40, available: yes)
+		a2dp_sink_aac: High Fidelity Playback (A2DP Sink: AAC) (sinks: 1, sources: 0, priority: 40, available: no)
+		a2dp_sink_aptx: High Fidelity Playback (A2DP Sink: aptX) (sinks: 1, sources: 0, priority: 40, available: no)
+		a2dp_sink_aptx_hd: High Fidelity Playback (A2DP Sink: aptX HD) (sinks: 1, sources: 0, priority: 40, available: no)
+		a2dp_sink_ldac: High Fidelity Playback (A2DP Sink: LDAC) (sinks: 1, sources: 0, priority: 40, available: no)
+		off: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+	Active Profile: headset_head_unit
+	Ports:
+		speaker-output: Speaker (priority: 0, latency offset: 0 usec, available)
+			Part of profile(s): headset_head_unit, a2dp_sink_sbc, a2dp_sink_aac, a2dp_sink_aptx, a2dp_sink_aptx_hd, a2dp_sink_ldac
+		speaker-input: Bluetooth Input (priority: 0, latency offset: 0 usec)
+			Part of profile(s): headset_head_unit

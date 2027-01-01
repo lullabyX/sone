@@ -49,6 +49,8 @@ import { TrackArtists } from "./TrackArtists";
 import QualityBadge from "./QualityBadge";
 import SignalPathPanel from "./SignalPathPanel";
 import VolumeSlider from "./VolumeSlider";
+import EqButton from "./equalizer/EqButton";
+import EqPanel from "./equalizer/EqPanel";
 import TrackContextMenu from "./TrackContextMenu";
 import PlaySourceText from "./PlaySourceText";
 
@@ -664,7 +666,7 @@ const DrawerButtons = memo(function DrawerButtons() {
       >
         <Mic2 size={16} strokeWidth={2} />
       </button>
-      <VolumeSlider />
+      <VolumeSlider widthClass="w-[72px] grow max-w-[min(120px,max(25%,calc(100%-223px)))]" />
       <button
         onClick={() => toggleDrawerTab("queue")}
         className={`${
@@ -758,13 +760,14 @@ const MiniPlayerButton = memo(function MiniPlayerButton() {
 export default function PlayerBar() {
   const maximized = useAtomValue(maximizedPlayerAtom);
   const [signalPathOpen, setSignalPathOpen] = useState(false);
+  const eqButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <div
       className={`player-bar h-[90px] bg-th-elevated border-t border-th-border-subtle px-4 flex items-center justify-between relative z-50 select-none ${maximized ? "invisible" : ""}`}
     >
       {/* Left: Track Info */}
-      <div className="flex items-center gap-3 w-[30%] min-w-[180px]">
+      <div className="flex shrink-0 items-center gap-3 w-[30%] min-w-[180px]">
         <TrackInfoSection />
         <FavoriteButton />
         <ContextMenuButton />
@@ -774,8 +777,18 @@ export default function PlayerBar() {
       <TransportControls />
 
       {/* Right: Volume & Extras */}
-      <div className="flex items-center justify-end gap-4 w-[30%] min-w-[180px]">
+      {/* The left group keeps its 30%. This one takes what it needs from the
+          seek bar, down to the 228px of the transport buttons (70% - 228px).
+          - 50% - 130px: the six gaps, 4 to 16px each. That leaves the volume
+            slider as wide as with 16px gaps and no equalizer button, also with
+            the longest format ("16-BIT 44.1kHz MP4A.40.2").
+          - 324px: that format, five icons, 5px gaps and a 90px slider.
+          - 100% - 223px: in narrow windows, usual formats keep a gap to "repeat".
+          - 180px: as the left group. With less than 300px the format and the
+            badge wrap and the slider shrinks. */}
+      <div className="flex items-center justify-end gap-[clamp(4px,calc((50%-130px)/6),16px)] w-[30%] min-w-[clamp(180px,calc(70%-228px),324px)]">
         <QualityBadge onClick={() => setSignalPathOpen(true)} />
+        <EqButton ref={eqButtonRef} />
         <DrawerButtons />
         <MiniPlayerButton />
         <MaximizeButton />
@@ -785,6 +798,7 @@ export default function PlayerBar() {
         open={signalPathOpen}
         onClose={() => setSignalPathOpen(false)}
       />
+      <EqPanel buttonRef={eqButtonRef} />
     </div>
   );
 }

@@ -1,0 +1,193 @@
+Server Name: PulseAudio (on PipeWire 1.0.5)
+Default Sample Specification: float32le 2ch 48000Hz
+Default Sink: alsa_output.pci-0000_08_00.3.iec958-stereo
+
+Sink #49
+	State: SUSPENDED
+	Name: alsa_output.pci-0000_08_00.3.iec958-stereo
+	Description: Family 17h (Models 00h-0fh) HD Audio Controller Digital Stereo (IEC958)
+	Driver: PipeWire
+	Sample Specification: s32le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 4294967295
+	Mute: no
+	Volume: front-left: 38010 /  58% / -14.19 dB,   front-right: 38010 /  58% / -14.19 dB
+	        balance 0.00
+	Base Volume: 65536 / 100% / 0.00 dB
+	Monitor Source: alsa_output.pci-0000_08_00.3.iec958-stereo.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: HARDWARE HW_MUTE_CTRL DECIBEL_VOLUME LATENCY SET_FORMATS
+	Properties:
+		alsa.card = "1"
+		alsa.card_name = "HD-Audio Generic"
+		alsa.class = "generic"
+		alsa.components = "HDA:10ec1220,1458a182,00100003"
+		alsa.device = "1"
+		alsa.driver_name = "snd_hda_intel"
+		alsa.id = "Generic"
+		alsa.long_card_name = "HD-Audio Generic at 0xf7700000 irq 81"
+		alsa.mixer_name = "Realtek ALC1220"
+		alsa.name = "ALC1220 Digital"
+		alsa.resolution_bits = "16"
+		alsa.subclass = "generic-mix"
+		alsa.subdevice = "0"
+		alsa.subdevice_name = "subdevice #0"
+		api.alsa.card.longname = "HD-Audio Generic at 0xf7700000 irq 81"
+		api.alsa.card.name = "HD-Audio Generic"
+		api.alsa.path = "iec958:1"
+		api.alsa.pcm.card = "1"
+		api.alsa.pcm.stream = "playback"
+		audio.channels = "2"
+		audio.position = "FL,FR"
+		card.profile.device = "11"
+		device.api = "alsa"
+		device.class = "sound"
+		device.id = "47"
+		device.profile.description = "Digital Stereo (IEC958)"
+		device.profile.name = "iec958-stereo"
+		device.routes = "1"
+		factory.name = "api.alsa.pcm.sink"
+		media.class = "Audio/Sink"
+		device.description = "Family 17h (Models 00h-0fh) HD Audio Controller"
+		node.name = "alsa_output.pci-0000_08_00.3.iec958-stereo"
+		node.nick = "ALC1220 Digital"
+		node.pause-on-idle = "false"
+		object.path = "alsa:pcm:1:iec958:1:playback"
+		priority.driver = "736"
+		priority.session = "736"
+		factory.id = "18"
+		clock.quantum-limit = "8192"
+		client.id = "35"
+		node.driver = "true"
+		factory.mode = "merge"
+		audio.adapt.follower = ""
+		library.name = "audioconvert/libspa-audioconvert"
+		object.id = "33"
+		object.serial = "49"
+		api.acp.auto-port = "false"
+		api.acp.auto-profile = "false"
+		api.alsa.card = "1"
+		api.alsa.use-acp = "true"
+		api.dbus.ReserveDevice1 = "Audio1"
+		device.bus = "pci"
+		device.bus_path = "pci-0000:08:00.3"
+		device.enum.api = "udev"
+		device.icon_name = "audio-card-analog-pci"
+		device.name = "alsa_card.pci-0000_08_00.3"
+		device.nick = "HD-Audio Generic"
+		device.plugged.usec = "3722234"
+		device.product.id = "0x1457"
+		device.product.name = "Family 17h (Models 00h-0fh) HD Audio Controller"
+		device.subsystem = "sound"
+		sysfs.path = "/devices/pci0000:00/0000:00:08.1/0000:08:00.3/sound/card1"
+		device.vendor.id = "0x1022"
+		device.vendor.name = "Advanced Micro Devices, Inc. [AMD]"
+		device.string = "1"
+	Ports:
+		iec958-stereo-output: Digital Output (S/PDIF) (type: SPDIF, priority: 0, availability unknown)
+	Active Port: iec958-stereo-output
+	Formats:
+		pcm
+
+Card #47
+	Name: alsa_card.pci-0000_08_00.3
+	Driver: alsa
+	Owner Module: n/a
+	Properties:
+		api.acp.auto-port = "false"
+		api.acp.auto-profile = "false"
+		api.alsa.card = "1"
+		api.alsa.card.longname = "HD-Audio Generic at 0xf7700000 irq 81"
+		api.alsa.card.name = "HD-Audio Generic"
+		api.alsa.path = "hw:1"
+		api.alsa.use-acp = "true"
+		api.dbus.ReserveDevice1 = "Audio1"
+		device.api = "alsa"
+		device.bus = "pci"
+		device.bus_path = "pci-0000:08:00.3"
+		device.description = "Family 17h (Models 00h-0fh) HD Audio Controller"
+		device.enum.api = "udev"
+		device.icon_name = "audio-card-analog-pci"
+		device.name = "alsa_card.pci-0000_08_00.3"
+		device.nick = "HD-Audio Generic"
+		device.plugged.usec = "3722234"
+		device.product.id = "0x1457"
+		device.product.name = "Family 17h (Models 00h-0fh) HD Audio Controller"
+		device.subsystem = "sound"
+		sysfs.path = "/devices/pci0000:00/0000:00:08.1/0000:08:00.3/sound/card1"
+		device.vendor.id = "0x1022"
+		device.vendor.name = "Advanced Micro Devices, Inc. [AMD]"
+		media.class = "Audio/Device"
+		factory.id = "14"
+		client.id = "35"
+		object.id = "47"
+		object.serial = "47"
+		object.path = "alsa:pcm:1"
+		alsa.card = "1"
+		alsa.card_name = "HD-Audio Generic"
+		alsa.long_card_name = "HD-Audio Generic at 0xf7700000 irq 81"
+		alsa.driver_name = "snd_hda_intel"
+		alsa.mixer_name = "Realtek ALC1220"
+		alsa.components = "HDA:10ec1220,1458a182,00100003"
+		alsa.id = "Generic"
+		device.string = "1"
+	Profiles:
+		off: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+		output:analog-stereo+input:analog-stereo: Analog Stereo Duplex (sinks: 1, sources: 1, priority: 6565, available: no)
+		output:analog-stereo: Analog Stereo Output (sinks: 1, sources: 0, priority: 6500, available: no)
+		output:iec958-stereo+input:analog-stereo: Digital Stereo (IEC958) Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 5565, available: yes)
+		output:iec958-stereo: Digital Stereo (IEC958) Output (sinks: 1, sources: 0, priority: 5500, available: yes)
+		output:analog-surround-21+input:analog-stereo: Analog Surround 2.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 1365, available: no)
+		output:analog-surround-41+input:analog-stereo: Analog Surround 4.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 1365, available: no)
+		output:analog-surround-51+input:analog-stereo: Analog Surround 5.1 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 1365, available: no)
+		output:analog-surround-21: Analog Surround 2.1 Output (sinks: 1, sources: 0, priority: 1300, available: no)
+		output:analog-surround-41: Analog Surround 4.1 Output (sinks: 1, sources: 0, priority: 1300, available: no)
+		output:analog-surround-51: Analog Surround 5.1 Output (sinks: 1, sources: 0, priority: 1300, available: no)
+		output:analog-surround-40+input:analog-stereo: Analog Surround 4.0 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 1265, available: no)
+		output:analog-surround-50+input:analog-stereo: Analog Surround 5.0 Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 1265, available: no)
+		output:analog-surround-40: Analog Surround 4.0 Output (sinks: 1, sources: 0, priority: 1200, available: no)
+		output:analog-surround-50: Analog Surround 5.0 Output (sinks: 1, sources: 0, priority: 1200, available: no)
+		output:iec958-ac3-surround-51+input:analog-stereo: Digital Surround 5.1 (IEC958/AC3) Output + Analog Stereo Input (sinks: 1, sources: 1, priority: 365, available: no)
+		output:iec958-ac3-surround-51: Digital Surround 5.1 (IEC958/AC3) Output (sinks: 1, sources: 0, priority: 300, available: yes)
+		input:analog-stereo: Analog Stereo Input (sinks: 0, sources: 1, priority: 65, available: no)
+		pro-audio: Pro Audio (sinks: 2, sources: 2, priority: 1, available: yes)
+	Active Profile: output:iec958-stereo+input:analog-stereo
+	Ports:
+		analog-input-front-mic: Front Microphone (type: Mic, priority: 8500, latency offset: 0 usec, availability group: Legacy 1, not available)
+			Properties:
+				port.type = "mic"
+				port.availability-group = "Legacy 1"
+				device.icon_name = "audio-input-microphone"
+				card.profile.port = "0"
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo, output:iec958-ac3-surround-51+input:analog-stereo
+		analog-input-rear-mic: Rear Microphone (type: Mic, priority: 8200, latency offset: 0 usec, availability group: Legacy 2, not available)
+			Properties:
+				port.type = "mic"
+				port.availability-group = "Legacy 2"
+				device.icon_name = "audio-input-microphone"
+				card.profile.port = "1"
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo, output:iec958-ac3-surround-51+input:analog-stereo
+		analog-input-linein: Line In (type: Line, priority: 8100, latency offset: 0 usec, availability group: Legacy 3, not available)
+			Properties:
+				port.type = "line"
+				port.availability-group = "Legacy 3"
+				card.profile.port = "2"
+			Part of profile(s): input:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21+input:analog-stereo, output:analog-surround-40+input:analog-stereo, output:analog-surround-41+input:analog-stereo, output:analog-surround-50+input:analog-stereo, output:analog-surround-51+input:analog-stereo, output:iec958-stereo+input:analog-stereo, output:iec958-ac3-surround-51+input:analog-stereo
+		analog-output-lineout: Line Out (type: Line, priority: 9000, latency offset: 0 usec, availability group: Legacy 4, not available)
+			Properties:
+				port.type = "line"
+				port.availability-group = "Legacy 4"
+				card.profile.port = "3"
+			Part of profile(s): output:analog-stereo, output:analog-stereo+input:analog-stereo, output:analog-surround-21, output:analog-surround-21+input:analog-stereo, output:analog-surround-40, output:analog-surround-40+input:analog-stereo, output:analog-surround-41, output:analog-surround-41+input:analog-stereo, output:analog-surround-50, output:analog-surround-50+input:analog-stereo, output:analog-surround-51, output:analog-surround-51+input:analog-stereo
+		analog-output-headphones: Headphones (type: Headphones, priority: 9900, latency offset: 0 usec, availability group: Legacy 5, not available)
+			Properties:
+				port.type = "headphones"
+				port.availability-group = "Legacy 5"
+				device.icon_name = "audio-headphones"
+				card.profile.port = "4"
+			Part of profile(s): output:analog-stereo, output:analog-stereo+input:analog-stereo
+		iec958-stereo-output: Digital Output (S/PDIF) (type: SPDIF, priority: 0, latency offset: 0 usec, availability unknown)
+			Properties:
+				port.type = "spdif"
+				card.profile.port = "5"
+			Part of profile(s): output:iec958-stereo, output:iec958-stereo+input:analog-stereo

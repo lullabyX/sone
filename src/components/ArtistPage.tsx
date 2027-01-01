@@ -21,6 +21,8 @@ import { useMediaPlay } from "../hooks/useMediaPlay";
 import { useFavorites } from "../hooks/useFavorites";
 import { useNavigation } from "../hooks/useNavigation";
 import { useToast } from "../contexts/ToastContext";
+import { useEscapeDismiss } from "../hooks/useEscapeDismiss";
+import { DISMISS_PRIORITY } from "../lib/dismissStack";
 import i18n from "../i18n";
 import { getArtistPage } from "../api/tidal";
 import { getApiStatus, safeErrorMessage } from "../lib/errorUtils";
@@ -123,6 +125,11 @@ export default function ArtistPage({
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [showBioModal, setShowBioModal] = useState(false);
+  useEscapeDismiss(
+    showBioModal,
+    () => setShowBioModal(false),
+    DISMISS_PRIORITY.modal,
+  );
   const [heroSrcIdx, setHeroSrcIdx] = useState(0);
   const [lowBlob, setLowBlob] = useState<string | null>(null);
   const [hiBlob, setHiBlob] = useState<string | null>(null);
