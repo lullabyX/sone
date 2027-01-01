@@ -26,3 +26,12 @@ img {
   -webkit-user-drag: none;
   pointer-events: none;
 }
+
+/* Tailwind v4 leaves buttons on the arrow cursor. Kept in the base layer so a
+   `cursor-*` utility on a button still wins. Disabled buttons keep the arrow:
+   many are only busy, where `not-allowed` would read as an error. */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}

@@ -259,6 +259,58 @@ it("moves focus to the first device the look-again finds", async () => {
   }
 });
 
+it("lists an output that appeared after SONE started", async () => {
+  mockInvoke({
+    get_gapless_supported: () => false,
+    list_audio_devices: (args?: { refresh?: boolean }) =>
+      args?.refresh
+        ? [
+            { id: "hw:1", name: "DAC" },
+            { id: "hw:3", name: "Onboard" },
+          ]
+        : [{ id: "hw:1", name: "DAC" }],
+    set_exclusive_device: () => undefined,
+  });
+  const store = createStore();
+  store.set(exclusiveModeAtom, true);
+  renderTv(<TvSettings />, { store });
+  expect(await screen.findByRole("button", { name: /^Onboard/ })).toBeTruthy();
+});
+
+it("keeps the listed devices when the fresh look fails", async () => {
+  mockInvoke({
+    get_gapless_supported: () => false,
+    list_audio_devices: (args?: { refresh?: boolean }) => {
+      if (args?.refresh) throw new Error("no monitor");
+      return [{ id: "hw:1", name: "DAC" }];
+    },
+    set_exclusive_device: () => undefined,
+  });
+  const store = createStore();
+  store.set(exclusiveModeAtom, true);
+  renderTv(<TvSettings />, { store });
+  await screen.findByRole("button", { name: /^DAC/ });
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: /^DAC/ })).toBeTruthy();
+  expect(screen.queryByText("No output devices found")).toBeNull();
+});
+
+it("the look-again asks for a fresh list", async () => {
+  const store = createStore();
+  store.set(exclusiveModeAtom, true);
+  renderTv(<TvSettings />, { store });
+  const row = await screen.findByRole("button", {
+    name: /No output devices found/,
+  });
+  await act(async () => {});
+  vi.mocked(invoke).mockClear();
+  fireEvent.click(row);
+  await act(async () => {});
+  expect(
+    vi.mocked(invoke).mock.calls.filter((c) => c[0] === "list_audio_devices"),
+  ).toEqual([["list_audio_devices", { refresh: true }]]);
+});
+
 it("shows no device rows while the list loads", async () => {
   const list = deferred<{ id: string; name: string }[]>();
   mockInvoke({

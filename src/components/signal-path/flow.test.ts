@@ -39,6 +39,7 @@ function shared(mixerRate: number, over: Partial<SignalPath> = {}): SignalPath {
     promotedTo: null,
     formatFallbackFrom: null,
     formatFallbackTo: null,
+    eq: null,
     dac: { ...dac, rate: mixerRate },
     osMixer: {
       server: "PipeWire",
@@ -126,6 +127,280 @@ describe("signalSummary", () => {
     );
     expect(s.sourceQuality).toBe("HI-RES LOSSLESS");
     expect(s.nodes[0].tertiary).toBe("HI-RES LOSSLESS");
+  });
+});
+
+describe("the equalizer", () => {
+  const eq = { name: "Sennheiser HD 650", unnamed: null, quieterDb: 5 };
+  /** 16-bit at full volume, straight to a 32-bit DAC. */
+  const exclusive = (over: Partial<SignalPath> = {}) =>
+    shared(44100, {
+      backend: "DirectAlsa",
+      exclusiveMode: true,
+      osMixer: null,
+      decodedFormat: "S16LE",
+      decodedRate: 44100,
+      outputFormat: "S32LE",
+      outputRate: 44100,
+      eq,
+      ...over,
+    });
+  const summary = (sp: SignalPath) => signalSummary(sp, null, null);
+  const eqRow = (sp: SignalPath) =>
+    summary(sp).allAlterations.find((a) => a.label === "EQ");
+
+  it("is a change on the last cable that loses no bits", () => {
+    const s = summary(shared(192000, { eq }));
+    expect(s.cables[2].state).toBe("altered");
+    expect(s.cables[2].caption).toBe("EQ");
+    expect(s.cables[2].alterations).toEqual([
+      expect.objectContaining({
+        state: "altered",
+        label: "EQ",
+        detail: "Sennheiser HD 650, 5 dB quieter",
+      }),
+    ]);
+    expect(s.verdict).toBe("modified");
+    expect(s.headline).toBe("Sound shaped by the equalizer");
+  });
+
+  it("is never pristine, also in exclusive mode at full volume", () => {
+    expect(summary(exclusive({ eq: null })).verdict).toBe("pristine");
+    const s = summary(exclusive());
+    expect(s.isPristineVerdict).toBe(false);
+    expect(s.verdict).toBe("modified");
+    expect(s.nodes[2].tertiary).toBe("EQ");
+  });
+
+  it("shows a wider DAC format as a change without loss", () => {
+    const s = summary(exclusive());
+    expect(s.lossyCount).toBe(0);
+    expect(s.cables[1].alterations).toEqual([
+      expect.objectContaining({ state: "altered", detail: "S16LE → S32LE" }),
+    ]);
+    expect(s.allAlterations.map((a) => a.label)).not.toContain(
+      "FORMAT FALLBACK",
+    );
+  });
+
+  it("names what it uses", () => {
+    const named = (over: Partial<NonNullable<SignalPath["eq"]>>) =>
+      eqRow(exclusive({ eq: { ...eq, ...over } }))?.detail;
+    expect(named({ name: null })).toBe("Your own changes, 5 dB quieter");
+    expect(named({ name: null, unnamed: "myPreset" })).toBe(
+      "My preset, 5 dB quieter",
+    );
+    expect(named({ quieterDb: 0 })).toBe("Sennheiser HD 650");
+    // Someone else's text, shown as it is.
+    expect(named({ name: "$t(common:back) {{db}} <b>&", quieterDb: 0 })).toBe(
+      "$t(common:back) {{db}} <b>&",
+    );
+    expect(named({ name: "$t(common:back) {{db}} <b>&" })).toBe(
+      "$t(common:back) {{db}} <b>&, 5 dB quieter",
+    );
+  });
+
+  it("comes before the volume, which is almost always changed", () => {
+    const s = summary(shared(192000, { eq, userVolume: 0.5 }));
+    expect(s.headline).toBe("Sound shaped by the equalizer");
+    expect(s.cables[2].alterations.map((a) => a.label)).toEqual([
+      "EQ",
+      "VOLUME",
+    ]);
+  });
+
+  it("leaves the headline to a loss of bits", () => {
+    const s = summary(shared(48000, { eq }));
+    expect(s.verdict).toBe("lossy");
+    expect(s.headline).toBe("Resampled 192 kHz → 48 kHz by PipeWire");
+  });
+
+  it("gets the float its pipeline works in without losing bits", () => {
+    const float = {
+      decodedFormat: "S32LE",
+      outputFormat: "F32LE",
+    };
+    for (const over of [{ eq }, { eq: null }]) {
+      const s = summary(shared(192000, { ...float, ...over }));
+      expect(s.verdict).toBe("modified");
+      expect(s.headline).not.toContain("Bit-depth reduced");
+    }
+    const sp = shared(192000, { ...float, eq });
+    sp.osMixer!.sinkFormat = "float32le";
+    expect(summary(sp).lossyCount).toBe(0);
+    // Without the equalizer the mixer does it, and it reads as before.
+    sp.outputFormat = "S32LE";
+    expect(summary(sp).lossyCount).toBe(1);
+  });
+
+  describe("on the way to fewer bits", () => {
+    /** Built with the equalizer on, so in float. */
+    const viaMixer = (
+      decodedFormat: string,
+      sinkFormat: string,
+      dacFormat: string,
+      over: Partial<SignalPath> = {},
+    ) => {
+      const sp = shared(44100, {
+        decodedFormat,
+        decodedRate: 44100,
+        outputFormat: "F32LE",
+        outputRate: 44100,
+        eq,
+        ...over,
+      });
+      sp.osMixer!.sinkFormat = sinkFormat;
+      sp.dac!.format = dacFormat;
+      return sp;
+    };
+    /** Without the equalizer's own row. */
+    const rows = (sp: SignalPath) =>
+      summary(sp)
+        .allAlterations.filter((a) => a.label !== "EQ")
+        .map((a) => [a.state, a.short ?? a.detail, a.reason]);
+    const PRESERVED = expect.stringContaining("audio bits preserved");
+    const REDUCED = expect.stringContaining("reduced bit depth");
+
+    it("loses some in the mixer, whatever the track has", () => {
+      for (const track of ["S16LE", "S24_32LE", "S32LE"]) {
+        const sp = viaMixer(track, "s16le", "S16_LE");
+        expect(rows(sp)).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+        const s = summary(sp);
+        expect(s.verdict).toBe("lossy");
+        expect(s.headline).toBe("Bit depth reduced F32LE → S16LE by PipeWire");
+      }
+    });
+
+    it("loses some on the way to the DAC, whatever the track has", () => {
+      for (const track of ["S16LE", "S24_32LE"]) {
+        const sp = viaMixer(track, "float32le", "S16_LE");
+        expect(rows(sp)).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+        expect(summary(sp).verdict).toBe("lossy");
+      }
+      expect(rows(viaMixer("S16LE", "s32le", "S16_LE"))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S32LE/44.1 kHz", PRESERVED],
+        ["lossy", "S32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+      ]);
+    });
+
+    it("loses none where 24 bits fit", () => {
+      expect(rows(viaMixer("S32LE", "s32le", "S24_LE"))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S32LE/44.1 kHz", PRESERVED],
+        ["altered", "S32LE/44.1 kHz → S24_32LE/44.1 kHz", PRESERVED],
+      ]);
+    });
+
+    it("has the track's bits again once it is off", () => {
+      const off = { eq: null };
+      expect(rows(viaMixer("S16LE", "float32le", "S16_LE", off))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S16LE/44.1 kHz", PRESERVED],
+      ]);
+      expect(rows(viaMixer("S16LE", "s16le", "S16_LE", off))).toEqual([
+        ["altered", "F32LE/44.1 kHz → S16LE/44.1 kHz", PRESERVED],
+      ]);
+      for (const sink of ["float32le", "s16le"])
+        expect(rows(viaMixer("S24_32LE", sink, "S16_LE", off))).toEqual([
+          ["lossy", "F32LE/44.1 kHz → S16LE/44.1 kHz", REDUCED],
+        ]);
+      // The float took no more than 24.
+      expect(
+        summary(viaMixer("S32LE", "s32le", "S24_LE", off)).lossyCount,
+      ).toBe(0);
+    });
+
+    it("fills the float again when SONE's own level changes the samples", () => {
+      const quiet = { eq: null, userVolume: 0.5 };
+      const leveled = {
+        eq: null,
+        volumeNormalization: true,
+        normGainFactor: 0.7,
+      };
+      const LEVELS = ["VOLUME", "REPLAYGAIN"];
+      const cuts = (sp: SignalPath) =>
+        summary(sp)
+          .allAlterations.filter((a) => !LEVELS.includes(a.label))
+          .map((a) => [a.state, a.reason]);
+      for (const over of [quiet, leveled]) {
+        for (const sink of ["float32le", "s16le"]) {
+          const sp = viaMixer("S16LE", sink, "S16_LE", over);
+          expect(cuts(sp)).toEqual([["lossy", REDUCED]]);
+          expect(summary(sp).verdict).toBe("lossy");
+        }
+        expect(cuts(viaMixer("S16LE", "s32le", "S24_LE", over))).toEqual([
+          ["altered", PRESERVED],
+          ["altered", PRESERVED],
+        ]);
+      }
+      // Switched on, but the track plays at its own level.
+      const unity = { ...leveled, normGainFactor: 1 };
+      const unused = { ...leveled, volumeNormalization: false };
+      for (const over of [unity, unused])
+        expect(cuts(viaMixer("S16LE", "s16le", "S16_LE", over))).toEqual([
+          ["altered", PRESERVED],
+        ]);
+      // Never built for the equalizer: as before.
+      const whole = { ...quiet, outputFormat: "S16LE" };
+      expect(cuts(viaMixer("S16LE", "float32le", "S16_LE", whole))).toEqual([
+        ["altered", PRESERVED],
+        ["altered", PRESERVED],
+      ]);
+    });
+
+    it("says so in exclusive mode", () => {
+      const cut = exclusive({
+        decodedFormat: "S24_32LE",
+        outputFormat: "S16LE",
+        dac: { ...dac, format: "S16_LE", rate: 44100 },
+      });
+      const s = summary(cut);
+      expect(s.verdict).toBe("lossy");
+      expect(s.headline).toBe("Bit-depth reduced S24_32LE → S16LE");
+      expect(s.cables[1].alterations).toEqual([
+        expect.objectContaining({
+          state: "lossy",
+          detail: "S24_32LE → S16LE",
+          reason: "Bit-depth reduced S24_32LE → S16LE",
+        }),
+      ]);
+      const before = summary({ ...cut, eq: null });
+      expect(before.headline).toBe(s.headline);
+      expect(before.cables[1].state).toBe("altered");
+      const wide = exclusive({
+        dac: { ...dac, format: "S16_LE", rate: 44100 },
+      });
+      expect(summary(wide).verdict).toBe("lossy");
+      expect(summary(exclusive({ decodedFormat: "S24_32LE" })).lossyCount).toBe(
+        0,
+      );
+    });
+
+    it("leaves the other formats as they were", () => {
+      // Float is only the equalizer's in normal mode, and only float is.
+      const float = exclusive({
+        decodedFormat: "S32LE",
+        outputFormat: "F32LE",
+        dac: { ...dac, format: "FLOAT_LE", rate: 44100 },
+        eq: null,
+      });
+      const narrow = viaMixer("S24_32LE", "s16le", "S16_LE", {
+        outputFormat: "S16LE",
+        eq: null,
+      });
+      expect(summary(float).headline).toBe("Bit-depth reduced S32LE → F32LE");
+      expect(summary(narrow).headline).toBe(
+        "Bit-depth reduced S24_32LE → S16LE",
+      );
+    });
+  });
+
+  it("names the last cable before the system volume does", () => {
+    const sp = shared(192000, { eq });
+    sp.osMixer!.sinkVolume = 0.5;
+    expect(summary(sp).cables[2].caption).toBe("EQ");
   });
 });
 

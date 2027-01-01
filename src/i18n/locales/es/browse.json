@@ -98,6 +98,7 @@
       "zoomReset": "Restablecer zoom al 100 %",
       "toggleExclusive": "Salida exclusiva: sí / no",
       "toggleBitPerfect": "Modo bit-perfect: sí / no",
+      "toggleEqualizer": "Ecualizador: sí / no",
       "toggleShortcuts": "Mostrar atajos de teclado",
       "closeWindow": "Cerrar ventana",
       "quitApp": "Salir de SONE"
@@ -123,6 +124,7 @@
     "author": "de Hassan Rabbi",
     "support": "Apoyar el desarrollo en Patreon",
     "issues": "Errores reportados",
+    "presets": "Preajustes para auriculares: <autoeq>AutoEq</autoeq>, y <oratory>oratory1990</oratory> vía <nowrap><opra>OPRA</opra> (<license>CC BY-SA 4.0</license>)</nowrap>",
     "disclaimer": "Cliente de streaming no oficial. Requiere una suscripción válida a TIDAL.",
     "trademarks": "Todas las marcas registradas pertenecen a sus respectivos dueños."
   },

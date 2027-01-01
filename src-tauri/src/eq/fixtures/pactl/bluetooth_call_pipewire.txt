@@ -1,0 +1,109 @@
+Server Name: PulseAudio (on PipeWire 1.4.2)
+Default Sample Specification: float32le 2ch 48000Hz
+Default Sink: bluez_output.AA_BB_CC_00_00_03.1
+
+Sink #130
+	State: SUSPENDED
+	Name: bluez_output.AA_BB_CC_00_00_03.1
+	Description: JBL Tune 520BT
+	Driver: PipeWire
+	Sample Specification: s16le 1ch 16000Hz
+	Channel Map: mono
+	Owner Module: 4294967295
+	Mute: no
+	Volume: mono: 53710 /  82% / -5,19 dB
+	        balance 0,00
+	Base Volume: 65536 / 100% / 0,00 dB
+	Monitor Source: bluez_output.AA_BB_CC_00_00_03.1.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: HARDWARE HW_VOLUME_CTRL DECIBEL_VOLUME LATENCY
+	Properties:
+		api.bluez5.address = "AA:BB:CC:00:00:03"
+		api.bluez5.codec = "msbc"
+		api.bluez5.profile = "headset-head-unit"
+		api.bluez5.transport = ""
+		bluez5.loopback = "false"
+		card.profile.device = "1"
+		device.id = "92"
+		device.intended_roles = "Communication"
+		device.routes = "1"
+		factory.name = "api.bluez5.sco.sink"
+		device.description = "JBL Tune 520BT"
+		node.name = "bluez_output.AA_BB_CC_00_00_03.1"
+		node.pause-on-idle = "false"
+		priority.driver = "1010"
+		priority.session = "1010"
+		spa.object.id = "1"
+		factory.id = "12"
+		clock.quantum-limit = "8192"
+		device.api = "bluez5"
+		media.class = "Audio/Sink"
+		node.driver = "true"
+		port.group = "stream.0"
+		node.loop.name = "data-loop.0"
+		library.name = "audioconvert/libspa-audioconvert"
+		object.id = "94"
+		object.serial = "130"
+		client.id = "47"
+		api.bluez5.class = "0x240418"
+		api.bluez5.connection = "connected"
+		api.bluez5.device = ""
+		api.bluez5.icon = "audio-headphones"
+		api.bluez5.path = "/org/bluez/hci0/dev_AA_BB_CC_00_00_03"
+		bluez5.profile = "off"
+		device.alias = "JBL Tune 520BT"
+		device.bus = "bluetooth"
+		device.form_factor = "headphone"
+		device.icon_name = "audio-headphones-bluetooth"
+		device.name = "bluez_card.AA_BB_CC_00_00_03"
+		device.product.id = "0x223b"
+		device.string = "AA:BB:CC:00:00:03"
+		device.vendor.id = "bluetooth:005d"
+	Ports:
+		headphone-hf-output: Manos libres (type: Headphones, priority: 0, available)
+	Active Port: headphone-hf-output
+	Formats:
+		pcm
+
+Card #128
+	Name: bluez_card.AA_BB_CC_00_00_03
+	Driver: module-bluez5-device.c
+	Owner Module: n/a
+	Properties:
+		api.bluez5.address = "AA:BB:CC:00:00:03"
+		api.bluez5.class = "0x240418"
+		api.bluez5.connection = "connected"
+		api.bluez5.device = ""
+		api.bluez5.icon = "audio-headphones"
+		api.bluez5.path = "/org/bluez/hci0/dev_AA_BB_CC_00_00_03"
+		bluez5.profile = "off"
+		device.alias = "JBL Tune 520BT"
+		device.api = "bluez5"
+		device.bus = "bluetooth"
+		device.description = "JBL Tune 520BT"
+		device.form_factor = "headphone"
+		device.icon_name = "audio-headphones-bluetooth"
+		device.name = "bluez_card.AA_BB_CC_00_00_03"
+		device.product.id = "0x223b"
+		device.string = "AA:BB:CC:00:00:03"
+		device.vendor.id = "bluetooth:005d"
+		media.class = "Audio/Device"
+		spa.object.id = "0"
+		factory.id = "15"
+		client.id = "47"
+		object.id = "92"
+		object.serial = "128"
+	Profiles:
+		off: Apagado (sinks: 0, sources: 0, priority: 0, available: yes)
+		headset-head-unit-cvsd: Headset Head Unit (HSP/HFP, codec CVSD) (sinks: 1, sources: 1, priority: 2, available: yes)
+		headset-head-unit: Headset Head Unit (HSP/HFP, codec mSBC) (sinks: 1, sources: 1, priority: 3, available: yes)
+	Active Profile: headset-head-unit
+	Ports:
+		headphone-input: Auriculares (type: Headphones, priority: 0, latency offset: 0 usec, available)
+			Properties:
+				port.type = "headphones"
+			Part of profile(s): headset-head-unit-cvsd, headset-head-unit
+		headphone-hf-output: Manos libres (type: Headphones, priority: 0, latency offset: 0 usec, available)
+			Properties:
+				port.type = "headphones"
+			Part of profile(s): headset-head-unit-cvsd, headset-head-unit
