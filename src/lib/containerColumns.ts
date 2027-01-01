@@ -88,7 +88,7 @@ function observeWidth(
   };
 }
 
-function rootZoom(): number {
+export function rootZoom(): number {
   return parseFloat(document.documentElement.style.zoom || "1") || 1;
 }
 

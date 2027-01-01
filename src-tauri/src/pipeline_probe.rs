@@ -353,15 +353,20 @@ fn strip_deleted(binary: &str) -> &str {
 
 /// SONE's own playback stream. libpulse fills `application.process.id` with
 /// getpid() (sandboxed PID under Flatpak, same as ours); the binary check
-/// guards against PID collisions between sandboxes.
+/// guards against PID collisions between sandboxes. GStreamer's short-lived
+/// `pulsesink probe` stream is skipped.
 pub fn find_own_sink_input<'a>(
     inputs: &'a [PactlObject],
     pid: u32,
     binary: Option<&str>,
 ) -> Option<&'a PactlObject> {
     let pid = pid.to_string();
+    let is_probe = |i: &PactlObject| {
+        [i.prop("media.name"), i.prop("application.name")].contains(&Some("pulsesink probe"))
+    };
     inputs
         .iter()
+        .filter(|i| !is_probe(i))
         .filter(|i| i.prop("application.process.id") == Some(pid.as_str()))
         .filter(|i| match (binary, i.prop("application.process.binary")) {
             (Some(ours), Some(theirs)) => strip_deleted(ours) == strip_deleted(theirs),
@@ -576,7 +581,7 @@ fn route_start(
     }
 }
 
-fn own_binary_name() -> Option<String> {
+pub(crate) fn own_binary_name() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(exe.file_name()?.to_str()?.to_string())
 }
@@ -1178,6 +1183,22 @@ Sink Input #4
 ";
         let inputs = parse_pactl_objects(text, "Sink Input");
         assert_eq!(find_own_sink_input(&inputs, 7, None).map(|i| i.index), Some(5));
+    }
+
+    #[test]
+    fn own_stream_skips_the_probe() {
+        for probe in ["media.name", "application.name"] {
+            let text = format!(
+                "Sink Input #5\n\tCorked: yes\n\tProperties:\n\
+                 \t\tapplication.process.id = \"7\"\n\
+                 Sink Input #6\n\tCorked: no\n\tProperties:\n\
+                 \t\tapplication.process.id = \"7\"\n\t\t{probe} = \"pulsesink probe\"\n"
+            );
+            let inputs = parse_pactl_objects(&text, "Sink Input");
+            let own = find_own_sink_input(&inputs, 7, None);
+            assert_eq!(own.map(|i| i.index), Some(5));
+            assert!(find_own_sink_input(&inputs[1..], 7, None).is_none());
+        }
     }
 
     #[test]

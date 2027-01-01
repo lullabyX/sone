@@ -95,25 +95,13 @@ pub(crate) fn restore_window(app: &tauri::AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
 
-        // Wayland GTK CSD workaround: after hide()+show(), GTK client-side
-        // decoration hit-test regions go stale — buttons render but ignore
-        // pointer events.  Toggling decorations forces GTK to recalculate.
-        //
-        // Only relevant when native chrome is active (the escape-hatch path).
-        // The custom React titlebar isn't subject to this hit-test staleness,
-        // so we skip the flicker entirely in the default case.
-        //
-        // Per tauri-apps/tauri#11856 the bug reproduces on KDE Wayland too,
-        // so no desktop-specific skip.
-        if std::env::var("WAYLAND_DISPLAY").is_ok() {
-            let state = app.state::<crate::AppState>();
-            let wants = state
-                .decorations
-                .load(std::sync::atomic::Ordering::Relaxed);
-            if wants {
-                let _ = window.set_decorations(false);
-                let _ = window.set_decorations(true);
-            }
+        // Only the System title bar needs this; SONE's own is part of the page.
+        let state = app.state::<crate::AppState>();
+        if state
+            .decorations
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            crate::title_bar::refresh_after_show(&window);
         }
     }
 }

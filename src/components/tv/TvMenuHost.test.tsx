@@ -143,6 +143,23 @@ describe("focus and late submenus", () => {
     await act(async () => resolve({ title: "Credits list", items: [] }));
     expect(screen.queryByRole("menu")).toBeNull();
   });
+  it("counts headings neither way when leaving a submenu", async () => {
+    act(() =>
+      ref.current!.open({
+        title: "M",
+        items: [
+          { label: "One", onSelect: () => {} },
+          { label: "Title", heading: true },
+          { label: "Two", submenu: () => ({ title: "S", items: [] }) },
+          { label: "Three", onSelect: () => {} },
+        ],
+      }),
+    );
+    const two = () => screen.getByRole("menuitem", { name: "Two" });
+    await act(async () => void fireEvent.click(two()));
+    act(() => ref.current!.back());
+    expect(document.activeElement).toBe(two());
+  });
   it("leaving a submenu focuses the entry that opened it", async () => {
     const sub = { title: "Sub", items: [{ label: "Deep", onSelect() {} }] };
     act(() =>
@@ -284,7 +301,7 @@ it("draws the Signal path as read-only rows on a cable, focus on the panel", () 
   );
   // A change is a pill on the cable: its numbers, without the reason.
   const pill = screen.getByText("MIX CONVERSION").parentElement!;
-  expect(pill.className).toContain("rounded-full");
+  expect(pill.className).toContain("rounded-[0.9rem]");
   expect(pill.className).toContain("bg-red-400/15");
   expect(pill.textContent).toContain("S16LE/44.1 kHz → S32LE/48 kHz");
   expect(screen.queryByText("PipeWire resampled the stream")).toBeNull();

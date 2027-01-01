@@ -135,12 +135,13 @@ RUN --mount=type=cache,id=sone-appimage-registry,target=/root/.cargo/registry \
 # ── Layer 6: Deploy the AppDir ───────────────────────────────────────────────
 # I_WANT_FAT_APPIMAGE: Arch's mesa links libLLVM; quick-sharun's debloated
 # mesa comes from an unpinnable rolling release.
+# pactl: SONE runs it to tell outputs apart in normal mode.
 WORKDIR /appimage
 RUN sed 's/^Exec=.*/Exec=sone %u/' /app/data/io.github.lullabyX.sone.desktop > io.github.lullabyX.sone.desktop \
     && cp /app/src-tauri/icons/128x128.png io.github.lullabyX.sone.png \
     && CI=1 DEPLOY_GSTREAMER=1 DEPLOY_PIPEWIRE=1 I_WANT_FAT_APPIMAGE=1 \
        DESKTOP=$PWD/io.github.lullabyX.sone.desktop ICON=$PWD/io.github.lullabyX.sone.png \
-       quick-sharun /usr/bin/sone \
+       quick-sharun /usr/bin/sone /usr/bin/pactl \
     && install -Dm644 /app/data/io.github.lullabyX.sone.metainfo.xml \
         AppDir/usr/share/metainfo/io.github.lullabyX.sone.metainfo.xml \
     && install -Dm644 /app/build-scripts/build/sone-fonts.conf AppDir/etc/fonts/sone-fonts.conf

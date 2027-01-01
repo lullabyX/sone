@@ -2,6 +2,21 @@
   "unexpected": "Ocorreu um erro inesperado",
   "proxyRefused": "O proxy recusou esta solicitação",
   "rateLimited": "Muitas solicitações — nova tentativa em {{seconds}} s",
+  "equalizer": {
+    "noOutput": "O SONE não consegue identificar qual saída está em uso",
+    "unknownModel": "Estes fones de ouvido não estão mais na lista. Busque de novo.",
+    "unknownPreset": "Esta predefinição não existe mais",
+    "presetSwitched": "A predefinição foi trocada nesse meio-tempo, por isso nada foi salvo",
+    "notOwn": "Só as suas próprias predefinições podem ser alteradas assim",
+    "noOriginal": "Esta predefinição não tem uma versão anterior",
+    "tooManyBands": "Uma predefinição pode ter no máximo {{max}} ajustes",
+    "bandOutOfRange": "Um ajuste está fora do intervalo permitido",
+    "nothingToRead": "Nenhum ajuste encontrado neste texto",
+    "textTooLong": "Este texto é longo demais",
+    "unreadableLine": "Não foi possível ler a linha {{line}}: {{text}}",
+    "listsUnavailable": "Não foi possível carregar a lista de fones de ouvido",
+    "presetUnavailable": "Não foi possível baixar esta predefinição. O som continua como está."
+  },
   "backend": {
     "audio": {
       "bitDepth32Unsupported": "Esta música é de 32 bits, mas o DAC não aceita 32 bits — desative o modo bit-perfect para tocá-la",

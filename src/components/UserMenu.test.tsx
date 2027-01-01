@@ -77,6 +77,30 @@ describe("UserMenu avatar + profile navigation", () => {
 describe("UserMenu output device", () => {
   afterEach(cleanup);
 
+  it("looks again for output devices whenever the menu opens", async () => {
+    let found = [{ id: "hw:1", name: "DAC" }];
+    vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) =>
+      cmd === "list_audio_devices"
+        ? (args as { refresh?: boolean } | undefined)?.refresh
+          ? found
+          : [{ id: "hw:1", name: "DAC" }]
+        : undefined,
+    );
+    const { store } = renderMenu(null);
+    act(() => {
+      store.set(exclusiveDeviceAtom, "hw:1");
+      store.set(exclusiveModeAtom, true);
+    });
+    await screen.findByRole("button", { name: "DAC" });
+
+    fireEvent.click(screen.getByTitle("Account"));
+    found = [...found, { id: "hw:3", name: "Onboard" }];
+    fireEvent.click(screen.getByTitle("Account"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "DAC" }));
+    expect(await screen.findByRole("button", { name: "Onboard" })).toBeTruthy();
+  });
+
   it("tells the backend only about a different device", async () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) =>
       cmd === "list_audio_devices"

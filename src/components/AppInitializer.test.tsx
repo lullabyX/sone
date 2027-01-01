@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 const handlers = vi.hoisted(
   () => ({}) as Record<string, (e: { payload: unknown }) => void>,
@@ -50,10 +57,13 @@ import {
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
+import { eqStateAtom, eqWindowAtom } from "../atoms/equalizer";
 import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
 import { setFormatLocale } from "../lib/localeFormat";
+
+type Mode = { full?: boolean; tv?: boolean };
 
 afterEach(() => {
   cleanup();
@@ -80,6 +90,31 @@ it("MPRIS SetFullscreen opens the maximized player and the state is reported bac
   expect(invoke).toHaveBeenLastCalledWith("update_mpris_fullscreen", {
     fullscreen: true,
   });
+});
+
+it.each([
+  ["the main window", {}],
+  ["the fullscreen player", { full: true }],
+  ["TV mode", { tv: true }],
+])("switches the equalizer on Alt+E in %s", async (_, { full, tv }: Mode) => {
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    Promise.resolve(cmd === "eq_toggle" ? "on" : undefined),
+  );
+  const store = createStore();
+  store.set(maximizedPlayerAtom, !!full);
+  store.set(tvModeAtom, !!tv);
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.keyDown(document.body, { code: "KeyE", altKey: true });
+  });
+  expect(screen.getByText("Equalizer on")).toBeTruthy();
 });
 
 it("writes the rates of a resampled track the way the language does", async () => {
@@ -460,4 +495,151 @@ it("keeps what a radio is based on when the queue is saved and restored", async 
   const after = await start();
   expect(after.get(playbackSourceAtom)).toEqual(radio);
   expect(after.get(contextSourceAtom)).toEqual(radio);
+});
+
+describe("equalizer state", () => {
+  const start = async (answer: () => Promise<unknown>) => {
+    const asked = vi.fn();
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd !== "eq_get_state") return Promise.resolve(undefined);
+      asked(args, "eq-changed" in handlers);
+      return answer();
+    });
+    delete handlers["eq-changed"];
+    const store = createStore();
+    const { unmount } = render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AppInitializer />
+        </ToastProvider>
+      </Provider>,
+    );
+    await act(async () => {});
+    const receives = (state: object) =>
+      act(() => handlers["eq-changed"]({ payload: state }));
+    return { store, asked, receives, unmount };
+  };
+
+  it("is asked for once it listens, without following the output", async () => {
+    const first = { rev: 4 };
+    const { store, asked } = await start(() => Promise.resolve(first));
+    expect(asked.mock.calls).toEqual([[{ watch: false }, true]]);
+    expect(store.get(eqStateAtom)).toBe(first);
+  });
+
+  it("is the newest one, whatever order they come in", async () => {
+    let answer = (_: unknown) => {};
+    const { store, receives } = await start(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    receives({ rev: 6 });
+    await act(async () => answer({ rev: 5 }));
+    expect(store.get(eqStateAtom)?.rev).toBe(6);
+    receives({ rev: 8 });
+    receives({ rev: 7 });
+    expect(store.get(eqStateAtom)?.rev).toBe(8);
+  });
+
+  describe("that couldn't be saved", () => {
+    const SAYS =
+      "The equalizer's settings couldn't be saved. SONE will try again.";
+    const said = () => screen.queryAllByText(SAYS).length;
+    const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("is told once, and again only if it was saved in between", async () => {
+      const { receives } = await start(() => Promise.resolve({ rev: 1 }));
+      expect(said()).toBe(0);
+      receives({ rev: 2, saveFailed: true });
+      expect(said()).toBe(1);
+      later(10_000);
+      receives({ rev: 3, saveFailed: true });
+      expect(said()).toBe(0);
+      receives({ rev: 4, saveFailed: false });
+      expect(said()).toBe(0);
+      receives({ rev: 5, saveFailed: true });
+      expect(said()).toBe(1);
+    });
+
+    it("is told if it happened before the window was there", async () => {
+      await start(() => Promise.resolve({ rev: 1, saveFailed: true }));
+      expect(said()).toBe(1);
+    });
+
+    it("is told in TV mode", async () => {
+      const { store, receives } = await start(() =>
+        Promise.resolve({ rev: 1 }),
+      );
+      act(() => store.set(tvModeAtom, true));
+      receives({ rev: 2, saveFailed: true });
+      expect(said()).toBe(1);
+    });
+  });
+
+  describe("from a file with a problem", () => {
+    const said = () =>
+      [...document.querySelectorAll(".sone-toasts span")].map(
+        (e) => e.textContent,
+      );
+    const LAST = "Changes made now last only until SONE closes.";
+    const NEWER = `Your presets were saved by a newer version of SONE. They are kept, but this version can't read them. ${LAST}`;
+    const newer = { rev: 1, fileProblem: { kind: "newer" } };
+
+    it.each([
+      [{ kind: "newer" }, NEWER],
+      [
+        { kind: "unreadable" },
+        `SONE can't read the file with your presets. The file is kept. ${LAST}`,
+      ],
+      [
+        { kind: "setAside", name: "equalizer.json.broken-1766500000" },
+        "The file with your presets was damaged. SONE started fresh and kept the old file: equalizer.json.broken-1766500000",
+      ],
+    ])("is told when a window opens: $kind", async (fileProblem, text) => {
+      const { store } = await start(() =>
+        Promise.resolve({ rev: 1, fileProblem }),
+      );
+      expect(said()).toEqual([]);
+      act(() => store.set(eqWindowAtom, "panel"));
+      expect(said()).toEqual([text]);
+    });
+
+    it("is told when something is changed without one", async () => {
+      const { receives } = await start(() => Promise.resolve(newer));
+      receives({ ...newer, rev: 2 });
+      expect(said()).toEqual([]);
+      receives({ ...newer, rev: 3, changedDespiteProblem: true });
+      expect(said()).toEqual([NEWER]);
+    });
+
+    it("is told only once", async () => {
+      vi.useFakeTimers();
+      const { store, receives } = await start(() => Promise.resolve(newer));
+      act(() => store.set(eqWindowAtom, "panel"));
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(said()).toEqual([]);
+      act(() => store.set(eqWindowAtom, "closed"));
+      act(() => store.set(eqWindowAtom, "editor"));
+      receives({
+        rev: 2,
+        fileProblem: { kind: "newer" },
+        changedDespiteProblem: true,
+      });
+      expect(said()).toEqual([]);
+      vi.useRealTimers();
+    });
+  });
+
+  it("stops listening when it goes", async () => {
+    const stop = vi.fn();
+    vi.mocked(listen).mockImplementation((name, cb) => {
+      handlers[name] = cb as (e: { payload: unknown }) => void;
+      return Promise.resolve(name === "eq-changed" ? stop : () => {});
+    });
+    const { unmount } = await start(() => Promise.resolve({ rev: 1 }));
+    unmount();
+    await act(async () => {});
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
 });
