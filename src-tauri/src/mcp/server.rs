@@ -23,7 +23,7 @@ impl ServerHandler for SoneMcpServer {
             .with_protocol_version(ProtocolVersion::V_2024_11_05)
             .with_server_info(Implementation::new("sone", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "SONE — Tidal music player. Tools cover catalog search, favorites, playlists, playback, and queue control.",
+                "SONE — Tidal music player. Tools cover catalog search, favorites, playlists, playback, queue control, and the audio signal path.",
             )
     }
 }
