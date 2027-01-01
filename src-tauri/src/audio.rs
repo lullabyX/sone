@@ -5,6 +5,8 @@ use crate::signal_path::SignalPathTracker;
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
+use gstreamer_controller as gst_controller;
+use gstreamer_controller::prelude::{InterpolationControlSourceExt, TimedValueControlSourceExt};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -771,6 +773,7 @@ enum PlaybackBackend {
     Normal {
         pipeline: gst::Pipeline,
         concat: gst::Element,
+        fader: Fader,
         user_volume_el: Option<gst::Element>,
         norm_volume_el: Option<gst::Element>,
     },
@@ -880,6 +883,165 @@ fn alsa_format_to_gst(alsa_fmt: alsa::pcm::Format) -> (&'static str, u32) {
 #[inline]
 fn slider_to_amplitude(slider_val: f64) -> f64 {
     slider_val.clamp(0.0, 1.0).powi(3)
+}
+
+const FADE: gst::ClockTime = gst::ClockTime::from_mseconds(30);
+/// More than a sink has queued. A gap in the timestamps can put the end of a
+/// fade much further off, and the worker waits for it.
+const LONGEST_FADE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A volume element of its own, last before the sink, that fades the sound out
+/// before a pause, seek or close and back in after. Any of these cuts a playing
+/// stream at full level otherwise, which is audible as a pop.
+struct Fader {
+    element: gst::Element,
+    pad: gst::Pad,
+    probe: Option<gst::PadProbeId>,
+    /// Nothing passes until `fade_in`.
+    held: bool,
+}
+
+impl Fader {
+    fn new() -> Result<Self, String> {
+        let element = gst::ElementFactory::make("volume")
+            .build()
+            .map_err(|e| format!("Failed to create fader: {e}"))?;
+        let pad = element.static_pad("sink").ok_or("fader has no sink pad")?;
+        Ok(Self {
+            element,
+            pad,
+            probe: None,
+            held: false,
+        })
+    }
+
+    /// Fades a playing stream out and holds it there. Returns once the fade has
+    /// been heard: the sink has audio queued ahead of it.
+    fn fade_out(&mut self) {
+        // Not the pipeline's state: it reads PAUSED while a next branch
+        // prerolls, though the sink plays on.
+        let src = self.element.static_pad("src");
+        let Some(sink) = src.and_then(|p| p.peer()).and_then(|p| p.parent_element()) else {
+            return;
+        };
+        let (_, current, pending) = sink.state(gst::ClockTime::ZERO);
+        if current != gst::State::Playing || pending != gst::State::VoidPending {
+            return;
+        }
+        // No buffer comes when the stream has stalled or run out.
+        let fade_end = self.ramp(false);
+        let end = fade_end.recv_timeout(std::time::Duration::from_millis(250));
+        if let (Ok(end), Some(now)) = (end, sink.current_running_time()) {
+            // The clock runs a few milliseconds ahead of the output.
+            let margin = gst::ClockTime::from_mseconds(20);
+            let wait: std::time::Duration = (end + margin).saturating_sub(now).into();
+            std::thread::sleep(wait.min(LONGEST_FADE_WAIT));
+        }
+        // A stalled stream that comes back would go on with the fade.
+        self.hold();
+    }
+
+    /// Nothing passes from here on, whatever its position.
+    fn hold(&mut self) {
+        self.held = true;
+        self.set_probe(|_, _| gst::PadProbeReturn::Ok);
+    }
+
+    fn fade_in(&mut self) {
+        if std::mem::take(&mut self.held) {
+            self.ramp(true);
+        }
+    }
+
+    /// Ramps from the next buffer on, and sends the running time at which the
+    /// ramp ends. A control curve is applied per sample; setting the property
+    /// would step once per buffer (about 90 ms for FLAC).
+    fn ramp(&mut self, fade_in: bool) -> mpsc::Receiver<gst::ClockTime> {
+        let (end_tx, end_rx) = mpsc::channel();
+        let element = self.element.downgrade();
+        let span = Mutex::new(None::<std::ops::Range<gst::ClockTime>>);
+        self.set_probe(move |pad, info| {
+            let (Some(element), Some((at, running))) =
+                (element.upgrade(), buffer_times(pad, info))
+            else {
+                return gst::PadProbeReturn::Pass;
+            };
+            let mut span = span.lock().unwrap_or_else(|p| p.into_inner());
+            match span.as_ref() {
+                None => {
+                    // After a seek the sink drops the first few milliseconds, so
+                    // stay silent for those. A fade-out may cut a fade-in short.
+                    // At exactly 1.0 the element passes its first buffer through
+                    // and skips the start of the curve.
+                    let (from, to, start) = if fade_in {
+                        (0.0, 1.0, at + FADE)
+                    } else {
+                        let binding = element.control_binding("volume");
+                        let gain = binding.and_then(|b| ControlBindingExt::value(&b, at)?.get().ok());
+                        (gain.unwrap_or(1.0_f64).min(0.998), 0.0, at)
+                    };
+                    let curve = gst_controller::InterpolationControlSource::new();
+                    curve.set_mode(gst_controller::InterpolationMode::Linear);
+                    curve.set(at, from);
+                    curve.set(start, from);
+                    curve.set(start + FADE, to);
+                    let binding = gst_controller::DirectControlBinding::new_absolute(
+                        &element, "volume", &curve,
+                    );
+                    if let Err(e) = element.add_control_binding(&binding) {
+                        log::warn!("[audio] fade failed: {e}");
+                    }
+                    end_tx.send(running + (start + FADE - at)).ok();
+                    *span = Some(at..start + FADE);
+                    gst::PadProbeReturn::Pass
+                }
+                Some(span) if span.contains(&at) => gst::PadProbeReturn::Pass,
+                // Blocks the pad until the next `set_probe`.
+                Some(_) if !fade_in => gst::PadProbeReturn::Ok,
+                // Off the curve, or it would dip again at the same place in the
+                // next track.
+                Some(_) => {
+                    if let Some(binding) = element.control_binding("volume") {
+                        element.remove_control_binding(&binding);
+                        element.set_property("volume", 1.0);
+                    }
+                    gst::PadProbeReturn::Pass
+                }
+            }
+        });
+        end_rx
+    }
+
+    fn set_probe(
+        &mut self,
+        probe: impl Fn(&gst::Pad, &mut gst::PadProbeInfo) -> gst::PadProbeReturn + Send + Sync + 'static,
+    ) {
+        let mask = gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER;
+        let previous = std::mem::replace(&mut self.probe, self.pad.add_probe(mask, probe));
+        // Removed second: that lets a held buffer go, and it has to meet the new probe.
+        if let Some(previous) = previous {
+            self.pad.remove_probe(previous);
+        }
+    }
+}
+
+/// Stream and running time of the first sample of a buffer that will be heard:
+/// after a seek the buffer can start ahead of its segment.
+fn buffer_times(
+    pad: &gst::Pad,
+    info: &gst::PadProbeInfo,
+) -> Option<(gst::ClockTime, gst::ClockTime)> {
+    let event = pad.sticky_event::<gst::event::Segment>(0)?;
+    let segment = event.segment().downcast_ref::<gst::ClockTime>()?;
+    let at = info.buffer()?.pts()?.max(segment.start()?);
+    Some((segment.to_stream_time(at)?, segment.to_running_time(at)?))
+}
+
+fn fade_out_and_close(pipeline: gst::Pipeline, mut fader: Fader) {
+    std::thread::spawn(move || {
+        fader.fade_out();
+        pipeline.set_state(gst::State::Null).ok();
+    });
 }
 
 /// Applies a normalization gain across all volume sinks: the GStreamer
@@ -3329,15 +3491,13 @@ impl AudioPlayer {
                     current_uri = None;
                     equalizer.set_playing(Playing::Nothing);
                     match backend.take() {
-                        Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                        Some(PlaybackBackend::Normal { pipeline, fader, .. }) => {
                             if let Some(bus) = pipeline.bus() {
                                 bus.set_flushing(true);
                             }
                             eos.store(false, Ordering::SeqCst);
                             has_uri.store(false, Ordering::SeqCst);
-                            std::thread::spawn(move || {
-                                pipeline.set_state(gst::State::Null).ok();
-                            });
+                            fade_out_and_close(pipeline, fader);
                             *decoded_cell_thread.lock().unwrap() = None;
                             *output_cell_thread.lock().unwrap() = None;
                             Ok(())
@@ -3388,11 +3548,17 @@ impl AudioPlayer {
 
             macro_rules! pause_playback {
                 () => {{
-                    let result: Result<(), String> = match backend.as_ref() {
-                        Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                            .set_state(gst::State::Paused)
-                            .map(|_| ())
-                            .map_err(|e| format!("Failed to pause: {e}")),
+                    let result: Result<(), String> = match backend.as_mut() {
+                        Some(PlaybackBackend::Normal { pipeline, fader, .. }) => {
+                            fader.fade_out();
+                            pipeline
+                                .set_state(gst::State::Paused)
+                                .map(|_| ())
+                                .map_err(|e| {
+                                    fader.fade_in();
+                                    format!("Failed to pause: {e}")
+                                })
+                        }
                         Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                             // The writer must keep draining until the pipeline
                             // is paused: the appsink callback blocks in `send`
@@ -3536,23 +3702,13 @@ impl AudioPlayer {
                                 match old_backend {
                                     PlaybackBackend::Normal {
                                         pipeline,
-                                        user_volume_el,
+                                        fader,
                                         ..
                                     } => {
                                         if let Some(bus) = pipeline.bus() {
                                             bus.set_flushing(true);
                                         }
-                                        let old_pipe = pipeline;
-                                        std::thread::spawn(move || {
-                                            // Fade out
-                                            if let Some(ref vol) = user_volume_el {
-                                                for i in (0..=10).rev() {
-                                                    vol.set_property("volume", slider_to_amplitude(current_volume) * (i as f64 / 10.0));
-                                                    std::thread::sleep(std::time::Duration::from_millis(10));
-                                                }
-                                            }
-                                            old_pipe.set_state(gst::State::Null).ok();
-                                        });
+                                        fade_out_and_close(pipeline, fader);
                                     }
                                     PlaybackBackend::DirectAlsa { pipeline, sink_closing, .. } => {
                                         // Unblock writer if paused, then bump generation —
@@ -3846,6 +4002,7 @@ impl AudioPlayer {
                                     .property("volume", slider_to_amplitude(current_volume))
                                     .build()
                                     .map_err(|e| format!("Failed to create user volume: {e}"))?;
+                                let fader = Fader::new()?;
                                 let sink = gst::ElementFactory::make("autoaudiosink")
                                     .build()
                                     .map_err(|e| format!("Failed to create autoaudiosink: {e}"))?;
@@ -3858,6 +4015,7 @@ impl AudioPlayer {
                                     &audioresample,
                                     &norm_vol,
                                     &user_vol,
+                                    &fader.element,
                                     &sink,
                                 ])
                                 .map_err(|e| format!("Failed to add elements: {e}"))?;
@@ -3870,6 +4028,7 @@ impl AudioPlayer {
                                     &audioresample,
                                     &norm_vol,
                                     &user_vol,
+                                    &fader.element,
                                     &sink,
                                 ])
                                 .map_err(|e| format!("Failed to link chain: {e}"))?;
@@ -4145,6 +4304,7 @@ impl AudioPlayer {
                                 backend = Some(PlaybackBackend::Normal {
                                     pipeline: pipe,
                                     concat,
+                                    fader,
                                     user_volume_el: Some(user_vol),
                                     norm_volume_el: Some(norm_vol),
                                 });
@@ -4351,11 +4511,14 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Resume { reply } => {
-                        let result = match backend.as_ref() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                .set_state(gst::State::Playing)
-                                .map(|_| ())
-                                .map_err(|e| format!("Failed to resume: {e}")),
+                        let result = match backend.as_mut() {
+                            Some(PlaybackBackend::Normal { pipeline, fader, .. }) => {
+                                fader.fade_in();
+                                pipeline
+                                    .set_state(gst::State::Playing)
+                                    .map(|_| ())
+                                    .map_err(|e| format!("Failed to resume: {e}"))
+                            }
                             Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                                 paused.store(false, Ordering::Release);
                                 pipeline
@@ -4444,8 +4607,8 @@ impl AudioPlayer {
                         // at the boundary. Concat re-bases running time per active
                         // segment, so the seek touches only the current track; the next
                         // branch's relationship to concat is unaffected. Leave it armed.
-                        let result = match backend.as_ref() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                        let result = match backend.as_mut() {
+                            Some(PlaybackBackend::Normal { pipeline, fader, .. }) => {
                                 let pos = gst::ClockTime::from_nseconds(
                                     (position_secs as f64 * 1_000_000_000.0) as u64,
                                 );
@@ -4453,14 +4616,25 @@ impl AudioPlayer {
                                 // change leaves a failed state latched, and a
                                 // flushing seek then never completes.
                                 reapply_wanted_state(pipeline, want_playing);
+                                fader.fade_out();
+                                if next_active.load(Ordering::Acquire) {
+                                    // The track ended meanwhile: this would seek in
+                                    // the next one.
+                                    fader.fade_in();
+                                    reply.send(Ok(())).ok();
+                                    continue;
+                                }
+                                fader.hold();
                                 // ACCURATE, not KEY_UNIT: on DASH a key-unit seek
                                 // snaps back to the segment start (seconds early).
-                                pipeline
+                                let result = pipeline
                                     .seek_simple(
                                         gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
                                         pos,
                                     )
-                                    .map_err(|e| format!("Seek failed: {e}"))
+                                    .map_err(|e| format!("Seek failed: {e}"));
+                                fader.fade_in();
+                                result
                             }
                             Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                                 // Two generations: one makes everything
@@ -6870,6 +7044,109 @@ mod proxy_source_tests {
         done_rx
             .recv_timeout(limit)
             .expect("still blocked past the limit")
+    }
+
+    /// However pauses, seeks and closes follow each other, the sound never
+    /// jumps, and the held stream neither leaks sound nor blocks what comes next.
+    #[test]
+    fn the_fader_leaves_no_step_around_pause_and_seek() {
+        gst::init().expect("gst init");
+        within(std::time::Duration::from_secs(20), || {
+            let sleep = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+            let caps = "audio/x-raw,format=F32LE,rate=44100,channels=1";
+            let pipeline = gst::parse::launch(&format!(
+                "audiotestsrc samplesperbuffer=441 volume=0.5 ! {caps} ! identity name=in \
+                 ! fakesink name=out sync=true"
+            ))
+            .expect("pipeline")
+            .downcast::<gst::Pipeline>()
+            .expect("a pipeline");
+            let (input, output) = (pipeline.by_name("in"), pipeline.by_name("out"));
+            let (input, output) = (input.expect("identity"), output.expect("fakesink"));
+            let mut fader = Fader::new().expect("fader");
+            input.unlink(&output);
+            pipeline.add(&fader.element).expect("add");
+            gst::Element::link_many([&input, &fader.element, &output]).expect("link");
+
+            let heard = Arc::new(Mutex::new(Vec::<f32>::new()));
+            let samples = Arc::clone(&heard);
+            output
+                .static_pad("sink")
+                .expect("sink pad")
+                .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                    let map = info.buffer().expect("buffer").map_readable().expect("map");
+                    let read = |b: &[u8]| f32::from_le_bytes(b.try_into().expect("4 bytes"));
+                    samples.lock().unwrap().extend(map.chunks_exact(4).map(read));
+                    gst::PadProbeReturn::Ok
+                });
+            // A 440 Hz sine at 0.5 moves by 0.031 a sample; a cut moves further.
+            let assert_smooth = |last: &str| {
+                let steps = |s: &[f32]| s.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+                let step = steps(&heard.lock().unwrap());
+                assert!(step < 0.04, "{last}: the sound jumps by {step}");
+            };
+            let loudest_from = |start: usize| {
+                let s = heard.lock().unwrap();
+                s[start..].iter().fold(0.0_f32, |max, x| max.max(x.abs()))
+            };
+            let count = || heard.lock().unwrap().len();
+            let seek = |to| {
+                pipeline
+                    .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, to)
+                    .expect("seek")
+            };
+
+            pipeline.set_state(gst::State::Playing).expect("play");
+            sleep(200);
+            // Like a next branch, this has yet to preroll.
+            let loading = gst::ElementFactory::make("fakesink").build().expect("fakesink");
+            pipeline.add(&loading).expect("add");
+            loading.sync_state_with_parent().expect("start loading");
+            assert_eq!(pipeline.current_state(), gst::State::Paused);
+            fader.fade_out();
+            let held_at = count();
+            assert!(loudest_from(held_at - 1) < 0.001, "a pause ends in silence");
+            sleep(100);
+            assert_eq!(count(), held_at, "nothing passes while held");
+            loading.set_state(gst::State::Null).expect("stop loading");
+            pipeline.remove(&loading).expect("remove");
+            pipeline.set_state(gst::State::Paused).expect("pause");
+            assert_smooth("pause");
+
+            for _ in 0..2 {
+                fader.hold();
+                seek(gst::ClockTime::from_seconds(5));
+                fader.fade_in();
+            }
+            pipeline.set_state(gst::State::Playing).expect("resume");
+            sleep(200);
+            assert_smooth("seek while paused");
+            assert!(loudest_from(held_at) > 0.4, "and comes back to full level");
+
+            // Back into the fade that was just heard.
+            for back in [20, 35, 50] {
+                fader.fade_out();
+                let position = pipeline.query_position::<gst::ClockTime>().expect("position");
+                fader.hold();
+                seek(position.saturating_sub(gst::ClockTime::from_mseconds(back)));
+                sleep(30);
+                fader.fade_in();
+                sleep(150);
+            }
+            assert_smooth("seek into the fade");
+
+            // While a fade-in rises, 30 to 60 ms after it starts.
+            for wait in [35, 45, 55] {
+                fader.fade_out();
+                fader.hold();
+                seek(gst::ClockTime::from_seconds(5));
+                fader.fade_in();
+                sleep(wait);
+            }
+            fader.fade_out();
+            assert_smooth("seek during a fade-in");
+            pipeline.set_state(gst::State::Null).expect("close");
+        });
     }
 
     #[test]

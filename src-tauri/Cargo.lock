@@ -2196,6 +2196,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gstreamer-controller"
+version = "0.23.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc5a244014351d4259463c62333d14e42d1ea22739b18a28c7e33506e594f59a"
+dependencies = [
+ "glib 0.20.12",
+ "gstreamer",
+ "gstreamer-controller-sys",
+]
+
+[[package]]
+name = "gstreamer-controller-sys"
+version = "0.23.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd110525df13c3125f448ccf84f75e2efa93fd99072128555e8b7342944aba47"
+dependencies = [
+ "glib-sys 0.20.10",
+ "gobject-sys 0.20.10",
+ "gstreamer-sys",
+ "libc",
+ "pkg-config",
+ "system-deps 7.0.7",
+]
+
+[[package]]
 name = "gstreamer-sys"
 version = "0.23.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5298,6 +5323,7 @@ dependencies = [
  "gdkwayland-sys",
  "gstreamer",
  "gstreamer-app",
+ "gstreamer-controller",
  "gtk",
  "id3",
  "image",
