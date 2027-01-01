@@ -1,4 +1,4 @@
-import type { SignalPath } from "../../atoms/playback";
+import type { EqPath, SignalPath } from "../../atoms/playback";
 import i18n, { type english } from "../../i18n";
 import {
   formatFixed,
@@ -14,9 +14,12 @@ import {
   signalHeadline,
   displayFormat,
   formatRate,
+  carriedFormat,
   formatsEquivalent,
   gainFactorToDb,
+  isFloatForEq,
 } from "./types";
+import { presetName } from "../equalizer/eqText";
 import { getAudioQualityBadge } from "../../utils/itemHelpers";
 
 export type CableState = "pristine" | "altered" | "lossy";
@@ -80,6 +83,15 @@ function osLayerReason(
     : i18n.t(`player:signalPath.reason.${reason}`, { server });
 }
 
+function eqDetail({ name, unnamed, quieterDb }: EqPath): string {
+  const used =
+    presetName({ name: name ?? "", unnamed }) ||
+    i18n.t("player:signalPath.detail.eqOwn");
+  return quieterDb >= 1
+    ? i18n.t("player:signalPath.detail.eq", { name: used, db: quieterDb })
+    : used;
+}
+
 /** The signal path as stages (nodes) joined by cables, each cable with the
  *  changes made to the audio on it. Shared by the desktop diagram and the
  *  TV Signal path rail. */
@@ -95,6 +107,7 @@ export function buildSignalFlow(
     normAltered,
     isDirectAlsa,
     isPristine,
+    lossyFormatChange,
     losslessPromotion,
   } = deriveAlterations(sp);
 
@@ -129,8 +142,9 @@ export function buildSignalFlow(
     ? {
         fmt: sp?.outputFormat ?? null,
         rate: sp?.outputRate ?? null,
-        tertiary:
-          userVolAltered || normAltered
+        tertiary: sp?.eq
+          ? i18n.t("player:signalPath.caption.eq")
+          : userVolAltered || normAltered
             ? i18n.t("player:signalPath.node.gainStage")
             : i18n.t("player:signalPath.node.passThrough"),
       }
@@ -231,34 +245,44 @@ export function buildSignalFlow(
     !!sp?.outputFormat &&
     !formatsEquivalent(sp.decodedFormat, sp.outputFormat);
   if (containerRepack) {
+    const from = displayFormat(sp!.decodedFormat);
+    const to = displayFormat(sp!.outputFormat);
+    // Without the equalizer the row has always read like this for a cut too.
+    const isCut = !!sp!.eq && lossyFormatChange;
     cable1Alterations.push({
-      state: "altered",
+      state: isCut ? "lossy" : "altered",
       label: changeLabel("containerRepack"),
-      detail: `${displayFormat(sp!.decodedFormat)} → ${displayFormat(sp!.outputFormat)}`,
-      reason: i18n.t("player:signalPath.reason.containerRepack"),
+      detail: `${from} → ${to}`,
+      reason: isCut
+        ? i18n.t("player:signalPath.headline.bitDepthReduced", { from, to })
+        : i18n.t("player:signalPath.reason.containerRepack"),
     });
   }
   // Normal mode: detect pipeline-output → OS-mixer-input divergence.
   // PipeWire/PulseAudio may resample/convert our pipeline output into its
-  // internal mix format. Compare decoded caps (post-audioconvert) against
-  // the spec of the sink our stream feeds (empty format / null rate when
-  // unknown). Format strings differ in case (GStreamer uses "S24LE", pactl
-  // uses "s24le") — compare case-insensitively.
+  // internal mix format. Compare decoded caps (post-audioconvert), or the
+  // float a pipeline with the equalizer hands over, against the spec of the
+  // sink our stream feeds (empty format / null rate when unknown). Format
+  // strings differ in case (GStreamer uses "S24LE", pactl uses "s24le") —
+  // compare case-insensitively.
+  const handedFormat =
+    (isFloatForEq(sp) ? sp?.outputFormat : sp?.decodedFormat) ?? null;
   const mixerRate = sp?.osMixer?.sinkRate ?? null;
   const mixerDiverges =
     !isDirectAlsa &&
     !!sp?.osMixer?.sinkFormat &&
-    !!sp?.decodedFormat &&
-    (!formatsEquivalent(sp.decodedFormat, sp.osMixer.sinkFormat) ||
+    !!handedFormat &&
+    (!formatsEquivalent(handedFormat, sp.osMixer.sinkFormat) ||
       (sp.decodedRate !== null &&
         mixerRate !== null &&
         mixerRate !== sp.decodedRate));
   if (mixerDiverges) {
     const mixState = conversionState(
-      sp!.decodedFormat,
+      handedFormat,
       sp!.osMixer!.sinkFormat,
       sp!.decodedRate,
       mixerRate,
+      carriedFormat(sp),
     );
     const mixRateChanged =
       sp!.decodedRate !== null &&
@@ -273,7 +297,7 @@ export function buildSignalFlow(
       state: mixState,
       label: changeLabel("mixConversion"),
       detail: i18n.t("player:signalPath.detail.pipelineToMixer", {
-        from: `${displayFormat(sp!.decodedFormat)}/${formatRate(sp!.decodedRate)}`,
+        from: `${displayFormat(handedFormat)}/${formatRate(sp!.decodedRate)}`,
         to: mixerSpec,
       }),
       reason:
@@ -283,7 +307,7 @@ export function buildSignalFlow(
             ? i18n.t("player:signalPath.reason.mixResampled", { server })
             : i18n.t("player:signalPath.reason.mixReduced", { server }),
       short: shortConversion(
-        sp!.decodedFormat,
+        handedFormat,
         sp!.decodedRate,
         sp!.osMixer!.sinkFormat,
         mixerRate,
@@ -295,7 +319,7 @@ export function buildSignalFlow(
             server,
           })
         : i18n.t("player:signalPath.headline.bitDepthReducedBy", {
-            from: displayFormat(sp!.decodedFormat),
+            from: displayFormat(handedFormat),
             to: displayFormat(sp!.osMixer!.sinkFormat),
             server,
           }),
@@ -337,6 +361,14 @@ export function buildSignalFlow(
       label: changeLabel("formatFallback"),
       detail: `${displayFormat(sp.formatFallbackFrom)} → ${displayFormat(sp.formatFallbackTo)}`,
       reason: i18n.t("player:signalPath.reason.formatFallback"),
+    });
+  }
+  if (sp?.eq) {
+    cable2Alterations.push({
+      state: "altered",
+      label: changeLabel("eq"),
+      detail: eqDetail(sp.eq),
+      reason: i18n.t("player:signalPath.reason.eq"),
     });
   }
   if (userVolAltered) {
@@ -453,9 +485,9 @@ export function buildSignalFlow(
     upstreamRate !== null &&
     (!formatsEquivalent(sp.dac.format, upstreamFormat) ||
       sp.dac.rate !== upstreamRate);
-  // The source's bit depth only bounds what reaches the device when nothing
-  // rewrote the samples after hand-off: no virtual sinks, unity OS volume,
-  // and the mixer kept our rate.
+  // What our pipeline hands over only bounds what reaches the device when
+  // nothing rewrote the samples after hand-off: no virtual sinks, unity OS
+  // volume, and the mixer kept our rate.
   const samplesUntouched =
     !isDirectAlsa &&
     virtualRoute.length === 0 &&
@@ -470,7 +502,7 @@ export function buildSignalFlow(
       sp!.dac!.format,
       upstreamRate,
       sp!.dac!.rate,
-      samplesUntouched ? sp?.decodedFormat : null,
+      samplesUntouched ? carriedFormat(sp) : null,
     );
     const dacRateChanged = sp!.dac!.rate !== upstreamRate;
     const route = {
@@ -543,13 +575,15 @@ export function buildSignalFlow(
             ? i18n.t("player:signalPath.caption.routeResample")
             : virtualRoute.length > 0
               ? i18n.t("player:signalPath.caption.virtualRouting")
-              : osVolumeAltered
-                ? i18n.t("player:signalPath.caption.osVolume", {
-                    gain: gainFactorToDb(sp!.osMixer!.sinkVolume),
-                  })
-                : userVolAltered || normAltered
-                  ? i18n.t("player:signalPath.caption.gainApplied")
-                  : i18n.t("player:signalPath.caption.passThrough");
+              : sp?.eq
+                ? i18n.t("player:signalPath.caption.eq")
+                : osVolumeAltered
+                  ? i18n.t("player:signalPath.caption.osVolume", {
+                      gain: gainFactorToDb(sp!.osMixer!.sinkVolume),
+                    })
+                  : userVolAltered || normAltered
+                    ? i18n.t("player:signalPath.caption.gainApplied")
+                    : i18n.t("player:signalPath.caption.passThrough");
   const cable2: CableSpec = {
     state: cable2State,
     caption: cable2Caption,

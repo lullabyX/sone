@@ -1,0 +1,149 @@
+Server Name: pulseaudio
+Default Sample Specification: s16le 2ch 44100Hz
+Default Sink: alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hw_sofhdadsp__sink
+
+Sink #3
+	State: SUSPENDED
+	Name: alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hw_sofhdadsp_3__sink
+	Description: sof-hda-dsp HDMI1/DP1 Output
+	Driver: module-alsa-card.c
+	Sample Specification: s16le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 23
+	Mute: no
+	Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 32768 /  50% / -18.06 dB
+	        balance 0.00
+	Base Volume: 65536 / 100% / 0.00 dB
+	Monitor Source: alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hw_sofhdadsp_3__sink.monitor
+	Latency: 0 usec, configured 0 usec
+	Flags: HARDWARE DECIBEL_VOLUME LATENCY
+	Properties:
+		alsa.resolution_bits = "16"
+		device.api = "alsa"
+		device.class = "sound"
+		alsa.class = "generic"
+		alsa.subclass = "generic-mix"
+		alsa.name = ""
+		alsa.id = "HDMI1 (*)"
+		alsa.subdevice = "0"
+		alsa.subdevice_name = "subdevice #0"
+		alsa.device = "3"
+		alsa.card = "0"
+		alsa.card_name = "sof-hda-dsp"
+		alsa.long_card_name = "DellInc.-Vostro5590--"
+		alsa.driver_name = "snd_soc_skl_hda_dsp"
+		device.bus_path = "pci-0000:00:1f.3-platform-skl_hda_dsp_generic"
+		sysfs.path = "/devices/pci0000:00/0000:00:1f.3/skl_hda_dsp_generic/sound/card0"
+		device.bus = "pci"
+		device.vendor.id = "8086"
+		device.vendor.name = "Intel Corporation"
+		device.product.id = "02c8"
+		device.string = "hw:sofhdadsp,3"
+		device.buffering.buffer_size = "65472"
+		device.buffering.fragment_size = "16320"
+		device.access_mode = "mmap+timer"
+		device.profile.name = "HiFi: hw:sofhdadsp,3: sink"
+		device.profile.description = "HDMI1/DP1 Output"
+		alsa.mixer_device = "hw:sofhdadsp"
+		device.description = "sof-hda-dsp HDMI1/DP1 Output"
+		module-udev-detect.discovered = "1"
+		device.icon_name = "audio-card-pci"
+	Ports:
+		[Out] HDMI1: HDMI1/DP1 Output (priority: 500, not available)
+	Active Port: [Out] HDMI1
+	Formats:
+		pcm
+
+Sink #4
+	State: RUNNING
+	Name: alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hw_sofhdadsp__sink
+	Description: sof-hda-dsp Speaker + Headphones
+	Driver: module-alsa-card.c
+	Sample Specification: s16le 2ch 48000Hz
+	Channel Map: front-left,front-right
+	Owner Module: 23
+	Mute: no
+	Volume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+	        balance 0.00
+	Base Volume: 65536 / 100% / 0.00 dB
+	Monitor Source: alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hw_sofhdadsp__sink.monitor
+	Latency: 36147 usec, configured 40000 usec
+	Flags: HARDWARE HW_MUTE_CTRL HW_VOLUME_CTRL DECIBEL_VOLUME LATENCY
+	Properties:
+		alsa.resolution_bits = "16"
+		device.api = "alsa"
+		device.class = "sound"
+		alsa.class = "generic"
+		alsa.subclass = "generic-mix"
+		alsa.name = ""
+		alsa.id = "HDA Analog (*)"
+		alsa.subdevice = "0"
+		alsa.subdevice_name = "subdevice #0"
+		alsa.device = "0"
+		alsa.card = "0"
+		alsa.card_name = "sof-hda-dsp"
+		alsa.long_card_name = "DellInc.-Vostro5590--"
+		alsa.driver_name = "snd_soc_skl_hda_dsp"
+		device.bus_path = "pci-0000:00:1f.3-platform-skl_hda_dsp_generic"
+		sysfs.path = "/devices/pci0000:00/0000:00:1f.3/skl_hda_dsp_generic/sound/card0"
+		device.bus = "pci"
+		device.vendor.id = "8086"
+		device.vendor.name = "Intel Corporation"
+		device.product.id = "02c8"
+		device.string = "hw:sofhdadsp"
+		device.buffering.buffer_size = "65472"
+		device.buffering.fragment_size = "16320"
+		device.access_mode = "mmap+timer"
+		device.profile.name = "HiFi: hw:sofhdadsp: sink"
+		device.profile.description = "Speaker + Headphones"
+		alsa.mixer_device = "hw:sofhdadsp"
+		device.description = "sof-hda-dsp Speaker + Headphones"
+		module-udev-detect.discovered = "1"
+		device.icon_name = "audio-card-pci"
+	Ports:
+		[Out] Speaker: Speaker (priority: 100)
+		[Out] Headphones1: Headphones (priority: 200, available)
+	Active Port: [Out] Headphones1
+	Formats:
+		pcm
+
+Card #0
+	Name: alsa_card.pci-0000_00_1f.3-platform-skl_hda_dsp_generic
+	Driver: module-alsa-card.c
+	Owner Module: 23
+	Properties:
+		alsa.card = "0"
+		alsa.card_name = "sof-hda-dsp"
+		alsa.long_card_name = "DellInc.-Vostro5590--"
+		alsa.driver_name = "snd_soc_skl_hda_dsp"
+		device.bus_path = "pci-0000:00:1f.3-platform-skl_hda_dsp_generic"
+		sysfs.path = "/devices/pci0000:00/0000:00:1f.3/skl_hda_dsp_generic/sound/card0"
+		device.bus = "pci"
+		device.vendor.id = "8086"
+		device.vendor.name = "Intel Corporation"
+		device.product.id = "02c8"
+		device.string = "0"
+		device.description = "sof-hda-dsp"
+		module-udev-detect.discovered = "1"
+		device.icon_name = "audio-card-pci"
+	Profiles:
+		HiFi: Play HiFi quality Music (sinks: 4, sources: 2, priority: 8000, available: yes)
+		off: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+	Active Profile: HiFi
+	Ports:
+		[Out] HDMI3: HDMI3/DP3 Output (priority: 700, latency offset: 0 usec, not available)
+			Part of profile(s): HiFi
+		[Out] HDMI2: HDMI2/DP2 Output (priority: 600, latency offset: 0 usec, not available)
+			Part of profile(s): HiFi
+		[Out] HDMI1: HDMI1/DP1 Output (priority: 500, latency offset: 0 usec, not available)
+			Part of profile(s): HiFi
+		[Out] Speaker: Speaker (priority: 100, latency offset: 0 usec)
+			Part of profile(s): HiFi
+		[Out] Headphones1: Headphones (priority: 200, latency offset: 0 usec, available)
+			Part of profile(s): HiFi
+		[In] Headset: Headset Mono Microphone (priority: 300, latency offset: 0 usec, available)
+			Part of profile(s): HiFi
+		[In] Headphones2: Headphones Stereo Microphone (priority: 200, latency offset: 0 usec, available)
+			Part of profile(s): HiFi
+		[In] Mic: Digital Microphone (priority: 100, latency offset: 0 usec)
+			Part of profile(s): HiFi

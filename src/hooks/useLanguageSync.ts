@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { eqSetDefaultNames } from "../api/equalizer";
 
-/** Keeps the tray menu in the app's language. */
+/** Keeps the tray menu and the equalizer in the app's language. */
 export function useLanguageSync(): void {
-  const { t } = useTranslation("menus");
+  const { t } = useTranslation(["menus", "player"]);
   useEffect(() => {
     invoke("set_tray_labels", {
       labels: {
@@ -15,5 +16,9 @@ export function useLanguageSync(): void {
         quit: t("tray.quit"),
       },
     }).catch((err) => console.warn("Failed to set the tray labels:", err));
+    eqSetDefaultNames({
+      myPreset: t("player:equalizer.unnamed.myPreset"),
+      customCorrection: t("player:equalizer.unnamed.customCorrection"),
+    }).catch((err) => console.warn("Failed to set the preset names:", err));
   }, [t]);
 }

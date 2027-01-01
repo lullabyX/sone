@@ -19,6 +19,7 @@ export const ACTION_IDS = [
   "zoomReset",
   "toggleExclusive",
   "toggleBitPerfect",
+  "toggleEqualizer",
   "toggleShortcuts",
   "closeWindow",
   "quitApp",
@@ -112,6 +113,11 @@ export const ACTION_REGISTRY: readonly ActionMeta[] = [
   {
     id: "toggleBitPerfect",
     default: c("KeyB", { mod: true }),
+    repeatable: false,
+  },
+  {
+    id: "toggleEqualizer",
+    default: c("KeyE", { alt: true }),
     repeatable: false,
   },
   {

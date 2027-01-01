@@ -136,10 +136,14 @@ export default function UserMenu() {
     return () => window.removeEventListener("keydown", handler, true);
   }, [editingId, bindings, setBindings]);
 
-  // Load audio devices when exclusive mode is enabled
+  // Load audio devices when exclusive mode is enabled, and look again each
+  // time the menu opens: an output can appear after SONE has started.
   useEffect(() => {
     if (exclusiveMode) {
-      invoke<Array<{ id: string; name: string }>>("list_audio_devices")
+      invoke<Array<{ id: string; name: string }>>(
+        "list_audio_devices",
+        open ? { refresh: true } : undefined,
+      )
         .then((devices) => {
           setAudioDevices(devices);
           if (!exclusiveDevice && devices.length > 0) {
@@ -151,7 +155,7 @@ export default function UserMenu() {
         })
         .catch(() => {});
     }
-  }, [exclusiveMode]);
+  }, [exclusiveMode, open]);
 
   // Close on click outside
   useEffect(() => {

@@ -352,8 +352,10 @@ export function usePlaybackActions() {
       // VIDEO queue item → render in the <video> player; keep it in the queue so
       // prev/next/history work uniformly. Do NOT touch the audio pipeline beyond stop.
       if (track.itemType === "video") {
-        // Cancels a pending rate-limit retry.
+        // Cancels a pending rate-limit retry, and a song still loading, which
+        // then doesn't clear its load gate.
         ++playGenerationRef.current;
+        markPlaybackLoading(false);
         store.set(userPausedAtom, false);
         const v = ensureQid(normalizeTrack(track));
         const previousTrack = store.get(currentTrackAtom);

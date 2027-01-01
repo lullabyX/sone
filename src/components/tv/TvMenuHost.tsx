@@ -275,7 +275,7 @@ const TvMenuHost = forwardRef<
       const entry =
         at === undefined
           ? undefined
-          : panel.querySelectorAll<HTMLElement>("[role='menuitem']")[at];
+          : panel.querySelector<HTMLElement>(`[data-index="${at}"]`);
       if (entry) focusElement(entry);
       // A menu with nothing to choose (the Signal path) holds focus itself,
       // so OK can't press what is behind it.
@@ -1399,6 +1399,8 @@ const TvMenuHost = forwardRef<
   const spec = stack[stack.length - 1] ?? leaving;
   if (!spec) return null;
   const closing = stack.length === 0;
+  // To be chosen from, not read.
+  const isShort = !spec.wide && !spec.qr && !spec.items.some((i) => i.info);
 
   return (
     <div
@@ -1413,6 +1415,7 @@ const TvMenuHost = forwardRef<
         ref={panelRef}
         tabIndex={-1}
         data-tv-modal={closing ? undefined : true}
+        data-short={isShort || undefined}
         data-closing={closing || undefined}
         inert={closing}
         role={closing ? undefined : "menu"}
@@ -1474,10 +1477,22 @@ const TvMenuHost = forwardRef<
                 </div>
               );
             }
+            if (item.heading) {
+              return (
+                <div
+                  key={`${item.id ?? ""}:${i}`}
+                  className="px-[0.9rem] pt-[0.9rem] pb-[0.3rem] text-[0.75rem] font-bold uppercase tracking-[0.15em] text-th-text-muted"
+                >
+                  {item.label}
+                </div>
+              );
+            }
             return (
               <button
                 key={`${item.id ?? ""}:${i}`}
                 data-tv-focusable
+                data-tv-autofocus={item.autoFocus || undefined}
+                data-index={i}
                 role="menuitem"
                 aria-disabled={(!actionable && !item.info) || undefined}
                 onClick={() => void select(item, i)}
@@ -1629,7 +1644,7 @@ function PathRow({ item }: { item: TvMenuItem }) {
         // the numbers it changed, nothing a stage row would show.
         <span className="relative z-10 col-span-2 -ml-[2.4rem] -mr-[0.6rem] flex min-w-0">
           <span
-            className={`inline-flex min-w-0 items-center gap-[0.4rem] rounded-full py-[0.25rem] pl-[0.33rem] pr-[0.6rem] ${
+            className={`inline-flex min-w-0 items-center gap-[0.4rem] rounded-[0.9rem] py-[0.25rem] pl-[0.33rem] pr-[0.6rem] ${
               lossy ? "bg-red-400/15" : "bg-amber-400/15"
             }`}
           >
