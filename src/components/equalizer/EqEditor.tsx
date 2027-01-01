@@ -315,7 +315,7 @@ function OpenEditor({ first, state, onBack, onClose }: OpenEditorProps) {
           className={`flex min-w-0 min-h-0 flex-col ${isWide ? "flex-[1.15_1_428px]" : "h-[230px]"}`}
         >
           <div
-            className={`min-h-0 flex-1 transition-opacity duration-150 ${isOriginal ? "opacity-25" : dimmed}`}
+            className={`min-h-0 flex-1 ${isOriginal ? "opacity-25" : dimmed}`}
           >
             <CorrectionGraph
               bands={bands}
