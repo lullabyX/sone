@@ -138,6 +138,10 @@ fn check_bands(bands: &[Band]) -> Result<(), EqError> {
     Ok(())
 }
 
+fn has_sound(p: &Profile) -> bool {
+    !p.on || p.preset.is_some() || p.taste.is_some_and(|t| t != FLAT)
+}
+
 fn snap(t: Taste) -> Taste {
     t.map(|gain| {
         if gain.is_finite() {
@@ -222,6 +226,8 @@ struct Data {
     pcms: BTreeMap<String, OutputId>,
     /// The device behind EasyEffects' sink the last time it was known.
     behind: BTreeMap<String, OutputId>,
+    /// The jack of each card with several that played last in normal mode.
+    jacks: BTreeMap<String, String>,
 }
 
 impl Default for Data {
@@ -234,6 +240,7 @@ impl Default for Data {
             moved_to: None,
             pcms: BTreeMap::new(),
             behind: BTreeMap::new(),
+            jacks: BTreeMap::new(),
         }
     }
 }
@@ -579,10 +586,7 @@ impl EqStore {
 
     /// Some output is off, or has a preset or dots that aren't flat.
     pub fn is_used(&self) -> bool {
-        self.data
-            .outputs
-            .values()
-            .any(|p| !p.on || p.preset.is_some() || p.taste.is_some_and(|t| t != FLAT))
+        self.data.outputs.values().any(has_sound)
     }
 
     pub fn profile(&self, output: &str) -> Profile {
@@ -1089,6 +1093,51 @@ impl EqStore {
         }
     }
 
+    pub fn jack_of(&self, card: &str) -> Option<String> {
+        self.data.jacks.get(card).cloned()
+    }
+
+    /// `None` when the card itself played, as with a profile without ports.
+    pub fn remember_jack(&mut self, card: &str, jack: Option<&str>) {
+        if self.data.jacks.get(card).map(String::as_str) != jack {
+            match jack {
+                Some(jack) => self.data.jacks.insert(card.into(), jack.into()),
+                None => self.data.jacks.remove(card),
+            };
+            self.save();
+        }
+    }
+
+    /// The output waits for a preset or only tries one, so `start_from` would not copy it yet.
+    pub fn is_settling(&self, output: &str) -> bool {
+        let tries = |p: &Profile| self.data.preset_of(p).is_some_and(|p| p.trial);
+        self.picks.contains_key(output) || self.data.outputs.get(output).is_some_and(tries)
+    }
+
+    /// Something was set for the output at some time, even if it was set back since.
+    pub fn was_set(&self, output: &str) -> bool {
+        self.data.outputs.contains_key(output)
+    }
+
+    /// `to` starts with a copy of what `from` has, and both keep their own from then on. Nothing
+    /// happens once anything was ever set for `to`, even if that was set back since, or while
+    /// `from` waits for a preset or only tries one. Ends no undo.
+    pub fn start_from(&mut self, from: &str, to: &str) {
+        if self.was_set(to) || self.picks.contains_key(to) || self.is_settling(from) {
+            return;
+        }
+        let Some(source) = self.data.outputs.get(from).filter(|p| has_sound(p)) else {
+            return;
+        };
+        let name = String::new();
+        let profile = Profile {
+            name,
+            ..source.clone()
+        };
+        self.data.outputs.insert(to.into(), profile);
+        self.save();
+    }
+
     pub fn pcm_of(&self, device_id: &str) -> Option<OutputId> {
         self.data.pcms.get(device_id).cloned()
     }
@@ -1539,6 +1588,113 @@ mod tests {
         assert!(store.is_used());
         store.use_preset(A, None).unwrap();
         assert!(!store.is_used());
+    }
+
+    #[test]
+    fn an_output_never_set_starts_from_another() {
+        let (dir, mut store) = fresh();
+        store.name_output(A, "Headphones");
+        store.add_and_use(A, hd650()).unwrap();
+        store.set_taste(A, X);
+        store.set_on(A, false);
+        store.start_from(A, B);
+        let copy = store.profile(B);
+        assert_eq!((copy.on, copy.taste), (false, Some(X)));
+        assert_eq!(copy.preset.as_deref(), Some("opra:hd650"));
+        assert_eq!(copy.name, "");
+        assert_eq!(store.outputs_using("opra:hd650").len(), 2);
+
+        // Each keeps its own from here on, and a second start changes nothing.
+        store.set_taste(A, Y);
+        store.start_from(A, B);
+        assert_eq!(store.profile(B).taste, Some(X));
+        store.flush();
+        assert_eq!(reopen(&dir, store).profile(B).taste, Some(X));
+    }
+
+    #[test]
+    fn an_output_that_was_ever_set_does_not_start_from_another() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        store.set_on(B, false);
+        store.set_on(B, true);
+        store.start_from(A, B);
+        assert_eq!(store.profile(B), Profile::default());
+
+        // Nor one that waits for a preset of its own.
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let ticket = store.begin_pick(B);
+        store.start_from(A, B);
+        assert_eq!(store.profile(B), Profile::default());
+        assert!(store.finish_pick(ticket, Ok(hd650())).unwrap());
+        assert_eq!(store.profile(B).taste, None);
+    }
+
+    #[test]
+    fn nothing_starts_from_an_output_that_waits_for_a_preset() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let ticket = store.begin_pick(A);
+        store.start_from(A, B);
+        assert_eq!(store.profile(B), Profile::default());
+        assert!(store.finish_pick(ticket, Ok(hd650())).unwrap());
+        store.start_from(A, B);
+        assert_eq!(store.profile(B).preset.as_deref(), Some("opra:hd650"));
+    }
+
+    #[test]
+    fn the_jack_that_played_last_is_remembered() {
+        let (dir, mut store) = fresh();
+        assert_eq!(store.jack_of(B), None);
+        store.remember_jack(B, Some("pci:2/0/[Out] Speaker"));
+        store.remember_jack(B, Some("pci:2/0/[Out] Headphones"));
+        store.flush();
+        let mut store = reopen(&dir, store);
+        assert_eq!(
+            store.jack_of(B).as_deref(),
+            Some("pci:2/0/[Out] Headphones")
+        );
+
+        // The card itself played since.
+        store.remember_jack(B, None);
+        store.flush();
+        assert_eq!(reopen(&dir, store).jack_of(B), None);
+    }
+
+    #[test]
+    fn nothing_starts_from_an_output_without_a_sound_or_with_a_tried_preset() {
+        let (dir, mut store) = fresh();
+        store.name_output(A, "Headphones");
+        store.set_taste(A, FLAT);
+        store.start_from(A, B);
+        store.start_from("pci:9/0", B);
+        assert!(store.outputs().all(|(key, _)| key != B));
+        store.flush();
+        assert!(!reopen(&dir, store).is_used());
+
+        let (_dir, mut store) = fresh();
+        let tried = Preset {
+            trial: true,
+            ..hd650()
+        };
+        store.add_and_use(A, tried).unwrap();
+        store.start_from(A, B);
+        assert_eq!(store.profile(B), Profile::default());
+        store.add_and_use(A, hd650()).unwrap();
+        store.start_from(A, B);
+        assert_eq!(store.profile(B).preset.as_deref(), Some("opra:hd650"));
+    }
+
+    #[test]
+    fn starting_from_another_output_ends_no_undo() {
+        let (_dir, mut store) = fresh();
+        store.set_taste(A, X);
+        let undo = store.reset_taste(A);
+        store.set_on(A, false);
+        store.start_from(A, B);
+        assert_eq!(store.undo_steps().works, [undo]);
+        assert!(store.undo(undo));
     }
 
     fn hd650() -> Preset {

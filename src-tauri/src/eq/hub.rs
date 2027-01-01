@@ -149,6 +149,10 @@ struct Facts {
     /// the sound server.
     names: BTreeMap<String, String>,
     pcms: BTreeMap<String, OutputId>,
+    /// The jack of each card that played last in normal mode; `None` if the card itself did.
+    jacks: BTreeMap<String, Option<String>>,
+    /// A card opened while its jack waited for a preset: the copy follows when that is there.
+    late_copy: Option<(String, String)>,
     moved_to: Option<Option<String>>,
     behind: BTreeMap<String, OutputId>,
     /// While the device behind EasyEffects is known: the key of its sink and what was last seen
@@ -207,6 +211,8 @@ impl Equalizer {
             hold: None,
             names: BTreeMap::new(),
             pcms: BTreeMap::new(),
+            jacks: BTreeMap::new(),
+            late_copy: None,
             moved_to: None,
             behind: BTreeMap::new(),
             left_there: None,
@@ -481,6 +487,9 @@ impl Facts {
         };
         let name = r.output.name;
         self.names.insert(key.clone(), name.clone());
+        let card = device_part(&key);
+        let jack = (card != key).then(|| key.clone());
+        self.jacks.insert(card.into(), jack);
         if r.behind {
             // Until the first song, only the sink was known.
             if self.normal.as_ref().is_some_and(|o| o.key == sink_key) {
@@ -521,6 +530,7 @@ impl Facts {
                 if self.modes.device.as_deref() == Some(device) {
                     self.chosen = o.clone();
                 }
+                self.late_copy = self.start_from_jack(&o.key);
                 o
             }
             None => unknown(device),
@@ -551,6 +561,32 @@ impl Facts {
             Some(o) if self.modes.is_exclusive() => o,
             _ => unknown(&device),
         };
+    }
+
+    /// A card with several jacks is one output in exclusive mode, where nobody can tell which
+    /// jack plays. Until something is set for it there, it starts with the sound of its jack that
+    /// played last in normal mode. Only when the card is opened or shown with nothing playing:
+    /// a song never changes its sound because a jack was seen. Returns card and jack if the
+    /// jack's sound isn't settled yet, so that the copy has to follow.
+    fn start_from_jack(&mut self, card: &str) -> Option<(String, String)> {
+        let jack = match self.jacks.get(card) {
+            Some(seen) => seen.clone(),
+            None => self.store.jack_of(card),
+        }?;
+        self.store.start_from(&jack, card);
+        let is_late = !self.store.was_set(card) && self.store.is_settling(&jack);
+        is_late.then(|| (card.into(), jack))
+    }
+
+    /// The preset the jack waited for when its card was opened has come, or won't.
+    fn copy_late(&mut self) {
+        let Some((card, jack)) = &self.late_copy else {
+            return;
+        };
+        self.store.start_from(jack, card);
+        if self.store.was_set(card) || !self.store.is_settling(jack) {
+            self.late_copy = None;
+        }
     }
 
     fn last_output(&self, device: &str) -> Option<OutputId> {
@@ -633,8 +669,13 @@ impl Facts {
     /// Brings the audio paths and the state up to date. The new state, if it is one.
     fn refresh(&mut self) -> Option<EqState> {
         self.pass_on_late_choice();
-        self.save_learned();
         let place = self.place();
+        if place.exclusive && place.status == Status::Ready && self.playing == Playing::Nothing {
+            self.start_from_jack(&place.current.key);
+        }
+        self.copy_late();
+        // After the copy, which is named here.
+        self.save_learned();
         if !self.is_changing(&place) || self.hold.as_ref() != Some(&place.current.key) {
             self.hold = None;
         }
@@ -694,6 +735,9 @@ impl Facts {
         for (sink, device) in &self.behind {
             self.store.remember_device_behind(sink, device.clone());
         }
+        for (card, jack) in &self.jacks {
+            self.store.remember_jack(card, jack.as_deref());
+        }
     }
 
     fn bands_at(&self, place: &Place) -> Vec<Band> {
@@ -747,14 +791,19 @@ impl Facts {
             .preset
             .as_deref()
             .map(|id| self.store.outputs_using(id));
+        let name = self.name_of(o);
         let mut also_used_on = users.unwrap_or_default();
         also_used_on.retain_mut(|other| {
             other.name = self.name_of(other);
-            other.key != o.key && (other.key == DEFAULT_OUTPUT || !other.name.is_empty())
+            // A card borrows the name of its only jack: that would name this output itself.
+            let is_same_device = device_part(&other.key) == device_part(&o.key);
+            other.key != o.key
+                && (other.key == DEFAULT_OUTPUT || !other.name.is_empty())
+                && !(is_same_device && other.name == name)
         });
         OutputView {
             key: o.key.clone(),
-            name: self.name_of(o),
+            name,
             on: profile.on,
             taste: self.store.effective_taste(&o.key),
             taste_moved: profile.taste.is_some(),
@@ -785,6 +834,7 @@ mod tests {
     const TV: &str = "pci:0000:01:00.1/3";
     const X: Taste = [3.0, 0.0, -1.5, 0.0, 2.0];
     const Y: Taste = [0.0, 4.0, 0.0, 0.5, 0.0];
+    const FLAT: Taste = [0.0; 5];
 
     fn write(path: PathBuf, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1520,8 +1570,8 @@ mod tests {
         let s = one.hub.state();
         assert_eq!((s.current.key.as_str(), s.shared_ports), (LAPTOP, true));
         assert_eq!(s.current.name, "Laptop, Headphones");
-        // Not the headphones' sound.
-        assert!(!one.opens("hw:0,0", 0, 0).is_active());
+        // Nothing was ever set for the card, so it starts with the headphones' sound.
+        plays(&one.opens("hw:0,0", 0, 0), X);
 
         let both = Rig::new();
         both.sees(HEADPHONES, "Laptop, Headphones");
@@ -1531,6 +1581,265 @@ mod tests {
         assert_eq!(both.hub.state().current.name, "HDA Intel PCH");
         both.hub.set_modes(exclusive("hw:4,0"));
         assert!(!both.hub.state().shared_ports);
+    }
+
+    fn sound(rig: &Rig, output: &str) -> (bool, Option<String>, Option<Taste>) {
+        let p = rig.hub.edit(|s| s.profile(output));
+        (p.on, p.preset, p.taste)
+    }
+
+    #[test]
+    fn a_card_starts_exclusive_mode_with_the_sound_of_the_jack_that_played() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub
+            .edit(|s| s.add_and_use(HEADPHONES, preset("hd650", 3.0)).unwrap());
+        rig.dots(HEADPHONES, X);
+        rig.dots(SPEAKER, Y);
+        rig.hub.set_playing(Playing::Normal);
+
+        // The song still plays on the jack, so nothing is copied yet.
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(rig.hub.state().current.key, HEADPHONES);
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+        rig.dots(HEADPHONES, Y);
+
+        // The next song opens the card: it has the jack's sound before the first sample.
+        let slot = EqSlot::new();
+        rig.hub.bind_exclusive(&slot, "hw:0,0", 0, 0);
+        assert_eq!(bands(&slot), rig.hub.edit(|s| s.bands_for(HEADPHONES)));
+        assert!(slot.is_active());
+        rig.hub.set_playing(Playing::Exclusive);
+        assert_eq!(sound(&rig, LAPTOP), sound(&rig, HEADPHONES));
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("hd650"));
+        assert_eq!(rig.hub.edit(|s| s.profile(LAPTOP).name), "HDA Intel PCH");
+
+        // From here on each keeps its own.
+        rig.dots(LAPTOP, X);
+        assert_eq!(rig.hub.edit(|s| s.profile(HEADPHONES).taste), Some(Y));
+        rig.dots(HEADPHONES, FLAT);
+        rig.hub.set_modes(normal());
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(rig.hub.edit(|s| s.profile(LAPTOP).taste), Some(X));
+    }
+
+    #[test]
+    fn a_card_shows_the_jacks_sound_as_soon_as_exclusive_mode_is_on_with_nothing_playing() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.hub.edit(|s| s.set_on(HEADPHONES, false));
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        let s = rig.hub.state();
+        assert_eq!((s.current.key.as_str(), s.current.on), (LAPTOP, false));
+        assert_eq!(s.current.taste, X);
+
+        // Also after a restart, before any jack has been seen again.
+        let rig = Rig::new();
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.dots(SPEAKER, Y);
+        let rig = rig.restart();
+        rig.sees(TV, "TV");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(rig.hub.state().current.taste, X);
+    }
+
+    #[test]
+    fn a_song_never_changes_its_sound_because_a_jack_was_seen() {
+        let rig = Rig::new();
+        rig.dots(SPEAKER, X);
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        let slot = rig.opens("hw:0,0", 0, 0);
+        assert!(!slot.is_active());
+        rig.sees(TV, "TV");
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        rig.hub.edit(|s| s.set_default_names(Default::default()));
+        assert!(!slot.is_active());
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+
+        // With nothing playing, the card takes the sound of the jack seen last.
+        rig.hub.set_playing(Playing::Nothing);
+        assert_eq!(rig.hub.state().current.taste, X);
+    }
+
+    #[test]
+    fn bit_perfect_copies_nothing() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.hub.set_modes(bit_perfect("hw:0,0"));
+        rig.hub.set_modes(normal());
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+
+        // What the jack has by the time the card is used counts.
+        rig.dots(HEADPHONES, Y);
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        plays(&rig.opens("hw:0,0", 0, 0), Y);
+    }
+
+    #[test]
+    fn a_jack_that_waits_for_its_preset_is_not_copied_yet() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        let ticket = rig.hub.edit(|s| s.begin_pick(HEADPHONES));
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+        rig.hub
+            .edit(|s| s.finish_pick(ticket, Ok(preset("hd650", 3.0))).unwrap());
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("hd650"));
+    }
+
+    #[test]
+    fn a_card_opened_while_its_jack_waits_gets_the_preset_when_it_comes() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.dots(SPEAKER, Y);
+        let ticket = rig.hub.edit(|s| s.begin_pick(HEADPHONES));
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        rig.hub.set_playing(Playing::Normal);
+        let slot = rig.opens("hw:0,0", 0, 0);
+        assert!(!slot.is_active());
+
+        // Another jack seen meanwhile changes nothing.
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        rig.hub
+            .edit(|s| s.finish_pick(ticket, Ok(preset("hd650", 3.0))).unwrap());
+        assert_eq!(bands(&slot), rig.hub.edit(|s| s.bands_for(HEADPHONES)));
+        assert_eq!(rig.hub.state().current.preset.as_deref(), Some("hd650"));
+
+        // Once, not for every later change of the jack.
+        rig.hub.edit(|s| s.use_preset(LAPTOP, None).unwrap());
+        rig.dots(HEADPHONES, Y);
+        assert_eq!(rig.hub.state().current.preset, None);
+    }
+
+    #[test]
+    fn a_card_that_played_itself_has_no_jack_to_start_from() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.sees(LAPTOP, "Laptop, Pro");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+
+        let rig = rig.restart();
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+    }
+
+    #[test]
+    fn a_fresh_copy_is_listed_where_its_preset_is_also_used() {
+        let rig = Rig::new();
+        rig.sees(SPEAKER, "Laptop, Speaker");
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub
+            .edit(|s| s.add_and_use(HEADPHONES, preset("hd650", 3.0)).unwrap());
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        rig.hub.set_modes(normal());
+        let used: Vec<_> = rig.hub.state().current.also_used_on;
+        assert_eq!(used.len(), 1);
+        assert_eq!(
+            (used[0].key.as_str(), used[0].name.as_str()),
+            (LAPTOP, "HDA Intel PCH")
+        );
+    }
+
+    #[test]
+    fn a_card_and_its_jack_are_not_listed_under_one_name() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub
+            .edit(|s| s.add_and_use(HEADPHONES, preset("hd650", 3.0)).unwrap());
+        rig.dots(DAC, X);
+        rig.hub.edit(|s| s.use_preset(DAC, Some("hd650")).unwrap());
+        rig.sees(DAC, "My DAC");
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        let card = rig.hub.state().current;
+        assert_eq!(
+            (card.key.as_str(), card.name.as_str()),
+            (LAPTOP, "Laptop, Headphones")
+        );
+        let names = |o: &OutputView| -> Vec<String> {
+            o.also_used_on.iter().map(|o| o.name.clone()).collect()
+        };
+        assert_eq!(names(&card), ["My DAC"]);
+        rig.hub.set_modes(normal());
+        assert_eq!(names(&rig.hub.state().current), ["My DAC"]);
+    }
+
+    #[test]
+    fn a_card_that_was_ever_set_keeps_what_it_has() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.dots(LAPTOP, Y);
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        plays(&rig.opens("hw:0,0", 0, 0), Y);
+
+        // Flat on purpose is also a sound of its own.
+        rig.dots(LAPTOP, FLAT);
+        rig.hub.set_modes(normal());
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert!(!rig.opens("hw:0,0", 0, 0).is_active());
+        assert_eq!(rig.hub.state().current.taste, FLAT);
+    }
+
+    #[test]
+    fn a_card_takes_no_sound_from_a_jack_nobody_can_be_sure_of() {
+        // The jack that played has none: the other jack's isn't meant for it.
+        let rig = Rig::new();
+        rig.dots(SPEAKER, X);
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert!(!rig.opens("hw:0,0", 0, 0).is_active());
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+
+        // No jack of the card was ever seen playing: its only one with a sound is a guess.
+        let rig = Rig::new();
+        rig.dots(SPEAKER, X);
+        rig.sees(TV, "TV");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        assert_eq!(sound(&rig, LAPTOP), (true, None, None));
+        assert!(!rig.opens("hw:0,0", 0, 0).is_active());
+
+        // Another device's jack is never used.
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        rig.hub.set_modes(exclusive("hw:4,0"));
+        assert!(!rig.opens("hw:4,0", 4, 0).is_active());
+        assert_eq!(sound(&rig, DAC), (true, None, None));
+    }
+
+    #[test]
+    fn a_jack_without_a_sound_leaves_no_file() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        rig.opens("hw:0,0", 0, 0);
+        rig.hub.set_playing(Playing::Nothing);
+        rig.hub.flush();
+        assert!(!rig.file().exists());
+    }
+
+    #[test]
+    fn starting_with_the_jacks_sound_ends_no_undo() {
+        let rig = Rig::new();
+        rig.sees(HEADPHONES, "Laptop, Headphones");
+        rig.dots(HEADPHONES, X);
+        let undo = rig.hub.edit(|s| s.reset_taste(HEADPHONES));
+        rig.hub.edit(|s| s.set_on(HEADPHONES, false));
+        rig.hub.set_modes(exclusive("hw:0,0"));
+        rig.opens("hw:0,0", 0, 0);
+        assert!(!rig.hub.state().current.on);
+        assert!(rig.hub.edit(|s| s.undo(undo)));
+        assert_eq!(rig.hub.edit(|s| s.profile(HEADPHONES).taste), Some(X));
     }
 
     /// Which port plays isn't known, so its name is only right as long as there is one.
