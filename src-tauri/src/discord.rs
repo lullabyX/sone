@@ -271,6 +271,26 @@ fn now_epoch_secs() -> i64 {
         .as_secs() as i64
 }
 
+/// Discord rejects the whole update when a text field is longer than this,
+/// counted in UTF-16 units.
+const MAX_TEXT_UNITS: usize = 128;
+
+fn clip(text: &str) -> String {
+    if text.encode_utf16().count() <= MAX_TEXT_UNITS {
+        return text.to_string();
+    }
+    let mut units = 1; // the ellipsis
+    let mut clipped: String = text
+        .chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= MAX_TEXT_UNITS
+        })
+        .collect();
+    clipped.push('…');
+    clipped
+}
+
 fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -> Result<(), ()> {
     let state_text = if current.artist.is_empty() {
         current.album.clone()
@@ -282,8 +302,8 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
 
     let mut act = activity::Activity::new()
         .activity_type(activity::ActivityType::Listening)
-        .details(current.title.clone())
-        .state(&state_text);
+        .details(clip(&current.title))
+        .state(clip(&state_text));
 
     if !current.status_text.trim().is_empty() {
         let custom_name = render_status_text(
@@ -293,7 +313,7 @@ fn publish_activity(client: &mut SoneDiscordClient, current: &CurrentActivity) -
             &current.album,
         );
         if !custom_name.trim().is_empty() {
-            act = act.name(custom_name);
+            act = act.name(clip(&custom_name));
         }
     }
 
@@ -346,4 +366,27 @@ fn render_status_text(template: &str, title: &str, artist: &str, album: &str) ->
         .replace("{track}", title)
         .replace("{artist}", artist)
         .replace("{album}", album)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{clip, MAX_TEXT_UNITS};
+
+    #[test]
+    fn text_within_the_limit_is_untouched() {
+        let text = "é".repeat(MAX_TEXT_UNITS);
+        assert_eq!(clip(&text), text);
+    }
+
+    #[test]
+    fn long_text_is_cut_to_the_limit() {
+        let clipped = clip(&"a".repeat(MAX_TEXT_UNITS + 1));
+        assert_eq!(clipped, format!("{}…", "a".repeat(MAX_TEXT_UNITS - 1)));
+    }
+
+    #[test]
+    fn characters_outside_the_bmp_count_twice() {
+        let clipped = clip(&"🎵".repeat(MAX_TEXT_UNITS));
+        assert_eq!(clipped, format!("{}…", "🎵".repeat(63)));
+    }
 }
