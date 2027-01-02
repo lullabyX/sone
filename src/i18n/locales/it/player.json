@@ -2,6 +2,7 @@
   "playingFrom": "Stai ascoltando: <name>{{name}}</name>",
   "nextUpFrom": "Prossimi brani da: <name>{{name}}</name>",
   "nothingPlaying": "Nessun brano in riproduzione",
+  "trackNotification": "In riproduzione: {track}",
   "source": {
     "search": "Ricerca “{{query}}”",
     "recommended": "{{playlist}} (brani consigliati)"

@@ -2,6 +2,7 @@
   "playingFrom": "Lecture : <name>{{name}}</name>",
   "nextUpFrom": "À suivre : <name>{{name}}</name>",
   "nothingPlaying": "Aucun titre en cours",
+  "trackNotification": "En cours de lecture : {track}",
   "source": {
     "search": "Recherche : {{query}}",
     "recommended": "{{playlist}} : recommandations"

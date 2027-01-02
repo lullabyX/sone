@@ -2,6 +2,7 @@
   "playingFrom": "Playing from <name>{{name}}</name>",
   "nextUpFrom": "Next up from <name>{{name}}</name>",
   "nothingPlaying": "No track playing",
+  "trackNotification": "Now playing: {track}",
   "source": {
     "search": "Search: {{query}}",
     "recommended": "{{playlist}}: Recommended"

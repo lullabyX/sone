@@ -94,6 +94,7 @@ See [how the three output modes compare](#exclusive-and-bit-perfect-output).
 - **TIDAL play reporting** — keeps Recently Played in sync with what you play in SONE. On by default.
 - **[Private session](#private-session)** — pauses scrobbling and play reporting until SONE closes.
 - **Discord Rich Presence** — the current track with cover art and a "Listen on TIDAL" link.
+- **Track notifications** — a desktop notification when a new track starts, with text you can change. Off by default.
 - **Proxy support** — HTTP or SOCKS5 for everything, audio included, with optional login. If the proxy is unreachable, SONE stops rather than going around it.
 - **OBS overlay** — a now-playing widget for streaming software. Off by default.
 
@@ -565,6 +566,17 @@ Both bypass the sound server (PipeWire/PulseAudio) and write directly to the ALS
 <summary>I'm getting a "Device busy" error in exclusive or bit-perfect mode</summary>
 
 The sound server (PipeWire or PulseAudio) or another application is holding the ALSA device, and only one application can hold it at a time. Close the other application, or pick a different output device in SONE.
+
+</details>
+
+<details>
+<summary>Track notifications aren't showing up (Flatpak)</summary>
+
+**Settings → Playback → Track notifications** talks to your desktop's notification service, which the Flatpak sandbox blocks unless SONE is allowed to reach it. Allow it once, then restart SONE:
+
+```bash
+flatpak override --user --talk-name=org.freedesktop.Notifications io.github.lullabyX.sone
+```
 
 </details>
 

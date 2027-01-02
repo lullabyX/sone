@@ -2,6 +2,7 @@
   "playingFrom": "Spelas från: <name>{{name}}</name>",
   "nextUpFrom": "Härnäst från: <name>{{name}}</name>",
   "nothingPlaying": "Ingen låt spelas",
+  "trackNotification": "Spelas nu: {track}",
   "source": {
     "search": "Sökning: {{query}}",
     "recommended": "{{playlist}}: Rekommenderat"

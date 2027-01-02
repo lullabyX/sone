@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -23,5 +23,7 @@ describe("DiscordTab", () => {
     );
     const field = await screen.findByRole("textbox", { name: "Status text" });
     expect(field).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "{track}" }));
+    expect((field as HTMLInputElement).value).toBe("{track}");
   });
 });

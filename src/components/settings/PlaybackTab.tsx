@@ -4,6 +4,8 @@ import { useAtom, useAtomValue, useStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import {
   autoplayAtom,
+  trackNotificationsAtom,
+  trackNotificationTextAtom,
   bitPerfectAtom,
   volumeNormalizationAtom,
   gaplessAtom,
@@ -18,12 +20,19 @@ import { videoCoversAtom } from "../../atoms/ui";
 import { resetPlaybackForContentChange } from "../../lib/playbackReset";
 import Toggle from "../Toggle";
 import SettingRow from "./SettingRow";
+import TrackTextField from "./TrackTextField";
 import QualityPicker from "./QualityPicker";
 import ContentOffDialog, { type ContentKind } from "./ContentOffDialog";
 
 export default function PlaybackTab() {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "player"]);
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
+  const [trackNotifications, setTrackNotifications] = useAtom(
+    trackNotificationsAtom,
+  );
+  const [notificationText, setNotificationText] = useAtom(
+    trackNotificationTextAtom,
+  );
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [volumeNormalization, setVolumeNormalization] = useAtom(
     volumeNormalizationAtom,
@@ -149,6 +158,26 @@ export default function PlaybackTab() {
             <Toggle on={videoCovers} />
           </button>
         </SettingRow>
+
+        <SettingRow
+          title={t("playback.trackNotifications")}
+          subtitle={t("playback.trackNotificationsHint")}
+        >
+          <button onClick={() => setTrackNotifications(!trackNotifications)}>
+            <Toggle on={trackNotifications} />
+          </button>
+        </SettingRow>
+        {trackNotifications && (
+          <div className="px-4 py-3 space-y-1.5">
+            <TrackTextField
+              id="track-notification-text"
+              label={t("playback.trackNotificationText")}
+              value={notificationText}
+              placeholder={t("player:trackNotification")}
+              onChange={setNotificationText}
+            />
+          </div>
+        )}
 
         <SettingRow
           title={t("playback.allowExplicit")}

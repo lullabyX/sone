@@ -54,6 +54,8 @@ import {
   playbackSourceAtom,
   preMuteVolumeAtom,
   queueAtom,
+  trackNotificationsAtom,
+  trackNotificationTextAtom,
   volumeAtom,
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
@@ -159,6 +161,66 @@ it("keeps the update check's answer for TV Settings", async () => {
   );
   await act(async () => {});
   expect(store.get(updateInfoAtom)).toEqual(info);
+});
+
+it("notifies once per track that starts playing, only when turned on", async () => {
+  vi.mocked(invoke).mockClear();
+  const store = createStore();
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <AppInitializer />
+      </ToastProvider>
+    </Provider>,
+  );
+  await act(async () => {});
+  const track = (id: number) =>
+    ({ id, title: `Song ${id}`, artist: { id: 1, name: "Band" } }) as never;
+  const sent = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([cmd]) => cmd === "notify_track")
+      .map(([, args]) => args);
+
+  act(() => {
+    store.set(currentTrackAtom, track(1));
+    store.set(isPlayingAtom, true);
+  });
+  expect(sent()).toEqual([]);
+
+  act(() => {
+    store.set(trackNotificationsAtom, true);
+    store.set(isPlayingAtom, false);
+    store.set(currentTrackAtom, track(2));
+  });
+  expect(sent()).toEqual([]);
+  act(() => store.set(isPlayingAtom, true));
+  act(() => store.set(isPlayingAtom, false));
+  act(() => store.set(isPlayingAtom, true));
+  expect(sent()).toEqual([{ title: "Now playing: Song 2", artist: "Band" }]);
+
+  act(() => {
+    store.set(trackNotificationTextAtom, "{artist} - {track}");
+    store.set(currentTrackAtom, track(3));
+  });
+  // Song 4 has no album, which leaves nothing to show.
+  act(() => {
+    store.set(trackNotificationTextAtom, " {album} ");
+    store.set(currentTrackAtom, track(4));
+  });
+  expect(sent().slice(1)).toEqual([
+    { title: "Band - Song 3", artist: "Band" },
+    { title: "Now playing: Song 4", artist: "Band" },
+  ]);
+});
+
+it("keeps track notifications on after a restart", async () => {
+  localStorage.setItem("sone.trackNotifications.v1", "true");
+  // Storage is read when the atom module loads, so a restart needs a fresh one.
+  vi.resetModules();
+  const atoms = await import("../atoms/playback");
+  // No component has mounted the atom, as when Settings was never opened.
+  expect(createStore().get(atoms.trackNotificationsAtom)).toBe(true);
 });
 
 describe("launch update check", () => {

@@ -24,6 +24,7 @@ mod system_info;
 mod pipeline_probe;
 mod playing_bars;
 mod theme_config;
+mod track_notification;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(target_os = "linux")]
@@ -1326,6 +1327,7 @@ pub fn run() {
             commands::utility::set_exclusive_device,
             commands::utility::list_audio_devices,
             commands::utility::is_snap,
+            track_notification::notify_track,
             commands::utility::get_discord_rpc,
             commands::utility::set_discord_rpc,
             commands::utility::get_report_plays,

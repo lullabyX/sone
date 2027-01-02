@@ -4,6 +4,7 @@ import { formatDate } from "../lib/localeFormat";
 import {
   getTidalImageUrl,
   getTidalArtistImageUrl,
+  getTrackDisplayTitle,
   type DirectHitItem,
   type MediaItemType,
   type StreamInfo,
@@ -522,6 +523,19 @@ export function getTrackPrimaryArtist(track: {
     return main?.name ?? track.artists[0].name;
   }
   return track.artist?.name || UNKNOWN_ARTIST;
+}
+
+/** Fills in the {track}, {artist} and {album} tags of a user's text. */
+export function fillTrackTags(text: string, track: Track): string {
+  const values: Record<string, string> = {
+    "{track}": getTrackDisplayTitle(track),
+    "{artist}": getTrackArtistDisplay(track),
+    "{album}": track.album?.title ?? "",
+  };
+  // One pass, so a tag inside a song's name stays as it is.
+  return text
+    .replace(/\{(?:track|artist|album)\}/g, (tag) => values[tag])
+    .trim();
 }
 
 /** Format artists with "ft." notation for Discord Rich Presence. */

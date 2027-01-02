@@ -2,6 +2,7 @@
   "playingFrom": "Odtwarzanie z: <name>{{name}}</name>",
   "nextUpFrom": "Następne z: <name>{{name}}</name>",
   "nothingPlaying": "Nic nie jest odtwarzane",
+  "trackNotification": "Teraz odtwarzane: {track}",
   "source": {
     "search": "Wyszukiwanie: {{query}}",
     "recommended": "{{playlist}}: polecane"
