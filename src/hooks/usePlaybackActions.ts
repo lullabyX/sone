@@ -14,6 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   isPlayingAtom,
   currentTrackAtom,
+  playRequestAtom,
   volumeAtom,
   queueAtom,
   historyAtom,
@@ -28,6 +29,7 @@ import {
   repeatAtom,
   bitPerfectAtom,
   exclusiveModeAtom,
+  releaseOnPauseAtom,
   volumeNormalizationAtom,
   bitPerfectPreviousStateAtom,
   consecutiveFailCountAtom,
@@ -51,6 +53,7 @@ import {
   getInterpolatedPosition,
   markPlaybackLoading,
   clearResumePoint,
+  setPausedPosition,
   peekResumePoint,
   moveResumePoint,
   audioErrorCount,
@@ -201,23 +204,36 @@ export function cancelPendingResume() {
   }
 }
 
+// A new request wins even if it comes from a different hook instance
+// or starts another copy of the same song.
+function beginPlay(store: ReturnType<typeof useStore>) {
+  const request = Symbol();
+  store.set(playRequestAtom, request);
+  return (track?: Track) =>
+    store.get(playRequestAtom) === request &&
+    (!track || store.get(currentTrackAtom) === track);
+}
+
 /** Invoke play_tidal_track with automatic device-busy retry.
  *  When PipeWire holds the ALSA device after pipeline teardown, this retries
  *  with 500ms delays (up to 5s) while keeping the UI responsive. */
 async function invokePlayWithRetry(
+  isCurrent: () => boolean,
   trackId: number,
   useTrackGain: boolean,
   onFirstRetry: () => void,
   startSecs?: number,
-): Promise<StreamInfo> {
+): Promise<StreamInfo | null> {
+  const before = currentResumePoint();
   for (let attempt = 0; attempt <= DEVICE_MAX_RETRIES; attempt++) {
+    if (!isCurrent()) return null;
     try {
-      const before = currentResumePoint();
       const info = await invoke<StreamInfo>("play_tidal_track", {
         trackId,
         useTrackGain,
         startSecs: startSecs ?? null,
       });
+      if (!isCurrent()) return null;
       // Changed meanwhile: an error that beat the reply set one for this very
       // play, or a seek moved it, which the caller applies.
       if (currentResumePoint() === before) clearResumePoint();
@@ -226,6 +242,7 @@ async function invokePlayWithRetry(
       if (attempt > 0) window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
       return info;
     } catch (err: unknown) {
+      if (!isCurrent()) return null;
       if (isDeviceBusy(err) && attempt < DEVICE_MAX_RETRIES) {
         if (attempt === 0) onFirstRetry();
         await new Promise((r) => setTimeout(r, DEVICE_RETRY_DELAY));
@@ -241,7 +258,6 @@ export function usePlaybackActions() {
   const store = useStore();
   const { showToast } = useToast();
 
-  const playGenerationRef = useRef(0);
   const autoplayIdsRef = useRef(new Set<number>());
   const playNextLockRef = useRef(false);
   const lastPlayInvokeRef = useRef(0);
@@ -273,11 +289,11 @@ export function usePlaybackActions() {
       // retry lands after it rather than exactly on it.
       const wait = (retryAfterSecs(error) ?? 5) + 1;
       showToast(i18n.t("menus:playback.resumingIn", { seconds: wait }), "info");
-      const gen = playGenerationRef.current;
+      const request = store.get(playRequestAtom);
       cancelPendingResume();
       pendingResumeTimer = setTimeout(() => {
         pendingResumeTimer = null;
-        if (gen !== playGenerationRef.current) return;
+        if (request !== store.get(playRequestAtom)) return;
         if (store.get(userPausedAtom)) return;
         if (store.get(currentVideoAtom)) return;
         if (!retryTrack) {
@@ -349,12 +365,12 @@ export function usePlaybackActions() {
       }
       lastPlayInvokeRef.current = now;
       cancelPendingResume();
+      const stillSelected = beginPlay(store);
       // VIDEO queue item → render in the <video> player; keep it in the queue so
       // prev/next/history work uniformly. Do NOT touch the audio pipeline beyond stop.
       if (track.itemType === "video") {
         // Cancels a pending rate-limit retry, and a song still loading, which
         // then doesn't clear its load gate.
-        ++playGenerationRef.current;
         markPlaybackLoading(false);
         store.set(userPausedAtom, false);
         const v = ensureQid(normalizeTrack(track));
@@ -400,8 +416,9 @@ export function usePlaybackActions() {
       const exclusiveOutput =
         store.get(exclusiveModeAtom) || store.get(bitPerfectAtom);
       if (exclusiveOutput) await invoke("clear_next_track").catch(() => {});
-      const generation = ++playGenerationRef.current;
+      if (!stillSelected()) return { ok: false, reason: "transient" };
       const stamped = ensureQid(normalizeTrack(track));
+      const isCurrent = () => stillSelected(stamped);
       preloadImage(getTidalImageUrl(stamped.album?.cover, 640));
       preloadImage(getTidalImageUrl(stamped.album?.cover, 1280));
 
@@ -429,6 +446,7 @@ export function usePlaybackActions() {
 
       try {
         const info = await invokePlayWithRetry(
+          isCurrent,
           stamped.id,
           store.get(useTrackGainAtom),
           () => {
@@ -437,7 +455,7 @@ export function usePlaybackActions() {
           },
         );
 
-        if (generation !== playGenerationRef.current) {
+        if (info === null || !isCurrent()) {
           return { ok: false, reason: "transient" };
         }
         if (exclusiveOutput)
@@ -458,7 +476,7 @@ export function usePlaybackActions() {
         }).catch(() => {});
         return { ok: true };
       } catch (error: any) {
-        if (generation !== playGenerationRef.current) {
+        if (!isCurrent()) {
           return { ok: false, reason: "transient" };
         }
         // Rollback eager UI updates
@@ -528,10 +546,18 @@ export function usePlaybackActions() {
       videoElementRef.current?.pause();
       return;
     }
+    store.set(playRequestAtom, null);
+    markPlaybackLoading(false);
     store.set(userPausedAtom, true);
     try {
-      await invoke("pause_track");
+      const at = await invoke<number | null>("pause_track", {
+        releaseDevice: store.get(releaseOnPauseAtom),
+      });
+      // A new play may have superseded this pause while ALSA was closing.
+      if (!store.get(userPausedAtom)) return;
       store.set(isPlayingAtom, false);
+      const track = store.get(currentTrackAtom);
+      if (track && at != null) setPausedPosition(track.id, at);
     } catch (error) {
       console.error("Failed to pause track:", error);
     }
@@ -547,35 +573,37 @@ export function usePlaybackActions() {
     // Restored video (post-relaunch / after closeVideo): the current track is a
     // video but there is no live session — start one instead of hitting the audio
     // backend with a video id (which 404s).
-    const restored = store.get(currentTrackAtom);
-    if (restored?.itemType === "video") {
+    const track = store.get(currentTrackAtom);
+    if (track?.itemType === "video") {
       try {
         await startVideoSession(store, {
-          id: restored.id,
-          title: restored.title,
-          imageId: restored.imageId,
-          artist: restored.artist?.name ?? restored.artists?.[0]?.name,
-          duration: restored.duration,
+          id: track.id,
+          title: track.title,
+          imageId: track.imageId,
+          artist: track.artist?.name ?? track.artists?.[0]?.name,
+          duration: track.duration,
         });
       } catch (e) {
         console.error("Failed to resume video:", e);
       }
       return;
     }
+    if (!track) return;
+    const stillSelected = beginPlay(store);
+    const isCurrent = () => stillSelected(track);
     try {
-      const track = store.get(currentTrackAtom);
-      if (!track) return;
-
       const isFinished = await invoke<boolean>("is_track_finished");
+      if (!isCurrent()) return;
       if (isFinished) {
-        // Where an error stopped the track, if it did; otherwise a replay of a
-        // finished track from the top.
+        // A released pause or an error needs a fresh stream at the saved
+        // position. A finished track starts over.
         const startSecs = peekResumePoint(track.id, track.duration);
         const errors = audioErrorCount();
         // Gate interpolation so the bar doesn't show the stale position
         // during the reload.
         markPlaybackLoading(true);
         const info = await invokePlayWithRetry(
+          isCurrent,
           track.id,
           store.get(useTrackGainAtom),
           () => {
@@ -584,6 +612,7 @@ export function usePlaybackActions() {
           },
           startSecs,
         );
+        if (info === null || !isCurrent()) return;
         // It failed already: the error has said so and stopped it.
         if (audioErrorCount() !== errors) {
           markPlaybackLoading(false);
@@ -597,6 +626,7 @@ export function usePlaybackActions() {
         if (moved?.trackId === track.id) {
           at = moved.secs;
           await invoke("seek_track", { positionSecs: at }).catch(() => {});
+          if (!isCurrent()) return;
         }
         // Clears the load gate and re-emits to the miniplayer.
         notifySeek(at);
@@ -617,9 +647,11 @@ export function usePlaybackActions() {
         }
       } else {
         await invoke("resume_track");
+        if (!isCurrent()) return;
       }
       store.set(isPlayingAtom, true);
     } catch (error) {
+      if (!isCurrent()) return;
       console.error("Failed to resume track:", error);
       store.set(isPlayingAtom, false);
       markPlaybackLoading(false);
@@ -672,13 +704,12 @@ export function usePlaybackActions() {
   }, [store]);
 
   /** Bookkeeping for a track the backend is ALREADY playing gaplessly.
-   *  Mirrors playTrack's success path WITHOUT invoking play: bumps the generation
-   *  guard (aborts any in-flight playTrack writes), pushes history, stamps source
+   *  Mirrors playTrack's success path WITHOUT invoking play: replaces the
+   *  current track (invalidating stale replies), pushes history, stamps source
    *  context, sets current/streamInfo, preserves user-pause intent, and fires the
    *  scrobble notify. */
   const advanceToTrack = useCallback(
     (track: Track, info: StreamInfo) => {
-      ++playGenerationRef.current; // abort any in-flight playTrack writes
       clearResumePoint();
       const stamped = ensureQid(normalizeTrack(track));
       preloadImage(getTidalImageUrl(stamped.album?.cover, 640));
@@ -703,7 +734,7 @@ export function usePlaybackActions() {
       // NOT the per-hook ref and NOT the (possibly transient) isPlayingAtom.
       store.set(isPlayingAtom, !store.get(userPausedAtom));
       store.set(consecutiveFailCountAtom, 0);
-      // The generation bump above aborts any in-flight playTrack, which would
+      // Replacing the track aborts any in-flight playTrack, which would
       // otherwise return early without clearing its load gate. Release it here so
       // the gate can't stay stuck and freeze the position bar on this new track.
       markPlaybackLoading(false);
@@ -827,7 +858,7 @@ export function usePlaybackActions() {
         await invoke("seek_track", { positionSecs });
         notifySeek(positionSecs);
       } catch (error) {
-        // Stopped by an error: Play resumes where the bar was moved to.
+        // With no pipeline, move the saved position instead.
         const track = store.get(currentTrackAtom);
         if (track && currentResumePoint()?.trackId === track.id) {
           moveResumePoint(track.id, positionSecs);
@@ -1024,6 +1055,7 @@ export function usePlaybackActions() {
     async (options?: { explicit?: boolean; contextFirst?: boolean }) => {
       if (playNextLockRef.current) return;
       playNextLockRef.current = true;
+      const isCurrent = beginPlay(store);
       store.set(userPausedAtom, false);
       try {
         const repeatMode = store.get(repeatAtom);
@@ -1060,6 +1092,7 @@ export function usePlaybackActions() {
             markPlaybackLoading(true);
             try {
               const info = await invokePlayWithRetry(
+                isCurrent,
                 current.id,
                 store.get(useTrackGainAtom),
                 () => {
@@ -1070,6 +1103,7 @@ export function usePlaybackActions() {
                   );
                 },
               );
+              if (info === null || !isCurrent()) return;
               store.set(streamInfoAtom, info);
               store.set(isPlayingAtom, true);
               // Restart from 0; clears the load gate and re-emits to the miniplayer.
@@ -1083,6 +1117,7 @@ export function usePlaybackActions() {
                 ),
               }).catch(() => {});
             } catch (error: any) {
+              if (!isCurrent()) return;
               markPlaybackLoading(false);
               console.error("Failed to repeat track:", error);
               store.set(isPlayingAtom, false);
@@ -1112,6 +1147,8 @@ export function usePlaybackActions() {
         // Stop old pipeline to prevent stale track-finished events. It also
         // ends the listen, so there is nothing left to resume.
         await invoke("stop_track").catch(() => {});
+        if (!isCurrent()) return;
+        markPlaybackLoading(false);
         clearResumePoint();
 
         // Skip-loop helpers (issue #71). Counter resets on explicit user skip
@@ -1423,6 +1460,7 @@ export function usePlaybackActions() {
   const playPrevious = useCallback(async () => {
     if (playNextLockRef.current) return;
     playNextLockRef.current = true;
+    const isCurrent = beginPlay(store);
     try {
       const pos = getInterpolatedPosition();
       if (pos > 3) {
@@ -1432,6 +1470,7 @@ export function usePlaybackActions() {
           // No pipeline (stopped, or torn down after an error): there is
           // nothing to rewind, and Play restarts the track from the top.
         }
+        if (!isCurrent()) return;
         clearResumePoint();
         notifySeek(0);
         return;
@@ -1443,6 +1482,8 @@ export function usePlaybackActions() {
       // Stop old pipeline to prevent stale track-finished events. It also
       // ends the listen, so there is nothing left to resume.
       await invoke("stop_track").catch(() => {});
+      if (!isCurrent()) return;
+      markPlaybackLoading(false);
       clearResumePoint();
 
       // Mutual exclusion: clear any background video. If the resolved previous
@@ -1525,6 +1566,7 @@ export function usePlaybackActions() {
           preloadImage(getTidalImageUrl(prevTrack.album?.cover, 640));
           preloadImage(getTidalImageUrl(prevTrack.album?.cover, 1280));
           const info = await invokePlayWithRetry(
+            isCurrent,
             prevTrack.id,
             store.get(useTrackGainAtom),
             () => {
@@ -1532,6 +1574,7 @@ export function usePlaybackActions() {
               showToast(i18n.t("menus:playback.preparingExclusive"), "info");
             },
           );
+          if (info === null || !isCurrent()) return;
           store.set(streamInfoAtom, info);
           store.set(isPlayingAtom, true);
           markPlaybackLoading(false);
@@ -1545,6 +1588,7 @@ export function usePlaybackActions() {
             ),
           }).catch(() => {});
         } catch (error: any) {
+          if (!isCurrent()) return;
           // Rollback all state
           store.set(currentTrackAtom, savedCurrentTrack);
           store.set(historyAtom, history);
@@ -1668,6 +1712,7 @@ export function usePlaybackActions() {
 
             try {
               const info = await invokePlayWithRetry(
+                isCurrent,
                 prevTrack.id,
                 store.get(useTrackGainAtom),
                 () => {
@@ -1678,6 +1723,7 @@ export function usePlaybackActions() {
                   );
                 },
               );
+              if (info === null || !isCurrent()) return;
               store.set(streamInfoAtom, info);
               store.set(isPlayingAtom, true);
               markPlaybackLoading(false);
@@ -1691,6 +1737,7 @@ export function usePlaybackActions() {
                 ),
               }).catch(() => {});
             } catch (error: any) {
+              if (!isCurrent()) return;
               // Rollback all state
               store.set(currentTrackAtom, current);
               store.set(queueAtom, savedQueue);
@@ -1978,7 +2025,6 @@ export function usePlaybackActions() {
     predictNextTrack,
     advanceToTrack,
     playNextLockRef,
-    playGenerationRef,
     autoplayIdsRef,
   };
 }

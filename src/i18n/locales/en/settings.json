@@ -148,6 +148,8 @@
     "autoplayHint": "Play similar tracks when the queue ends",
     "gapless": "Gapless playback",
     "gaplessHint": "Seamless transitions between continuous tracks",
+    "releaseOnPause": "Release audio device when paused",
+    "releaseOnPauseHint": "In exclusive and bit-perfect modes, let other apps use the device while paused. Resuming may take a moment.",
     "gaplessUnsupported": "Not available with this GStreamer installation",
     "normalize": "Normalize volume",
     "normalizeHint": "Even out volume differences between tracks",

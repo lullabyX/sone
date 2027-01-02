@@ -148,6 +148,8 @@
     "autoplayHint": "Reproducir canciones parecidas cuando termina la fila",
     "gapless": "Reproducción sin pausas",
     "gaplessHint": "Transiciones sin cortes entre canciones que van unidas",
+    "releaseOnPause": "Liberar el dispositivo de audio al pausar",
+    "releaseOnPauseHint": "En los modos exclusivo y bit-perfect, otras aplicaciones pueden usar el dispositivo durante la pausa. Reanudar la reproducción puede tardar un momento.",
     "gaplessUnsupported": "No disponible con esta instalación de GStreamer",
     "normalize": "Normalizar el volumen",
     "normalizeHint": "Reducir las diferencias de volumen entre canciones",

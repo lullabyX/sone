@@ -8,6 +8,7 @@ import {
   volumeNormalizationAtom,
   gaplessAtom,
   exclusiveModeAtom,
+  releaseOnPauseAtom,
   allowExplicitAtom,
   allowAiAtom,
   currentTrackAtom,
@@ -31,6 +32,7 @@ export default function PlaybackTab() {
   const [allowExplicit, setAllowExplicit] = useAtom(allowExplicitAtom);
   const [allowAi, setAllowAi] = useAtom(allowAiAtom);
   const [gapless, setGapless] = useAtom(gaplessAtom);
+  const [releaseOnPause, setReleaseOnPause] = useAtom(releaseOnPauseAtom);
   const bitPerfect = useAtomValue(bitPerfectAtom);
   const exclusiveMode = useAtomValue(exclusiveModeAtom);
   const [gaplessSupported, setGaplessSupported] = useState(false);
@@ -112,6 +114,20 @@ export default function PlaybackTab() {
             }}
           >
             <Toggle on={gapless && !gaplessDisabled} />
+          </button>
+        </SettingRow>
+
+        <SettingRow
+          title={t("playback.releaseOnPause")}
+          subtitle={t("playback.releaseOnPauseHint")}
+        >
+          <button
+            role="switch"
+            aria-checked={releaseOnPause}
+            aria-label={t("playback.releaseOnPause")}
+            onClick={() => setReleaseOnPause(!releaseOnPause)}
+          >
+            <Toggle on={releaseOnPause} />
           </button>
         </SettingRow>
 

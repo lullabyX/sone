@@ -81,6 +81,8 @@ export const signalPathAtom = atom<SignalPath | null>(null);
 
 export const isPlayingAtom = atom(false);
 export const currentTrackAtom = atom<Track | null>(null);
+// All controls in a store share one outstanding play, including its DAC retries.
+export const playRequestAtom = atom<symbol | null>(null);
 export const volumeAtom = atomWithStorage("sone.volume.v1", 1.0, undefined, {
   getOnInit: true,
 });
@@ -105,6 +107,13 @@ export function toggleMute(
 }
 
 export const autoplayAtom = atomWithStorage("sone.autoplay.v1", false);
+
+export const releaseOnPauseAtom = atomWithStorage(
+  "sone.releaseOnPause.v1",
+  false,
+  undefined,
+  { getOnInit: true },
+);
 
 /** true = use track replay gain (shuffle/mixed queue), false = use album replay gain (album in order) */
 export const useTrackGainAtom = atom(true);

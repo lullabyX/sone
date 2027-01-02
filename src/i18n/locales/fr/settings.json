@@ -148,6 +148,8 @@
     "autoplayHint": "Lit des titres similaires à la fin de la file d’attente",
     "gapless": "Lecture sans blanc",
     "gaplessHint": "Enchaîne sans coupure les titres qui se suivent",
+    "releaseOnPause": "Libérer le périphérique audio en pause",
+    "releaseOnPauseHint": "En mode exclusif ou bit-perfect, les autres applications peuvent utiliser le périphérique pendant la pause. La reprise peut prendre un instant.",
     "gaplessUnsupported": "Non disponible avec cette installation de GStreamer",
     "normalize": "Normaliser le volume",
     "normalizeHint": "Atténue les écarts de volume entre les titres",

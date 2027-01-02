@@ -306,7 +306,9 @@ Settings, **TV mode**, **Shortcuts** and the audio output switches are in the ac
 
 ### Exclusive and bit-perfect output
 
-In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfect** is a second switch below it. Shortcuts: Ctrl+E and Ctrl+B. Both take effect with the next track.
+In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfect** is a second switch below it. Shortcuts: Ctrl+E and Ctrl+B. Enabling either takes effect with the next track.
+
+By default, pausing keeps the DAC open. Turn on **Settings → Playback → Release audio device when paused** to let other apps use it immediately. Play reopens the device in the selected mode and reloads the stream at the saved position, which may take a moment.
 
 | | Normal | Exclusive | Bit-perfect |
 | --- | --- | --- | --- |

@@ -209,8 +209,15 @@ pub async fn play_tidal_track(
     use_track_gain: bool,
     start_secs: Option<f32>,
 ) -> Result<StreamInfo, SoneError> {
+    // The UI can cancel a scheduled retry, but a request already sent
+    // may still be waiting for TIDAL when the user selects another track.
+    let latest = state.play_request.clone();
+    let request = latest.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let (stream_info, uri, norm_gain, rg, peak, is_dash) =
         resolve_play_uri(state.inner(), track_id, use_track_gain).await?;
+    if latest.load(Ordering::Relaxed) != request {
+        return Err(SoneError::Audio("Play superseded".into()));
+    }
 
     // Advisory only, and deliberately fail-open: `load_settings()` returns
     // `None` on a read, decrypt, UTF-8 or JSON failure, and the default has
@@ -233,6 +240,9 @@ pub async fn play_tidal_track(
     // the correct current_norm_gain — prevents volume spike on track start.
     let player = state.audio_player.clone();
     tokio::task::spawn_blocking(move || {
+        if latest.load(Ordering::Relaxed) != request {
+            return Err("Play superseded".into());
+        }
         player.set_normalization_gain(norm_gain)?;
         player.play_url(&uri, start_secs)
     })
@@ -240,6 +250,9 @@ pub async fn play_tidal_track(
         .map_err(|e| SoneError::Audio(e.to_string()))?
         .map_err(crate::audio::worker_error)?;
 
+    if state.play_request.load(Ordering::Relaxed) != request {
+        return Err(SoneError::Audio("Play superseded".into()));
+    }
     // Save last played track
     if let Err(e) = state.update_settings(|s| s.last_track_id = Some(track_id)) {
         log::warn!("Failed to save the last played track: {e}");
@@ -314,9 +327,17 @@ pub async fn get_video_metadata(
 }
 
 #[tauri::command]
-pub async fn pause_track(state: State<'_, AppState>) -> Result<(), SoneError> {
+pub async fn pause_track(
+    state: State<'_, AppState>,
+    release_device: bool,
+) -> Result<Option<f32>, SoneError> {
     log::debug!("[pause_track]");
-    let result = state.audio_player.pause().map_err(SoneError::Audio);
+    state.play_request.fetch_add(1, Ordering::Relaxed);
+    let player = state.audio_player.clone();
+    let result = tokio::task::spawn_blocking(move || player.pause(release_device))
+        .await
+        .map_err(|e| SoneError::Audio(e.to_string()))?
+        .map_err(SoneError::Audio);
     state.tidal_reporter.on_pause().await;
     state.scrobble_manager.on_pause().await;
     result
@@ -335,6 +356,7 @@ pub async fn resume_track(state: State<'_, AppState>) -> Result<(), SoneError> {
 /// now-playing surfaces, and notify the scrobble manager. Shared by the
 /// `stop_track` command and `logout`.
 pub(crate) async fn stop_playback(state: &AppState) -> Result<(), SoneError> {
+    state.play_request.fetch_add(1, Ordering::Relaxed);
     let result = state.audio_player.stop().map_err(SoneError::Audio);
     #[cfg(target_os = "linux")]
     state.mpris.send(crate::mpris::MprisCommand::Stop);

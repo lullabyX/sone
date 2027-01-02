@@ -285,6 +285,11 @@ impl Rig {
         self
     }
 
+    /// Models a second client trying to use the same device.
+    pub fn open_device(&self) -> alsa::Result<crate::audio::dac::Dac> {
+        crate::audio::dac::Dac::open(&self.device)
+    }
+
     pub fn play(&self, uri: &str) {
         self.player.play_url(uri, None).unwrap();
     }

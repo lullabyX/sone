@@ -12,6 +12,7 @@ import {
   currentTrackAtom,
   exclusiveDeviceAtom,
   exclusiveModeAtom,
+  releaseOnPauseAtom,
   gaplessAtom,
   manualQueueAtom,
   maxQualityAtom,
@@ -70,6 +71,7 @@ export default function TvSettings() {
   const [maxQuality, setMaxQuality] = useAtom(maxQualityAtom);
   const [autoplay, setAutoplay] = useAtom(autoplayAtom);
   const [gapless, setGapless] = useAtom(gaplessAtom);
+  const [releaseOnPause, setReleaseOnPause] = useAtom(releaseOnPauseAtom);
   const [normalize, setNormalize] = useAtom(volumeNormalizationAtom);
   const [videoCovers, setVideoCovers] = useAtom(videoCoversAtom);
   const [allowExplicit, setAllowExplicit] = useAtom(allowExplicitAtom);
@@ -288,6 +290,12 @@ export default function TvSettings() {
             setGapless(next);
             invoke("set_gapless", { enabled: next }).catch(() => {});
           }}
+        />
+        <TvSettingsRow
+          title={t("settings:playback.releaseOnPause")}
+          subtitle={t("settings:playback.releaseOnPauseHint")}
+          toggle={releaseOnPause}
+          onSelect={() => setReleaseOnPause(!releaseOnPause)}
         />
         <TvSettingsRow
           title={t("settings:playback.normalize")}

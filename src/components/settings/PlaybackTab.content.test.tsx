@@ -14,6 +14,7 @@ import {
   bitPerfectAtom,
   currentTrackAtom,
   exclusiveModeAtom,
+  releaseOnPauseAtom,
   gaplessAtom,
   queueAtom,
 } from "../../atoms/playback";
@@ -35,6 +36,26 @@ const loaded = () => {
 
 const toggleFor = (getByText: (t: string) => HTMLElement, title: string) =>
   getByText(title).closest("[data-setting-row]")!.querySelector("button")!;
+
+it("leaves release on pause off by default and remembers opting in", () => {
+  const store = loaded();
+  const { getByRole } = render(
+    <Provider store={store}>
+      <PlaybackTab />
+    </Provider>,
+  );
+  const toggle = getByRole("switch", {
+    name: "Release audio device when paused",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  const fresh = createStore();
+  const unsubscribe = fresh.sub(releaseOnPauseAtom, () => {});
+  expect(fresh.get(releaseOnPauseAtom)).toBe(true);
+  unsubscribe();
+  expect(invokeMock).not.toHaveBeenCalledWith("stop_track");
+});
 
 describe("content toggles", () => {
   it("asks before turning AI off while something is queued", () => {

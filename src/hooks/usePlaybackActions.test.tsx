@@ -22,8 +22,10 @@ import {
   queueEpochAtom,
   bitPerfectAtom,
   exclusiveModeAtom,
+  releaseOnPauseAtom,
   volumeAtom,
   isPlayingAtom,
+  streamInfoAtom,
 } from "../atoms/playback";
 import { currentVideoAtom } from "../atoms/video";
 import { tvVolumeLockedPingAtom } from "../atoms/tv";
@@ -60,8 +62,7 @@ const src = (type: string, all: Track[]) => ({
   source: { type, id: "x", name: "X", allTracks: all },
 });
 
-function setup() {
-  const store = createStore();
+function setup(store = createStore()) {
   const wrapper = ({ children }: PropsWithChildren) => (
     <Provider store={store}>
       <ToastProvider>{children}</ToastProvider>
@@ -1027,7 +1028,7 @@ describe("tracks greyed out by their metadata", () => {
   });
 });
 
-describe("Play after a playback error", () => {
+describe("Play after releasing the device or a playback error", () => {
   beforeEach(() => {
     cleanup();
     localStorage.clear();
@@ -1041,6 +1042,62 @@ describe("Play after a playback error", () => {
       .mocked(invoke)
       .mock.calls.filter(([cmd]) => cmd === "play_tidal_track")
       .map(([, args]) => args as { startSecs?: number | null } | undefined);
+
+  it("keeps an ordinary pause on the live pipeline", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track());
+    store.set(isPlayingAtom, true);
+    vi.mocked(invoke).mockResolvedValueOnce(null).mockResolvedValueOnce(false);
+    await act(() => result.current.pauseTrack());
+    expect(invoke).toHaveBeenCalledWith("pause_track", {
+      releaseDevice: false,
+    });
+    await act(() => result.current.resumeTrack());
+    expect(invoke).toHaveBeenCalledWith("resume_track");
+    expect(playCalls()).toEqual([]);
+  });
+
+  it.each([0, 0.4, 42, 99.5])(
+    "reopens the same listen at %s seconds after a released pause",
+    async (at) => {
+      const { store, result } = setup();
+      store.set(releaseOnPauseAtom, true);
+      store.set(currentTrackAtom, track());
+      store.set(isPlayingAtom, true);
+      store.set(exclusiveModeAtom, true);
+      store.set(bitPerfectAtom, true);
+      vi.mocked(invoke).mockResolvedValueOnce(at);
+      await act(() => result.current.pauseTrack());
+      expect(invoke).toHaveBeenCalledWith("pause_track", {
+        releaseDevice: true,
+      });
+      expect(store.get(isPlayingAtom)).toBe(false);
+      expect(store.get(exclusiveModeAtom)).toBe(true);
+      expect(store.get(bitPerfectAtom)).toBe(true);
+      await act(() => result.current.resumeTrack());
+      expect(playCalls()).toEqual([
+        expect.objectContaining({ trackId: 1, startSecs: at }),
+      ]);
+      expect(invoke).toHaveBeenCalledWith("notify_track_resumed");
+      expect(invoke).not.toHaveBeenCalledWith("resume_track");
+      expect(store.get(isPlayingAtom)).toBe(true);
+    },
+  );
+
+  it("keeps a seek near the end when reopening the device fails", async () => {
+    const { store, result } = setup();
+    store.set(releaseOnPauseAtom, true);
+    store.set(currentTrackAtom, track());
+    vi.mocked(invoke).mockResolvedValueOnce(10);
+    await act(() => result.current.pauseTrack());
+    vi.mocked(invoke).mockRejectedValueOnce("No active pipeline");
+    await act(() => result.current.seekTo(99));
+    playResult = () => Promise.reject({ kind: "Network", message: "down" });
+    await act(() => result.current.resumeTrack());
+    playResult = () => Promise.resolve({});
+    await act(() => result.current.resumeTrack());
+    expect(playCalls().map((a) => a?.startSecs)).toEqual([99, 99]);
+  });
 
   it("resumes the track where the error stopped it, once", async () => {
     const { store, result } = setup();
@@ -1169,6 +1226,93 @@ describe("a play that waited for a busy device", () => {
     window.removeEventListener(GAPLESS_REARM_EVENT, onRearm);
     vi.useRealTimers();
     playResult = () => Promise.resolve({});
+  });
+
+  it("a newer play from another control cancels a released pause retry", async () => {
+    const { store, result } = setup();
+    const other = setup(store).result;
+    store.set(releaseOnPauseAtom, true);
+    store.set(exclusiveModeAtom, true);
+    store.set(currentTrackAtom, track({ id: 56 }));
+    store.set(isPlayingAtom, true);
+    vi.mocked(invoke).mockClear().mockResolvedValueOnce(31.125);
+    await act(() => result.current.pauseTrack());
+
+    const requests: number[] = [];
+    playResult = async (args) => {
+      requests.push(args!.trackId!);
+      if (requests.length === 1)
+        throw { kind: "Audio", message: "device_busy" };
+      return {};
+    };
+    await act(async () => {
+      const resume = result.current.resumeTrack();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(requests).toEqual([56]);
+      expect((await other.current.playTrack(track({ id: 57 }))).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(500);
+      await resume;
+    });
+    expect(requests).toEqual([56, 57]);
+    expect(store.get(currentTrackAtom)?.id).toBe(57);
+    expect(store.get(isPlayingAtom)).toBe(true);
+    expect(invoke).not.toHaveBeenCalledWith("notify_track_resumed");
+    expect(isPlaybackLoading()).toBe(false);
+  });
+
+  it("a late resume reply cannot overwrite a later selection of the same song", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track({ id: 56 }));
+    store.set(releaseOnPauseAtom, true);
+    vi.mocked(invoke).mockClear().mockResolvedValueOnce(12);
+    await act(() => result.current.pauseTrack());
+    let finish!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const latest = { url: "new" };
+    playResult = () => pending;
+    await act(async () => {
+      const resume = result.current.resumeTrack();
+      await vi.advanceTimersByTimeAsync(1);
+      playResult = async () => latest;
+      await result.current.playTrack(track({ id: 56 }));
+      finish({ url: "old" });
+      await resume;
+    });
+    expect(store.get(streamInfoAtom)).toBe(latest);
+    expect(invoke).not.toHaveBeenCalledWith("notify_track_resumed");
+    expect(isPlaybackLoading()).toBe(false);
+  });
+
+  it("a second pause cancels the retry but preserves the position", async () => {
+    const { store, result } = setup();
+    store.set(currentTrackAtom, track());
+    store.set(releaseOnPauseAtom, true);
+    vi.mocked(invoke).mockClear().mockResolvedValueOnce(18);
+    await act(() => result.current.pauseTrack());
+    const busy = vi
+      .fn()
+      .mockRejectedValue({ kind: "Audio", message: "device_busy" });
+    playResult = busy;
+    await act(async () => {
+      const resume = result.current.resumeTrack();
+      await vi.advanceTimersByTimeAsync(100);
+      vi.mocked(invoke).mockResolvedValueOnce(null);
+      await result.current.pauseTrack();
+      await vi.advanceTimersByTimeAsync(500);
+      await resume;
+    });
+    expect(busy).toHaveBeenCalledTimes(1);
+    expect(isPlaybackLoading()).toBe(false);
+    expect(store.get(isPlayingAtom)).toBe(false);
+    playResult = () => Promise.resolve({});
+    await act(() => result.current.resumeTrack());
+    expect(invoke).toHaveBeenCalledWith(
+      "play_tidal_track",
+      expect.objectContaining({ startSecs: 18 }),
+    );
+    expect(store.get(isPlayingAtom)).toBe(true);
   });
 
   it("asks to arm the next track again once it succeeds", async () => {

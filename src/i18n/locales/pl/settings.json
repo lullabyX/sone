@@ -148,6 +148,8 @@
     "autoplayHint": "Odtwarzaj podobne utwory, gdy skończy się kolejka",
     "gapless": "Odtwarzanie bez przerw",
     "gaplessHint": "Płynne przejścia między utworami, które się łączą",
+    "releaseOnPause": "Zwolnij urządzenie audio podczas pauzy",
+    "releaseOnPauseHint": "W trybach wyłącznym i bit-perfect inne aplikacje mogą korzystać z urządzenia podczas pauzy. Wznowienie odtwarzania może chwilę potrwać.",
     "gaplessUnsupported": "Niedostępne w tej instalacji GStreamera",
     "normalize": "Normalizacja głośności",
     "normalizeHint": "Wyrównuje różnice głośności między utworami",

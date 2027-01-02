@@ -250,6 +250,8 @@ impl Default for Settings {
 
 pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
+    /// A later play, pause or stop supersedes a stream lookup already in flight.
+    pub play_request: Arc<AtomicU64>,
     pub equalizer: Arc<Equalizer>,
     pub headphones: Headphones,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
@@ -551,6 +553,7 @@ impl AppState {
 
         Self {
             audio_player,
+            play_request: Arc::new(AtomicU64::new(0)),
             equalizer,
             headphones,
             pipeline_probe,

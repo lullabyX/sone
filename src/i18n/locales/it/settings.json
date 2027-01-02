@@ -148,6 +148,8 @@
     "autoplayHint": "Riproduci brani simili quando la coda finisce",
     "gapless": "Riproduzione senza pause",
     "gaplessHint": "Nessuno stacco tra brani che scorrono l’uno nell’altro",
+    "releaseOnPause": "Libera il dispositivo audio durante la pausa",
+    "releaseOnPauseHint": "In modalità esclusiva o bit-perfect, le altre app possono usare il dispositivo durante la pausa. La ripresa può richiedere un istante.",
     "gaplessUnsupported": "Non disponibile con questa installazione di GStreamer",
     "normalize": "Normalizza il volume",
     "normalizeHint": "Riduci le differenze di volume tra i brani",

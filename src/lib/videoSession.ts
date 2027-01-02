@@ -1,7 +1,7 @@
 import type { createStore } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
-import { isPlayingAtom } from "../atoms/playback";
-import { clearResumePoint } from "./playbackPosition";
+import { isPlayingAtom, playRequestAtom } from "../atoms/playback";
+import { clearResumePoint, markPlaybackLoading } from "./playbackPosition";
 import {
   currentVideoAtom,
   videoStreamAtom,
@@ -42,6 +42,8 @@ export async function startVideoSession(
   store.set(videoExpandedAtom, true);
 
   // Tear the audio pipeline down before the video's own audio begins.
+  store.set(playRequestAtom, null);
+  markPlaybackLoading(false);
   await invoke("stop_track").catch(() => {});
   clearResumePoint();
 

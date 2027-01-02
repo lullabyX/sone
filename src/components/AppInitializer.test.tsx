@@ -58,7 +58,11 @@ import {
 } from "../atoms/playback";
 import { proxySettingsAtom } from "../atoms/proxy";
 import { eqStateAtom, eqWindowAtom } from "../atoms/equalizer";
-import { clearResumePoint, currentResumePoint } from "../lib/playbackPosition";
+import {
+  clearResumePoint,
+  currentResumePoint,
+  peekResumePoint,
+} from "../lib/playbackPosition";
 import { tvModeAtom, tvVolumeLockedPingAtom } from "../atoms/tv";
 import { getMixItems } from "../api/tidal";
 import { setFormatLocale } from "../lib/localeFormat";
@@ -450,6 +454,23 @@ describe("a stream that ended early", () => {
     const commands = vi.mocked(invoke).mock.calls.map(([c]) => c);
     expect(commands).toContain("notify_track_paused");
     expect(commands).not.toContain("play_tidal_track");
+  });
+
+  it("keeps even a short resume target when the stream refuses a seek", async () => {
+    const store = await endEarly(false);
+    store.set(isPlayingAtom, true);
+    await act(async () =>
+      handlers["audio-error"]({
+        payload: {
+          kind: "playback_error",
+          cause: "resume_seek",
+          position: 0.5,
+        },
+      }),
+    );
+    expect(store.get(isPlayingAtom)).toBe(false);
+    expect(peekResumePoint(1, 660)).toBe(0.5);
+    expect(store.get(queueAtom).map((t) => t.id)).toEqual([2]);
   });
 
   it("points at the proxy when one is on", async () => {
