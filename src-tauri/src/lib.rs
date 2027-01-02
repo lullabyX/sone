@@ -248,6 +248,17 @@ impl Default for Settings {
     }
 }
 
+/// The `(exclusive, bit_perfect)` modes to start in: `SONE_EXCLUSIVE=1` or `0`
+/// overrides the saved ones for this run without saving them.
+fn launch_output_mode(env: Option<&str>, exclusive: bool, bit_perfect: bool) -> (bool, bool) {
+    match env {
+        Some("1") => (true, bit_perfect),
+        // Bit-perfect only exists on top of exclusive output.
+        Some("0") => (false, false),
+        _ => (exclusive, bit_perfect),
+    }
+}
+
 pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
     pub equalizer: Arc<Equalizer>,
@@ -430,6 +441,11 @@ impl AppState {
             .unwrap_or(false);
         let exclusive_mode = saved.as_ref().map(|s| s.exclusive_mode).unwrap_or(false);
         let bit_perfect = saved.as_ref().map(|s| s.bit_perfect).unwrap_or(false);
+        let (exclusive_mode, bit_perfect) = launch_output_mode(
+            std::env::var("SONE_EXCLUSIVE").ok().as_deref(),
+            exclusive_mode,
+            bit_perfect,
+        );
         let gapless = saved.as_ref().map(|s| s.gapless).unwrap_or(true);
         let exclusive_device = saved.as_ref().and_then(|s| s.exclusive_device.clone());
         let max_quality = saved
@@ -1421,7 +1437,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod settings_tests {
-    use super::Settings;
+    use super::{launch_output_mode, Settings};
+
+    #[test]
+    fn sone_exclusive_overrides_the_saved_output_mode() {
+        assert_eq!(launch_output_mode(Some("1"), false, false), (true, false));
+        assert_eq!(launch_output_mode(Some("1"), true, true), (true, true));
+        assert_eq!(launch_output_mode(Some("0"), true, true), (false, false));
+        assert_eq!(launch_output_mode(None, true, true), (true, true));
+        assert_eq!(launch_output_mode(Some("yes"), true, false), (true, false));
+    }
 
     // Play reporting ships on. Existing configs predate the field, so the serde
     // default is what governs upgrades — not just Settings::default().

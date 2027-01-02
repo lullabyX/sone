@@ -308,6 +308,8 @@ Settings, **TV mode**, **Shortcuts** and the audio output switches are in the ac
 
 In the account menu, turn on **Exclusive output** and pick your DAC. **Bit-perfect** is a second switch below it. Shortcuts: Ctrl+E and Ctrl+B. Both take effect with the next track.
 
+To choose at launch, for example from a script, run `SONE_EXCLUSIVE=1 sone` or `SONE_EXCLUSIVE=0 sone`. It applies to that run and doesn't change the saved setting.
+
 | | Normal | Exclusive | Bit-perfect |
 | --- | --- | --- | --- |
 | Output | PipeWire / PulseAudio | ALSA device, held by SONE | ALSA device, held by SONE |
