@@ -101,14 +101,16 @@ type PlayResult =
       /** `blocked` is deliberately NOT `unplayable`: the track is fine, egress
        *  is refused, and every following track would fail identically. It must
        *  never reach the skip drain. `filtered`: refused by the explicit/AI
-       *  content setting; also never skip-drained. */
+       *  content setting; also never skip-drained. `superseded`: another play
+       *  started meanwhile and owns the queue and the title now. */
       reason:
         | "network"
         | "unplayable"
         | "transient"
         | "rate-limited"
         | "blocked"
-        | "filtered";
+        | "filtered"
+        | "superseded";
     };
 
 const MAX_CONSECUTIVE_PLAY_FAILS = 3;
@@ -237,13 +239,33 @@ async function invokePlayWithRetry(
   throw new Error("device_busy"); // unreachable
 }
 
+/** Shared by every use of the hook on one store: a play started in one component
+ *  must be able to replace one still loading from another. */
+const playStates = new WeakMap<
+  ReturnType<typeof useStore>,
+  ReturnType<typeof newPlayState>
+>();
+
+const newPlayState = () => ({
+  playGenerationRef: { current: 0 },
+  autoplayIdsRef: { current: new Set<number>() },
+  playNextLockRef: { current: false },
+});
+
+function sharedPlayState(store: ReturnType<typeof useStore>) {
+  let state = playStates.get(store);
+  if (!state) playStates.set(store, (state = newPlayState()));
+  return state;
+}
+
 export function usePlaybackActions() {
   const store = useStore();
   const { showToast } = useToast();
 
-  const playGenerationRef = useRef(0);
-  const autoplayIdsRef = useRef(new Set<number>());
-  const playNextLockRef = useRef(false);
+  const { playGenerationRef, autoplayIdsRef, playNextLockRef } =
+    sharedPlayState(store);
+  // Per component on purpose: it swallows a double-click, and shared it would
+  // also swallow a click right after a song that started by itself.
   const lastPlayInvokeRef = useRef(0);
   const playNextRef = useRef<
     | ((opts?: { explicit?: boolean; contextFirst?: boolean }) => Promise<void>)
@@ -303,7 +325,7 @@ export function usePlaybackActions() {
         })();
       }, wait * 1000);
     },
-    [store, showToast],
+    [store, showToast, playGenerationRef, playNextLockRef],
   );
 
   // Put a track back at the queue head so the rate-limit resume (a playNext)
@@ -438,7 +460,7 @@ export function usePlaybackActions() {
         );
 
         if (generation !== playGenerationRef.current) {
-          return { ok: false, reason: "transient" };
+          return { ok: false, reason: "superseded" };
         }
         if (exclusiveOutput)
           window.dispatchEvent(new Event(GAPLESS_REARM_EVENT));
@@ -459,7 +481,7 @@ export function usePlaybackActions() {
         return { ok: true };
       } catch (error: any) {
         if (generation !== playGenerationRef.current) {
-          return { ok: false, reason: "transient" };
+          return { ok: false, reason: "superseded" };
         }
         // Rollback eager UI updates
         store.set(currentTrackAtom, previousTrack);
@@ -517,7 +539,7 @@ export function usePlaybackActions() {
         return { ok: false, reason: "transient" };
       }
     },
-    [store, showToast, scheduleRateLimitResume],
+    [store, showToast, scheduleRateLimitResume, playGenerationRef],
   );
 
   playTrackRef.current = playTrack;
@@ -715,7 +737,7 @@ export function usePlaybackActions() {
         ),
       }).catch(() => {});
     },
-    [store],
+    [store, playGenerationRef],
   );
 
   const setVolume = useCallback(
@@ -1197,7 +1219,7 @@ export function usePlaybackActions() {
             chosenByUser: !!options?.explicit,
             suppressUnplayableToast: true,
           });
-          if (result.ok) return;
+          if (result.ok || result.reason === "superseded") return;
 
           if (result.reason === "unplayable") {
             // Track never played — roll back the speculative source mutation.
@@ -1280,7 +1302,7 @@ export function usePlaybackActions() {
             chosenByUser: !isAutoplay,
             suppressUnplayableToast: true,
           });
-          if (result.ok) return;
+          if (result.ok || result.reason === "superseded") return;
 
           if (result.reason === "unplayable") {
             // Already filtered from both queues above. Keep advancing.
@@ -1369,8 +1391,9 @@ export function usePlaybackActions() {
               );
               historyIds.add(current.id);
               const trackMixId = current.mixes?.TRACK_MIX;
-              if (!trackMixId) return;
-              const { tracks: radio } = await getMixItems(trackMixId);
+              const radio = trackMixId
+                ? (await getMixItems(trackMixId)).tracks
+                : [];
               const prefs = readContentPrefs(store);
               const fresh = radio.filter(
                 (t) =>
@@ -1415,7 +1438,16 @@ export function usePlaybackActions() {
         playNextLockRef.current = false;
       }
     },
-    [store, playTrack, scheduleRateLimitResume, requeueHead, bumpQueueEpoch],
+    [
+      store,
+      showToast,
+      playTrack,
+      scheduleRateLimitResume,
+      requeueHead,
+      bumpQueueEpoch,
+      autoplayIdsRef,
+      playNextLockRef,
+    ],
   );
 
   playNextRef.current = playNext;
@@ -1439,6 +1471,7 @@ export function usePlaybackActions() {
 
       // Explicit user action — clear the skip-loop counter.
       store.set(consecutiveFailCountAtom, 0);
+      store.set(userPausedAtom, false);
 
       // Stop old pipeline to prevent stale track-finished events. It also
       // ends the listen, so there is nothing left to resume.
@@ -1500,6 +1533,7 @@ export function usePlaybackActions() {
         // Stamp source context on prevTrack for future history entries
         (prevTrack as any)._playingFrom = store.get(playbackSourceAtom);
         (prevTrack as any)._contextFrom = store.get(contextSourceAtom);
+        const generation = ++playGenerationRef.current;
         // Freeze interpolation across the load gap so the bar doesn't climb
         // from 0 before the previous track's first sample is heard.
         markPlaybackLoading(true);
@@ -1532,6 +1566,7 @@ export function usePlaybackActions() {
               showToast(i18n.t("menus:playback.preparingExclusive"), "info");
             },
           );
+          if (generation !== playGenerationRef.current) return;
           store.set(streamInfoAtom, info);
           store.set(isPlayingAtom, true);
           markPlaybackLoading(false);
@@ -1545,6 +1580,7 @@ export function usePlaybackActions() {
             ),
           }).catch(() => {});
         } catch (error: any) {
+          if (generation !== playGenerationRef.current) return;
           // Rollback all state
           store.set(currentTrackAtom, savedCurrentTrack);
           store.set(historyAtom, history);
@@ -1645,6 +1681,7 @@ export function usePlaybackActions() {
               }
             }
 
+            const generation = ++playGenerationRef.current;
             // Eagerly update UI
             markPlaybackLoading(true);
             store.set(currentTrackAtom, prevTrack);
@@ -1678,6 +1715,7 @@ export function usePlaybackActions() {
                   );
                 },
               );
+              if (generation !== playGenerationRef.current) return;
               store.set(streamInfoAtom, info);
               store.set(isPlayingAtom, true);
               markPlaybackLoading(false);
@@ -1691,6 +1729,7 @@ export function usePlaybackActions() {
                 ),
               }).catch(() => {});
             } catch (error: any) {
+              if (generation !== playGenerationRef.current) return;
               // Rollback all state
               store.set(currentTrackAtom, current);
               store.set(queueAtom, savedQueue);
@@ -1721,7 +1760,7 @@ export function usePlaybackActions() {
     } finally {
       playNextLockRef.current = false;
     }
-  }, [store, showToast, seekTo]);
+  }, [store, showToast, seekTo, playGenerationRef, playNextLockRef]);
 
   const toggleShuffle = useCallback(() => {
     const current = store.get(shuffleAtom);
