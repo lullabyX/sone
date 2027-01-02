@@ -116,7 +116,9 @@
   "window": {
     "title": "Janela",
     "closeToTray": "Fechar para a bandeja",
-    "closeToTrayHint": "Minimizar para a bandeja do sistema em vez de encerrar"
+    "closeToTrayHint": "Minimizar para a bandeja do sistema em vez de encerrar",
+    "miniplayerShadow": "Sombra do miniplayer",
+    "miniplayerShadowHint": "Desative se aparecer uma borda transparente ao redor do miniplayer"
   },
   "tv": {
     "title": "TV",

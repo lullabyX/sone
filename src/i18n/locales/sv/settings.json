@@ -116,7 +116,9 @@
   "window": {
     "title": "Fönster",
     "closeToTray": "Stäng till systemfältet",
-    "closeToTrayHint": "Minimera till systemfältet i stället för att avsluta"
+    "closeToTrayHint": "Minimera till systemfältet i stället för att avsluta",
+    "miniplayerShadow": "Minispelarens skugga",
+    "miniplayerShadowHint": "Stäng av om du ser en genomskinlig kant runt minispelaren"
   },
   "tv": {
     "title": "TV",

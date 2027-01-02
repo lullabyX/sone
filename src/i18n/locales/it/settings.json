@@ -116,7 +116,9 @@
   "window": {
     "title": "Finestra",
     "closeToTray": "Chiudi nell’area di notifica",
-    "closeToTrayHint": "Riduci SONE nell’area di notifica invece di uscire"
+    "closeToTrayHint": "Riduci SONE nell’area di notifica invece di uscire",
+    "miniplayerShadow": "Ombra del mini player",
+    "miniplayerShadowHint": "Disattivala se vedi un bordo trasparente intorno al mini player"
   },
   "tv": {
     "title": "TV",

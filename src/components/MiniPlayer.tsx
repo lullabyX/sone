@@ -19,7 +19,10 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAtomValue } from "jotai";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { miniplayerShadowAtom } from "../atoms/ui";
 import { useMiniplayerBridge } from "../hooks/useMiniplayerBridge";
 import { getTidalImageUrl, getTrackDisplayTitle } from "../types";
 import { formatTime } from "../lib/format";
@@ -1267,6 +1270,12 @@ export default function MiniPlayer() {
     useMiniplayerBridge();
   const colors = useVibrantColors(state.track?.album?.vibrantColor);
 
+  const shadow = useAtomValue(miniplayerShadowAtom);
+  const margin = shadow ? 12 : 0;
+  useEffect(() => {
+    invoke("set_miniplayer_margin", { margin }).catch(() => {});
+  }, [margin]);
+
   // Crossfade on tier change
   const [opacity, setOpacity] = useState(1);
   const prevTierRef = useRef(tier);
@@ -1367,18 +1376,23 @@ export default function MiniPlayer() {
 
   return (
     <div className="w-full h-full relative">
-      <ResizeEdges top={12} bottom={12} left={12} right={12} />
+      {shadow ? (
+        <ResizeEdges top={12} bottom={12} left={12} right={12} />
+      ) : (
+        <ResizeEdges />
+      )}
       <div
         className="w-full h-full pointer-events-none"
-        style={{ padding: "12px" }}
+        style={{ padding: margin }}
       >
         <div
           ref={containerRef}
           className="group w-full h-full overflow-hidden relative pointer-events-auto"
           style={{
             borderRadius: 0,
-            boxShadow:
-              "2px 4px 8px rgba(0,0,0,0.4), 1px 3px 9px rgba(0,0,0,0.25), 1px 1px 2px rgba(0,0,0,0.15)",
+            boxShadow: shadow
+              ? "2px 4px 8px rgba(0,0,0,0.4), 1px 3px 9px rgba(0,0,0,0.25), 1px 1px 2px rgba(0,0,0,0.15)"
+              : "none",
             transform: "translateZ(0)",
           }}
         >

@@ -116,7 +116,9 @@
   "window": {
     "title": "Window",
     "closeToTray": "Close to tray",
-    "closeToTrayHint": "Minimize to system tray instead of quitting"
+    "closeToTrayHint": "Minimize to system tray instead of quitting",
+    "miniplayerShadow": "Miniplayer shadow",
+    "miniplayerShadowHint": "Turn off if you see a transparent border around the miniplayer"
   },
   "tv": {
     "title": "TV",

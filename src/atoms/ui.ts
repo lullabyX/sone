@@ -24,6 +24,14 @@ export const decorationsAtom = atom<boolean>(false);
 // `decorationsAtom` when on. Frontend-only preference (localStorage).
 export const hideTitleBarAtom = atomWithStorage("sone.hideTitleBar.v1", false);
 
+/** The miniplayer's shadow and the transparent margin it is drawn in. */
+export const miniplayerShadowAtom = atomWithStorage(
+  "sone.miniplayerShadow.v1",
+  true,
+  undefined,
+  { getOnInit: true },
+);
+
 // `true` = play animated album covers (Tidal videoCover mp4s) on the large
 // now-playing art; falls back to static art when off or unavailable. Default ON.
 // Frontend-only preference (localStorage).

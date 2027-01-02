@@ -204,6 +204,32 @@ pub fn set_decorations(
     Ok(())
 }
 
+/// Width of the transparent margin the miniplayer draws its shadow in.
+pub static MINIPLAYER_MARGIN: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(12);
+
+/// Tells the compositor how much of the miniplayer window is only shadow.
+#[cfg(target_os = "linux")]
+pub fn apply_miniplayer_margin(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("miniplayer") else {
+        return;
+    };
+    let _ = window.with_webview(|webview| {
+        use gtk::prelude::WidgetExt;
+        let wv: webkit2gtk::WebView = webview.inner();
+        if let Some(gdk_win) = wv.toplevel().and_then(|top| top.window()) {
+            let margin = MINIPLAYER_MARGIN.load(Ordering::Relaxed);
+            gdk_win.set_shadow_width(margin, margin, margin, margin);
+        }
+    });
+}
+
+#[tauri::command]
+pub fn set_miniplayer_margin(app: tauri::AppHandle, margin: i32) {
+    MINIPLAYER_MARGIN.store(margin.clamp(0, 12), Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    apply_miniplayer_margin(&app);
+}
+
 #[tauri::command]
 pub fn get_minimize_to_tray(state: State<'_, AppState>) -> bool {
     state.minimize_to_tray.load(Ordering::Relaxed)

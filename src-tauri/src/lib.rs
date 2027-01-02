@@ -1118,17 +1118,7 @@ pub fn run() {
                 #[cfg(target_os = "linux")]
                 tauri::WindowEvent::Focused(true) => {
                     if window.label() == "miniplayer" {
-                        if let Some(ww) = window.app_handle().get_webview_window("miniplayer") {
-                            let _ = ww.with_webview(|webview| {
-                                use gtk::prelude::WidgetExt;
-                                let wv: webkit2gtk::WebView = webview.inner();
-                                if let Some(toplevel) = wv.toplevel() {
-                                    if let Some(gdk_win) = toplevel.window() {
-                                        gdk_win.set_shadow_width(12, 12, 12, 12);
-                                    }
-                                }
-                            });
-                        }
+                        commands::utility::apply_miniplayer_margin(window.app_handle());
                     }
                 }
                 _ => {}
@@ -1305,6 +1295,7 @@ pub fn run() {
             commands::utility::get_system_info,
             commands::utility::get_decorations,
             commands::utility::get_launch_tv_mode,
+            commands::utility::set_miniplayer_margin,
             commands::utility::get_webkit_version,
             commands::utility::set_decorations,
             #[cfg(target_os = "linux")]
