@@ -128,6 +128,14 @@ export const allowAiAtom = atomWithStorage("sone.allowAi.v1", true, undefined, {
   getOnInit: true,
 });
 
+/** Ids the listener has blocked. Kept on this computer, not on TIDAL. */
+export const blockedAtom = atomWithStorage<{
+  tracks: number[];
+  artists: number[];
+}>("sone.blocked.v1", { tracks: [], artists: [] }, undefined, {
+  getOnInit: true,
+});
+
 export const exclusiveModeAtom = atom(false);
 export const bitPerfectAtom = atom(false);
 

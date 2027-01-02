@@ -130,7 +130,8 @@
   },
   "contentOff": {
     "ai": "KI-Inhalte sind in den Einstellungen ausgeschaltet",
-    "explicit": "Explizite Inhalte sind in den Einstellungen ausgeschaltet"
+    "explicit": "Explizite Inhalte sind in den Einstellungen ausgeschaltet",
+    "user": "Du hast diesen Titel oder seinen Künstler blockiert"
   },
   "proxy": {
     "blocked": "Proxy blockiert – keine Verbindung möglich.",

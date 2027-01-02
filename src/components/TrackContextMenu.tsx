@@ -1,4 +1,5 @@
 import {
+  Ban,
   ChevronRight,
   ListEnd,
   ListPlus,
@@ -11,6 +12,8 @@ import {
 } from "lucide-react";
 import { useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { useAtom } from "jotai";
+import { blockedAtom } from "../atoms/playback";
 import { useToast } from "../contexts/ToastContext";
 import { usePlaybackActions } from "../hooks/usePlaybackActions";
 import { useFavorites } from "../hooks/useFavorites";
@@ -236,6 +239,19 @@ export default function TrackContextMenu({
     onClose();
   }, [track.id, track.itemType, showToast, onClose, t]);
 
+  const [blocked, setBlocked] = useAtom(blockedAtom);
+  const isVideo = track.itemType === "video";
+  const artistId = track.artist?.id ?? track.artists?.[0]?.id;
+  const toggleBlocked = (kind: "tracks" | "artists", id: number) => {
+    setBlocked((prev) => ({
+      ...prev,
+      [kind]: prev[kind].includes(id)
+        ? prev[kind].filter((other) => other !== id)
+        : [...prev[kind], id],
+    }));
+    onClose();
+  };
+
   const handleSelect = useCallback(() => {
     if (selection && rowKey !== undefined) selection.toggle(rowKey, track);
     onClose();
@@ -351,6 +367,37 @@ export default function TrackContextMenu({
           <Link size={18} className="shrink-0 text-th-text-muted" />
           <span>{t("common:share")}</span>
         </button>
+
+        {/* Block: skipped and dimmed like content turned off in Settings */}
+        {(!isVideo || artistId !== undefined) && (
+          <div className="my-1 border-t border-th-inset" />
+        )}
+        {!isVideo && (
+          <button
+            className={menuItemClass}
+            onClick={() => toggleBlocked("tracks", track.id)}
+          >
+            <Ban size={18} className="shrink-0 text-th-text-muted" />
+            <span>
+              {blocked.tracks.includes(track.id)
+                ? t("track.unblock")
+                : t("track.block")}
+            </span>
+          </button>
+        )}
+        {artistId !== undefined && (
+          <button
+            className={menuItemClass}
+            onClick={() => toggleBlocked("artists", artistId)}
+          >
+            <Ban size={18} className="shrink-0 text-th-text-muted" />
+            <span>
+              {blocked.artists.includes(artistId)
+                ? t("track.unblockArtist")
+                : t("track.blockArtist")}
+            </span>
+          </button>
+        )}
 
         {/* Remove from playlist (only for user's own playlist) */}
         {canRemoveFromPlaylist && (

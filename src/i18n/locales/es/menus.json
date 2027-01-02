@@ -124,7 +124,11 @@
     "selectClick": "Ctrl+clic",
     "goToRadio": "Ir a la radio de la canción",
     "loadingRadio": "Cargando la radio…",
-    "radioUnavailable": "Radio de la canción no disponible"
+    "radioUnavailable": "Radio de la canción no disponible",
+    "block": "Bloquear canción",
+    "unblock": "Desbloquear canción",
+    "blockArtist": "Bloquear artista",
+    "unblockArtist": "Desbloquear artista"
   },
   "trackList": {
     "title": "Título",

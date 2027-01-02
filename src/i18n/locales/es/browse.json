@@ -130,7 +130,8 @@
   },
   "contentOff": {
     "ai": "El contenido con IA está desactivado en Configuración",
-    "explicit": "El contenido explícito está desactivado en Configuración"
+    "explicit": "El contenido explícito está desactivado en Configuración",
+    "user": "Bloqueaste esta canción o a su artista"
   },
   "proxy": {
     "blocked": "Proxy bloqueado: no hay conexión posible.",

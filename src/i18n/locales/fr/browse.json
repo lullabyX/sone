@@ -130,7 +130,8 @@
   },
   "contentOff": {
     "ai": "Le contenu généré par IA est désactivé dans les paramètres",
-    "explicit": "Le contenu explicite est désactivé dans les paramètres"
+    "explicit": "Le contenu explicite est désactivé dans les paramètres",
+    "user": "Vous avez bloqué ce titre ou son artiste"
   },
   "proxy": {
     "blocked": "Proxy bloqué : aucune connexion possible.",

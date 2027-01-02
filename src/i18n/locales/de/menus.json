@@ -119,7 +119,11 @@
     "selectClick": "Strg+Klick",
     "goToRadio": "Zum Titelradio",
     "loadingRadio": "Radio wird geladen …",
-    "radioUnavailable": "Titelradio nicht verfügbar"
+    "radioUnavailable": "Titelradio nicht verfügbar",
+    "block": "Titel blockieren",
+    "unblock": "Titel nicht mehr blockieren",
+    "blockArtist": "Künstler blockieren",
+    "unblockArtist": "Künstler nicht mehr blockieren"
   },
   "trackList": {
     "title": "Titel",

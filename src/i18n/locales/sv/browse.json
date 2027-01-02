@@ -130,7 +130,8 @@
   },
   "contentOff": {
     "ai": "AI-innehåll är avstängt i Inställningar",
-    "explicit": "Explicit innehåll är avstängt i Inställningar"
+    "explicit": "Explicit innehåll är avstängt i Inställningar",
+    "user": "Du har blockerat låten eller artisten"
   },
   "proxy": {
     "blocked": "Proxyn är blockerad – inga anslutningar är möjliga.",

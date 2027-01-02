@@ -119,7 +119,11 @@
     "selectClick": "Ctrl+klick",
     "goToRadio": "Gå till låtradion",
     "loadingRadio": "Läser in radion…",
-    "radioUnavailable": "Låtradion är inte tillgänglig"
+    "radioUnavailable": "Låtradion är inte tillgänglig",
+    "block": "Blockera låten",
+    "unblock": "Avblockera låten",
+    "blockArtist": "Blockera artisten",
+    "unblockArtist": "Avblockera artisten"
   },
   "trackList": {
     "title": "Titel",

@@ -119,7 +119,11 @@
     "selectClick": "Ctrl+Click",
     "goToRadio": "Go to track radio",
     "loadingRadio": "Loading radio…",
-    "radioUnavailable": "Track radio unavailable"
+    "radioUnavailable": "Track radio unavailable",
+    "block": "Block track",
+    "unblock": "Unblock track",
+    "blockArtist": "Block artist",
+    "unblockArtist": "Unblock artist"
   },
   "trackList": {
     "title": "Title",
