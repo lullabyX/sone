@@ -69,9 +69,9 @@ export function useMiniplayerBridge() {
     };
   }, []);
 
-  // rAF loop for position interpolation
+  // Position interpolation. Four times a second is enough for the clock and the
+  // bar; a frame loop re-rendered the always-on-top window at the display rate.
   useEffect(() => {
-    let rafId: number;
     const tick = () => {
       const anchor = posAnchor.current;
       if (anchor.playing) {
@@ -80,10 +80,9 @@ export function useMiniplayerBridge() {
       } else {
         setDisplayPosition(anchor.position);
       }
-      rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
   }, []);
 
   // Optimistic play/pause with revert timeout
