@@ -1995,9 +1995,10 @@ fn spawn_alsa_writer(
                         let io = pcm.io_bytes();
                         io.writei(&data[offset..])
                     }; // io dropped here — flag cleared before any recovery
-                    // `frames_written` belongs to the next writer once we are stopping.
-                    if stop.load(Ordering::Acquire) { return Err(WRITE_STOPPED); }
+                    // Count even the last blocking write on stop. Its unplayed
+                    // part is included in the device delay below.
                     match result {
+                        Err(_) if stop.load(Ordering::Acquire) => return Err(WRITE_STOPPED),
                         Ok(0) => break, // sub-frame remnant
                         Ok(frames) => {
                             offset += frames * frame_size;
@@ -2027,11 +2028,15 @@ fn spawn_alsa_writer(
                 Ok(())
             }
 
-            fn write_silence(pcm: &Dac, buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
+            // Silence used to play out the tail occupies the device buffer
+            // too, but never advances the track's position.
+            let mut trailing_silence = 0u64;
+            fn write_silence(pcm: &Dac, buf: &[u8], stop: &AtomicBool, trailing: &mut u64) -> Result<(), &'static str> {
                 let result = {
                     let io = pcm.io_bytes();
                     io.writei(buf)
                 }; // io dropped here
+                if let Ok(frames) = result { *trailing += frames as u64; }
                 if stop.load(Ordering::Acquire) { return Err(WRITE_STOPPED); }
                 match result {
                     Ok(_) => Ok(()),
@@ -2110,6 +2115,7 @@ fn spawn_alsa_writer(
                 paused: &AtomicBool,
                 writer_gen: &AtomicU64,
                 generation: u64,
+                trailing_silence: &mut u64,
                 keep_going: &mut dyn FnMut() -> bool,
             ) -> Tail {
                 let period = silence_buf.len() / (fmt.channels * fmt.bytes_per_sample) as usize;
@@ -2125,7 +2131,7 @@ fn spawn_alsa_writer(
                     if !keep_going() { return Tail::Interrupted; }
                     // Last, so that a pause or a seek during the last write counts.
                     if left == 0 { return Tail::Played; }
-                    match write_silence(pcm, silence_buf, stop) {
+                    match write_silence(pcm, silence_buf, stop, trailing_silence) {
                         Ok(()) => left = left.saturating_sub(period),
                         Err(WRITE_STOPPED) => return Tail::Stopped,
                         Err(_) => return Tail::Fault,
@@ -2164,7 +2170,7 @@ fn spawn_alsa_writer(
                                     std::thread::sleep(std::time::Duration::from_millis(50));
                                 } else {
                                     // SW pause: blocking writei paces the thread (~50ms per period)
-                                    match write_silence(&pcm, &silence_buf, &stop) {
+                                    match write_silence(&pcm, &silence_buf, &stop, &mut trailing_silence) {
                                         Ok(()) => silent_periods += 1,
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(_) => {
@@ -2240,6 +2246,7 @@ fn spawn_alsa_writer(
                         }
                         let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                         scale_next(&mut eq, &mut chunk, &current_fmt, vol);
+                        trailing_silence = 0;
                         match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
@@ -2395,7 +2402,7 @@ fn spawn_alsa_writer(
                                     drop(slot);
                                     tail_written = true;
                                     let mut keep_going = || !shared.joins_now(&current_fmt);
-                                    match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut keep_going) {
+                                    match play_out_tail(&pcm, &silence_buf, &current_fmt, &stop, &paused, &writer_gen, generation, &mut trailing_silence, &mut keep_going) {
                                         Tail::Played => heard = true,
                                         Tail::Interrupted | Tail::Stale => {}
                                         Tail::Stopped => break 'main,
@@ -2435,7 +2442,7 @@ fn spawn_alsa_writer(
                                             // Its own start will report it.
                                             log::warn!("[alsa-writer] the next track's format was refused: {e}");
                                             refused = Some(id);
-                                            if stop.load(Ordering::Acquire) { break 'main; }
+                                            if stop.load(Ordering::Acquire) { return; }
                                             match reopen_alsa(&device, &current_fmt, &rate, &mut silence_buf, bit_perfect) {
                                                 Ok((new_pcm, negotiated)) => {
                                                     pcm = new_pcm;
@@ -2466,7 +2473,7 @@ fn spawn_alsa_writer(
                         // Idle silence loop — keep DAC clock alive between tracks
                         log::debug!("[alsa-writer] entering idle silence loop");
                         loop {
-                            match write_silence(&pcm, &silence_buf, &stop) {
+                            match write_silence(&pcm, &silence_buf, &stop, &mut trailing_silence) {
                                 Ok(()) => {}
                                 Err(WRITE_STOPPED) => break 'main,
                                 Err(_) => {
@@ -2527,6 +2534,7 @@ fn spawn_alsa_writer(
                                     }
                                     let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                                     scale_next(&mut eq, &mut chunk, &current_fmt, vol);
+                                    trailing_silence = 0;
                                     match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
@@ -2636,7 +2644,7 @@ fn spawn_alsa_writer(
                         if pcm.is_running() && pcm.delay().is_ok_and(|queued| queued >= reserve) {
                             continue;
                         }
-                        match write_silence(&pcm, &silence_buf, &stop) {
+                        match write_silence(&pcm, &silence_buf, &stop, &mut trailing_silence) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(_) => {
@@ -2656,6 +2664,14 @@ fn spawn_alsa_writer(
                 }
             }
 
+            // A pause that closes the device must resume at the last frame
+            // heard, not after everything queued in the hardware buffer.
+            if stop.load(Ordering::Acquire) {
+                let queued = pcm.delay().unwrap_or(0).max(0) as u64;
+                let music = queued.saturating_sub(trailing_silence);
+                let heard = frames_written.load(Ordering::Relaxed).saturating_sub(music);
+                frames_written.store(heard, Ordering::Relaxed);
+            }
             log::info!("[alsa-writer] thread exiting");
         })
         .map_err(|e| format!("Failed to spawn ALSA writer thread: {e}"))?;
@@ -2887,7 +2903,8 @@ enum AudioCommand {
         reply: Reply<Result<(), String>>,
     },
     Pause {
-        reply: Reply<Result<(), String>>,
+        release_device: bool,
+        reply: Reply<Result<Option<f32>, String>>,
     },
     Resume {
         reply: Reply<Result<(), String>>,
@@ -3088,7 +3105,7 @@ impl AudioPlayer {
             // `None` for a bit-perfect writer. With the slot, the format for
             // pipelines built while the equalizer is active.
             let mut writer_eq: Option<(Arc<EqSlot>, Option<String>)> = None;
-            let frames_written = Arc::new(AtomicU64::new(0));
+            let mut frames_written = Arc::new(AtomicU64::new(0));
             let current_sample_rate = Arc::new(AtomicU32::new(48000));
             let mut writer_gen = Arc::new(AtomicU64::new(0));
             let paused = Arc::new(AtomicBool::new(false));
@@ -3661,6 +3678,14 @@ impl AudioPlayer {
                             // build with the generation this route came from.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
 
+                            // A resume prerolls paused: playing at once would
+                            // let the track's opening be heard before its seek.
+                            let start_state = if start_secs.is_some() {
+                                gst::State::Paused
+                            } else {
+                                gst::State::Playing
+                            };
+
                             if exclusive || bit_perfect {
                                 // ── DirectAlsa path ──
                                 #[cfg(not(target_os = "linux"))]
@@ -3707,6 +3732,8 @@ impl AudioPlayer {
                                             WRITER_REAP_TIMEOUT,
                                         );
                                         let stop = Arc::new(AtomicBool::new(false));
+                                        // A late writer may still be recording its final position.
+                                        frames_written = Arc::new(AtomicU64::new(0));
                                         let eq = (!bit_perfect).then(EqSlot::new);
                                         let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates, (card, pcm), eq_format) = spawn_alsa_writer(
                                             dev,
@@ -3774,8 +3801,7 @@ impl AudioPlayer {
                                         None,
                                     )?;
 
-                                    // Start pipeline directly — errors come via bus watcher
-                                    pipe.set_state(gst::State::Playing)
+                                    pipe.set_state(start_state)
                                         .map_err(|e| format!("Failed to start playback: {e}"))?;
 
                                     watch_direct_bus(
@@ -4130,13 +4156,6 @@ impl AudioPlayer {
                                     });
                                 }
 
-                                // A resume prerolls paused: playing at once would
-                                // let the track's opening be heard before its seek.
-                                let start_state = if start_secs.is_some() {
-                                    gst::State::Paused
-                                } else {
-                                    gst::State::Playing
-                                };
                                 if let Err(e) = pipe.set_state(start_state) {
                                     pipe.set_state(gst::State::Null).ok();
                                     return Err(format!("Failed to start playback: {e}"));
@@ -4345,8 +4364,31 @@ impl AudioPlayer {
                         reply.send(result).ok();
                     }
 
-                    AudioCommand::Pause { reply } => {
-                        let result = pause_playback!();
+                    AudioCommand::Pause { release_device, reply } => {
+                        // Only an explicit pause may give up the device. Internal
+                        // pauses during a rebuild must keep the new pipeline.
+                        let result = if release_device
+                            && matches!(backend, Some(PlaybackBackend::DirectAlsa { .. }))
+                        {
+                            // Until a resume seek lands the counter still belongs
+                            // to preroll. Keep the requested position in that case.
+                            let pending = pending_start.lock().unwrap_or_else(|p| p.into_inner())
+                                .map(|start| start.secs);
+                            if let Some(stop) = &writer_stop {
+                                stop.store(true, Ordering::Release);
+                            }
+                            let stopped = stop_playback!();
+                            // Skip the reservation grace period for track changes.
+                            #[cfg(target_os = "linux")]
+                            crate::device_reserve::release_parked();
+                            stopped.map(|()| {
+                                let rate = current_sample_rate.load(Ordering::Relaxed).max(1);
+                                let frames = frames_written.load(Ordering::Relaxed);
+                                Some(pending.unwrap_or(frames as f32 / rate as f32))
+                            })
+                        } else {
+                            pause_playback!().map(|()| None)
+                        };
                         reply.send(result).ok();
                     }
 
@@ -4358,10 +4400,15 @@ impl AudioPlayer {
                                 .map_err(|e| format!("Failed to resume: {e}")),
                             Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                                 paused.store(false, Ordering::Release);
-                                pipeline
-                                    .set_state(gst::State::Playing)
-                                    .map(|_| ())
-                                    .map_err(|e| format!("Failed to resume decode: {e}"))
+                                // ResumeSeek starts a prerolling pipeline once it has sought.
+                                if pending_start.lock().unwrap_or_else(|p| p.into_inner()).is_some() {
+                                    Ok(())
+                                } else {
+                                    pipeline
+                                        .set_state(gst::State::Playing)
+                                        .map(|_| ())
+                                        .map_err(|e| format!("Failed to resume decode: {e}"))
+                                }
                             }
                             None => Err("No active pipeline".into()),
                         };
@@ -4506,6 +4553,12 @@ impl AudioPlayer {
                                     .unwrap_or_else(|p| p.into_inner())
                                     .take()
                                     .map_or(position_secs, |p| p.secs);
+                                // The writer may still be opening the track's
+                                // format. Count the seek in frames at the rate
+                                // negotiated by preroll, not the 48 kHz placeholder.
+                                if let Some(caps) = output_cell_thread.lock().unwrap().as_ref() {
+                                    current_sample_rate.store(caps.rate, Ordering::Relaxed);
+                                }
                                 // As in Seek: the audio from before the
                                 // flush is a generation behind.
                                 track_generation += 1;
@@ -4522,7 +4575,20 @@ impl AudioPlayer {
                                 writer_gen.fetch_max(track_generation, Ordering::AcqRel);
                                 eos.store(false, Ordering::SeqCst);
                                 if let Err(e) = result {
+                                    // The pipeline is still at the beginning. Keep the
+                                    // requested position for another Play, even near
+                                    // the end of a track, and give the DAC back.
                                     log::warn!("[audio] resume at {position_secs}s failed: {e}");
+                                    let _ = stop_playback!();
+                                    #[cfg(target_os = "linux")]
+                                    crate::device_reserve::release_parked();
+                                    app_handle.emit("audio-error", serde_json::json!({
+                                        "kind": "playback_error",
+                                        "cause": "resume_seek",
+                                        "position": position_secs,
+                                    })).ok();
+                                } else {
+                                    reapply_wanted_state(pipeline, want_playing);
                                 }
                             }
                         }
@@ -5389,8 +5455,9 @@ impl AudioPlayer {
             reply,
         })
     }
-    pub fn pause(&self) -> Result<(), String> {
-        self.send_cmd(|reply| AudioCommand::Pause { reply })
+    /// Returns where Play should reload the stream if the DAC was released.
+    pub fn pause(&self, release_device: bool) -> Result<Option<f32>, String> {
+        self.send_cmd(|reply| AudioCommand::Pause { release_device, reply })
     }
     pub fn resume(&self) -> Result<(), String> {
         self.send_cmd(|reply| AudioCommand::Resume { reply })

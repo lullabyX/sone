@@ -29,8 +29,10 @@ const SETTLE_WINDOW_MS = 3000;
 // stale cumulative transient (only within the settle window) and discarded.
 const SETTLE_AHEAD_TOLERANCE_SECS = 2;
 
-// Where Play picks the current track back up after an error stopped it.
-let resumePoint: { trackId: number; secs: number } | null = null;
+// A released pause, unlike error recovery, should keep even the first
+// and last seconds of a track.
+type ResumePoint = { trackId: number; secs: number; paused?: boolean };
+let resumePoint: ResumePoint | null = null;
 // Counts audio errors, so a play in flight can tell one arrived meanwhile.
 let audioErrors = 0;
 
@@ -44,13 +46,13 @@ function setLoading(loading: boolean) {
 
 async function fetchAndAnchor() {
   const gen = trackGeneration;
-  // Stopped by an error: the backend has nothing to report, and the bar shows
+  // Without a pipeline the backend has nothing to report. The bar shows
   // where Play will resume.
   if (resumePoint && !playing) return;
   try {
     const pos = await invoke<number>("get_playback_position");
-    // Discard stale response if track changed while awaiting
-    if (gen !== trackGeneration) return;
+    // The track may have changed or released the device during the poll.
+    if (gen !== trackGeneration || (resumePoint && !playing)) return;
 
     // Settle-window guard: right after a gapless track change the backend may
     // briefly report the *previous* track's cumulative runtime (concat
@@ -139,6 +141,11 @@ export function setResumePoint(trackId: number, secs: number) {
   resumePoint = { trackId, secs };
 }
 
+export function setPausedPosition(trackId: number, secs: number) {
+  resumePoint = { trackId, secs, paused: true };
+  notifySeek(secs);
+}
+
 export function noteAudioError() {
   audioErrors++;
 }
@@ -149,7 +156,7 @@ export function audioErrorCount(): number {
 
 /** A seek with nothing playing moves where Play resumes. */
 export function moveResumePoint(trackId: number, secs: number) {
-  if (resumePoint?.trackId === trackId) resumePoint = { trackId, secs };
+  if (resumePoint?.trackId === trackId) resumePoint = { ...resumePoint, secs };
 }
 
 export function clearResumePoint() {
@@ -157,10 +164,7 @@ export function clearResumePoint() {
 }
 
 /** The stored resume point itself, to tell whether it changed meanwhile. */
-export function currentResumePoint(): Readonly<{
-  trackId: number;
-  secs: number;
-}> | null {
+export function currentResumePoint(): Readonly<ResumePoint> | null {
   return resumePoint;
 }
 
@@ -174,6 +178,7 @@ export function peekResumePoint(
 ): number | undefined {
   if (!resumePoint || resumePoint.trackId !== trackId) return undefined;
   const { secs } = resumePoint;
+  if (resumePoint.paused) return secs;
   if (secs <= 1 || (duration > 0 && secs >= duration - 2)) return undefined;
   return secs;
 }

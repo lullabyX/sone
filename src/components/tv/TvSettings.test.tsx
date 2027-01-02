@@ -32,6 +32,7 @@ import {
   exclusiveDeviceAtom,
   exclusiveModeAtom,
   gaplessAtom,
+  releaseOnPauseAtom,
   volumeAtom,
 } from "../../atoms/playback";
 import { updateInfoAtom } from "../../atoms/updates";
@@ -331,6 +332,18 @@ it("shows no empty-device row while exclusive output is off", async () => {
   renderTv(<TvSettings />);
   await act(async () => {});
   expect(screen.queryByText("No output devices found")).toBeNull();
+});
+
+it("toggles the same release-on-pause preference as the desktop", () => {
+  const store = createStore();
+  renderTv(<TvSettings />, { store });
+  const row = screen.getByRole("button", {
+    name: /Release audio device when paused/,
+  });
+  fireEvent.click(row);
+  expect(store.get(releaseOnPauseAtom)).toBe(true);
+  fireEvent.click(row);
+  expect(store.get(releaseOnPauseAtom)).toBe(false);
 });
 
 it("explains a GStreamer without gapless support without naming a version", () => {

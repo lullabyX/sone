@@ -148,6 +148,8 @@
     "autoplayHint": "Ähnliche Titel abspielen, wenn die Warteschlange zu Ende ist",
     "gapless": "Lückenlose Wiedergabe",
     "gaplessHint": "Nahtlose Übergänge zwischen zusammenhängenden Titeln",
+    "releaseOnPause": "Audiogerät bei Pause freigeben",
+    "releaseOnPauseHint": "Im Exklusiv- und Bit-perfect-Modus können andere Apps das Gerät während der Pause nutzen. Das Fortsetzen kann einen Moment dauern.",
     "gaplessUnsupported": "Mit dieser GStreamer-Installation nicht verfügbar",
     "normalize": "Lautstärke normalisieren",
     "normalizeHint": "Lautstärkeunterschiede zwischen Titeln ausgleichen",

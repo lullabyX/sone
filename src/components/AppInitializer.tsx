@@ -47,6 +47,7 @@ import { currentVideoAtom, videoPlayingAtom } from "../atoms/video";
 import {
   isPlayingAtom,
   currentTrackAtom,
+  playRequestAtom,
   queueAtom,
   historyAtom,
   volumeAtom,
@@ -168,7 +169,9 @@ import {
   notifySeek,
   getInterpolatedPosition,
   setResumePoint,
+  setPausedPosition,
   clearResumePoint,
+  markPlaybackLoading,
   noteAudioError,
 } from "../lib/playbackPosition";
 
@@ -1148,7 +1151,7 @@ export function AppInitializer() {
     const unlisten = listen<{
       kind: string;
       message?: unknown;
-      cause?: "network" | "ended_early" | "other";
+      cause?: "network" | "ended_early" | "resume_seek" | "other";
       position?: number;
     }>("audio-error", (event) => {
       noteAudioError();
@@ -1160,7 +1163,8 @@ export function AppInitializer() {
       }
       const track = store.get(currentTrackAtom);
       if (typeof position === "number" && track) {
-        setResumePoint(track.id, position);
+        if (cause === "resume_seek") setPausedPosition(track.id, position);
+        else setResumePoint(track.id, position);
         invoke("notify_track_paused").catch(() => {});
       }
       if (kind === "device_busy") {
@@ -1180,7 +1184,7 @@ export function AppInitializer() {
         );
       } else if (
         kind === "playback_error" &&
-        cause === "other" &&
+        (cause === "other" || cause === "resume_seek") &&
         (!message || message.startsWith("Internal data stream error"))
       ) {
         showToast(i18n.t("browse:toast.stoppedTrack"), "error");
@@ -1300,6 +1304,8 @@ export function AppInitializer() {
     const unlistenMprisStop = listen("mpris:stop", () => {
       cancelPendingResume();
       clearResumePoint();
+      store.set(playRequestAtom, null);
+      markPlaybackLoading(false);
       invoke("stop_track").catch(() => {});
       store.set(isPlayingAtom, false);
     });

@@ -2257,13 +2257,105 @@ fn a_seek_back_before_the_end_keeps_the_next_track_for_later() {
 }
 
 #[test]
+fn a_refused_resume_seek_stops_instead_of_playing_from_the_start() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let dir = tempfile::tempdir().unwrap();
+    let (pipe, uri) = slow_stream(&dir);
+    let a = clip(16, 48_000, 2_000, 456);
+    rig.play_from(&uri, 0.5);
+    deliver(pipe, std::fs::read(a.uri().strip_prefix("file://").unwrap()).unwrap());
+    let error = rig.wait("audio-error");
+    assert_eq!(error["position"], 0.5);
+    assert_eq!(error["cause"], "resume_seek");
+    assert!(rig.player.is_finished().unwrap());
+    assert!(without_silence(&rig.dac).is_empty());
+    assert!(rig.open_device().is_ok());
+}
+
+#[test]
+fn release_on_pause_returns_the_device_and_resumes_at_the_audible_position() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 2_000, 451);
+    play(&rig, &a);
+    rig.wait_written(&a.pcm[..64]);
+    assert!(rig.open_device().is_err());
+    std::thread::sleep(Duration::from_millis(350));
+    let at = rig.player.pause(true).unwrap().unwrap();
+    assert!(rig.player.is_finished().unwrap());
+    let other = rig.open_device().expect("DAC still held during pause");
+    let queued: usize = dropped(&rig.dac).iter().map(Vec::len).sum();
+    let sent = without_silence(&rig.dac).len();
+    let heard = sent - queued;
+    assert!(heard > 0);
+    let resumed = (at * 48_000.0).round() as usize * 4;
+    assert!(
+        resumed.abs_diff(heard) < bytes_in(20),
+        "heard {heard}, resumed at {resumed}"
+    );
+    assert_eq!(
+        rig.player.play_url(&a.uri(), Some(at)).unwrap_err(),
+        "device_busy"
+    );
+    drop(other);
+    rig.play_from(&a.uri(), at);
+    rig.wait("track-finished");
+    assert_eq!(rig.count("audio-error"), 0);
+    assert!(rig.open_device().is_err());
+    let all = without_silence(&rig.dac);
+    let first = find(&a.pcm, &all[sent..sent + 64]).unwrap();
+    assert!(first.abs_diff(resumed) <= 4, "first {first}, wanted {resumed}");
+    assert!(all[sent..] == a.pcm[first..]);
+}
+
+#[test]
+fn release_on_pause_near_the_end_counts_only_unplayed_music() {
+    let rig = Rig::new(F, &[48_000]).bit_perfect();
+    let a = clip(16, 48_000, 700, 454);
+    rig.play(&a.uri());
+    rig.wait_written(&a.pcm);
+    std::thread::sleep(Duration::from_millis(250));
+    let at = rig.player.pause(true).unwrap().unwrap();
+    let lost = dropped(&rig.dac)
+        .into_iter()
+        .map(|d| d.chunks(4).filter(|f| *f != [0; 4]).count())
+        .sum::<usize>();
+    let heard = (a.pcm.len() / 4 - lost) as f32 / 48_000.0;
+    assert!((at - heard).abs() < 0.02, "heard {heard}, resumed at {at}");
+}
+
+#[test]
+fn release_on_pause_keeps_the_position_across_a_high_rate_reopen() {
+    let rig = Rig::new(F, &[48_000, 96_000]).bit_perfect();
+    let a = clip(16, 96_000, 4_000, 455);
+    rig.play_from(&a.uri(), 2.0);
+    let offset = 2 * 96_000 * 4;
+    rig.wait_written(&a.pcm[offset + 16..offset + 128]);
+    let at = rig.player.pause(true).unwrap().unwrap();
+    assert!((1.99..2.5).contains(&at), "resumed at {at}");
+}
+
+#[test]
+fn release_on_pause_in_exclusive_mode_cancels_the_queued_join() {
+    let rig = Rig::new(F, &[48_000]);
+    let a = clip(16, 48_000, 2_000, 452);
+    let b = clip(16, 48_000, 500, 453);
+    rig.play(&a.uri());
+    rig.arm(&b, 2);
+    assert!(rig.player.pause(true).unwrap().is_some());
+    drop(rig.open_device().unwrap());
+    assert_eq!(rig.count("track-advanced"), 0);
+    assert_eq!(rig.count("track-finished"), 0);
+    assert_eq!(rig.player.pause(true).unwrap(), None);
+}
+
+#[test]
 fn a_pause_before_the_end_holds_the_join() {
     let rig = Rig::new(F, &[48_000]).bit_perfect();
     let (a, b) = (clip(16, 48_000, 1_800, 412), clip(16, 48_000, 500, 413));
     play(&rig, &a);
     rig.arm(&b, 2);
     std::thread::sleep(Duration::from_millis(900));
-    rig.player.pause().unwrap();
+    assert_eq!(rig.player.pause(false).unwrap(), None);
     std::thread::sleep(Duration::from_millis(1_000));
     assert_eq!(rig.count("track-advanced"), 0);
     assert_never_sent(&rig, &b);
@@ -2279,7 +2371,7 @@ fn pause_and_resume_after_a_join() {
     play(&rig, &a);
     rig.arm(&b, 2);
     rig.wait("track-advanced");
-    rig.player.pause().unwrap();
+    assert_eq!(rig.player.pause(false).unwrap(), None);
     std::thread::sleep(Duration::from_millis(300));
     rig.player.resume().unwrap();
     assert_ends_after(&rig, 1);
