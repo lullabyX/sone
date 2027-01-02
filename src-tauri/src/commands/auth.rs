@@ -213,7 +213,7 @@ pub async fn import_session(
 ) -> Result<AuthTokens, SoneError> {
     log::debug!(
         "[import_session]: client_id={}",
-        &client_id[..client_id.len().min(8)]
+        crate::clip(&client_id, 8)
     );
     if client_id.is_empty() || refresh_token.is_empty() {
         return Err(SoneError::user("auth.clientIdAndTokenRequired"));

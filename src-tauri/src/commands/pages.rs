@@ -391,7 +391,7 @@ pub async fn get_home_page_more(
     log::debug!(
         "[get_home_page_more]: feed={} cursor={}",
         slug,
-        &cursor[..cursor.len().min(32)]
+        crate::clip(&cursor, 32)
     );
     let (_tabs, mut sections, next_cursor) = state
         .browse
