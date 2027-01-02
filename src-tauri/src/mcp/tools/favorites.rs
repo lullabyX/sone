@@ -242,7 +242,7 @@ impl SoneMcpServer {
         }
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         if args.action == "add" {
             client
@@ -289,7 +289,7 @@ impl SoneMcpServer {
         }
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         if args.action == "add" {
             client
@@ -336,7 +336,7 @@ impl SoneMcpServer {
         }
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         if args.action == "add" {
             client

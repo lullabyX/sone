@@ -596,7 +596,7 @@ pub async fn create_playlist(
 ) -> Result<TidalPlaylist, SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[create_playlist]: title={}, access_type={}", title, access_type);
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     let playlist = client
         .create_playlist(&title, &description, &access_type)
         .await?;
@@ -757,7 +757,7 @@ pub async fn add_track_to_playlist(
         playlist_id,
         track_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     let result = client.add_track_to_playlist(&playlist_id, track_id).await;
     drop(client);
     after_playlist_write(&state.disk_cache, &playlist_id, result).await?;
@@ -777,7 +777,7 @@ pub async fn remove_track_from_playlist(
         playlist_id,
         entry
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     let result = client.remove_playlist_entry(&playlist_id, &entry).await;
     drop(client);
     after_playlist_write(&state.disk_cache, &playlist_id, result).await
@@ -848,7 +848,7 @@ pub async fn delete_playlist(
         user_id,
         playlist_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.delete_playlist(&playlist_id).await?;
     drop(client);
     state
@@ -995,7 +995,7 @@ pub async fn add_favorite_track(
         user_id,
         track_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_favorite_track(user_id, track_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-tracks").await;
@@ -1014,7 +1014,7 @@ pub async fn remove_favorite_track(
         user_id,
         track_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_favorite_track(user_id, track_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-tracks").await;
@@ -1062,7 +1062,7 @@ pub async fn add_favorite_video(
         user_id,
         video_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_favorite_video(user_id, video_id).await
 }
 
@@ -1078,7 +1078,7 @@ pub async fn remove_favorite_video(
         user_id,
         video_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_favorite_video(user_id, video_id).await
 }
 
@@ -1119,7 +1119,7 @@ pub async fn add_favorite_album(
         user_id,
         album_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_favorite_album(user_id, album_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-albums").await;
@@ -1138,7 +1138,7 @@ pub async fn remove_favorite_album(
         user_id,
         album_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_favorite_album(user_id, album_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-albums").await;
@@ -1167,7 +1167,7 @@ pub async fn add_favorite_playlist(
         user_id,
         playlist_uuid
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client
         .add_favorite_playlist(user_id, &playlist_uuid)
         .await?;
@@ -1188,7 +1188,7 @@ pub async fn remove_favorite_playlist(
         user_id,
         playlist_uuid
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client
         .remove_favorite_playlist(user_id, &playlist_uuid)
         .await?;
@@ -1219,7 +1219,7 @@ pub async fn add_favorite_artist(
         user_id,
         artist_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_favorite_artist(user_id, artist_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-artists").await;
@@ -1238,7 +1238,7 @@ pub async fn remove_favorite_artist(
         user_id,
         artist_id
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_favorite_artist(user_id, artist_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-artists").await;
@@ -1261,7 +1261,7 @@ pub async fn get_all_favorite_ids(
 pub async fn add_favorite_mix(state: State<'_, AppState>, mix_id: String) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[add_favorite_mix]: mix_id={}", mix_id);
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_favorite_mix(&mix_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-mixes").await;
@@ -1275,7 +1275,7 @@ pub async fn remove_favorite_mix(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[remove_favorite_mix]: mix_id={}", mix_id);
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_favorite_mix(&mix_id).await?;
     drop(client);
     state.disk_cache.invalidate_tag("fav-mixes").await;
@@ -1324,7 +1324,7 @@ pub async fn add_to_save_for_later(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[add_to_save_for_later]: {} items", items.len());
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.add_to_save_for_later(&items).await
 }
 
@@ -1335,7 +1335,7 @@ pub async fn remove_from_save_for_later(
 ) -> Result<(), SoneError> {
     let _edit = state.browse.begin_edit();
     log::debug!("[remove_from_save_for_later]: {} items", items.len());
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     client.remove_from_save_for_later(&items).await
 }
 
@@ -1437,7 +1437,7 @@ pub async fn add_tracks_to_playlist(
         track_ids.len(),
         on_dupes
     );
-    let client = state.tidal_client.lock().await;
+    let mut client = state.tidal_client.lock().await;
     let result = client
         .add_tracks_to_playlist(&playlist_id, &track_ids, on_dupes)
         .await;
@@ -1710,7 +1710,7 @@ pub async fn create_playlist_folder(
         trns
     );
     let result = {
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         client
             .create_playlist_folder(&folder_id, &name, &trns)
             .await
@@ -1732,7 +1732,7 @@ pub async fn rename_playlist_folder(
         name
     );
     let result = {
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         client.rename_playlist_folder(&folder_trn, &name).await
     };
     state.disk_cache.invalidate_tag("folders").await;
@@ -1747,7 +1747,7 @@ pub async fn delete_playlist_folder(
     let _edit = state.browse.begin_edit();
     log::debug!("[delete_playlist_folder]: folder_trn={}", folder_trn);
     let result = {
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         client.delete_playlist_folder(&folder_trn).await
     };
     state.disk_cache.invalidate_tag("folders").await;
@@ -1767,7 +1767,7 @@ pub async fn move_playlist_to_folder(
         playlist_trn
     );
     let result = {
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         client
             .move_playlist_to_folder(&folder_id, &playlist_trn)
             .await

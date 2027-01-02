@@ -1956,6 +1956,43 @@ fn playlist_update_body(
     })
 }
 
+/// Replaces the login a request was built with.
+fn with_token(
+    req: reqwest::RequestBuilder,
+    access_token: &str,
+) -> Result<reqwest::RequestBuilder, SoneError> {
+    let value = format!("Bearer {access_token}")
+        .parse()
+        .map_err(|_| SoneError::Parse("unusable access token".into()))?;
+    // `headers` replaces what is there; `header` would send both logins.
+    Ok(req.headers(reqwest::header::HeaderMap::from_iter([(
+        reqwest::header::AUTHORIZATION,
+        value,
+    )])))
+}
+
+#[cfg(test)]
+mod renewed_login_tests {
+    use super::*;
+
+    #[test]
+    fn the_new_login_replaces_the_old_one_and_the_rest_stays() {
+        let req = reqwest::Client::new()
+            .post("http://localhost/x")
+            .header("Authorization", "Bearer old")
+            .header("If-None-Match", "7")
+            .form(&[("trackId", "1")]);
+        let req = with_token(req.try_clone().unwrap(), "new")
+            .unwrap()
+            .build()
+            .unwrap();
+        let logins: Vec<_> = req.headers().get_all("Authorization").iter().collect();
+        assert_eq!(logins, ["Bearer new"]);
+        assert_eq!(req.headers()["If-None-Match"], "7");
+        assert_eq!(req.body().unwrap().as_bytes().unwrap(), b"trackId=1");
+    }
+}
+
 impl TidalClient {
     pub fn new(http: crate::proxy_http::ProxiedHttp) -> Self {
         Self {
@@ -2099,6 +2136,45 @@ impl TidalClient {
             return Err(rate_limited_error(secs));
         }
         Ok(resp)
+    }
+
+    /// `send` for the calls that change something: an expired login is renewed
+    /// and the request sent once more, as `authenticated_get` does for reads.
+    /// A 401 means TIDAL did nothing, so the change is never made twice.
+    async fn send_renewing(
+        &mut self,
+        generation: crate::proxy_http::Generation,
+        req: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, SoneError> {
+        let retry = req.try_clone();
+        let response = self.send(generation, req).await?;
+        if response.status() != reqwest::StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let Some(retry) = retry else {
+            return Ok(response);
+        };
+        log::debug!("Got 401 from {}, attempting refresh...", response.url());
+        let tokens = self.refresh_token().await?;
+        self.send(generation, with_token(retry, &tokens.access_token)?)
+            .await
+    }
+
+    /// The version a change to a playlist has to name.
+    async fn playlist_etag(&mut self, playlist_id: &str) -> Result<String, SoneError> {
+        let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
+        let (generation, client) = self.client_at()?;
+        let req = client
+            .get(format!("{}/playlists/{}", TIDAL_API_URL, playlist_id))
+            .header("Authorization", format!("Bearer {}", tokens.access_token))
+            .query(&[("countryCode", self.country_code.as_str())]);
+        let response = self.send_renewing(generation, req).await?;
+        Ok(response
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("*")
+            .to_string())
     }
 
     /// Clone the gate out so callers can consult it WITHOUT holding the client
@@ -2593,7 +2669,7 @@ impl TidalClient {
     }
 
     pub async fn create_playlist(
-        &self,
+        &mut self,
         title: &str,
         description: &str,
         access_type: &str,
@@ -2623,7 +2699,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&body);
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
 
         let status = response.status();
         let body_text = response.text().await.unwrap_or_default();
@@ -2655,17 +2731,11 @@ impl TidalClient {
         access_type: Option<&str>,
     ) -> Result<(), SoneError> {
         let body = playlist_update_body(playlist_id, title, description, access_type);
-        match self.patch_playlist(playlist_id, &body).await {
-            Err(SoneError::Api { status: 401, .. }) => {
-                self.refresh_token().await?;
-                self.patch_playlist(playlist_id, &body).await
-            }
-            result => result,
-        }
+        self.patch_playlist(playlist_id, &body).await
     }
 
     async fn patch_playlist(
-        &self,
+        &mut self,
         playlist_id: &str,
         body: &serde_json::Value,
     ) -> Result<(), SoneError> {
@@ -2685,7 +2755,7 @@ impl TidalClient {
             .header("Content-Type", "application/vnd.api+json")
             .query(&[("countryCode", self.country_code.as_str())])
             .json(body);
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
 
         let status = response.status();
         let body_text = response.text().await.unwrap_or_default();
@@ -2707,26 +2777,12 @@ impl TidalClient {
     }
 
     pub async fn add_track_to_playlist(
-        &self,
+        &mut self,
         playlist_id: &str,
         track_id: u64,
     ) -> Result<(), SoneError> {
+        let etag = self.playlist_etag(playlist_id).await?;
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-
-        // First, get the playlist ETag which is required for modifications
-        let (generation, client) = self.client_at()?;
-        let req = client
-            .get(format!("{}/playlists/{}", TIDAL_API_URL, playlist_id))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .query(&[("countryCode", self.country_code.as_str())]);
-        let head_response = self.send(generation, req).await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
 
         // Add the track
         let (generation, client) = self.client_at()?;
@@ -2740,7 +2796,7 @@ impl TidalClient {
                 ("onDupes", &"FAIL".to_string()),
                 ("onArtifactNotFound", &"FAIL".to_string()),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
 
@@ -2756,26 +2812,12 @@ impl TidalClient {
     }
 
     pub async fn remove_track_from_playlist(
-        &self,
+        &mut self,
         playlist_id: &str,
         index: u32,
     ) -> Result<(), SoneError> {
+        let etag = self.playlist_etag(playlist_id).await?;
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-
-        // First, get the playlist ETag which is required for modifications
-        let (generation, client) = self.client_at()?;
-        let req = client
-            .get(format!("{}/playlists/{}", TIDAL_API_URL, playlist_id))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .query(&[("countryCode", self.country_code.as_str())]);
-        let head_response = self.send(generation, req).await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
 
         // Remove the track at the given index
         let (generation, client) = self.client_at()?;
@@ -2787,7 +2829,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .header("If-None-Match", &etag)
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
 
@@ -2803,7 +2845,7 @@ impl TidalClient {
     }
 
     pub async fn remove_playlist_entry(
-        &self,
+        &mut self,
         playlist_id: &str,
         entry: &PlaylistEntryRef,
     ) -> Result<(), SoneError> {
@@ -2816,7 +2858,7 @@ impl TidalClient {
     }
 
     async fn playlist_items_request(
-        &self,
+        &mut self,
         method: reqwest::Method,
         playlist_id: &str,
         body: &Value,
@@ -2835,7 +2877,7 @@ impl TidalClient {
             .header("Content-Type", "application/vnd.api+json")
             .query(&[("countryCode", self.country_code.as_str())])
             .json(body);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         if !status.is_success() {
@@ -2848,23 +2890,9 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), SoneError> {
+    pub async fn delete_playlist(&mut self, playlist_id: &str) -> Result<(), SoneError> {
+        let etag = self.playlist_etag(playlist_id).await?;
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-
-        // First, get the playlist ETag which is required for modifications
-        let (generation, client) = self.client_at()?;
-        let req = client
-            .get(format!("{}/playlists/{}", TIDAL_API_URL, playlist_id))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .query(&[("countryCode", self.country_code.as_str())]);
-        let head_response = self.send(generation, req).await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
 
         // Delete the playlist
         let (generation, client) = self.client_at()?;
@@ -2873,7 +2901,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .header("If-None-Match", &etag)
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
 
@@ -3363,7 +3391,7 @@ impl TidalClient {
         Ok(data.items.into_iter().map(|f| f.item.id).collect())
     }
 
-    pub async fn add_favorite_track(&self, user_id: u64, track_id: u64) -> Result<(), SoneError> {
+    pub async fn add_favorite_track(&mut self, user_id: u64, track_id: u64) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let track_id_str = track_id.to_string();
 
@@ -3376,7 +3404,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())])
             .form(&[("trackId", track_id_str.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3392,7 +3420,7 @@ impl TidalClient {
     }
 
     pub async fn remove_favorite_track(
-        &self,
+        &mut self,
         user_id: u64,
         track_id: u64,
     ) -> Result<(), SoneError> {
@@ -3406,7 +3434,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3421,7 +3449,7 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn add_favorite_video(&self, user_id: u64, video_id: u64) -> Result<(), SoneError> {
+    pub async fn add_favorite_video(&mut self, user_id: u64, video_id: u64) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let video_id_str = video_id.to_string();
 
@@ -3437,7 +3465,7 @@ impl TidalClient {
                 ("videoIds", video_id_str.as_str()),
                 ("onArtifactNotFound", "FAIL"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3453,7 +3481,7 @@ impl TidalClient {
     }
 
     pub async fn remove_favorite_video(
-        &self,
+        &mut self,
         user_id: u64,
         video_id: u64,
     ) -> Result<(), SoneError> {
@@ -3467,7 +3495,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3699,7 +3727,7 @@ impl TidalClient {
             .collect())
     }
 
-    pub async fn add_favorite_album(&self, user_id: u64, album_id: u64) -> Result<(), SoneError> {
+    pub async fn add_favorite_album(&mut self, user_id: u64, album_id: u64) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let album_id_str = album_id.to_string();
 
@@ -3712,7 +3740,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())])
             .form(&[("albumId", album_id_str.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3728,7 +3756,7 @@ impl TidalClient {
     }
 
     pub async fn remove_favorite_album(
-        &self,
+        &mut self,
         user_id: u64,
         album_id: u64,
     ) -> Result<(), SoneError> {
@@ -3742,7 +3770,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3758,7 +3786,7 @@ impl TidalClient {
     }
 
     pub async fn add_favorite_playlist(
-        &self,
+        &mut self,
         user_id: u64,
         playlist_uuid: &str,
     ) -> Result<(), SoneError> {
@@ -3773,7 +3801,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())])
             .form(&[("uuid", playlist_uuid)]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3789,7 +3817,7 @@ impl TidalClient {
     }
 
     pub async fn remove_favorite_playlist(
-        &self,
+        &mut self,
         user_id: u64,
         playlist_uuid: &str,
     ) -> Result<(), SoneError> {
@@ -3803,7 +3831,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3895,7 +3923,7 @@ impl TidalClient {
         })
     }
 
-    pub async fn add_favorite_artist(&self, user_id: u64, artist_id: u64) -> Result<(), SoneError> {
+    pub async fn add_favorite_artist(&mut self, user_id: u64, artist_id: u64) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let artist_id_str = artist_id.to_string();
 
@@ -3908,7 +3936,7 @@ impl TidalClient {
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())])
             .form(&[("artistId", artist_id_str.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3924,7 +3952,7 @@ impl TidalClient {
     }
 
     pub async fn remove_favorite_artist(
-        &self,
+        &mut self,
         user_id: u64,
         artist_id: u64,
     ) -> Result<(), SoneError> {
@@ -3938,7 +3966,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&[("countryCode", self.country_code.as_str())]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3953,7 +3981,7 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn add_favorite_mix(&self, mix_id: &str) -> Result<(), SoneError> {
+    pub async fn add_favorite_mix(&mut self, mix_id: &str) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
 
         log::debug!("[add_favorite_mix]: mix_id={}", mix_id);
@@ -3967,7 +3995,7 @@ impl TidalClient {
                 ("mixIds", mix_id),
                 ("onArtifactNotFound", "FAIL"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -3988,7 +4016,7 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn remove_favorite_mix(&self, mix_id: &str) -> Result<(), SoneError> {
+    pub async fn remove_favorite_mix(&mut self, mix_id: &str) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
 
         log::debug!("[remove_favorite_mix]: mix_id={}", mix_id);
@@ -4001,7 +4029,7 @@ impl TidalClient {
                 ("countryCode", self.country_code.as_str()),
                 ("mixIds", mix_id),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4085,13 +4113,13 @@ impl TidalClient {
         Ok(page)
     }
 
-    pub async fn add_to_save_for_later(&self, refs: &[SaveForLaterRef]) -> Result<(), SoneError> {
+    pub async fn add_to_save_for_later(&mut self, refs: &[SaveForLaterRef]) -> Result<(), SoneError> {
         self.mutate_save_for_later(reqwest::Method::POST, refs, "add_to_save_for_later")
             .await
     }
 
     pub async fn remove_from_save_for_later(
-        &self,
+        &mut self,
         refs: &[SaveForLaterRef],
     ) -> Result<(), SoneError> {
         self.mutate_save_for_later(reqwest::Method::DELETE, refs, "remove_from_save_for_later")
@@ -4099,7 +4127,7 @@ impl TidalClient {
     }
 
     async fn mutate_save_for_later(
-        &self,
+        &mut self,
         method: reqwest::Method,
         refs: &[SaveForLaterRef],
         tag: &str,
@@ -4116,7 +4144,7 @@ impl TidalClient {
             .header("Content-Type", "application/vnd.api+json")
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&save_for_later::mutation_body(refs));
-        let response = self.send(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4316,7 +4344,7 @@ impl TidalClient {
     }
 
     pub async fn create_playlist_folder(
-        &self,
+        &mut self,
         folder_id: &str,
         name: &str,
         trns: &str,
@@ -4349,7 +4377,7 @@ impl TidalClient {
             ))
             .header("Authorization", format!("Bearer {}", tokens.access_token))
             .query(&params);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4371,7 +4399,7 @@ impl TidalClient {
     }
 
     pub async fn rename_playlist_folder(
-        &self,
+        &mut self,
         folder_trn: &str,
         name: &str,
     ) -> Result<(), SoneError> {
@@ -4397,7 +4425,7 @@ impl TidalClient {
                 ("locale", "en_US"),
                 ("deviceType", "BROWSER"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4418,7 +4446,7 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn delete_playlist_folder(&self, folder_trn: &str) -> Result<(), SoneError> {
+    pub async fn delete_playlist_folder(&mut self, folder_trn: &str) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
 
         log::debug!("[delete_playlist_folder]: folder_trn={}", folder_trn);
@@ -4436,7 +4464,7 @@ impl TidalClient {
                 ("locale", "en_US"),
                 ("deviceType", "BROWSER"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4458,7 +4486,7 @@ impl TidalClient {
     }
 
     pub async fn move_playlist_to_folder(
-        &self,
+        &mut self,
         folder_id: &str,
         playlist_trn: &str,
     ) -> Result<(), SoneError> {
@@ -4484,7 +4512,7 @@ impl TidalClient {
                 ("locale", "en_US"),
                 ("deviceType", "BROWSER"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -4507,27 +4535,13 @@ impl TidalClient {
 
     /// Returns the ids the server actually added (duplicates dropped under `Skip`).
     pub async fn add_tracks_to_playlist(
-        &self,
+        &mut self,
         playlist_id: &str,
         track_ids: &[u64],
         on_dupes: OnDupes,
     ) -> Result<Vec<u64>, SoneError> {
+        let etag = self.playlist_etag(playlist_id).await?;
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
-
-        // Get the playlist ETag which is required for modifications
-        let (generation, client) = self.client_at()?;
-        let req = client
-            .get(format!("{}/playlists/{}", TIDAL_API_URL, playlist_id))
-            .header("Authorization", format!("Bearer {}", tokens.access_token))
-            .query(&[("countryCode", self.country_code.as_str())]);
-        let head_response = self.send(generation, req).await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
 
         let ids_str = track_ids
             .iter()
@@ -4546,7 +4560,7 @@ impl TidalClient {
                 ("onDupes", on_dupes.as_str()),
                 ("onArtifactNotFound", "FAIL"),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
@@ -6573,7 +6587,7 @@ impl TidalClient {
     }
 
     pub async fn update_artist_meta(
-        &self,
+        &mut self,
         artist_id: u64,
         name: Option<&str>,
         handle: Option<&str>,
@@ -6589,7 +6603,7 @@ impl TidalClient {
             .header("x-tidal-client-version", TIDAL_CLIENT_VERSION)
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&body);
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
         let status = response.status();
         let body_text = response.text().await.unwrap_or_default();
         if !status.is_success() {
@@ -6601,7 +6615,7 @@ impl TidalClient {
         Ok(())
     }
 
-    pub async fn update_bio(&self, bio_id: &str, text: &str) -> Result<(), SoneError> {
+    pub async fn update_bio(&mut self, bio_id: &str, text: &str) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
         let body = serde_json::json!({
             "data": { "type": "artistBiographies", "id": bio_id, "attributes": { "text": text } }
@@ -6614,7 +6628,7 @@ impl TidalClient {
             .header("x-tidal-client-version", TIDAL_CLIENT_VERSION)
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&body);
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
         let status = response.status();
         let body_text = response.text().await.unwrap_or_default();
         if !status.is_success() {
@@ -6627,7 +6641,7 @@ impl TidalClient {
     }
 
     pub async fn update_external_links(
-        &self,
+        &mut self,
         artist_id: u64,
         links: Vec<ExternalLink>,
     ) -> Result<(), SoneError> {
@@ -6641,7 +6655,7 @@ impl TidalClient {
             .header("x-tidal-client-version", TIDAL_CLIENT_VERSION)
             .query(&[("countryCode", self.country_code.as_str())])
             .json(&body);
-        let response = self.dispatch(generation, request).await?;
+        let response = self.send_renewing(generation, request).await?;
         let status = response.status();
         let body_text = response.text().await.unwrap_or_default();
         if !status.is_success() {
@@ -6873,10 +6887,9 @@ impl TidalClient {
     ///
     /// Hand-rolled because no authenticated PUT helper exists. Two things the GET
     /// path gives for free must be done manually: the v2 client-version header
-    /// (v2 returns 400/404 without it), and routing through `self.send` so the
-    /// rate gate still applies. An expired token hard-401s with no refresh retry —
-    /// callers treat failure as non-fatal.
-    pub async fn mark_feed_seen(&self, user_id: u64) -> Result<(), SoneError> {
+    /// (v2 returns 400/404 without it), and routing through `self.send_renewing` so the
+    /// rate gate still applies. Callers treat failure as non-fatal.
+    pub async fn mark_feed_seen(&mut self, user_id: u64) -> Result<(), SoneError> {
         let tokens = self.tokens.as_ref().ok_or(SoneError::NotAuthenticated)?;
 
         log::debug!("[mark_feed_seen] user_id={}", user_id);
@@ -6891,7 +6904,7 @@ impl TidalClient {
                 ("userId", user_id_str.as_str()),
                 ("countryCode", self.country_code.as_str()),
             ]);
-        let response = self.send(generation, req).await?;
+        let response = self.send_renewing(generation, req).await?;
 
         let status = response.status();
         let body = response.text().await.unwrap_or_default();

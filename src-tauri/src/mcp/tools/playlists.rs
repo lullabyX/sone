@@ -180,7 +180,7 @@ impl SoneMcpServer {
         let description = args.description.unwrap_or_default();
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let playlist = client
             .create_playlist(&name, &description, "PUBLIC")
@@ -283,7 +283,7 @@ impl SoneMcpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         client
             .delete_playlist(&args.playlist_uuid)
@@ -371,7 +371,7 @@ impl SoneMcpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
         let _edit = state.browse.begin_edit();
-        let client = state.tidal_client.lock().await;
+        let mut client = state.tidal_client.lock().await;
         let result = client
             .remove_track_from_playlist(&args.playlist_uuid, args.index)
             .await;
